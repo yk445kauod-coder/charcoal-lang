@@ -1,4 +1,4 @@
-use crate::ast::{BinaryOp, Expr, Program, Stmt, UnaryOp};
+use crate::ast::{BinaryOp, Block, Expr, Program, Stmt, UnaryOp};
 use crate::diagnostic::Diagnostic;
 use crate::source::{SourceId, Span};
 use crate::token::{Keyword, Op, Token, TokenKind};
@@ -58,6 +58,77 @@ impl Parser {
                 span: self.span_from(start),
             });
         }
+        if self.eat_kw(Keyword::If) {
+            return Some(self.parse_if());
+        }
+        if self.eat_kw(Keyword::Repeat) {
+            let start = self.previous_span().start;
+            let count = self.parse_expression();
+            self.expect_op(Op::Colon, "expected ':'");
+            let body = self.parse_block();
+            return Some(Stmt::Repeat {
+                count,
+                body,
+                span: self.span_from(start),
+            });
+        }
+        if self.eat_kw(Keyword::While) {
+            let start = self.previous_span().start;
+            let condition = self.parse_expression();
+            self.expect_op(Op::Colon, "expected ':'");
+            let body = self.parse_block();
+            return Some(Stmt::While {
+                condition,
+                body,
+                span: self.span_from(start),
+            });
+        }
+        if self.eat_kw(Keyword::For) {
+            let start = self.previous_span().start;
+            let name = self.expect_ident("expected loop variable")?;
+            self.expect_kw(Keyword::In, "expected 'in'");
+            let iterable = self.parse_expression();
+            self.expect_op(Op::Colon, "expected ':'");
+            let body = self.parse_block();
+            return Some(Stmt::For {
+                name,
+                iterable,
+                body,
+                span: self.span_from(start),
+            });
+        }
+        if self.eat_kw(Keyword::Func) {
+            return Some(self.parse_func(false));
+        }
+        if self.eat_kw(Keyword::Async) {
+            let start = self.previous_span().start;
+            self.expect_kw(Keyword::Func, "expected 'func' after 'async'");
+            let mut stmt = self.parse_func(true);
+            if let Stmt::Func { span, .. } = &mut stmt {
+                span.start = start;
+            }
+            return Some(stmt);
+        }
+        if self.eat_kw(Keyword::Return) {
+            let start = self.previous_span().start;
+            let value = if self.at_statement_end() {
+                None
+            } else {
+                Some(self.parse_expression())
+            };
+            return Some(Stmt::Return {
+                value,
+                span: self.span_from(start),
+            });
+        }
+        if self.eat_kw(Keyword::Break) {
+            let span = self.previous_span();
+            return Some(Stmt::Break { span });
+        }
+        if self.eat_kw(Keyword::Continue) {
+            let span = self.previous_span();
+            return Some(Stmt::Continue { span });
+        }
         if self.eat_kw(Keyword::Input) {
             let start = self.previous_span().start;
             let name = self.expect_ident("expected a name after input")?;
@@ -84,6 +155,99 @@ impl Parser {
             expr,
             span: self.span_from(start),
         })
+    }
+
+    fn parse_if(&mut self) -> Stmt {
+        let start = self.previous_span().start;
+        let condition = self.parse_expression();
+        self.expect_op(Op::Colon, "expected ':'");
+        let body = self.parse_block();
+        let mut branches = vec![(condition, body)];
+        while self.eat_kw(Keyword::Elif) {
+            let condition = self.parse_expression();
+            self.expect_op(Op::Colon, "expected ':'");
+            branches.push((condition, self.parse_block()));
+        }
+        let else_body = if self.eat_kw(Keyword::Else) {
+            self.expect_op(Op::Colon, "expected ':'");
+            Some(self.parse_block())
+        } else {
+            None
+        };
+        Stmt::If {
+            branches,
+            else_body,
+            span: self.span_from(start),
+        }
+    }
+
+    fn parse_func(&mut self, is_async: bool) -> Stmt {
+        let start = self.previous_span().start;
+        let name = match self.expect_ident("expected function name") {
+            Some(name) => name,
+            None => {
+                return Stmt::Expr {
+                    expr: Expr::Null,
+                    span: self.span_from(start),
+                };
+            }
+        };
+        let mut params = Vec::new();
+        while matches!(self.peek().kind, TokenKind::Ident(_)) {
+            if let Some(param) = self.expect_ident("expected parameter") {
+                params.push(param);
+            }
+        }
+        self.expect_op(Op::Colon, "expected ':'");
+        let body = self.parse_block();
+        Stmt::Func {
+            name,
+            params,
+            body,
+            is_async,
+            span: self.span_from(start),
+        }
+    }
+
+    fn parse_block(&mut self) -> Block {
+        if self.eat_kind(TokenKind::Newline) {
+            if !self.eat_kind(TokenKind::Indent) {
+                let span = self.peek().span;
+                self.diagnostics.push(Diagnostic::error(
+                    "EPP002",
+                    "expected an indented block",
+                    "متوقع كتلة مُزاحة",
+                    span,
+                ));
+            }
+            let mut statements = Vec::new();
+            while !matches!(self.peek().kind, TokenKind::Dedent | TokenKind::Eof) {
+                if self.eat_kind(TokenKind::Newline) {
+                    continue;
+                }
+                let before = self.pos;
+                if let Some(stmt) = self.parse_statement() {
+                    statements.push(stmt);
+                }
+                if self.pos == before {
+                    self.advance();
+                }
+            }
+            self.eat_kind(TokenKind::Dedent);
+            Block { statements }
+        } else {
+            let stmt = self.parse_statement();
+            Block {
+                statements: stmt.into_iter().collect(),
+            }
+        }
+    }
+
+    fn at_statement_end(&self) -> bool {
+        matches!(
+            self.peek().kind,
+            TokenKind::Newline | TokenKind::Dedent | TokenKind::Eof
+        )
     }
 
     fn parse_expression(&mut self) -> Expr {
@@ -381,6 +545,23 @@ impl Parser {
 
     fn eat_kw(&mut self, keyword: Keyword) -> bool {
         if matches!(self.peek().kind, TokenKind::Keyword(candidate) if candidate == keyword) {
+            self.advance();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn expect_kw(&mut self, keyword: Keyword, message: &'static str) {
+        if !self.eat_kw(keyword) {
+            let span = self.peek().span;
+            self.diagnostics
+                .push(Diagnostic::error("EPP002", message, "رمز غير متوقع", span));
+        }
+    }
+
+    fn eat_kind(&mut self, kind: TokenKind) -> bool {
+        if self.peek().kind == kind {
             self.advance();
             true
         } else {

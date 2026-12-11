@@ -1,0 +1,20 @@
+use epp_syntax::ast::Stmt;
+use epp_syntax::lexer::lex;
+use epp_syntax::parser::parse;
+
+#[test]
+fn parses_if_elif_else() {
+    let src = "if x:\n  show 1\nelif y:\n  show 2\nelse:\n  show 3\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(matches!(out.program.statements[0], Stmt::If { .. }));
+}
+
+#[test]
+fn parses_loops_and_functions() {
+    let src = "for i in [1, 2]:\n  show i\nfunc add a b:\n  return a + b\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(matches!(out.program.statements[0], Stmt::For { .. }));
+    assert!(matches!(out.program.statements[1], Stmt::Func { .. }));
+}
