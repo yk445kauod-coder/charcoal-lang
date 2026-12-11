@@ -1,0 +1,876 @@
+use std::collections::HashMap;
+
+use epp_bytecode::{Constant, Module, Op};
+
+use crate::error::RuntimeError;
+use crate::frame::Frame;
+use crate::heap::Heap;
+use crate::value::{FunctionValue, ObjId, Object, Value};
+
+pub trait Host {
+    fn write(&mut self, text: &str);
+    fn read_line(&mut self, prompt: &str) -> Option<String>;
+}
+
+pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;
+
+#[derive(Clone, Copy)]
+struct Native {
+    arity: u8,
+    function: NativeFn,
+}
+
+pub struct Vm {
+    module: Module,
+    host: Box<dyn Host>,
+    heap: Heap,
+    globals: Vec<Option<Value>>,
+    stack: Vec<Value>,
+    frames: Vec<Frame>,
+    natives: HashMap<&'static str, Native>,
+    fuel: u64,
+    allocations: usize,
+    gc_threshold: usize,
+}
+
+impl Vm {
+    pub fn new(module: Module, host: Box<dyn Host>) -> Self {
+        let globals = vec![None; module.globals.len()];
+        Self {
+            module,
+            host,
+            heap: Heap::new(),
+            globals,
+            stack: Vec::new(),
+            frames: Vec::new(),
+            natives: HashMap::new(),
+            fuel: 10_000_000,
+            allocations: 0,
+            gc_threshold: 4096,
+        }
+    }
+
+    pub fn register_native(&mut self, name: &'static str, arity: u8, function: NativeFn) {
+        self.natives.insert(name, Native { arity, function });
+        let value = Value::Obj(self.heap.alloc(Object::Str(name.to_string())));
+        if let Some(index) = self.module.globals.iter().position(|global| global == name) {
+            self.globals[index] = Some(value);
+        } else {
+            self.module.globals.push(name.to_string());
+            self.globals.push(Some(value));
+        }
+    }
+
+    pub fn run(&mut self) -> Result<Value, RuntimeError> {
+        let main = self.module.main;
+        let locals = match self.module.functions.get(main) {
+            Some(proto) => proto.locals as usize,
+            None => {
+                return Err(self.error(
+                    "EPP302",
+                    "module has no main function",
+                    "لا توجد دالة رئيسية",
+                ));
+            }
+        };
+        self.frames.push(Frame {
+            function: main as u32,
+            ip: 0,
+            base: 0,
+            locals: vec![Value::Null; locals],
+        });
+        loop {
+            if self.fuel == 0 {
+                return Err(self.error(
+                    "EPP301",
+                    "execution fuel exhausted",
+                    "تم استهلاك وقود التنفيذ",
+                ));
+            }
+            self.fuel -= 1;
+            if self.allocations >= self.gc_threshold {
+                self.collect_gc();
+            }
+            let frame_index = self.frames.len() - 1;
+            let function = self.frames[frame_index].function;
+            let ip = self.frames[frame_index].ip;
+            let code_len = self.module.functions[function as usize].code.len();
+            if ip >= code_len {
+                return Err(self.error(
+                    "EPP302",
+                    "instruction pointer left the function",
+                    "مؤشر التعليمات خارج الدالة",
+                ));
+            }
+            let op = self.module.functions[function as usize].code[ip];
+            self.frames[frame_index].ip += 1;
+            match op {
+                Op::Const(index) => {
+                    let value = self.constant_value(function, index)?;
+                    self.stack.push(value);
+                }
+                Op::Null => self.stack.push(Value::Null),
+                Op::True => self.stack.push(Value::Bool(true)),
+                Op::False => self.stack.push(Value::Bool(false)),
+                Op::GetLocal(index) => {
+                    let value = self
+                        .frames
+                        .last()
+                        .and_then(|frame| frame.locals.get(index as usize).copied());
+                    let Some(value) = value else {
+                        return Err(self.error(
+                            "EPP302",
+                            "local index out of range",
+                            "فهرس متغير محلي غير صالح",
+                        ));
+                    };
+                    self.stack.push(value);
+                }
+                Op::SetLocal(index) => {
+                    let value = self.pop()?;
+                    let len = self.frames.last().map_or(0, |frame| frame.locals.len());
+                    if index as usize >= len {
+                        return Err(self.error(
+                            "EPP302",
+                            "local index out of range",
+                            "فهرس متغير محلي غير صالح",
+                        ));
+                    }
+                    let frame = self.frames.last_mut().expect("frame");
+                    frame.locals[index as usize] = value;
+                }
+                Op::GetGlobal(index) => {
+                    let value = self.globals.get(index as usize).copied().flatten();
+                    let Some(value) = value else {
+                        return Err(self.error("EPP003", "undefined name", "اسم غير معرّف"));
+                    };
+                    self.stack.push(value);
+                }
+                Op::SetGlobal(index) => {
+                    let value = self.pop()?;
+                    let len = self.globals.len();
+                    if index as usize >= len {
+                        return Err(self.error(
+                            "EPP302",
+                            "global index out of range",
+                            "فهرس متغير عام غير صالح",
+                        ));
+                    }
+                    self.globals[index as usize] = Some(value);
+                }
+                Op::Pop => {
+                    self.pop()?;
+                }
+                Op::Dup => {
+                    let value = self.stack.last().copied();
+                    let Some(value) = value else {
+                        return Err(self.error("EPP302", "stack underflow", "نقص في المكدس"));
+                    };
+                    self.stack.push(value);
+                }
+                Op::Add
+                | Op::Sub
+                | Op::Mul
+                | Op::Div
+                | Op::FloorDiv
+                | Op::Mod
+                | Op::Pow
+                | Op::Eq
+                | Op::Ne
+                | Op::Lt
+                | Op::Le
+                | Op::Gt
+                | Op::Ge => self.binary(op)?,
+                Op::Neg => {
+                    let value = self.pop()?;
+                    self.stack.push(self.neg(value)?);
+                }
+                Op::Not => {
+                    let value = self.pop()?;
+                    self.stack.push(Value::Bool(!self.truthy(value)));
+                }
+                Op::Jump(target) => {
+                    self.frames.last_mut().expect("frame").ip = target as usize;
+                }
+                Op::JumpIfFalse(target) => {
+                    let value = self.pop()?;
+                    if !self.truthy(value) {
+                        self.frames.last_mut().expect("frame").ip = target as usize;
+                    }
+                }
+                Op::JumpIfTrue(target) => {
+                    let value = self.pop()?;
+                    if self.truthy(value) {
+                        self.frames.last_mut().expect("frame").ip = target as usize;
+                    }
+                }
+                Op::MakeFunction(index) => {
+                    let value =
+                        Value::Obj(self.alloc(Object::Function(FunctionValue { proto: index })));
+                    self.stack.push(value);
+                }
+                Op::Call(argc) => {
+                    let count = argc as usize;
+                    if self.stack.len() < count + 1 {
+                        return Err(self.error(
+                            "EPP302",
+                            "not enough values for call",
+                            "قيم غير كافية للاستدعاء",
+                        ));
+                    }
+                    let args = self.stack.split_off(self.stack.len() - count);
+                    let callee = self.pop()?;
+                    self.invoke(callee, args)?;
+                }
+                Op::Return => {
+                    let value = self.pop()?;
+                    let frame = self.frames.pop().expect("frame");
+                    self.stack.truncate(frame.base);
+                    if self.frames.is_empty() {
+                        return Ok(value);
+                    }
+                    self.stack.push(value);
+                }
+                Op::MakeList(count) => {
+                    let count = count as usize;
+                    if self.stack.len() < count {
+                        return Err(self.error("EPP302", "stack underflow", "نقص في المكدس"));
+                    }
+                    let items = self.stack.split_off(self.stack.len() - count);
+                    let value = Value::Obj(self.alloc(Object::List(items)));
+                    self.stack.push(value);
+                }
+                Op::MakeDict(count) => {
+                    let count = count as usize;
+                    if self.stack.len() < count * 2 {
+                        return Err(self.error("EPP302", "stack underflow", "نقص في المكدس"));
+                    }
+                    let values = self.stack.split_off(self.stack.len() - count * 2);
+                    let mut entries = Vec::with_capacity(count);
+                    let mut iter = values.into_iter();
+                    while let (Some(key), Some(value)) = (iter.next(), iter.next()) {
+                        entries.push((key, value));
+                    }
+                    let value = Value::Obj(self.alloc(Object::Dict(entries)));
+                    self.stack.push(value);
+                }
+                Op::Index => {
+                    let index = self.pop()?;
+                    let object = self.pop()?;
+                    let value = self.index(object, index)?;
+                    self.stack.push(value);
+                }
+                Op::SetIndex => {
+                    let value = self.pop()?;
+                    let index = self.pop()?;
+                    let object = self.pop()?;
+                    self.set_index(object, index, value)?;
+                }
+                Op::GetProp(name) => {
+                    let object = self.pop()?;
+                    let name = self.prop_name(function, name)?;
+                    let value = self.get_prop(object, &name)?;
+                    self.stack.push(value);
+                }
+                Op::SetProp(name) => {
+                    let value = self.pop()?;
+                    let object = self.pop()?;
+                    let name = self.prop_name(function, name)?;
+                    self.set_prop(object, &name, value)?;
+                }
+                Op::Show => {
+                    let value = self.pop()?;
+                    let mut text = self.format_value(value, 0);
+                    text.push('\n');
+                    self.host.write(&text);
+                }
+                Op::Input => {
+                    let value = match self.host.read_line("") {
+                        Some(line) => Value::Obj(self.alloc(Object::Str(line))),
+                        None => Value::Null,
+                    };
+                    self.stack.push(value);
+                }
+            }
+        }
+    }
+
+    fn invoke(&mut self, callee: Value, args: Vec<Value>) -> Result<(), RuntimeError> {
+        match callee {
+            Value::Obj(id) => match self.heap.get(id).clone() {
+                Object::Function(function) => {
+                    let (arity, locals_count) = {
+                        let proto = &self.module.functions[function.proto as usize];
+                        (proto.arity, proto.locals)
+                    };
+                    if args.len() != arity as usize {
+                        return Err(self.error(
+                            "EPP302",
+                            "wrong number of arguments",
+                            "عدد الوسائط غير صحيح",
+                        ));
+                    }
+                    let mut locals = vec![Value::Null; locals_count as usize];
+                    for (index, value) in args.into_iter().enumerate() {
+                        locals[index] = value;
+                    }
+                    let base = self.stack.len();
+                    self.frames.push(Frame {
+                        function: function.proto,
+                        ip: 0,
+                        base,
+                        locals,
+                    });
+                    Ok(())
+                }
+                Object::Str(name) => self.invoke_native(&name, args),
+                _ => Err(self.error(
+                    "EPP302",
+                    "value is not callable",
+                    "القيمة غير قابلة للاستدعاء",
+                )),
+            },
+            _ => Err(self.error(
+                "EPP302",
+                "value is not callable",
+                "القيمة غير قابلة للاستدعاء",
+            )),
+        }
+    }
+
+    fn invoke_native(&mut self, name: &str, args: Vec<Value>) -> Result<(), RuntimeError> {
+        let Some(native) = self.natives.get(name).copied() else {
+            return Err(self.error(
+                "EPP302",
+                format!("unknown function '{name}'"),
+                "دالة غير معروفة",
+            ));
+        };
+        if args.len() != native.arity as usize {
+            return Err(self.error(
+                "EPP302",
+                "wrong number of arguments",
+                "عدد الوسائط غير صحيح",
+            ));
+        }
+        let value = (native.function)(self, &args)?;
+        self.stack.push(value);
+        Ok(())
+    }
+
+    fn pop(&mut self) -> Result<Value, RuntimeError> {
+        if let Some(value) = self.stack.pop() {
+            Ok(value)
+        } else {
+            Err(self.error("EPP302", "stack underflow", "نقص في المكدس"))
+        }
+    }
+
+    fn alloc(&mut self, object: Object) -> ObjId {
+        self.allocations += 1;
+        self.heap.alloc(object)
+    }
+
+    fn constant_value(&mut self, function: u32, index: u32) -> Result<Value, RuntimeError> {
+        let constant = self.module.functions[function as usize]
+            .constants
+            .get(index as usize)
+            .cloned()
+            .ok_or_else(|| {
+                self.error(
+                    "EPP302",
+                    "constant index out of range",
+                    "فهرس ثابت غير صالح",
+                )
+            })?;
+        Ok(match constant {
+            Constant::Int(value) => Value::Int(value),
+            Constant::Float(value) => Value::Float(value),
+            Constant::Str(value) => Value::Obj(self.alloc(Object::Str(value))),
+            Constant::Bool(value) => Value::Bool(value),
+            Constant::Null => Value::Null,
+        })
+    }
+
+    fn prop_name(&mut self, function: u32, index: u32) -> Result<String, RuntimeError> {
+        let constant = self.module.functions[function as usize]
+            .constants
+            .get(index as usize)
+            .cloned()
+            .ok_or_else(|| {
+                self.error("EPP302", "property name out of range", "اسم خاصية غير صالح")
+            })?;
+        match constant {
+            Constant::Str(name) => Ok(name),
+            _ => Err(self.error(
+                "EPP302",
+                "property name must be a string",
+                "اسم الخاصية يجب أن يكون نصًا",
+            )),
+        }
+    }
+
+    fn binary(&mut self, op: Op) -> Result<(), RuntimeError> {
+        let right = self.pop()?;
+        let left = self.pop()?;
+        let value = match op {
+            Op::Add => self.add(left, right)?,
+            Op::Sub => self.sub(left, right)?,
+            Op::Mul => self.mul(left, right)?,
+            Op::Div => self.div(left, right)?,
+            Op::FloorDiv => self.floor_div(left, right)?,
+            Op::Mod => self.modulo(left, right)?,
+            Op::Pow => self.pow(left, right)?,
+            Op::Eq => Value::Bool(self.values_equal(left, right)),
+            Op::Ne => Value::Bool(!self.values_equal(left, right)),
+            Op::Lt | Op::Le | Op::Gt | Op::Ge => self.compare(op, left, right)?,
+            _ => unreachable!(),
+        };
+        self.stack.push(value);
+        Ok(())
+    }
+
+    fn add(&mut self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => a
+                .checked_add(b)
+                .map(Value::Int)
+                .ok_or_else(|| self.overflow()),
+            (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 + b)),
+            (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a + b as f64)),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
+            (Value::Obj(a), Value::Obj(b)) => {
+                let left = match self.heap.get(a) {
+                    Object::Str(value) => value.clone(),
+                    _ => return Err(self.type_error("cannot add these values")),
+                };
+                let right = match self.heap.get(b) {
+                    Object::Str(value) => value.clone(),
+                    _ => return Err(self.type_error("cannot add these values")),
+                };
+                let value = Value::Obj(self.alloc(Object::Str(left + &right)));
+                Ok(value)
+            }
+            _ => Err(self.type_error("cannot add these values")),
+        }
+    }
+
+    fn sub(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => a
+                .checked_sub(b)
+                .map(Value::Int)
+                .ok_or_else(|| self.overflow()),
+            (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 - b)),
+            (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a - b as f64)),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a - b)),
+            _ => Err(self.type_error("cannot subtract these values")),
+        }
+    }
+
+    fn mul(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => a
+                .checked_mul(b)
+                .map(Value::Int)
+                .ok_or_else(|| self.overflow()),
+            (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 * b)),
+            (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a * b as f64)),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a * b)),
+            _ => Err(self.type_error("cannot multiply these values")),
+        }
+    }
+
+    fn div(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        let (a, b) = self.numbers(left, right)?;
+        if b == 0.0 {
+            return Err(self.error("EPP301", "division by zero", "قسمة على صفر"));
+        }
+        Ok(Value::Float(a / b))
+    }
+
+    fn floor_div(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => {
+                if b == 0 {
+                    return Err(self.error("EPP301", "division by zero", "قسمة على صفر"));
+                }
+                let mut quotient = a.checked_div(b).ok_or_else(|| self.overflow())?;
+                let remainder = a.checked_rem(b).ok_or_else(|| self.overflow())?;
+                if remainder != 0 && (remainder < 0) != (b < 0) {
+                    quotient -= 1;
+                }
+                Ok(Value::Int(quotient))
+            }
+            _ => {
+                let (a, b) = self.numbers(left, right)?;
+                if b == 0.0 {
+                    return Err(self.error("EPP301", "division by zero", "قسمة على صفر"));
+                }
+                Ok(Value::Float((a / b).floor()))
+            }
+        }
+    }
+
+    fn modulo(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => {
+                if b == 0 {
+                    return Err(self.error("EPP301", "division by zero", "قسمة على صفر"));
+                }
+                let mut remainder = a.checked_rem(b).ok_or_else(|| self.overflow())?;
+                if remainder != 0 && (remainder < 0) != (b < 0) {
+                    remainder += b;
+                }
+                Ok(Value::Int(remainder))
+            }
+            _ => {
+                let (a, b) = self.numbers(left, right)?;
+                if b == 0.0 {
+                    return Err(self.error("EPP301", "division by zero", "قسمة على صفر"));
+                }
+                Ok(Value::Float(a - b * (a / b).floor()))
+            }
+        }
+    }
+
+    fn pow(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) if b >= 0 => {
+                let exponent = u32::try_from(b).map_err(|_| self.overflow())?;
+                a.checked_pow(exponent)
+                    .map(Value::Int)
+                    .ok_or_else(|| self.overflow())
+            }
+            _ => {
+                let (a, b) = self.numbers(left, right)?;
+                Ok(Value::Float(a.powf(b)))
+            }
+        }
+    }
+
+    fn neg(&self, value: Value) -> Result<Value, RuntimeError> {
+        match value {
+            Value::Int(value) => value
+                .checked_neg()
+                .map(Value::Int)
+                .ok_or_else(|| self.overflow()),
+            Value::Float(value) => Ok(Value::Float(-value)),
+            _ => Err(self.type_error("cannot negate this value")),
+        }
+    }
+
+    fn compare(&self, op: Op, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        let result = match (left, right) {
+            (Value::Int(a), Value::Int(b)) => compare_ordering(a.cmp(&b), op),
+            (Value::Int(a), Value::Float(b)) => compare_ordering(
+                (a as f64)
+                    .partial_cmp(&b)
+                    .ok_or_else(|| self.type_error("bad comparison"))?,
+                op,
+            ),
+            (Value::Float(a), Value::Int(b)) => compare_ordering(
+                a.partial_cmp(&(b as f64))
+                    .ok_or_else(|| self.type_error("bad comparison"))?,
+                op,
+            ),
+            (Value::Float(a), Value::Float(b)) => compare_ordering(
+                a.partial_cmp(&b)
+                    .ok_or_else(|| self.type_error("bad comparison"))?,
+                op,
+            ),
+            (Value::Obj(a), Value::Obj(b)) => {
+                let left = match self.heap.get(a) {
+                    Object::Str(value) => value.clone(),
+                    _ => return Err(self.type_error("cannot compare these values")),
+                };
+                let right = match self.heap.get(b) {
+                    Object::Str(value) => value.clone(),
+                    _ => return Err(self.type_error("cannot compare these values")),
+                };
+                compare_ordering(left.cmp(&right), op)
+            }
+            _ => return Err(self.type_error("cannot compare these values")),
+        };
+        Ok(Value::Bool(result))
+    }
+
+    fn numbers(&self, left: Value, right: Value) -> Result<(f64, f64), RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => Ok((a as f64, b as f64)),
+            (Value::Int(a), Value::Float(b)) => Ok((a as f64, b)),
+            (Value::Float(a), Value::Int(b)) => Ok((a, b as f64)),
+            (Value::Float(a), Value::Float(b)) => Ok((a, b)),
+            _ => Err(self.type_error("expected numbers")),
+        }
+    }
+
+    fn values_equal(&self, left: Value, right: Value) -> bool {
+        match (left, right) {
+            (Value::Null, Value::Null) => true,
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Int(a), Value::Int(b)) => a == b,
+            (Value::Float(a), Value::Float(b)) => a == b,
+            (Value::Int(a), Value::Float(b)) => a as f64 == b,
+            (Value::Float(a), Value::Int(b)) => a == b as f64,
+            (Value::Obj(a), Value::Obj(b)) => {
+                if a == b {
+                    return true;
+                }
+                match (self.heap.get(a), self.heap.get(b)) {
+                    (Object::Str(a), Object::Str(b)) => a == b,
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    fn index(&mut self, object: Value, index: Value) -> Result<Value, RuntimeError> {
+        let Value::Obj(id) = object else {
+            return Err(self.type_error("value is not indexable"));
+        };
+        match self.heap.get(id).clone() {
+            Object::List(items) => {
+                let index = self.integer(index)?;
+                let index = normalize_index(index, items.len());
+                items.get(index).copied().ok_or_else(|| self.index_error())
+            }
+            Object::Str(text) => {
+                let index = self.integer(index)?;
+                let index = normalize_index(index, text.chars().count());
+                let value = text
+                    .chars()
+                    .nth(index)
+                    .map(|ch| ch.to_string())
+                    .ok_or_else(|| self.index_error())?;
+                Ok(Value::Obj(self.alloc(Object::Str(value))))
+            }
+            Object::Dict(entries) => entries
+                .iter()
+                .find(|(key, _)| self.values_equal(*key, index))
+                .map(|(_, value)| *value)
+                .ok_or_else(|| self.index_error()),
+            _ => Err(self.type_error("value is not indexable")),
+        }
+    }
+
+    fn set_index(&mut self, object: Value, index: Value, value: Value) -> Result<(), RuntimeError> {
+        let Value::Obj(id) = object else {
+            return Err(self.type_error("value is not indexable"));
+        };
+        let index_value = index;
+        let index = self.integer(index)?;
+        match self.heap.get(id).clone() {
+            Object::List(mut items) => {
+                let position = normalize_index(index, items.len());
+                let Some(slot) = items.get_mut(position) else {
+                    return Err(self.index_error());
+                };
+                *slot = value;
+                *self.heap.get_mut(id) = Object::List(items);
+                Ok(())
+            }
+            Object::Dict(mut entries) => {
+                if let Some((_, slot)) = entries
+                    .iter_mut()
+                    .find(|(key, _)| self.values_equal(*key, index_value))
+                {
+                    *slot = value;
+                } else {
+                    entries.push((index_value, value));
+                }
+                *self.heap.get_mut(id) = Object::Dict(entries);
+                Ok(())
+            }
+            _ => Err(self.type_error("value is not indexable")),
+        }
+    }
+
+    fn get_prop(&mut self, object: Value, name: &str) -> Result<Value, RuntimeError> {
+        if name == "len" {
+            return match object {
+                Value::Obj(id) => match self.heap.get(id) {
+                    Object::List(items) => Ok(Value::Int(items.len() as i64)),
+                    Object::Dict(entries) => Ok(Value::Int(entries.len() as i64)),
+                    Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
+                    _ => Err(self.type_error("value has no length")),
+                },
+                _ => Err(self.type_error("value has no length")),
+            };
+        }
+        let Value::Obj(id) = object else {
+            return Err(self.type_error("value has no properties"));
+        };
+        let entries = match self.heap.get(id).clone() {
+            Object::Dict(entries) => entries,
+            _ => return Err(self.type_error("value has no properties")),
+        };
+        let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
+        entries
+            .iter()
+            .find(|(candidate, _)| self.values_equal(*candidate, key))
+            .map(|(_, value)| *value)
+            .ok_or_else(|| self.error("EPP302", "property not found", "الخاصية غير موجودة"))
+    }
+
+    fn set_prop(&mut self, object: Value, name: &str, value: Value) -> Result<(), RuntimeError> {
+        let Value::Obj(id) = object else {
+            return Err(self.type_error("value has no properties"));
+        };
+        let Object::Dict(mut entries) = self.heap.get(id).clone() else {
+            return Err(self.type_error("value has no properties"));
+        };
+        let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
+        if let Some((_, slot)) = entries
+            .iter_mut()
+            .find(|(candidate, _)| self.values_equal(*candidate, key))
+        {
+            *slot = value;
+        } else {
+            entries.push((key, value));
+        }
+        *self.heap.get_mut(id) = Object::Dict(entries);
+        Ok(())
+    }
+
+    fn integer(&self, value: Value) -> Result<i64, RuntimeError> {
+        match value {
+            Value::Int(value) => Ok(value),
+            _ => Err(self.type_error("index must be an integer")),
+        }
+    }
+
+    fn truthy(&self, value: Value) -> bool {
+        match value {
+            Value::Null => false,
+            Value::Bool(value) => value,
+            Value::Int(value) => value != 0,
+            Value::Float(value) => value != 0.0,
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Str(value) => !value.is_empty(),
+                Object::List(items) => !items.is_empty(),
+                Object::Dict(entries) => !entries.is_empty(),
+                Object::Function(_) => true,
+            },
+        }
+    }
+
+    fn format_value(&self, value: Value, depth: usize) -> String {
+        if depth > 16 {
+            return "...".into();
+        }
+        match value {
+            Value::Null => "null".into(),
+            Value::Bool(true) => "true".into(),
+            Value::Bool(false) => "false".into(),
+            Value::Int(value) => value.to_string(),
+            Value::Float(value) => value.to_string(),
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Str(value) => value.clone(),
+                Object::List(items) => {
+                    let inner: Vec<String> = items
+                        .iter()
+                        .map(|item| self.format_value(*item, depth + 1))
+                        .collect();
+                    format!("[{}]", inner.join(", "))
+                }
+                Object::Dict(entries) => {
+                    let inner: Vec<String> = entries
+                        .iter()
+                        .map(|(key, value)| {
+                            format!(
+                                "{}: {}",
+                                self.format_value(*key, depth + 1),
+                                self.format_value(*value, depth + 1)
+                            )
+                        })
+                        .collect();
+                    format!("{{{}}}", inner.join(", "))
+                }
+                Object::Function(_) => "<function>".into(),
+            },
+        }
+    }
+
+    fn collect_gc(&mut self) {
+        let mut roots = self.stack.clone();
+        roots.extend(self.globals.iter().flatten().copied());
+        for frame in &self.frames {
+            roots.extend(frame.locals.iter().copied());
+        }
+        self.heap.collect(&roots);
+        self.allocations = 0;
+    }
+
+    fn current_line(&self) -> u32 {
+        let Some(frame) = self.frames.last() else {
+            return 0;
+        };
+        let ip = frame.ip.saturating_sub(1);
+        self.module
+            .functions
+            .get(frame.function as usize)
+            .and_then(|proto| proto.lines.get(ip).copied())
+            .unwrap_or(0)
+    }
+
+    fn trace(&self) -> Vec<String> {
+        self.frames
+            .iter()
+            .map(|frame| {
+                self.module
+                    .functions
+                    .get(frame.function as usize)
+                    .map(|proto| proto.name.clone())
+                    .unwrap_or_else(|| "?".into())
+            })
+            .collect()
+    }
+
+    fn error(
+        &self,
+        code: &'static str,
+        message_en: impl Into<String>,
+        message_ar: impl Into<String>,
+    ) -> RuntimeError {
+        RuntimeError {
+            code,
+            message_en: message_en.into(),
+            message_ar: message_ar.into(),
+            line: self.current_line(),
+            stack: self.trace(),
+        }
+    }
+
+    fn overflow(&self) -> RuntimeError {
+        self.error("EPP301", "integer overflow", "تجاوز سعة العدد الصحيح")
+    }
+
+    fn type_error(&self, message: &str) -> RuntimeError {
+        self.error("EPP302", message, "خطأ في نوع القيمة")
+    }
+
+    fn index_error(&self) -> RuntimeError {
+        self.error("EPP302", "index out of range", "الفهرس خارج النطاق")
+    }
+}
+
+fn compare_ordering(ordering: std::cmp::Ordering, op: Op) -> bool {
+    match op {
+        Op::Lt => ordering.is_lt(),
+        Op::Le => ordering.is_le(),
+        Op::Gt => ordering.is_gt(),
+        Op::Ge => ordering.is_ge(),
+        _ => unreachable!(),
+    }
+}
+
+fn normalize_index(index: i64, len: usize) -> usize {
+    let index = if index < 0 { len as i64 + index } else { index };
+    if index < 0 || index as usize >= len {
+        usize::MAX
+    } else {
+        index as usize
+    }
+}

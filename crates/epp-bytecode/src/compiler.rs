@@ -203,17 +203,17 @@ impl<'a> Compiler<'a> {
                 branches,
                 else_body,
                 ..
-            } => self.compile_if(branches, else_body.as_ref(), ctx),
-            Stmt::Repeat { count, body, .. } => self.compile_repeat(count, body, ctx),
+            } => self.compile_if(branches, else_body.as_ref(), ctx, top),
+            Stmt::Repeat { count, body, .. } => self.compile_repeat(count, body, ctx, top),
             Stmt::While {
                 condition, body, ..
-            } => self.compile_while(condition, body, ctx),
+            } => self.compile_while(condition, body, ctx, top),
             Stmt::For {
                 name,
                 iterable,
                 body,
                 ..
-            } => self.compile_for(name, iterable, body, ctx),
+            } => self.compile_for(name, iterable, body, ctx, top),
             Stmt::Break { .. } => {
                 if let Some(loop_ctx) = self.loops.last_mut() {
                     let jump = ctx.emit_placeholder(Op::Jump(0));
@@ -234,13 +234,14 @@ impl<'a> Compiler<'a> {
         branches: &[(Expr, Block)],
         else_body: Option<&Block>,
         ctx: &mut FnCtx,
+        top: bool,
     ) {
         let mut end_jumps = Vec::new();
         for (condition, body) in branches {
             self.expr(condition, ctx);
             let next = ctx.emit_placeholder(Op::JumpIfFalse(0));
             for statement in &body.statements {
-                self.statement(statement, ctx, false);
+                self.statement(statement, ctx, top);
             }
             end_jumps.push(ctx.emit_placeholder(Op::Jump(0)));
             let target = ctx.code.len() as u32;
@@ -248,7 +249,7 @@ impl<'a> Compiler<'a> {
         }
         if let Some(body) = else_body {
             for statement in &body.statements {
-                self.statement(statement, ctx, false);
+                self.statement(statement, ctx, top);
             }
         }
         let end = ctx.code.len() as u32;
@@ -257,13 +258,13 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn compile_while(&mut self, condition: &Expr, body: &Block, ctx: &mut FnCtx) {
+    fn compile_while(&mut self, condition: &Expr, body: &Block, ctx: &mut FnCtx, top: bool) {
         let start = ctx.code.len() as u32;
         self.expr(condition, ctx);
         let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
         self.loops.push(LoopCtx::default());
         for statement in &body.statements {
-            self.statement(statement, ctx, false);
+            self.statement(statement, ctx, top);
         }
         let back = ctx.emit_placeholder(Op::Jump(0));
         ctx.patch(back, start);
@@ -278,7 +279,7 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn compile_repeat(&mut self, count: &Expr, body: &Block, ctx: &mut FnCtx) {
+    fn compile_repeat(&mut self, count: &Expr, body: &Block, ctx: &mut FnCtx, top: bool) {
         let counter = self.hidden_local(ctx, "repeat");
         self.expr(count, ctx);
         ctx.emit(Op::SetLocal(counter));
@@ -290,7 +291,7 @@ impl<'a> Compiler<'a> {
         let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
         self.loops.push(LoopCtx::default());
         for statement in &body.statements {
-            self.statement(statement, ctx, false);
+            self.statement(statement, ctx, top);
         }
         let decrement = ctx.code.len() as u32;
         ctx.emit(Op::GetLocal(counter));
@@ -311,10 +312,26 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn compile_for(&mut self, name: &str, iterable: &Expr, body: &Block, ctx: &mut FnCtx) {
+    fn compile_for(
+        &mut self,
+        name: &str,
+        iterable: &Expr,
+        body: &Block,
+        ctx: &mut FnCtx,
+        top: bool,
+    ) {
         let iterator = self.hidden_local(ctx, "iter");
         let index = self.hidden_local(ctx, "index");
-        let variable = ctx.ensure_local(name);
+        let local = if top {
+            None
+        } else {
+            Some(ctx.ensure_local(name))
+        };
+        let global = if top {
+            Some(self.ensure_global(name))
+        } else {
+            None
+        };
         self.expr(iterable, ctx);
         ctx.emit(Op::SetLocal(iterator));
         let zero = ctx.constant(Constant::Int(0));
@@ -322,18 +339,22 @@ impl<'a> Compiler<'a> {
         ctx.emit(Op::SetLocal(index));
         let start = ctx.code.len() as u32;
         let len = ctx.constant(Constant::Str("len".into()));
+        ctx.emit(Op::GetLocal(index));
         ctx.emit(Op::GetLocal(iterator));
         ctx.emit(Op::GetProp(len));
-        ctx.emit(Op::GetLocal(index));
         ctx.emit(Op::Lt);
         let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
         ctx.emit(Op::GetLocal(iterator));
         ctx.emit(Op::GetLocal(index));
         ctx.emit(Op::Index);
-        ctx.emit(Op::SetLocal(variable));
+        if let Some(local) = local {
+            ctx.emit(Op::SetLocal(local));
+        } else if let Some(global) = global {
+            ctx.emit(Op::SetGlobal(global));
+        }
         self.loops.push(LoopCtx::default());
         for statement in &body.statements {
-            self.statement(statement, ctx, false);
+            self.statement(statement, ctx, top);
         }
         let increment = ctx.code.len() as u32;
         ctx.emit(Op::GetLocal(index));

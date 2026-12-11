@@ -1,0 +1,16 @@
+#[derive(Clone, Debug, PartialEq)]
+pub struct RuntimeError {
+    pub code: &'static str,
+    pub message_en: String,
+    pub message_ar: String,
+    pub line: u32,
+    pub stack: Vec<String>,
+}
+
+impl std::fmt::Display for RuntimeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {} (line {})", self.code, self.message_en, self.line)
+    }
+}
+
+impl std::error::Error for RuntimeError {}
