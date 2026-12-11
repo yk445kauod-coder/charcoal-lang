@@ -36,7 +36,7 @@ pub struct Vm {
 impl Vm {
     pub fn new(module: Module, host: Box<dyn Host>) -> Self {
         let globals = vec![None; module.globals.len()];
-        Self {
+        let mut vm = Self {
             module,
             host,
             heap: Heap::new(),
@@ -47,7 +47,25 @@ impl Vm {
             fuel: 10_000_000,
             allocations: 0,
             gc_threshold: 4096,
+        };
+        let main = vm.module.main;
+        let bindings: Vec<(usize, String)> = vm
+            .module
+            .functions
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != main)
+            .map(|(index, proto)| (index, proto.name.clone()))
+            .collect();
+        for (index, name) in bindings {
+            if let Some(global) = vm.module.globals.iter().position(|item| item == &name) {
+                let value = Value::Obj(vm.heap.alloc(Object::Function(FunctionValue {
+                    proto: index as u32,
+                })));
+                vm.globals[global] = Some(value);
+            }
         }
+        vm
     }
 
     pub fn register_native(&mut self, name: &'static str, arity: u8, function: NativeFn) {
@@ -299,6 +317,13 @@ impl Vm {
         match callee {
             Value::Obj(id) => match self.heap.get(id).clone() {
                 Object::Function(function) => {
+                    if self.frames.len() >= 1000 {
+                        return Err(self.error(
+                            "EPP303",
+                            "maximum call depth exceeded; use iteration",
+                            "تم تجاوز الحد الأقصى لعمق الاستدعاء؛ استخدم التكرار",
+                        ));
+                    }
                     let (arity, locals_count) = {
                         let proto = &self.module.functions[function.proto as usize];
                         (proto.arity, proto.locals)
