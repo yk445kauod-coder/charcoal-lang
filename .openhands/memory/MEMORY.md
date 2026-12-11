@@ -26,8 +26,9 @@
 - **CLI and IDE share it:** `charcoal run/check/test` and `/api/run|check` call
   `Project::run_source/check_source`; `LocatedDiagnostic { file,line,column,end_column }`
   is the DTO. Package panel install writes `packages/<name>.coal` and updates the manifest.
-- **Built-in package sources** live in root `packages/` and are embedded with `include_str!`
-  in `crates/charcoal-ide/src/packages.rs`; demo `examples/ide-project` imports `mathx`.
+- **Package catalog** lives in root `packages/` (`catalog.tsv` + 106 `.coal` files, 1,012
+  functions). `charcoal-pkg/build.rs` embeds every source into `OUT_DIR/bundled.rs`; the IDE
+  and CLI both use `charcoal_pkg::PackageManager` (install/remove/search/lockfile).
 - **Studio ports:** Rust API `:12001`, Vite `:12000` with `server.allowedHosts: true`
   (Vite blocks work-host names otherwise). `charcoal-ide <project-root>`.
 - **Active-tab bug fixed:** `openFile` must not depend on `openFiles`; the mount effect
@@ -35,3 +36,21 @@
   dedupe. Diagnostics click opens the diagnostic file first, then positions the editor.
 - `npm run build` in `ide/` succeeds; full `cargo test --workspace`, clippy, fmt, and
   `scripts/m1a-acceptance.sh` pass.
+
+## Packages, frameworks, plugins, standalone Studio (2026-12-11)
+- **`charcoal-pkg`** is the single source of truth: `catalog()`, `PackageManager`, `Manifest`,
+  `Lockfile` (`charcoal.lock`, FNV-1a checksums), `frameworks()`, `plugins()`.
+  `charcoal pkg install <name>` copies `packages/<name>.coal`, updates `[dependencies]`, and
+  rewrites the lockfile. All 106 catalog packages install cleanly.
+- **Frameworks** live in `frameworks/<name>/` (`blank`, `cli`, `web`, `ai`, `robotics`, `game`);
+  `charcoal new <dir> --framework web` installs deps and copies `plugins/format.coal` +
+  `plugins/lint.coal`. `blank` keeps the old `Hello from <project>!` greeting so CLI tests pass.
+- **Plugins** live in `plugins/` (`format`, `lint`, `trace`) and export `<name>_<hook>`;
+  hooks are `on_start`, `on_run`, `on_build`. `charcoal plugin add/remove/run`.
+- **Studio API** exposes `/api/frameworks`, `/api/plugins`, `/api/plugins/add|remove`; the UI has
+  a searchable 106-package panel plus an ecosystem panel (frameworks/plugins tabs).
+- **Standalone Studio:** `crates/charcoal-ide/build.rs` embeds all files from `ide/dist` into
+  the binary and `assets::serve` is the Axum fallback. Run `npm --prefix ide run build` before
+  `cargo build -p charcoal-ide` or the binary has no UI. `charcoal studio --project ...`
+  launches the sibling `charcoal-ide` binary; `scripts/package-studio.sh` builds the archive.
+- **Never add `ide/dist` or `dist/` to git** (15MB/44MB artifacts); both are gitignored.
