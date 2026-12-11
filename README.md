@@ -1,0 +1,86 @@
+# CharCoal
+
+**CharCoal** is a beginner-friendly programming language with a native Rust core, a portable stack-based bytecode VM, and bilingual (English + Arabic) diagnostics.
+
+> لغة برمجة عربية/إنجليزية للمبتدئين، مكتوبة بلغة Rust، بمفسّر أصلي ورسائل أخطاء ثنائية اللغة.
+
+## Status
+
+The **M1a native core** is complete:
+
+- UTF-8 lexer, parser, resolver, bytecode compiler and verifier
+- GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
+- Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`
+- `charcoal run`, `charcoal check` and `charcoal repl`
+- `charcoalc build --bytecode` standalone bundles
+- 20 conformance cases, bilingual diagnostics and fuzz targets
+
+## Quick start
+
+```bash
+cargo build -p charcoal-cli --bins
+
+./target/debug/charcoal run examples/hello.coal
+./target/debug/charcoal check examples/hello.coal
+./target/debug/charcoal repl
+```
+
+Build a standalone executable:
+
+```bash
+./target/debug/charcoalc build --bytecode examples/hello.coal -o /tmp/hello
+/tmp/hello
+```
+
+## Example
+
+```text
+show "Hello, CharCoal!"
+
+func add a b:
+  return a + b
+
+show add 2 3
+```
+
+Source files use the `.coal` extension.
+
+## Diagnostics
+
+| Code | Meaning |
+| --- | --- |
+| `CHC001` | Lexer error: invalid token, indentation, or unterminated string |
+| `CHC002` | Parser error: expected token or malformed statement |
+| `CHC003` | Unknown name |
+| `CHC201`–`CHC204` | Resolver / compiler errors |
+| `CHC301` | Arithmetic error, overflow, division by zero, or fuel exhaustion |
+| `CHC302` | Type mismatch or wrong arity |
+| `CHC303` | Call-depth limit |
+| `CHC304` | Index or key out of range |
+
+Every runtime diagnostic includes both English and Arabic text.
+
+## Workspace
+
+| Crate | Role |
+| --- | --- |
+| `charcoal-syntax` | Source maps, tokens, lexer, AST, parser, diagnostics |
+| `charcoal-semantic` | Name resolution |
+| `charcoal-bytecode` | Bytecode model, compiler, verifier and serialization |
+| `charcoal-vm` | Heap, GC, call frames and bytecode execution |
+| `charcoal-std` | Native standard-library functions |
+| `charcoal-runtime` | Host facade (`compile_source`, `run_source`, `run_module`) |
+| `charcoal-cli` | `charcoal` and `charcoalc` binaries |
+| `charcoal-conformance` | Conformance-case loader and runner |
+
+## Verification
+
+```bash
+bash scripts/m1a-acceptance.sh
+```
+
+This runs formatting checks, clippy, all workspace tests, the conformance suite and the hello-world example.
+
+## License
+
+MIT OR Apache-2.0.

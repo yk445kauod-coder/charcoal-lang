@@ -7,3 +7,5 @@
 - Parser quirks fixed in M1a: top-level control-flow bodies must be compiled with `top=true` (otherwise assignments become locals); `for` emits `index < iter.len` in that order; `xs[1]` is an index only when `[` is adjacent to the previous token (so `len [1,2]` is a call); `abs -4` is parsed as a call argument when `-` is adjacent to the number.
 - `charcoal-cli` integration tests run with cwd `crates/charcoal-cli`, so `crates/charcoal-cli/examples/hello.coal` mirrors root `examples/hello.coal`.
 - Runtime diagnostics: CHC003 unknown name, CHC301 arithmetic/overflow/fuel, CHC302 type/arity, CHC303 call depth, CHC304 index/key. All runtime errors carry English + Arabic text.
+
+- GitHub: private repo `yk445kauod-coder/charcoal` at https://github.com/yk445kauod-coder/charcoal (created 2026-12-11). Remote `origin` is clean, no token stored.
