@@ -1,0 +1,36 @@
+(* E++ 3.0 grammar, M1a.
+   Later productions are reserved: class, inherit, async, await, use, try, catch.
+   Whitespace is significant: blocks use INDENT/DEDENT, statements end with NEWLINE. *)
+
+program    := statement*
+statement  := assignment | show_stmt | if_stmt | repeat_stmt | while_stmt
+            | for_stmt | func_decl | return_stmt | break_stmt | continue_stmt
+            | input_stmt | expr_stmt
+assignment := IDENT "=" expr
+show_stmt  := "show" expr
+input_stmt := "input" IDENT
+if_stmt    := "if" expr ":" block ("elif" expr ":" block)* ("else" ":" block)?
+repeat_stmt:= "repeat" expr ":" block
+while_stmt := "while" expr ":" block
+for_stmt   := "for" IDENT "in" expr ":" block
+func_decl  := "func" IDENT IDENT* ":" block
+return_stmt:= "return" expr?
+block      := NEWLINE INDENT statement+ DEDENT | statement
+
+expr       := logic
+logic      := comparison (("and" | "or") comparison)*
+comparison := sum (("==" | "!=" | "<" | "<=" | ">" | ">=") sum)*
+sum        := product (("+" | "-") product)*
+product    := unary (("*" | "/" | "//" | "%") unary)*
+unary      := ("-" | "not") unary | power
+power      := postfix ("**" unary)?
+postfix    := atom ("." IDENT | "[" expr "]" | "(" expr* ")")*
+atom       := INT | FLOAT | STRING | IDENT | "true" | "false" | "null"
+            | "(" expr ")" | "[" (expr ("," expr)*)? "]"
+            | "{" (expr ":" expr ("," expr ":" expr)*)? "}"
+
+(* Reserved M1b and later. *)
+class_decl := "class" IDENT ("inherit" IDENT)? ":" block
+use_stmt   := "use" IDENT ("." IDENT)*
+async_func := "async" func_decl
+try_stmt   := "try" ":" block "catch" IDENT? ":" block
