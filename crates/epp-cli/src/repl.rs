@@ -1,0 +1,74 @@
+use std::io::{self, Write};
+
+use epp_runtime::run_source;
+
+pub fn start() {
+    let stdin = io::stdin();
+    let mut buffer = String::new();
+    let mut collecting = false;
+    loop {
+        print!("{}", if collecting { "... " } else { ">>> " });
+        if io::stdout().flush().is_err() {
+            return;
+        }
+        let mut line = String::new();
+        match stdin.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(error) => {
+                eprintln!("{error}");
+                break;
+            }
+        }
+        if !collecting && line.trim() == "exit" {
+            break;
+        }
+        if collecting {
+            buffer.push_str(&line);
+            if line.trim().is_empty() {
+                evaluate(&buffer);
+                buffer.clear();
+                collecting = false;
+            }
+            continue;
+        }
+        if line.trim_end().ends_with(':') {
+            buffer.push_str(&line);
+            collecting = true;
+            continue;
+        }
+        evaluate(&line);
+    }
+    if !buffer.trim().is_empty() {
+        evaluate(&buffer);
+    }
+}
+
+fn evaluate(source: &str) {
+    match run_source(source, "<repl>") {
+        Ok(result) => {
+            print!("{}", result.output);
+            if !matches!(result.value, epp_vm::Value::Null) {
+                println!("{}", format_value(result.value));
+            }
+        }
+        Err(diagnostics) => {
+            for diagnostic in diagnostics {
+                eprintln!(
+                    "{}: {} / {}",
+                    diagnostic.code, diagnostic.message_en, diagnostic.message_ar
+                );
+            }
+        }
+    }
+}
+
+fn format_value(value: epp_vm::Value) -> String {
+    match value {
+        epp_vm::Value::Null => "null".into(),
+        epp_vm::Value::Bool(value) => value.to_string(),
+        epp_vm::Value::Int(value) => value.to_string(),
+        epp_vm::Value::Float(value) => value.to_string(),
+        epp_vm::Value::Obj(_) => "<object>".into(),
+    }
+}

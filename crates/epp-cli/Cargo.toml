@@ -7,8 +7,11 @@ license.workspace = true
 
 [dependencies]
 epp-runtime = { path = "../epp-runtime" }
+epp-syntax = { path = "../epp-syntax" }
+epp-vm = { path = "../epp-vm" }
 epp-bytecode = { path = "../epp-bytecode" }
 clap.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 assert_cmd.workspace = true
