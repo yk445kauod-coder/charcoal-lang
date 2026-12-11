@@ -188,6 +188,14 @@ impl<'a> Compiler<'a> {
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
         ctx.declare_local("me");
         for param in params {
+            if param == "me" {
+                self.diagnostics.push(Diagnostic::error(
+                    "CHC201",
+                    "method parameter cannot be named 'me'",
+                    "لا يمكن تسمية معامل الدالة 'me'",
+                    span,
+                ));
+            }
             ctx.declare_local(param);
         }
         if params.len() > 255 {

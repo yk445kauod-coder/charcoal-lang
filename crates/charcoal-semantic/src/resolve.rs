@@ -117,6 +117,14 @@ impl Resolver {
                     }
                     let mut seen = HashSet::new();
                     for param in params {
+                        if param == "me" {
+                            self.error(
+                                "CHC201",
+                                "method parameter cannot be named 'me'",
+                                "لا يمكن تسمية معامل الدالة 'me'",
+                                *span,
+                            );
+                        }
                         if !seen.insert(param) {
                             self.error(
                                 "CHC201",

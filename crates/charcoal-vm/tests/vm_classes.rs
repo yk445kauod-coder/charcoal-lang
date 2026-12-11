@@ -39,3 +39,11 @@ fn missing_method_is_charcoal304() {
     let (_, value) = run(src);
     assert_eq!(value.unwrap_err().code, "CHC304");
 }
+
+#[test]
+fn inherited_init_and_explicit_init_return() {
+    let src = "class Base:\n  func init name:\n    me.name = name\n    return 99\nclass Child inherit Base:\n  func label:\n    return me.name\nc = Child(\"Zed\")\nshow c.label()\n";
+    let (out, value) = run(src);
+    assert!(value.is_ok(), "{value:?}");
+    assert_eq!(out, "Zed\n");
+}

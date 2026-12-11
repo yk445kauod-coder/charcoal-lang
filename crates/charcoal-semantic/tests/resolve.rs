@@ -40,3 +40,9 @@ fn rejects_non_function_class_members() {
     let out = resolve(&parse_src("class A:\n  show 1\n"));
     assert!(out.diagnostics.iter().any(|d| d.code == "CHC204"));
 }
+
+#[test]
+fn rejects_me_as_method_parameter() {
+    let out = resolve(&parse_src("class A:\n  func f me:\n    return me\n"));
+    assert!(out.diagnostics.iter().any(|d| d.code == "CHC201"));
+}
