@@ -116,8 +116,11 @@ impl PackageManager {
 
     pub fn update_lock(&self) -> Result<Lockfile, PackageError> {
         let mut lockfile = Lockfile::default();
+        let packages = self.root.join("packages");
+        fs::create_dir_all(&packages)?;
         for (name, version) in &self.manifest.dependencies {
             if let Some(text) = source(name) {
+                fs::write(packages.join(format!("{name}.coal")), text)?;
                 lockfile.packages.insert(
                     name.clone(),
                     LockEntry {
