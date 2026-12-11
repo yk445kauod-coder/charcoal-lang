@@ -1,12 +1,18 @@
-# CharCoal 3.0 Semantics (M1a)
+# CharCoal 3.0 Semantics (M1b)
 
-This document is normative for M1a. The design document is the authority for
+This document is normative for M1b. The design document is the authority for
 anything not fixed here; `spec/decisions.md` records resolved choices.
+
+Keywords are accepted in English or Arabic (`show`/`أظهر`, `func`/`دالة`,
+`class`/`فئة`, `return`/`أرجع`). The lexer maps both spellings to the same token;
+semantics are identical regardless of the spelling used.
 
 ## Values
 
-CharCoal has seven value kinds: null, boolean, integer, float, string, list, and
-dictionary. Functions are first-class values but are not printed as data.
+CharCoal has seven primitive value kinds: null, boolean, integer, float, string,
+list, and dictionary. Functions are first-class values but are not printed as
+data. M1b adds class, instance, and bound-method objects; they compare by
+identity.
 
 - Integers are signed 64-bit. Arithmetic is checked; overflow is `CHC301`.
 - Floats are IEEE-754 binary64. `1 / 0` is `CHC301`; float overflow follows

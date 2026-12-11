@@ -60,6 +60,23 @@ p.greet()
 Classes support single inheritance with `inherit`; a subclass method overrides the
 base method of the same name.
 
+Arabic keyword aliases are accepted, so the same class can be written as:
+
+```text
+فئة شخص:
+  دالة أنشئ اسم:
+    أنا.اسم = اسم
+
+  دالة رحب:
+    أظهر "أهلاً " + أنا.اسم
+
+ش = شخص("علي")
+ش.رحب()
+```
+
+`أنا` is an alias for `me`, and `أنشئ` is an alias for `init`. English and Arabic
+keywords can be mixed in the same file.
+
 Source files use the `.coal` extension.
 
 ## Diagnostics

@@ -1,5 +1,6 @@
 (* CharCoal 3.0 grammar, M1b.
-   Whitespace is significant: blocks use INDENT/DEDENT, statements end with NEWLINE. *)
+   Whitespace is significant: blocks use INDENT/DEDENT, statements end with NEWLINE.
+   Keywords accept Arabic aliases: فئة/دالة/أرجع/إذا/طالما/لكل/في/أظهر/اقرأ/صح/خطأ/عدم/و/أو/ليس/يرث. *)
 
 program    := statement*
 statement  := assignment | show_stmt | if_stmt | repeat_stmt | while_stmt
