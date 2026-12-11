@@ -1,3 +1,5 @@
+use crate::value::Value;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuntimeError {
     pub code: &'static str,
@@ -5,6 +7,7 @@ pub struct RuntimeError {
     pub message_ar: String,
     pub line: u32,
     pub stack: Vec<String>,
+    pub payload: Option<Value>,
 }
 
 impl std::fmt::Display for RuntimeError {

@@ -17,6 +17,12 @@ pub struct RunResult {
 }
 
 #[derive(Debug)]
+pub struct RunFailure {
+    pub output: String,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Debug)]
 pub struct CheckResult {
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -56,17 +62,29 @@ pub fn compile_source(
 }
 
 pub fn run_module(module: charcoal_bytecode::Module) -> Result<RunResult, Vec<Diagnostic>> {
+    run_module_capture(module).map_err(|failure| failure.diagnostics)
+}
+
+pub fn run_module_capture(module: charcoal_bytecode::Module) -> Result<RunResult, RunFailure> {
     run_module_with_source(module, None)
 }
 
 pub fn run_source(source: &str, name: &str) -> Result<RunResult, Vec<Diagnostic>> {
-    run_module_with_source(compile_source(source, name)?, Some(source))
+    run_source_capture(source, name).map_err(|failure| failure.diagnostics)
+}
+
+pub fn run_source_capture(source: &str, name: &str) -> Result<RunResult, RunFailure> {
+    let module = compile_source(source, name).map_err(|diagnostics| RunFailure {
+        output: String::new(),
+        diagnostics,
+    })?;
+    run_module_with_source(module, Some(source))
 }
 
 fn run_module_with_source(
     module: charcoal_bytecode::Module,
     source: Option<&str>,
-) -> Result<RunResult, Vec<Diagnostic>> {
+) -> Result<RunResult, RunFailure> {
     let host = CaptureHost::default();
     let capture = host.clone();
     let mut vm = Vm::new(module, Box::new(host));
@@ -76,7 +94,10 @@ fn run_module_with_source(
             output: capture.out.borrow().clone(),
             value,
         }),
-        Err(error) => Err(vec![runtime_diagnostic(error, source)]),
+        Err(error) => Err(RunFailure {
+            output: capture.out.borrow().clone(),
+            diagnostics: vec![runtime_diagnostic(error, source)],
+        }),
     }
 }
 

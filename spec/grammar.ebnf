@@ -6,11 +6,13 @@
 program    := (statement | ";")*
 statement  := assignment | show_stmt | if_stmt | repeat_stmt | while_stmt
             | for_stmt | func_decl | class_decl | return_stmt | break_stmt
-            | continue_stmt | input_stmt | expr_stmt
+            | continue_stmt | input_stmt | try_stmt | throw_stmt | expr_stmt
 assignment := IDENT "=" expr
             | ("set" | "let") IDENT ("to" | "be" | "=")? expr
 show_stmt  := "show" expr
 input_stmt := "input" IDENT
+try_stmt   := "try" block "catch" IDENT? block
+throw_stmt := ("throw" | "raise") expr
 if_stmt    := "if" expr ["then"] block
               (("elif" | ("else" | "otherwise") "if") expr ["then"] block)*
               (("else" | "otherwise") block)?
@@ -44,4 +46,3 @@ atom       := INT | FLOAT | STRING | IDENT | "true" | "false" | "null"
 (* Reserved for later milestones. *)
 use_stmt   := "use" IDENT ("." IDENT)*
 async_func := "async" func_decl
-try_stmt   := "try" ":" block "catch" IDENT? ":" block

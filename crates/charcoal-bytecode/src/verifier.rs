@@ -99,11 +99,19 @@ fn verify_function(module: &Module, function: &FunctionProto) -> Result<(), Vec<
                     return fail("stack underflow");
                 }
             }
-            Op::Jump(target) => {
+            Op::Jump(target) | Op::TryBegin(target) => {
                 if target as usize >= function.code.len() {
                     return fail("jump target out of range");
                 }
             }
+            Op::TryEnd => {}
+            Op::Throw => {
+                if stack == 0 {
+                    return fail("stack underflow");
+                }
+                stack -= 1;
+            }
+            Op::CatchValue => stack += 1,
             Op::JumpIfFalse(target) | Op::JumpIfTrue(target) => {
                 if target as usize >= function.code.len() {
                     return fail("jump target out of range");

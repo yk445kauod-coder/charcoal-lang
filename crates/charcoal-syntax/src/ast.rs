@@ -69,6 +69,16 @@ pub enum Stmt {
         name: String,
         span: Span,
     },
+    Try {
+        body: Block,
+        catch_name: Option<String>,
+        catch_body: Block,
+        span: Span,
+    },
+    Throw {
+        value: Expr,
+        span: Span,
+    },
     Expr {
         expr: Expr,
         span: Span,

@@ -160,3 +160,32 @@ fn test_command_fails_on_assertion() {
         .stdout(predicate::str::contains("0 passed; 1 failed"))
         .stderr(predicate::str::contains("CHC306"));
 }
+
+#[test]
+fn runtime_error_preserves_output_written_before_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("before.coal");
+    std::fs::write(&file, "show \"before\"\nshow 1 / 0\n").unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .code(1)
+        .stdout("before\n")
+        .stderr(predicate::str::contains("CHC301"));
+}
+
+#[test]
+fn try_catch_recovers_from_runtime_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("try.coal");
+    std::fs::write(
+        &file,
+        "try {\n  show 1 / 0\n} catch err {\n  show \"caught: \" + err\n}\nshow \"done\"\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .success()
+        .stdout("caught: CHC301: division by zero\ndone\n");
+}

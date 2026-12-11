@@ -56,13 +56,14 @@ pub fn run_bundle_if_present() -> Option<i32> {
             return Some(1);
         }
     };
-    match charcoal_runtime::run_module(module) {
+    match charcoal_runtime::run_module_capture(module) {
         Ok(result) => {
             print!("{}", result.output);
             Some(0)
         }
-        Err(diagnostics) => {
-            print_bundle_diagnostics(&diagnostics);
+        Err(failure) => {
+            print!("{}", failure.output);
+            print_bundle_diagnostics(&failure.diagnostics);
             Some(1)
         }
     }

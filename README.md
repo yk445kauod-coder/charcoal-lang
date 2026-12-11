@@ -9,13 +9,14 @@ The **M1a native core** and **M1b classes** are complete:
 - UTF-8 lexer, parser, resolver, bytecode compiler and verifier
 - GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
 - Classes, instances, `me`, `init` and single inheritance
+- `try`/`catch` exception handling with `throw`/`raise`
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
 - Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`, `assert`, `assert_eq`
 - `charcoal new`, `run`, `check`, `build`, `test` and `repl`
 - `charcoal.toml` projects with a configurable entry file
 - Standalone executables and portable `.coalc` bytecode files
 - Code-frame diagnostics with line/column, Arabic text, hints and runtime stack traces
-- 27 conformance cases, bilingual diagnostics and fuzz targets
+- 30 conformance cases, bilingual diagnostics and fuzz targets
 
 ## Quick start
 
@@ -72,6 +73,28 @@ charcoal test hello
 Use `assert(condition)` and `assert_eq(left, right)` in test files. A failed
 assertion is `CHC306`; the runner prints the source frame, then a summary such
 as `2 passed; 1 failed`, and exits `1` if anything failed.
+
+## Catching errors
+
+Runtime errors and explicit `throw` values can be caught. A caught runtime error
+arrives as a readable string such as `CHC301: division by zero`.
+
+```text
+try {
+  show 1 / 0
+} catch err {
+  show "caught: " + err
+}
+
+try {
+  throw "something went wrong"
+} catch {
+  show "recovered"
+}
+```
+
+`raise` is an alias for `throw`. A `return`, `break` or `continue` inside a
+`try` block cleans up its handler correctly.
 
 ## Example
 
@@ -203,6 +226,7 @@ Source files use the `.coal` extension.
 | `CHC304` | Index or key out of range |
 | `CHC305` | Invalid regular expression |
 | `CHC306` | Assertion failed |
+| `CHC307` | Uncaught `throw` / `raise` value |
 
 Every diagnostic includes English and Arabic text. The CLI prints a Rust-style
 code frame with the source line and caret:

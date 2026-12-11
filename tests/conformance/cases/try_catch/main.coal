@@ -1,0 +1,56 @@
+try {
+  show 1 / 0
+} catch err {
+  show "caught: " + err
+}
+
+try {
+  throw "boom"
+} catch err {
+  show err
+}
+
+func boom {
+  throw "deep"
+}
+
+func divide {
+  return 1 / 0
+}
+
+try {
+  boom()
+} catch err {
+  show err
+}
+
+try {
+  divide()
+} catch err {
+  show err
+}
+
+try {
+  throw 42
+} catch err {
+  show err
+}
+
+try {
+  throw "no var"
+} catch {
+  show "caught without variable"
+}
+
+try {
+  try {
+    throw "inner"
+  } catch e {
+    show "inner " + e
+    throw "outer"
+  }
+} catch e {
+  show "outer " + e
+}
+
+show "done"

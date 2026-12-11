@@ -78,6 +78,7 @@ struct Compiler<'a> {
     loops: Vec<LoopCtx>,
     next_hidden: usize,
     line_starts: Option<Vec<u32>>,
+    try_depth: usize,
 }
 
 impl<'a> Compiler<'a> {
@@ -128,6 +129,7 @@ impl<'a> Compiler<'a> {
             loops: Vec::new(),
             next_hidden: 0,
             line_starts,
+            try_depth: 0,
         }
     }
 
@@ -178,10 +180,8 @@ impl<'a> Compiler<'a> {
         for statement in &statements {
             self.statement(statement, &mut ctx, true);
         }
-        if !matches!(ctx.code.last(), Some(Op::Return)) {
-            ctx.emit(Op::Null);
-            ctx.emit(Op::Return);
-        }
+        ctx.emit(Op::Null);
+        ctx.emit(Op::Return);
         ctx.finish()
     }
 
@@ -207,10 +207,8 @@ impl<'a> Compiler<'a> {
         for statement in &body.statements {
             self.statement(statement, &mut ctx, false);
         }
-        if !matches!(ctx.code.last(), Some(Op::Return)) {
-            ctx.emit(Op::Null);
-            ctx.emit(Op::Return);
-        }
+        ctx.emit(Op::Null);
+        ctx.emit(Op::Return);
         ctx.finish()
     }
 
@@ -246,10 +244,8 @@ impl<'a> Compiler<'a> {
         for statement in &body.statements {
             self.statement(statement, &mut ctx, false);
         }
-        if !matches!(ctx.code.last(), Some(Op::Return)) {
-            ctx.emit(Op::Null);
-            ctx.emit(Op::Return);
-        }
+        ctx.emit(Op::Null);
+        ctx.emit(Op::Return);
         ctx.finish()
     }
 
@@ -390,16 +386,34 @@ impl<'a> Compiler<'a> {
                 ..
             } => self.compile_for(name, iterable, body, ctx, top),
             Stmt::Break { .. } => {
+                let try_depth = self.try_depth;
                 if let Some(loop_ctx) = self.loops.last_mut() {
+                    for _ in loop_ctx.try_depth..try_depth {
+                        ctx.emit(Op::TryEnd);
+                    }
                     let jump = ctx.emit_placeholder(Op::Jump(0));
                     loop_ctx.breaks.push(jump);
                 }
             }
             Stmt::Continue { .. } => {
+                let try_depth = self.try_depth;
                 if let Some(loop_ctx) = self.loops.last_mut() {
+                    for _ in loop_ctx.try_depth..try_depth {
+                        ctx.emit(Op::TryEnd);
+                    }
                     let jump = ctx.emit_placeholder(Op::Jump(0));
                     loop_ctx.continues.push(jump);
                 }
+            }
+            Stmt::Try {
+                body,
+                catch_name,
+                catch_body,
+                ..
+            } => self.compile_try(body, catch_name, catch_body, ctx, top),
+            Stmt::Throw { value, .. } => {
+                self.expr(value, ctx);
+                ctx.emit(Op::Throw);
             }
         }
     }
@@ -437,7 +451,10 @@ impl<'a> Compiler<'a> {
         let start = ctx.code.len() as u32;
         self.expr(condition, ctx);
         let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
-        self.loops.push(LoopCtx::default());
+        self.loops.push(LoopCtx {
+            try_depth: self.try_depth,
+            ..LoopCtx::default()
+        });
         for statement in &body.statements {
             self.statement(statement, ctx, top);
         }
@@ -464,7 +481,10 @@ impl<'a> Compiler<'a> {
         ctx.emit(Op::Const(zero));
         ctx.emit(Op::Gt);
         let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
-        self.loops.push(LoopCtx::default());
+        self.loops.push(LoopCtx {
+            try_depth: self.try_depth,
+            ..LoopCtx::default()
+        });
         for statement in &body.statements {
             self.statement(statement, ctx, top);
         }
@@ -527,7 +547,10 @@ impl<'a> Compiler<'a> {
         } else if let Some(global) = global {
             ctx.emit(Op::SetGlobal(global));
         }
-        self.loops.push(LoopCtx::default());
+        self.loops.push(LoopCtx {
+            try_depth: self.try_depth,
+            ..LoopCtx::default()
+        });
         for statement in &body.statements {
             self.statement(statement, ctx, top);
         }
@@ -548,6 +571,38 @@ impl<'a> Compiler<'a> {
         for jump in loop_ctx.breaks {
             ctx.patch(jump, end);
         }
+    }
+
+    fn compile_try(
+        &mut self,
+        body: &Block,
+        catch_name: &Option<String>,
+        catch_body: &Block,
+        ctx: &mut FnCtx,
+        top: bool,
+    ) {
+        let begin = ctx.emit_placeholder(Op::TryBegin(0));
+        self.try_depth += 1;
+        for statement in &body.statements {
+            self.statement(statement, ctx, top);
+        }
+        self.try_depth -= 1;
+        ctx.emit(Op::TryEnd);
+        let skip = ctx.emit_placeholder(Op::Jump(0));
+        let catch_target = ctx.code.len() as u32;
+        ctx.patch(begin, catch_target);
+        ctx.emit(Op::CatchValue);
+        if let Some(name) = catch_name {
+            let slot = ctx.declare_local(name);
+            ctx.emit(Op::SetLocal(slot));
+        } else {
+            ctx.emit(Op::Pop);
+        }
+        for statement in &catch_body.statements {
+            self.statement(statement, ctx, top);
+        }
+        let end = ctx.code.len() as u32;
+        ctx.patch(skip, end);
     }
 
     fn hidden_local(&mut self, ctx: &mut FnCtx, prefix: &str) -> u16 {
@@ -703,6 +758,8 @@ fn statement_span(statement: &Stmt) -> Span {
         | Stmt::Break { span }
         | Stmt::Continue { span }
         | Stmt::Input { span, .. }
+        | Stmt::Try { span, .. }
+        | Stmt::Throw { span, .. }
         | Stmt::Expr { span, .. } => *span,
     }
 }
@@ -711,6 +768,7 @@ fn statement_span(statement: &Stmt) -> Span {
 struct LoopCtx {
     breaks: Vec<usize>,
     continues: Vec<usize>,
+    try_depth: usize,
 }
 
 struct FnCtx {
@@ -750,6 +808,7 @@ impl FnCtx {
     fn patch(&mut self, index: usize, target: u32) {
         self.code[index] = match self.code[index] {
             Op::Jump(_) => Op::Jump(target),
+            Op::TryBegin(_) => Op::TryBegin(target),
             Op::JumpIfFalse(_) => Op::JumpIfFalse(target),
             Op::JumpIfTrue(_) => Op::JumpIfTrue(target),
             _ => self.code[index],

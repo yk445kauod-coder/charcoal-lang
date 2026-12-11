@@ -67,6 +67,17 @@ impl Parser {
         if self.eat_kw(Keyword::If) {
             return Some(self.parse_if());
         }
+        if self.eat_kw(Keyword::Try) {
+            return Some(self.parse_try());
+        }
+        if self.eat_kw(Keyword::Throw) {
+            let start = self.previous_span().start;
+            let value = self.parse_expression();
+            return Some(Stmt::Throw {
+                value,
+                span: self.span_from(start),
+            });
+        }
         if self.eat_kw(Keyword::Repeat) {
             let start = self.previous_span().start;
             let count = self.parse_expression();
@@ -215,6 +226,42 @@ impl Parser {
             expr,
             span: self.span_from(start),
         })
+    }
+
+    fn parse_try(&mut self) -> Stmt {
+        let start = self.previous_span().start;
+        let body = self.parse_block();
+        self.skip_newlines();
+        let (catch_name, catch_body) = if self.eat_kw(Keyword::Catch) {
+            let name = match self.peek().kind.clone() {
+                TokenKind::Ident(name) => {
+                    self.advance();
+                    Some(name)
+                }
+                _ => None,
+            };
+            (name, self.parse_block())
+        } else {
+            let span = self.peek().span;
+            self.diagnostics.push(Diagnostic::error(
+                "CHC002",
+                "expected 'catch' after try block",
+                "متوقع catch بعد كتلة try",
+                span,
+            ));
+            (
+                None,
+                Block {
+                    statements: Vec::new(),
+                },
+            )
+        };
+        Stmt::Try {
+            body,
+            catch_name,
+            catch_body,
+            span: self.span_from(start),
+        }
     }
 
     fn parse_if(&mut self) -> Stmt {

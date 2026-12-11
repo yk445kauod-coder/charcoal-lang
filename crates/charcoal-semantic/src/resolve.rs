@@ -178,7 +178,17 @@ impl Resolver {
                     );
                 }
             }
-            Stmt::Assign { .. } | Stmt::Show { .. } | Stmt::Input { .. } | Stmt::Expr { .. } => {}
+            Stmt::Try {
+                body, catch_body, ..
+            } => {
+                self.block(&body.statements);
+                self.block(&catch_body.statements);
+            }
+            Stmt::Assign { .. }
+            | Stmt::Show { .. }
+            | Stmt::Input { .. }
+            | Stmt::Throw { .. }
+            | Stmt::Expr { .. } => {}
         }
     }
 

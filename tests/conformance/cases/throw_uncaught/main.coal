@@ -1,0 +1,3 @@
+show "before"
+throw "oops"
+show "after"

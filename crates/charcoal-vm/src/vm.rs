@@ -33,6 +33,20 @@ pub struct Vm {
     fuel: u64,
     allocations: usize,
     gc_threshold: usize,
+    handlers: Vec<Handler>,
+    exception: Option<Value>,
+}
+
+#[derive(Clone, Copy)]
+struct Handler {
+    frame_index: usize,
+    catch_ip: u32,
+    stack_len: usize,
+}
+
+enum Flow {
+    Continue,
+    Return(Value),
 }
 
 impl Vm {
@@ -49,6 +63,8 @@ impl Vm {
             fuel: 10_000_000,
             allocations: 0,
             gc_threshold: 4096,
+            handlers: Vec::new(),
+            exception: None,
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm
@@ -154,11 +170,15 @@ impl Vm {
         });
         loop {
             if self.fuel == 0 {
-                return Err(self.error(
+                let error = self.error(
                     "CHC301",
                     "execution fuel exhausted",
                     "تم استهلاك وقود التنفيذ",
-                ));
+                );
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return Err(error);
             }
             self.fuel -= 1;
             if self.allocations >= self.gc_threshold {
@@ -177,240 +197,313 @@ impl Vm {
             }
             let op = self.module.functions[function as usize].code[ip];
             self.frames[frame_index].ip += 1;
-            match op {
-                Op::Const(index) => {
-                    let value = self.constant_value(function, index)?;
-                    self.stack.push(value);
-                }
-                Op::Null => self.stack.push(Value::Null),
-                Op::True => self.stack.push(Value::Bool(true)),
-                Op::False => self.stack.push(Value::Bool(false)),
-                Op::GetLocal(index) => {
-                    let value = self
-                        .frames
-                        .last()
-                        .and_then(|frame| frame.locals.get(index as usize).copied());
-                    let Some(value) = value else {
-                        return Err(self.error(
-                            "CHC302",
-                            "local index out of range",
-                            "فهرس متغير محلي غير صالح",
-                        ));
-                    };
-                    self.stack.push(value);
-                }
-                Op::SetLocal(index) => {
-                    let value = self.pop()?;
-                    let len = self.frames.last().map_or(0, |frame| frame.locals.len());
-                    if index as usize >= len {
-                        return Err(self.error(
-                            "CHC302",
-                            "local index out of range",
-                            "فهرس متغير محلي غير صالح",
-                        ));
+            match self.execute_op(op, function) {
+                Ok(Flow::Continue) => {}
+                Ok(Flow::Return(value)) => return Ok(value),
+                Err(error) => {
+                    if self.handle_exception(&error) {
+                        continue;
                     }
-                    let frame = self.frames.last_mut().expect("frame");
-                    frame.locals[index as usize] = value;
-                }
-                Op::GetGlobal(index) => {
-                    let value = self.globals.get(index as usize).copied().flatten();
-                    let Some(value) = value else {
-                        return Err(self.error("CHC003", "undefined name", "اسم غير معرّف"));
-                    };
-                    self.stack.push(value);
-                }
-                Op::SetGlobal(index) => {
-                    let value = self.pop()?;
-                    let len = self.globals.len();
-                    if index as usize >= len {
-                        return Err(self.error(
-                            "CHC302",
-                            "global index out of range",
-                            "فهرس متغير عام غير صالح",
-                        ));
-                    }
-                    self.globals[index as usize] = Some(value);
-                }
-                Op::Pop => {
-                    self.pop()?;
-                }
-                Op::Dup => {
-                    let value = self.stack.last().copied();
-                    let Some(value) = value else {
-                        return Err(self.error("CHC302", "stack underflow", "نقص في المكدس"));
-                    };
-                    self.stack.push(value);
-                }
-                Op::Add
-                | Op::Sub
-                | Op::Mul
-                | Op::Div
-                | Op::FloorDiv
-                | Op::Mod
-                | Op::Pow
-                | Op::Eq
-                | Op::Ne
-                | Op::Lt
-                | Op::Le
-                | Op::Gt
-                | Op::Ge => self.binary(op)?,
-                Op::Neg => {
-                    let value = self.pop()?;
-                    self.stack.push(self.neg(value)?);
-                }
-                Op::Not => {
-                    let value = self.pop()?;
-                    self.stack.push(Value::Bool(!self.truthy(value)));
-                }
-                Op::Jump(target) => {
-                    self.frames.last_mut().expect("frame").ip = target as usize;
-                }
-                Op::JumpIfFalse(target) => {
-                    let value = self.pop()?;
-                    if !self.truthy(value) {
-                        self.frames.last_mut().expect("frame").ip = target as usize;
-                    }
-                }
-                Op::JumpIfTrue(target) => {
-                    let value = self.pop()?;
-                    if self.truthy(value) {
-                        self.frames.last_mut().expect("frame").ip = target as usize;
-                    }
-                }
-                Op::MakeFunction(index) => {
-                    let value =
-                        Value::Obj(self.alloc(Object::Function(FunctionValue { proto: index })));
-                    self.stack.push(value);
-                }
-                Op::MakeClass(name, count) => {
-                    let class_name = self.prop_name(function, name)?;
-                    let method_count = count as usize;
-                    let needed = 1 + method_count * 2;
-                    if self.stack.len() < needed {
-                        return Err(self.error(
-                            "CHC302",
-                            "not enough values for class",
-                            "قيم غير كافية لإنشاء الفئة",
-                        ));
-                    }
-                    let mut methods = Vec::with_capacity(method_count);
-                    let values = self.stack.split_off(self.stack.len() - method_count * 2);
-                    let mut iter = values.into_iter();
-                    while let (Some(name_value), Some(method)) = (iter.next(), iter.next()) {
-                        let Value::Obj(name_id) = name_value else {
-                            return Err(self.type_error("method name must be a string"));
-                        };
-                        let name = match self.heap.get(name_id) {
-                            Object::Str(name) => name.clone(),
-                            _ => return Err(self.type_error("method name must be a string")),
-                        };
-                        methods.push((name, method));
-                    }
-                    let base = self.pop()?;
-                    let base = match base {
-                        Value::Null => None,
-                        Value::Obj(id) => match self.heap.get(id) {
-                            Object::Class(_) => Some(id),
-                            _ => return Err(self.type_error("base must be a class")),
-                        },
-                        _ => return Err(self.type_error("base must be a class")),
-                    };
-                    let value = Value::Obj(self.alloc(Object::Class(ClassValue {
-                        name: class_name,
-                        base,
-                        methods,
-                    })));
-                    self.stack.push(value);
-                }
-                Op::Call(argc) => {
-                    let count = argc as usize;
-                    if self.stack.len() < count + 1 {
-                        return Err(self.error(
-                            "CHC302",
-                            "not enough values for call",
-                            "قيم غير كافية للاستدعاء",
-                        ));
-                    }
-                    let args = self.stack.split_off(self.stack.len() - count);
-                    let callee = self.pop()?;
-                    self.invoke(callee, args)?;
-                }
-                Op::Return => {
-                    let value = self.pop()?;
-                    let frame = self.frames.pop().expect("frame");
-                    self.stack.truncate(frame.base);
-                    let result = if frame.constructor {
-                        frame.locals.first().copied().unwrap_or(Value::Null)
-                    } else {
-                        value
-                    };
-                    if self.frames.is_empty() {
-                        return Ok(result);
-                    }
-                    self.stack.push(result);
-                }
-                Op::MakeList(count) => {
-                    let count = count as usize;
-                    if self.stack.len() < count {
-                        return Err(self.error("CHC302", "stack underflow", "نقص في المكدس"));
-                    }
-                    let items = self.stack.split_off(self.stack.len() - count);
-                    let value = Value::Obj(self.alloc(Object::List(items)));
-                    self.stack.push(value);
-                }
-                Op::MakeDict(count) => {
-                    let count = count as usize;
-                    if self.stack.len() < count * 2 {
-                        return Err(self.error("CHC302", "stack underflow", "نقص في المكدس"));
-                    }
-                    let values = self.stack.split_off(self.stack.len() - count * 2);
-                    let mut entries = Vec::with_capacity(count);
-                    let mut iter = values.into_iter();
-                    while let (Some(key), Some(value)) = (iter.next(), iter.next()) {
-                        entries.push((key, value));
-                    }
-                    let value = Value::Obj(self.alloc(Object::Dict(entries)));
-                    self.stack.push(value);
-                }
-                Op::Index => {
-                    let index = self.pop()?;
-                    let object = self.pop()?;
-                    let value = self.index(object, index)?;
-                    self.stack.push(value);
-                }
-                Op::SetIndex => {
-                    let value = self.pop()?;
-                    let index = self.pop()?;
-                    let object = self.pop()?;
-                    self.set_index(object, index, value)?;
-                }
-                Op::GetProp(name) => {
-                    let object = self.pop()?;
-                    let name = self.prop_name(function, name)?;
-                    let value = self.get_prop(object, &name)?;
-                    self.stack.push(value);
-                }
-                Op::SetProp(name) => {
-                    let value = self.pop()?;
-                    let object = self.pop()?;
-                    let name = self.prop_name(function, name)?;
-                    self.set_prop(object, &name, value)?;
-                }
-                Op::Show => {
-                    let value = self.pop()?;
-                    let mut text = self.format_value(value, 0);
-                    text.push('\n');
-                    self.host.write(&text);
-                }
-                Op::Input => {
-                    let value = match self.host.read_line("") {
-                        Some(line) => Value::Obj(self.alloc(Object::Str(line))),
-                        None => Value::Null,
-                    };
-                    self.stack.push(value);
+                    return Err(error);
                 }
             }
         }
+    }
+
+    fn execute_op(&mut self, op: Op, function: u32) -> Result<Flow, RuntimeError> {
+        match op {
+            Op::Const(index) => {
+                let value = self.constant_value(function, index)?;
+                self.stack.push(value);
+            }
+            Op::Null => self.stack.push(Value::Null),
+            Op::True => self.stack.push(Value::Bool(true)),
+            Op::False => self.stack.push(Value::Bool(false)),
+            Op::GetLocal(index) => {
+                let value = self
+                    .frames
+                    .last()
+                    .and_then(|frame| frame.locals.get(index as usize).copied());
+                let Some(value) = value else {
+                    return Err(self.error(
+                        "CHC302",
+                        "local index out of range",
+                        "فهرس متغير محلي غير صالح",
+                    ));
+                };
+                self.stack.push(value);
+            }
+            Op::SetLocal(index) => {
+                let value = self.pop()?;
+                let len = self.frames.last().map_or(0, |frame| frame.locals.len());
+                if index as usize >= len {
+                    return Err(self.error(
+                        "CHC302",
+                        "local index out of range",
+                        "فهرس متغير محلي غير صالح",
+                    ));
+                }
+                let frame = self.frames.last_mut().expect("frame");
+                frame.locals[index as usize] = value;
+            }
+            Op::GetGlobal(index) => {
+                let value = self.globals.get(index as usize).copied().flatten();
+                let Some(value) = value else {
+                    return Err(self.error("CHC003", "undefined name", "اسم غير معرّف"));
+                };
+                self.stack.push(value);
+            }
+            Op::SetGlobal(index) => {
+                let value = self.pop()?;
+                let len = self.globals.len();
+                if index as usize >= len {
+                    return Err(self.error(
+                        "CHC302",
+                        "global index out of range",
+                        "فهرس متغير عام غير صالح",
+                    ));
+                }
+                self.globals[index as usize] = Some(value);
+            }
+            Op::Pop => {
+                self.pop()?;
+            }
+            Op::Dup => {
+                let value = self.stack.last().copied();
+                let Some(value) = value else {
+                    return Err(self.error("CHC302", "stack underflow", "نقص في المكدس"));
+                };
+                self.stack.push(value);
+            }
+            Op::Add
+            | Op::Sub
+            | Op::Mul
+            | Op::Div
+            | Op::FloorDiv
+            | Op::Mod
+            | Op::Pow
+            | Op::Eq
+            | Op::Ne
+            | Op::Lt
+            | Op::Le
+            | Op::Gt
+            | Op::Ge => self.binary(op)?,
+            Op::Neg => {
+                let value = self.pop()?;
+                self.stack.push(self.neg(value)?);
+            }
+            Op::Not => {
+                let value = self.pop()?;
+                self.stack.push(Value::Bool(!self.truthy(value)));
+            }
+            Op::TryBegin(target) => {
+                let frame_index = self.frames.len() - 1;
+                self.handlers.push(Handler {
+                    frame_index,
+                    catch_ip: target,
+                    stack_len: self.stack.len(),
+                });
+            }
+            Op::TryEnd => {
+                self.handlers.pop();
+            }
+            Op::Throw => {
+                let value = self.pop()?;
+                return Err(self.throw_error(value));
+            }
+            Op::CatchValue => {
+                let value = self.exception.take().unwrap_or(Value::Null);
+                self.stack.push(value);
+            }
+            Op::Jump(target) => {
+                self.frames.last_mut().expect("frame").ip = target as usize;
+            }
+            Op::JumpIfFalse(target) => {
+                let value = self.pop()?;
+                if !self.truthy(value) {
+                    self.frames.last_mut().expect("frame").ip = target as usize;
+                }
+            }
+            Op::JumpIfTrue(target) => {
+                let value = self.pop()?;
+                if self.truthy(value) {
+                    self.frames.last_mut().expect("frame").ip = target as usize;
+                }
+            }
+            Op::MakeFunction(index) => {
+                let value =
+                    Value::Obj(self.alloc(Object::Function(FunctionValue { proto: index })));
+                self.stack.push(value);
+            }
+            Op::MakeClass(name, count) => {
+                let class_name = self.prop_name(function, name)?;
+                let method_count = count as usize;
+                let needed = 1 + method_count * 2;
+                if self.stack.len() < needed {
+                    return Err(self.error(
+                        "CHC302",
+                        "not enough values for class",
+                        "قيم غير كافية لإنشاء الفئة",
+                    ));
+                }
+                let mut methods = Vec::with_capacity(method_count);
+                let values = self.stack.split_off(self.stack.len() - method_count * 2);
+                let mut iter = values.into_iter();
+                while let (Some(name_value), Some(method)) = (iter.next(), iter.next()) {
+                    let Value::Obj(name_id) = name_value else {
+                        return Err(self.type_error("method name must be a string"));
+                    };
+                    let name = match self.heap.get(name_id) {
+                        Object::Str(name) => name.clone(),
+                        _ => return Err(self.type_error("method name must be a string")),
+                    };
+                    methods.push((name, method));
+                }
+                let base = self.pop()?;
+                let base = match base {
+                    Value::Null => None,
+                    Value::Obj(id) => match self.heap.get(id) {
+                        Object::Class(_) => Some(id),
+                        _ => return Err(self.type_error("base must be a class")),
+                    },
+                    _ => return Err(self.type_error("base must be a class")),
+                };
+                let value = Value::Obj(self.alloc(Object::Class(ClassValue {
+                    name: class_name,
+                    base,
+                    methods,
+                })));
+                self.stack.push(value);
+            }
+            Op::Call(argc) => {
+                let count = argc as usize;
+                if self.stack.len() < count + 1 {
+                    return Err(self.error(
+                        "CHC302",
+                        "not enough values for call",
+                        "قيم غير كافية للاستدعاء",
+                    ));
+                }
+                let args = self.stack.split_off(self.stack.len() - count);
+                let callee = self.pop()?;
+                self.invoke(callee, args)?;
+            }
+            Op::Return => {
+                let value = self.pop()?;
+                let frame_index = self.frames.len() - 1;
+                self.handlers
+                    .retain(|handler| handler.frame_index < frame_index);
+                let frame = self.frames.pop().expect("frame");
+                self.stack.truncate(frame.base);
+                let result = if frame.constructor {
+                    frame.locals.first().copied().unwrap_or(Value::Null)
+                } else {
+                    value
+                };
+                if self.frames.is_empty() {
+                    return Ok(Flow::Return(result));
+                }
+                self.stack.push(result);
+            }
+            Op::MakeList(count) => {
+                let count = count as usize;
+                if self.stack.len() < count {
+                    return Err(self.error("CHC302", "stack underflow", "نقص في المكدس"));
+                }
+                let items = self.stack.split_off(self.stack.len() - count);
+                let value = Value::Obj(self.alloc(Object::List(items)));
+                self.stack.push(value);
+            }
+            Op::MakeDict(count) => {
+                let count = count as usize;
+                if self.stack.len() < count * 2 {
+                    return Err(self.error("CHC302", "stack underflow", "نقص في المكدس"));
+                }
+                let values = self.stack.split_off(self.stack.len() - count * 2);
+                let mut entries = Vec::with_capacity(count);
+                let mut iter = values.into_iter();
+                while let (Some(key), Some(value)) = (iter.next(), iter.next()) {
+                    entries.push((key, value));
+                }
+                let value = Value::Obj(self.alloc(Object::Dict(entries)));
+                self.stack.push(value);
+            }
+            Op::Index => {
+                let index = self.pop()?;
+                let object = self.pop()?;
+                let value = self.index(object, index)?;
+                self.stack.push(value);
+            }
+            Op::SetIndex => {
+                let value = self.pop()?;
+                let index = self.pop()?;
+                let object = self.pop()?;
+                self.set_index(object, index, value)?;
+            }
+            Op::GetProp(name) => {
+                let object = self.pop()?;
+                let name = self.prop_name(function, name)?;
+                let value = self.get_prop(object, &name)?;
+                self.stack.push(value);
+            }
+            Op::SetProp(name) => {
+                let value = self.pop()?;
+                let object = self.pop()?;
+                let name = self.prop_name(function, name)?;
+                self.set_prop(object, &name, value)?;
+            }
+            Op::Show => {
+                let value = self.pop()?;
+                let mut text = self.format_value(value, 0);
+                text.push('\n');
+                self.host.write(&text);
+            }
+            Op::Input => {
+                let value = match self.host.read_line("") {
+                    Some(line) => Value::Obj(self.alloc(Object::Str(line))),
+                    None => Value::Null,
+                };
+                self.stack.push(value);
+            }
+        }
+        Ok(Flow::Continue)
+    }
+
+    fn throw_error(&self, value: Value) -> RuntimeError {
+        let mut error = self.error(
+            "CHC307",
+            self.value_to_string(value),
+            "خطأ مُطلق من البرنامج",
+        );
+        error.payload = Some(value);
+        error
+    }
+
+    fn handle_exception(&mut self, error: &RuntimeError) -> bool {
+        let Some(index) = self
+            .handlers
+            .iter()
+            .rposition(|handler| handler.frame_index < self.frames.len())
+        else {
+            return false;
+        };
+        let handler = self.handlers[index];
+        let payload = match error.payload {
+            Some(value) => value,
+            None => {
+                let text = format!("{}: {}", error.code, error.message_en);
+                self.alloc_string(text)
+            }
+        };
+        while self.frames.len() > handler.frame_index + 1 {
+            let frame = self.frames.pop().expect("frame");
+            self.stack.truncate(frame.base);
+        }
+        self.stack.truncate(handler.stack_len);
+        self.frames[handler.frame_index].ip = handler.catch_ip as usize;
+        self.exception = Some(payload);
+        self.handlers.truncate(index);
+        true
     }
 
     fn invoke(&mut self, callee: Value, args: Vec<Value>) -> Result<(), RuntimeError> {
@@ -1097,6 +1190,7 @@ impl Vm {
             message_ar: message_ar.into(),
             line: self.current_line(),
             stack: self.trace(),
+            payload: None,
         }
     }
 

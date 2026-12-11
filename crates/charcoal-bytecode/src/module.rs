@@ -280,6 +280,13 @@ fn put_op(out: &mut Vec<u8>, op: Op) {
             put_u32(out, name);
             put_u16(out, count);
         }
+        Op::TryBegin(target) => {
+            out.push(40);
+            put_u32(out, target);
+        }
+        Op::TryEnd => out.push(41),
+        Op::Throw => out.push(42),
+        Op::CatchValue => out.push(43),
     }
 }
 
@@ -325,6 +332,10 @@ fn read_op(reader: &mut Reader<'_>) -> Option<Op> {
         37 => Op::Show,
         38 => Op::Input,
         39 => Op::MakeClass(reader.u32()?, reader.u16()?),
+        40 => Op::TryBegin(reader.u32()?),
+        41 => Op::TryEnd,
+        42 => Op::Throw,
+        43 => Op::CatchValue,
         _ => return None,
     })
 }

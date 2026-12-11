@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use charcoal_runtime::run_source;
+use charcoal_runtime::run_source_capture;
 
 use crate::load_cases;
 
@@ -25,11 +25,12 @@ pub fn run_cases(root: &Path) -> Vec<CaseResult> {
     cases
         .into_iter()
         .map(|case| {
-            let (stdout, stderr, exit_code) = match run_source(&case.source, &case.name) {
+            let (stdout, stderr, exit_code) = match run_source_capture(&case.source, &case.name) {
                 Ok(result) => (result.output, String::new(), 0),
-                Err(diagnostics) => (
-                    String::new(),
-                    diagnostics
+                Err(failure) => (
+                    failure.output,
+                    failure
+                        .diagnostics
                         .iter()
                         .map(|diagnostic| format!("{}\n", diagnostic.code))
                         .collect(),

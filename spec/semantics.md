@@ -20,6 +20,12 @@ Natural-language spellings are aliases, not new semantics:
   `if`/`while` conditions; `otherwise` is an alias for `else`.
 - `assert(condition)` fails with `CHC306` when the value is `false`;
   `assert_eq(left, right)` fails when the values differ.
+- `try { ... } catch err { ... }` catches runtime errors and explicit
+  `throw`/`raise` values. Runtime errors are bound as strings such as
+  `CHC301: division by zero`; thrown values keep their original type. An
+  uncaught throw is `CHC307`. `catch` may omit the binding name.
+- Leaving a `try` block through `return`, `break` or `continue` removes its
+  active handler.
 - `loop` is `while true`.
 - `x is v`, `x equals v`, `x is equal to v` mean `x == v`.
 - `x is not v` means `x != v`.

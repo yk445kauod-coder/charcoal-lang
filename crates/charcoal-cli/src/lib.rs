@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use charcoal_pkg::{MANIFEST_FILE, Manifest, find_root};
-use charcoal_runtime::{check_source, run_module, run_source};
+use charcoal_runtime::{check_source, run_module_capture, run_source_capture};
 use charcoal_syntax::Diagnostic;
 use clap::{Parser, Subcommand};
 
@@ -167,12 +167,15 @@ fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
             Ok(module) => module,
             Err(diagnostics) => return report(&diagnostics, None, &name, json),
         };
-        return match run_module(module) {
+        return match run_module_capture(module) {
             Ok(result) => {
                 print!("{}", result.output);
                 0
             }
-            Err(diagnostics) => report(&diagnostics, None, &name, json),
+            Err(failure) => {
+                print!("{}", failure.output);
+                report(&failure.diagnostics, None, &name, json)
+            }
         };
     }
 
@@ -180,12 +183,15 @@ fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
         Ok(source) => source,
         Err(code) => return code,
     };
-    match run_source(&source, &name) {
+    match run_source_capture(&source, &name) {
         Ok(result) => {
             print!("{}", result.output);
             0
         }
-        Err(diagnostics) => report(&diagnostics, Some(&source), &name, json),
+        Err(failure) => {
+            print!("{}", failure.output);
+            report(&failure.diagnostics, Some(&source), &name, json)
+        }
     }
 }
 
@@ -301,7 +307,7 @@ fn run_tests(path: Option<PathBuf>) -> i32 {
             }
         };
         let name = file.display().to_string();
-        match run_source(&source, &name) {
+        match run_source_capture(&source, &name) {
             Ok(result) => {
                 if !result.output.is_empty() {
                     print!("{}", result.output);
@@ -309,9 +315,10 @@ fn run_tests(path: Option<PathBuf>) -> i32 {
                 println!("test {relative} ... ok");
                 passed += 1;
             }
-            Err(diagnostics) => {
+            Err(failure) => {
+                print!("{}", failure.output);
                 println!("test {relative} ... FAILED");
-                diagnostics::print(&diagnostics, Some(&source), &name);
+                diagnostics::print(&failure.diagnostics, Some(&source), &name);
                 failed += 1;
             }
         }

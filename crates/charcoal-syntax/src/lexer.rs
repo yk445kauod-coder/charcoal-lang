@@ -443,6 +443,7 @@ fn keyword(text: &str) -> Option<Keyword> {
         "await" => Keyword::Await,
         "try" => Keyword::Try,
         "catch" => Keyword::Catch,
+        "throw" | "raise" => Keyword::Throw,
         "test" => Keyword::Test,
         "property" => Keyword::Property,
         "lambda" => Keyword::Lambda,

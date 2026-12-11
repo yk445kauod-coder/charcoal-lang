@@ -1,0 +1,32 @@
+func f {
+  try {
+    return 1
+  } catch {
+    return 2
+  }
+}
+show f()
+
+for i from 1 to 3 {
+  try {
+    if i is 2 {
+      break
+    }
+    show i
+  } catch {
+    show "bad"
+  }
+}
+show "after break"
+
+for i from 1 to 3 {
+  try {
+    if i is 2 {
+      continue
+    }
+    show i
+  } catch {
+    show "bad"
+  }
+}
+show "after continue"

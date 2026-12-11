@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-use charcoal_runtime::run_source;
+use charcoal_runtime::run_source_capture;
 
 pub fn start() {
     let stdin = io::stdin();
@@ -45,15 +45,16 @@ pub fn start() {
 }
 
 fn evaluate(source: &str) {
-    match run_source(source, "<repl>") {
+    match run_source_capture(source, "<repl>") {
         Ok(result) => {
             print!("{}", result.output);
             if !matches!(result.value, charcoal_vm::Value::Null) {
                 println!("{}", format_value(result.value));
             }
         }
-        Err(diagnostics) => {
-            for diagnostic in diagnostics {
+        Err(failure) => {
+            print!("{}", failure.output);
+            for diagnostic in failure.diagnostics {
                 eprintln!(
                     "{}: {} / {}",
                     diagnostic.code, diagnostic.message_en, diagnostic.message_ar

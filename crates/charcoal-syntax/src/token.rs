@@ -29,6 +29,7 @@ pub enum Keyword {
     Await,
     Try,
     Catch,
+    Throw,
     Test,
     Property,
     Lambda,
