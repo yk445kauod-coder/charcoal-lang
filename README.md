@@ -157,19 +157,32 @@ Built-in plugins are `format`, `lint` and `trace`. Hooks are `on_start`, `on_run
 
 ## CharCoal Studio
 
-The IDE lives in `ide/` (React + Monaco) and talks to the `charcoal-ide` Rust server.
+CharCoal Studio is a native application: the React + Monaco UI is embedded in the
+`charcoal-ide` binary, so users do not need Node, Vite or a separate web server.
 
 ```bash
-cargo build -p charcoal-ide
-./target/debug/charcoal-ide examples/ide-project
+# Development: rebuild the UI, then launch the native app
+npm --prefix ide run build
+cargo build -p charcoal-ide -p charcoal-cli
+./target/debug/charcoal studio --project examples/ide-project
 
-cd ide
-npm install
-npm run dev
+# Or launch the IDE binary directly
+./target/debug/charcoal-ide examples/ide-project
 ```
 
-The server defaults to port `12001`; Vite proxies `/api` there and serves the editor on
-`http://localhost:12000`. The AI assistant uses an OpenAI-compatible endpoint when
+The app opens `http://127.0.0.1:12001` and keeps the project on disk. Use
+`--port` to change the port and `--no-open` for headless environments.
+
+Build a redistributable Studio package:
+
+```bash
+./scripts/package-studio.sh
+# dist/charcoal-studio-0.1.0.tar.gz
+```
+
+The archive contains `bin/charcoal`, `bin/charcoal-ide`, the `charcoal-studio`
+launcher and an example project. The frontend assets are compiled into the
+binary, so the archive runs from any directory. The AI assistant uses an OpenAI-compatible endpoint when
 `CHARCOAL_AI_API_KEY` (or `OPENAI_API_KEY`) is set, and falls back to a local explainer
 when no key is configured.
 
