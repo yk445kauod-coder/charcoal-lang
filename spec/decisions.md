@@ -1,4 +1,4 @@
-# E++ 3.0 Decisions
+# CharCoal 3.0 Decisions
 
 ## D-001: Rust core
 
@@ -15,7 +15,7 @@ is M4; AOT and tooling are M5.
 
 ## D-003: M1a functions are not closures
 
-A nested function declaration is rejected with `EPP204` in M1a. M1b adds
+A nested function declaration is rejected with `CHC204` in M1a. M1b adds
 upvalues and closures with a separate verifier rule.
 
 ## D-004: `input` with no host input
@@ -25,7 +25,7 @@ conformance runs deterministic and avoids blocking.
 
 ## D-005: Bytecode is the standalone launcher
 
-M1a ships a self-extracting `epp` executable with appended `.eppc` bytes. AOT
+M1a ships a self-extracting `charcoal` executable with appended `.coalc` bytes. AOT
 compilation is M5 and is not claimed early.
 
 ## D-006: Arabic review

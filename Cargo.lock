@@ -135,6 +135,98 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "charcoal-bytecode"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "charcoal-syntax",
+]
+
+[[package]]
+name = "charcoal-cli"
+version = "0.1.0"
+dependencies = [
+ "assert_cmd",
+ "charcoal-bytecode",
+ "charcoal-runtime",
+ "charcoal-syntax",
+ "charcoal-vm",
+ "clap",
+ "predicates",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "charcoal-conformance"
+version = "0.1.0"
+dependencies = [
+ "charcoal-runtime",
+ "tempfile",
+]
+
+[[package]]
+name = "charcoal-engine"
+version = "0.1.0"
+
+[[package]]
+name = "charcoal-ffi"
+version = "0.1.0"
+
+[[package]]
+name = "charcoal-pkg"
+version = "0.1.0"
+
+[[package]]
+name = "charcoal-robotics"
+version = "0.1.0"
+
+[[package]]
+name = "charcoal-runtime"
+version = "0.1.0"
+dependencies = [
+ "charcoal-bytecode",
+ "charcoal-semantic",
+ "charcoal-std",
+ "charcoal-syntax",
+ "charcoal-vm",
+]
+
+[[package]]
+name = "charcoal-semantic"
+version = "0.1.0"
+dependencies = [
+ "charcoal-syntax",
+]
+
+[[package]]
+name = "charcoal-std"
+version = "0.1.0"
+dependencies = [
+ "charcoal-vm",
+]
+
+[[package]]
+name = "charcoal-syntax"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "charcoal-vm"
+version = "0.1.0"
+dependencies = [
+ "charcoal-bytecode",
+ "charcoal-syntax",
+]
+
+[[package]]
+name = "charcoal-wasm"
+version = "0.1.0"
+
+[[package]]
 name = "clap"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -203,98 +295,6 @@ name = "difflib"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6184e33543162437515c2e2b48714794e37845ec9851711914eec9d308f6ebe8"
-
-[[package]]
-name = "epp-bytecode"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "epp-syntax",
-]
-
-[[package]]
-name = "epp-cli"
-version = "0.1.0"
-dependencies = [
- "assert_cmd",
- "clap",
- "epp-bytecode",
- "epp-runtime",
- "epp-syntax",
- "epp-vm",
- "predicates",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "epp-conformance"
-version = "0.1.0"
-dependencies = [
- "epp-runtime",
- "tempfile",
-]
-
-[[package]]
-name = "epp-engine"
-version = "0.1.0"
-
-[[package]]
-name = "epp-ffi"
-version = "0.1.0"
-
-[[package]]
-name = "epp-pkg"
-version = "0.1.0"
-
-[[package]]
-name = "epp-robotics"
-version = "0.1.0"
-
-[[package]]
-name = "epp-runtime"
-version = "0.1.0"
-dependencies = [
- "epp-bytecode",
- "epp-semantic",
- "epp-std",
- "epp-syntax",
- "epp-vm",
-]
-
-[[package]]
-name = "epp-semantic"
-version = "0.1.0"
-dependencies = [
- "epp-syntax",
-]
-
-[[package]]
-name = "epp-std"
-version = "0.1.0"
-dependencies = [
- "epp-vm",
-]
-
-[[package]]
-name = "epp-syntax"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "epp-vm"
-version = "0.1.0"
-dependencies = [
- "epp-bytecode",
- "epp-syntax",
-]
-
-[[package]]
-name = "epp-wasm"
-version = "0.1.0"
 
 [[package]]
 name = "errno"

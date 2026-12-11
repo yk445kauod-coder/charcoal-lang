@@ -1,0 +1,12 @@
+[package]
+name = "charcoal-conformance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+charcoal-runtime = { path = "../charcoal-runtime" }
+
+[dev-dependencies]
+tempfile.workspace = true

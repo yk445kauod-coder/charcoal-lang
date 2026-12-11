@@ -64,24 +64,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "epp-bytecode"
+name = "charcoal-bytecode"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "epp-syntax",
+ "charcoal-syntax",
 ]
 
 [[package]]
-name = "epp-fuzz"
+name = "charcoal-fuzz"
 version = "0.0.0"
 dependencies = [
- "epp-bytecode",
- "epp-syntax",
+ "charcoal-bytecode",
+ "charcoal-syntax",
  "libfuzzer-sys",
 ]
 
 [[package]]
-name = "epp-syntax"
+name = "charcoal-syntax"
 version = "0.1.0"
 dependencies = [
  "serde",

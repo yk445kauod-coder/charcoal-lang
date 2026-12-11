@@ -1,0 +1,19 @@
+[package]
+name = "charcoal-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+charcoal-runtime = { path = "../charcoal-runtime" }
+charcoal-syntax = { path = "../charcoal-syntax" }
+charcoal-vm = { path = "../charcoal-vm" }
+charcoal-bytecode = { path = "../charcoal-bytecode" }
+clap.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true
+predicates.workspace = true
+tempfile.workspace = true

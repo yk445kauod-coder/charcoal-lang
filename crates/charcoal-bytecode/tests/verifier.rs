@@ -1,0 +1,77 @@
+use charcoal_bytecode::{Constant, FunctionProto, Module, Op, deserialize, serialize, verify};
+
+#[test]
+fn rejects_stack_underflow() {
+    let module = Module {
+        name: "t".into(),
+        globals: vec![],
+        main: 0,
+        functions: vec![FunctionProto {
+            name: "main".into(),
+            arity: 0,
+            locals: 0,
+            constants: vec![],
+            code: vec![Op::Add, Op::Return],
+            lines: vec![1, 1],
+        }],
+    };
+    let errs = verify(&module).unwrap_err();
+    assert_eq!(errs[0].code, "CHC204");
+}
+
+#[test]
+fn rejects_bad_jump_target() {
+    let module = Module {
+        name: "t".into(),
+        globals: vec![],
+        main: 0,
+        functions: vec![FunctionProto {
+            name: "main".into(),
+            arity: 0,
+            locals: 0,
+            constants: vec![],
+            code: vec![Op::Jump(99), Op::Return],
+            lines: vec![1, 1],
+        }],
+    };
+    assert_eq!(verify(&module).unwrap_err()[0].code, "CHC204");
+}
+
+#[test]
+fn accepts_a_valid_module() {
+    let module = Module {
+        name: "t".into(),
+        globals: vec![],
+        main: 0,
+        functions: vec![FunctionProto {
+            name: "main".into(),
+            arity: 0,
+            locals: 0,
+            constants: vec![Constant::Int(1)],
+            code: vec![Op::Const(0), Op::Return],
+            lines: vec![1, 1],
+        }],
+    };
+    assert!(verify(&module).is_ok());
+}
+
+#[test]
+fn serialization_round_trips() {
+    let module = Module {
+        name: "t".into(),
+        globals: vec![],
+        main: 0,
+        functions: vec![FunctionProto {
+            name: "main".into(),
+            arity: 0,
+            locals: 0,
+            constants: vec![Constant::Str("مرحبا".into())],
+            code: vec![Op::Const(0), Op::Return],
+            lines: vec![1, 1],
+        }],
+    };
+    let bytes = serialize(&module);
+    let back = deserialize(&bytes).unwrap();
+    assert_eq!(back.name, "t");
+    assert!(verify(&back).is_ok());
+}

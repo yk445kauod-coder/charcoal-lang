@@ -1,19 +1,19 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/epp-syntax",
-    "crates/epp-semantic",
-    "crates/epp-bytecode",
-    "crates/epp-vm",
-    "crates/epp-std",
-    "crates/epp-runtime",
-    "crates/epp-engine",
-    "crates/epp-pkg",
-    "crates/epp-cli",
-    "crates/epp-wasm",
-    "crates/epp-robotics",
-    "crates/epp-ffi",
-    "crates/epp-conformance",
+    "crates/charcoal-syntax",
+    "crates/charcoal-semantic",
+    "crates/charcoal-bytecode",
+    "crates/charcoal-vm",
+    "crates/charcoal-std",
+    "crates/charcoal-runtime",
+    "crates/charcoal-engine",
+    "crates/charcoal-pkg",
+    "crates/charcoal-cli",
+    "crates/charcoal-wasm",
+    "crates/charcoal-robotics",
+    "crates/charcoal-ffi",
+    "crates/charcoal-conformance",
 ]
 
 [workspace.package]

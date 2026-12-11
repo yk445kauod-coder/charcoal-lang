@@ -1,0 +1,49 @@
+use charcoal_syntax::lexer::lex;
+use charcoal_syntax::token::{Keyword, Op, TokenKind};
+
+#[test]
+fn lexes_show_and_arithmetic() {
+    let out = lex("show 1 + 2\n", 0);
+    let kinds: Vec<_> = out.tokens.iter().map(|t| t.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            TokenKind::Keyword(Keyword::Show),
+            TokenKind::Int(1),
+            TokenKind::Op(Op::Plus),
+            TokenKind::Int(2),
+            TokenKind::Newline,
+            TokenKind::Eof,
+        ]
+    );
+    assert!(out.diagnostics.is_empty());
+}
+
+#[test]
+fn emits_indent_and_dedent() {
+    let out = lex("if true:\n  show 1\nshow 2\n", 0);
+    assert!(out.tokens.iter().any(|t| t.kind == TokenKind::Indent));
+    assert!(out.tokens.iter().any(|t| t.kind == TokenKind::Dedent));
+}
+
+#[test]
+fn keeps_arabic_strings() {
+    let out = lex("show \"مرحبا يا يوسف\"\n", 0);
+    assert!(
+        out.tokens
+            .iter()
+            .any(|t| t.kind == TokenKind::Str("مرحبا يا يوسف".into()))
+    );
+}
+
+#[test]
+fn reports_unterminated_string() {
+    let out = lex("show \"oops\n", 0);
+    assert_eq!(out.diagnostics[0].code, "CHC001");
+}
+
+#[test]
+fn mixed_tabs_and_spaces_report_chc001() {
+    let out = lex("if true:\n\t show 1\n", 0);
+    assert!(out.diagnostics.iter().any(|d| d.code == "CHC001"));
+}

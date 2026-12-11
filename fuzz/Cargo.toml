@@ -1,5 +1,5 @@
 [package]
-name = "epp-fuzz"
+name = "charcoal-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2021"
@@ -9,8 +9,8 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-epp-syntax = { path = "../crates/epp-syntax" }
-epp-bytecode = { path = "../crates/epp-bytecode" }
+charcoal-syntax = { path = "../crates/charcoal-syntax" }
+charcoal-bytecode = { path = "../crates/charcoal-bytecode" }
 
 [[bin]]
 name = "lexer"

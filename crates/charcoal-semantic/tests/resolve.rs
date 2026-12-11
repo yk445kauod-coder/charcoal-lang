@@ -1,0 +1,28 @@
+use charcoal_semantic::resolve;
+use charcoal_syntax::lexer::lex;
+use charcoal_syntax::parser::parse;
+
+fn parse_src(src: &str) -> charcoal_syntax::ast::Program {
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    out.program
+}
+
+#[test]
+fn duplicate_function_is_charcoal201() {
+    let out = resolve(&parse_src("func f:\n  show 1\nfunc f:\n  show 2\n"));
+    assert!(out.diagnostics.iter().any(|d| d.code == "CHC201"));
+}
+
+#[test]
+fn break_outside_loop_is_charcoal202() {
+    let out = resolve(&parse_src("break\n"));
+    assert!(out.diagnostics.iter().any(|d| d.code == "CHC202"));
+}
+
+#[test]
+fn nested_function_is_charcoal204() {
+    let src = "func outer:\n  func inner:\n    show 1\n";
+    let out = resolve(&parse_src(src));
+    assert!(out.diagnostics.iter().any(|d| d.code == "CHC204"));
+}

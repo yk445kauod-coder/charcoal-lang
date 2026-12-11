@@ -1,0 +1,10 @@
+[package]
+name = "charcoal-vm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+charcoal-syntax = { path = "../charcoal-syntax" }
+charcoal-bytecode = { path = "../charcoal-bytecode" }

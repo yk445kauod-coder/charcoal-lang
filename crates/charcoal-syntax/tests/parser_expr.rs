@@ -1,0 +1,40 @@
+use charcoal_syntax::ast::{BinaryOp, Expr, Stmt};
+use charcoal_syntax::lexer::lex;
+use charcoal_syntax::parser::parse;
+
+#[test]
+fn multiplication_binds_tighter_than_addition() {
+    let out = parse(lex("show 1 + 2 * 3\n", 0).tokens, 0);
+    assert!(out.diagnostics.is_empty());
+    let Stmt::Show { value, .. } = &out.program.statements[0] else {
+        panic!()
+    };
+    let Expr::Binary {
+        op: BinaryOp::Add,
+        right,
+        ..
+    } = value
+    else {
+        panic!()
+    };
+    assert!(matches!(
+        **right,
+        Expr::Binary {
+            op: BinaryOp::Mul,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn parses_calls_indexes_and_members() {
+    let out = parse(lex("show a.b[0](1, 2)\n", 0).tokens, 0);
+    assert!(out.diagnostics.is_empty());
+    assert!(matches!(&out.program.statements[0], Stmt::Show { .. }));
+}
+
+#[test]
+fn parses_list_and_dict_literals() {
+    let out = parse(lex("show [1, 2, {\"a\": 3}]\n", 0).tokens, 0);
+    assert!(out.diagnostics.is_empty());
+}

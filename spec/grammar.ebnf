@@ -1,4 +1,4 @@
-(* E++ 3.0 grammar, M1a.
+(* CharCoal 3.0 grammar, M1a.
    Later productions are reserved: class, inherit, async, await, use, try, catch.
    Whitespace is significant: blocks use INDENT/DEDENT, statements end with NEWLINE. *)
 
