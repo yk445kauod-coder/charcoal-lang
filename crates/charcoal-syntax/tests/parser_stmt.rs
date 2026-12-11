@@ -18,3 +18,15 @@ fn parses_loops_and_functions() {
     assert!(matches!(out.program.statements[0], Stmt::For { .. }));
     assert!(matches!(out.program.statements[1], Stmt::Func { .. }));
 }
+
+#[test]
+fn parses_class_with_inheritance_and_methods() {
+    let src = "class Dog inherit Animal:\n  func speak:\n    show \"woof\"\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(matches!(
+        &out.program.statements[0],
+        Stmt::Class { name, base: Some(base), body, .. }
+            if name == "Dog" && base == "Animal" && body.statements.len() == 1
+    ));
+}

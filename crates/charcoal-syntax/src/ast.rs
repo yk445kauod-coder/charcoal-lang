@@ -49,6 +49,12 @@ pub enum Stmt {
         is_async: bool,
         span: Span,
     },
+    Class {
+        name: String,
+        base: Option<String>,
+        body: Block,
+        span: Span,
+    },
     Return {
         value: Option<Expr>,
         span: Span,

@@ -100,6 +100,9 @@ impl Parser {
         if self.eat_kw(Keyword::Func) {
             return Some(self.parse_func(false));
         }
+        if self.eat_kw(Keyword::Class) {
+            return Some(self.parse_class());
+        }
         if self.eat_kw(Keyword::Async) {
             let start = self.previous_span().start;
             self.expect_kw(Keyword::Func, "expected 'func' after 'async'");
@@ -185,6 +188,27 @@ impl Parser {
         Stmt::If {
             branches,
             else_body,
+            span: self.span_from(start),
+        }
+    }
+
+    fn parse_class(&mut self) -> Stmt {
+        let start = self.previous_span().start;
+        let name = match self.expect_ident("expected class name") {
+            Some(name) => name,
+            None => String::new(),
+        };
+        let base = if self.eat_kw(Keyword::Inherit) {
+            self.expect_ident("expected base class name")
+        } else {
+            None
+        };
+        self.expect_op(Op::Colon, "expected ':'");
+        let body = self.parse_block();
+        Stmt::Class {
+            name,
+            base,
+            body,
             span: self.span_from(start),
         }
     }

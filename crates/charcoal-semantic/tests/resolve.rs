@@ -26,3 +26,17 @@ fn nested_function_is_charcoal204() {
     let out = resolve(&parse_src(src));
     assert!(out.diagnostics.iter().any(|d| d.code == "CHC204"));
 }
+
+#[test]
+fn rejects_duplicate_class_methods() {
+    let out = resolve(&parse_src(
+        "class A:\n  func f:\n    return 1\n  func f:\n    return 2\n",
+    ));
+    assert!(out.diagnostics.iter().any(|d| d.code == "CHC201"));
+}
+
+#[test]
+fn rejects_non_function_class_members() {
+    let out = resolve(&parse_src("class A:\n  show 1\n"));
+    assert!(out.diagnostics.iter().any(|d| d.code == "CHC204"));
+}

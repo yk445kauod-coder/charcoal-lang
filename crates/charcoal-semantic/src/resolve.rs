@@ -12,6 +12,7 @@ pub fn resolve(program: &Program) -> ResolveOutput {
     let mut resolver = Resolver {
         diagnostics: Vec::new(),
         function_names: HashSet::new(),
+        class_names: HashSet::new(),
         function_depth: 0,
         loop_depth: 0,
     };
@@ -24,6 +25,7 @@ pub fn resolve(program: &Program) -> ResolveOutput {
 struct Resolver {
     diagnostics: Vec<Diagnostic>,
     function_names: HashSet<String>,
+    class_names: HashSet<String>,
     function_depth: usize,
     loop_depth: usize,
 }
@@ -75,6 +77,61 @@ impl Resolver {
                 self.block(&body.statements);
                 self.loop_depth = outer_loop;
                 self.function_depth -= 1;
+            }
+            Stmt::Class {
+                name, body, span, ..
+            } => {
+                if !self.class_names.insert(name.clone()) {
+                    self.error(
+                        "CHC201",
+                        format!("class '{name}' is defined more than once"),
+                        "تم تعريف الفئة أكثر من مرة",
+                        *span,
+                    );
+                }
+                let mut methods = HashSet::new();
+                for statement in &body.statements {
+                    let Stmt::Func {
+                        name: method,
+                        params,
+                        body,
+                        span,
+                        ..
+                    } = statement
+                    else {
+                        self.error(
+                            "CHC204",
+                            "class bodies may only contain methods",
+                            "جسم الفئة يمكن أن يحتوي على دوال فقط",
+                            *span,
+                        );
+                        continue;
+                    };
+                    if !methods.insert(method.clone()) {
+                        self.error(
+                            "CHC201",
+                            format!("method '{method}' is defined more than once"),
+                            "تم تعريف الدالة أكثر من مرة",
+                            *span,
+                        );
+                    }
+                    let mut seen = HashSet::new();
+                    for param in params {
+                        if !seen.insert(param) {
+                            self.error(
+                                "CHC201",
+                                format!("parameter '{param}' is duplicated"),
+                                "تم تكرار اسم المعامل",
+                                *span,
+                            );
+                        }
+                    }
+                    self.function_depth += 1;
+                    let outer_loop = std::mem::replace(&mut self.loop_depth, 0);
+                    self.block(&body.statements);
+                    self.loop_depth = outer_loop;
+                    self.function_depth -= 1;
+                }
             }
             Stmt::If {
                 branches,
