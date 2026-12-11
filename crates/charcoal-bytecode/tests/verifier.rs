@@ -75,3 +75,29 @@ fn serialization_round_trips() {
     assert_eq!(back.name, "t");
     assert!(verify(&back).is_ok());
 }
+
+#[test]
+fn accepts_make_class_stack_effect() {
+    let module = Module {
+        name: "t".into(),
+        globals: vec![],
+        main: 0,
+        functions: vec![FunctionProto {
+            name: "main".into(),
+            arity: 0,
+            locals: 0,
+            constants: vec![Constant::Str("A".into()), Constant::Str("f".into())],
+            code: vec![
+                Op::Null,
+                Op::Const(1),
+                Op::MakeFunction(0),
+                Op::MakeClass(0, 1),
+                Op::Return,
+            ],
+            lines: vec![1, 1, 1, 1, 1],
+        }],
+    };
+    assert!(verify(&module).is_ok());
+    let back = deserialize(&serialize(&module)).unwrap();
+    assert_eq!(back, module);
+}

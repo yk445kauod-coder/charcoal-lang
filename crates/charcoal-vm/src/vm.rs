@@ -276,6 +276,13 @@ impl Vm {
                         Value::Obj(self.alloc(Object::Function(FunctionValue { proto: index })));
                     self.stack.push(value);
                 }
+                Op::MakeClass(_, _) => {
+                    return Err(self.error(
+                        "CHC204",
+                        "class execution is not implemented yet",
+                        "تنفيذ الفئات غير مكتمل بعد",
+                    ));
+                }
                 Op::Call(argc) => {
                     let count = argc as usize;
                     if self.stack.len() < count + 1 {

@@ -201,6 +201,14 @@ impl<'a> Compiler<'a> {
                     ));
                 }
             }
+            Stmt::Class { span, .. } => {
+                self.diagnostics.push(Diagnostic::error(
+                    "CHC204",
+                    "class compilation is not implemented yet",
+                    "تجميع الفئات غير مكتمل بعد",
+                    *span,
+                ));
+            }
             Stmt::Return { value, .. } => {
                 if let Some(value) = value {
                     self.expr(value, ctx);

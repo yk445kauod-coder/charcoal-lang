@@ -119,6 +119,23 @@ fn verify_function(module: &Module, function: &FunctionProto) -> Result<(), Vec<
                 }
                 stack += 1;
             }
+            Op::MakeClass(name, count) => {
+                if name as usize >= function.constants.len() {
+                    return fail("class name constant out of range");
+                }
+                if !matches!(
+                    function.constants.get(name as usize),
+                    Some(crate::Constant::Str(_))
+                ) {
+                    return fail("class name constant must be a string");
+                }
+                let needed = 1 + count as usize * 2;
+                if stack < needed {
+                    return fail("stack underflow");
+                }
+                stack -= needed;
+                stack += 1;
+            }
             Op::Call(argc) => {
                 let needed = argc as usize + 1;
                 if stack < needed {

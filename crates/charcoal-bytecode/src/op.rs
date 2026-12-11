@@ -38,6 +38,7 @@ pub enum Op {
     JumpIfFalse(u32),
     JumpIfTrue(u32),
     MakeFunction(u32),
+    MakeClass(u32, u16),
     Call(u8),
     Return,
     MakeList(u16),
