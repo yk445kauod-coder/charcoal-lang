@@ -8,6 +8,7 @@ pub mod repl;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use charcoal_engine::{LocatedDiagnostic, Project, RunFailureOrProjectError};
 use charcoal_pkg::{MANIFEST_FILE, Manifest, find_root};
 use charcoal_runtime::{check_source, run_module_capture, run_source_capture};
 use charcoal_syntax::Diagnostic;
@@ -183,6 +184,23 @@ fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
         Ok(source) => source,
         Err(code) => return code,
     };
+    if let Ok(project) = Project::open(&path) {
+        let label = project.relative(&path).display().to_string();
+        return match project.run_source(&source, &label) {
+            Ok(result) => {
+                print!("{}", result.output);
+                0
+            }
+            Err(RunFailureOrProjectError::Project(error)) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+            Err(RunFailureOrProjectError::Run(failure)) => {
+                print!("{}", failure.output);
+                report_located(&failure.diagnostics, project.root(), json)
+            }
+        };
+    }
     match run_source_capture(&source, &name) {
         Ok(result) => {
             print!("{}", result.output);
@@ -209,6 +227,22 @@ fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
         Err(code) => return code,
     };
     let name = path.display().to_string();
+    if let Ok(project) = Project::open(&path) {
+        let label = project.relative(&path).display().to_string();
+        return match project.check_source(&source, &label) {
+            Ok(diagnostics) => {
+                if diagnostics.is_empty() {
+                    0
+                } else {
+                    report_located(&diagnostics, project.root(), json)
+                }
+            }
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+        };
+    }
     let result = check_source(&source, &name);
     if json {
         match serde_json::to_string(&result.diagnostics) {
@@ -307,20 +341,46 @@ fn run_tests(path: Option<PathBuf>) -> i32 {
             }
         };
         let name = file.display().to_string();
-        match run_source_capture(&source, &name) {
-            Ok(result) => {
+        let run = Project::open(file).map(|project| {
+            let label = project.relative(file).display().to_string();
+            project
+                .run_source(&source, &label)
+                .map_err(|error| (error, project.root().to_path_buf()))
+        });
+        match run {
+            Ok(Ok(result)) => {
                 if !result.output.is_empty() {
                     print!("{}", result.output);
                 }
                 println!("test {relative} ... ok");
                 passed += 1;
             }
-            Err(failure) => {
+            Ok(Err((RunFailureOrProjectError::Run(failure), root))) => {
                 print!("{}", failure.output);
                 println!("test {relative} ... FAILED");
-                diagnostics::print(&failure.diagnostics, Some(&source), &name);
+                diagnostics::print_located(&failure.diagnostics, &root);
                 failed += 1;
             }
+            Ok(Err((RunFailureOrProjectError::Project(error), _))) => {
+                println!("test {relative} ... FAILED");
+                eprintln!("charcoal: {error}");
+                failed += 1;
+            }
+            Err(_) => match run_source_capture(&source, &name) {
+                Ok(result) => {
+                    if !result.output.is_empty() {
+                        print!("{}", result.output);
+                    }
+                    println!("test {relative} ... ok");
+                    passed += 1;
+                }
+                Err(failure) => {
+                    print!("{}", failure.output);
+                    println!("test {relative} ... FAILED");
+                    diagnostics::print(&failure.diagnostics, Some(&source), &name);
+                    failed += 1;
+                }
+            },
         }
     }
     println!("\n{passed} passed; {failed} failed");
@@ -338,6 +398,22 @@ fn collect_coal_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Re
         }
     }
     Ok(())
+}
+
+fn report_located(diagnostics: &[LocatedDiagnostic], root: &Path, json: bool) -> i32 {
+    if json {
+        let plain: Vec<&Diagnostic> = diagnostics
+            .iter()
+            .map(|diagnostic| &diagnostic.diagnostic)
+            .collect();
+        match serde_json::to_string(&plain) {
+            Ok(text) => println!("{text}"),
+            Err(error) => eprintln!("charcoal: {error}"),
+        }
+    } else {
+        diagnostics::print_located(diagnostics, root);
+    }
+    1
 }
 
 fn report(diagnostics: &[Diagnostic], source: Option<&str>, name: &str, json: bool) -> i32 {

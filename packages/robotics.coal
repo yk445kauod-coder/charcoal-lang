@@ -1,0 +1,14 @@
+# robotics 0.1.0 — small kinematics helpers.
+func clamp_speed speed max_speed {
+  if speed is greater than max_speed {
+    return max_speed
+  }
+  if speed is less than 0 - max_speed {
+    return 0 - max_speed
+  }
+  return speed
+}
+
+func wheel_turns distance wheel_radius {
+  return distance / (2 * 3.14159 * wheel_radius)
+}

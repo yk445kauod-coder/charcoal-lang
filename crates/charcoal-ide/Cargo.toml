@@ -1,0 +1,22 @@
+[package]
+name = "charcoal-ide"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "charcoal-ide"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde.workspace = true
+serde_json.workspace = true
+charcoal-engine = { path = "../charcoal-engine" }
+charcoal-pkg = { path = "../charcoal-pkg" }
+charcoal-runtime = { path = "../charcoal-runtime" }
+charcoal-syntax = { path = "../charcoal-syntax" }

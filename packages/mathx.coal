@@ -1,0 +1,39 @@
+# mathx 0.1.0 — vectors, numbers and small statistics helpers.
+func sum values {
+  set total to 0
+  for each value in values {
+    set total to total + value
+  }
+  return total
+}
+
+func average values {
+  if len(values) is 0 {
+    return 0
+  }
+  return sum(values) / len(values)
+}
+
+func square n {
+  return n * n
+}
+
+func clamp value low high {
+  if value is less than low {
+    return low
+  }
+  if value is greater than high {
+    return high
+  }
+  return value
+}
+
+func max_of values {
+  set best to values[0]
+  for each value in values {
+    if value is greater than best {
+      set best to value
+    }
+  }
+  return best
+}

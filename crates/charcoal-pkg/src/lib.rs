@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -15,6 +16,8 @@ pub struct Manifest {
     pub version: String,
     #[serde(default = "default_entry")]
     pub entry: String,
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, String>,
 }
 
 impl Manifest {
@@ -23,6 +26,7 @@ impl Manifest {
             name: name.into(),
             version: default_version(),
             entry: default_entry(),
+            dependencies: BTreeMap::new(),
         }
     }
 
@@ -49,6 +53,14 @@ impl Manifest {
 
     pub fn to_toml(&self) -> Result<String, ManifestError> {
         Ok(toml::to_string(self)?)
+    }
+
+    pub fn install(&mut self, name: impl Into<String>, version: impl Into<String>) {
+        self.dependencies.insert(name.into(), version.into());
+    }
+
+    pub fn remove(&mut self, name: &str) -> bool {
+        self.dependencies.remove(name).is_some()
     }
 
     fn validate(&self) -> Result<(), ManifestError> {

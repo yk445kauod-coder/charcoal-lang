@@ -4,7 +4,7 @@
 
 ## Status
 
-The **M1a native core** and **M1b classes** are complete:
+The **M1a native core**, **M1b classes**, **M2 modules**, and **CharCoal Studio** are complete:
 
 - UTF-8 lexer, parser, resolver, bytecode compiler and verifier
 - GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
@@ -15,7 +15,9 @@ The **M1a native core** and **M1b classes** are complete:
 - `charcoal new`, `run`, `check`, `build`, `test` and `repl`
 - `charcoal.toml` projects with a configurable entry file
 - Standalone executables and portable `.coalc` bytecode files
+- Project-local modules with `use mathx`; installed packages are copied to `packages/<name>.coal`
 - Code-frame diagnostics with line/column, Arabic text, hints and runtime stack traces
+- CharCoal Studio: Monaco editor, file tree, run/check, problems, packages, AI assistant
 - 30 conformance cases, bilingual diagnostics and fuzz targets
 
 ## Quick start
@@ -44,6 +46,52 @@ entry = "main.coal"
 
 Set `entry` to any relative path inside the project, for example
 `src/main.coal`.
+
+
+
+## Modules and packages
+
+A module is a normal `.coal` file. Put imports at the top of the file:
+
+```text
+use mathx
+
+show sum([1, 2, 3, 4])
+show average([2, 4, 6])
+```
+
+The loader searches, in order: the importing file's directory, `packages/<name>.coal`,
+`packages/<name>/main.coal`, `src/<name>.coal`, and the project root. Dotted names map to
+directories: `use robot.kinematics` loads `packages/robot/kinematics.coal`.
+
+CharCoal Studio's package panel writes the module into `packages/<name>.coal` and records
+the version in `charcoal.toml`:
+
+```toml
+[dependencies]
+mathx = "0.1.0"
+```
+
+Diagnostics from an imported module keep that module's file name and line number, so the
+problems panel can jump to `packages/mathx.coal:12` directly.
+
+## CharCoal Studio
+
+The IDE lives in `ide/` (React + Monaco) and talks to the `charcoal-ide` Rust server.
+
+```bash
+cargo build -p charcoal-ide
+./target/debug/charcoal-ide examples/ide-project
+
+cd ide
+npm install
+npm run dev
+```
+
+The server defaults to port `12001`; Vite proxies `/api` there and serves the editor on
+`http://localhost:12000`. The AI assistant uses an OpenAI-compatible endpoint when
+`CHARCOAL_AI_API_KEY` (or `OPENAI_API_KEY`) is set, and falls back to a local explainer
+when no key is configured.
 
 ## Build commands
 

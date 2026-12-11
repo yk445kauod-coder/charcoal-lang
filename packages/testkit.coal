@@ -1,0 +1,11 @@
+# testkit 0.1.0 — fluent assertion helpers.
+func assert_ok value {
+  assert(value)
+  return value
+}
+
+func assert_between value low high {
+  assert(value is at least low)
+  assert(value is at most high)
+  return value
+}

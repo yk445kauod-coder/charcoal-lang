@@ -1,3 +1,7 @@
+use std::fs;
+use std::path::Path;
+
+use charcoal_engine::LocatedDiagnostic;
 use charcoal_syntax::{Diagnostic, Severity, SourceMap};
 
 pub fn print(diagnostics: &[Diagnostic], source: Option<&str>, name: &str) {
@@ -11,6 +15,29 @@ pub fn print(diagnostics: &[Diagnostic], source: Option<&str>, name: &str) {
 }
 
 fn print_one(diagnostic: &Diagnostic, source: Option<&str>, name: &str, map: &SourceMap) {
+    let (line, column) = match (diagnostic.line, source) {
+        (Some(line), _) if diagnostic.span.start == 0 && diagnostic.span.end == 0 => (line, 1),
+        (_, Some(_)) => map.line_col(diagnostic.span),
+        (Some(line), None) => (line, 1),
+        (None, None) => (0, 0),
+    };
+    print_at(diagnostic, source, name, line, column);
+}
+
+pub fn print_located(diagnostics: &[LocatedDiagnostic], root: &Path) {
+    for diagnostic in diagnostics {
+        let source = fs::read_to_string(root.join(&diagnostic.file)).ok();
+        print_at(
+            &diagnostic.diagnostic,
+            source.as_deref(),
+            &diagnostic.file,
+            diagnostic.line,
+            diagnostic.column,
+        );
+    }
+}
+
+fn print_at(diagnostic: &Diagnostic, source: Option<&str>, name: &str, line: u32, column: u32) {
     let label = match diagnostic.severity {
         Severity::Error => "error",
         Severity::Warning => "warning",
@@ -21,13 +48,6 @@ fn print_one(diagnostic: &Diagnostic, source: Option<&str>, name: &str, map: &So
         .collect::<Vec<_>>()
         .join(" ");
     eprintln!("{label}[{}]: {message}", diagnostic.code);
-
-    let (line, column) = match (diagnostic.line, source) {
-        (Some(line), _) if diagnostic.span.start == 0 && diagnostic.span.end == 0 => (line, 1),
-        (_, Some(_)) => map.line_col(diagnostic.span),
-        (Some(line), None) => (line, 1),
-        (None, None) => (0, 0),
-    };
 
     if line > 0 {
         eprintln!("  --> {name}:{line}:{column}");
