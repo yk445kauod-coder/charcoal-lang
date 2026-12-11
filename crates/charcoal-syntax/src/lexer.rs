@@ -14,6 +14,7 @@ pub fn lex(source: &str, source_id: SourceId) -> LexOutput {
         source_id,
         pos: 0,
         indents: vec![0],
+        brace_depth: 0,
         tokens: Vec::new(),
         diagnostics: Vec::new(),
     };
@@ -29,6 +30,7 @@ struct Lexer<'a> {
     source_id: SourceId,
     pos: usize,
     indents: Vec<usize>,
+    brace_depth: usize,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -53,7 +55,7 @@ impl Lexer<'_> {
                 };
                 continue;
             }
-            if mixed {
+            if mixed && self.brace_depth == 0 {
                 self.diagnostics.push(Diagnostic::error(
                     "CHC001",
                     "mixed tabs and spaces in indentation",
@@ -65,7 +67,9 @@ impl Lexer<'_> {
                     },
                 ));
             }
-            self.apply_indent(width, line_start);
+            if self.brace_depth == 0 {
+                self.apply_indent(width, line_start);
+            }
             let mut cursor = line_start + content_start;
             while cursor < line_end {
                 let ch = self.source[cursor..].chars().next().unwrap();
@@ -375,6 +379,11 @@ impl Lexer<'_> {
                 end: (start + width) as u32,
             },
         ));
+        match op {
+            Op::LBrace => self.brace_depth += 1,
+            Op::RBrace => self.brace_depth = self.brace_depth.saturating_sub(1),
+            _ => {}
+        }
         start + width
     }
 }

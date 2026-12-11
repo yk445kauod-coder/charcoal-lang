@@ -7,6 +7,9 @@ Keywords are accepted in English or Arabic (`show`/`أظهر`, `func`/`دالة`
 `class`/`فئة`, `return`/`أرجع`). The lexer maps both spellings to the same token;
 semantics are identical regardless of the spelling used.
 
+Blocks may use indentation after `:` or braces (`{ ... }`). Braces are layout
+independent; indentation inside them is ignored.
+
 ## Values
 
 CharCoal has seven primitive value kinds: null, boolean, integer, float, string,

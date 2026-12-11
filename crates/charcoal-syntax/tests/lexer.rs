@@ -80,3 +80,20 @@ fn accepts_arabic_keywords_and_aliases() {
             .any(|t| t.kind == TokenKind::Ident("me".into()))
     );
 }
+
+#[test]
+fn braces_suppress_indent_tokens() {
+    let out = lex("if true {\n  show 1\n}\n", 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(
+        !out.tokens
+            .iter()
+            .any(|t| matches!(t.kind, TokenKind::Indent | TokenKind::Dedent))
+    );
+}
+
+#[test]
+fn braces_ignore_mixed_indentation() {
+    let out = lex("if true {\n\t show 1\n  }\n", 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}

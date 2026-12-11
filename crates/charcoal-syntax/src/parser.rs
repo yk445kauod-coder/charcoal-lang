@@ -64,7 +64,6 @@ impl Parser {
         if self.eat_kw(Keyword::Repeat) {
             let start = self.previous_span().start;
             let count = self.parse_expression();
-            self.expect_op(Op::Colon, "expected ':'");
             let body = self.parse_block();
             return Some(Stmt::Repeat {
                 count,
@@ -75,7 +74,6 @@ impl Parser {
         if self.eat_kw(Keyword::While) {
             let start = self.previous_span().start;
             let condition = self.parse_expression();
-            self.expect_op(Op::Colon, "expected ':'");
             let body = self.parse_block();
             return Some(Stmt::While {
                 condition,
@@ -88,7 +86,6 @@ impl Parser {
             let name = self.expect_ident("expected loop variable")?;
             self.expect_kw(Keyword::In, "expected 'in'");
             let iterable = self.parse_expression();
-            self.expect_op(Op::Colon, "expected ':'");
             let body = self.parse_block();
             return Some(Stmt::For {
                 name,
@@ -171,16 +168,15 @@ impl Parser {
     fn parse_if(&mut self) -> Stmt {
         let start = self.previous_span().start;
         let condition = self.parse_expression();
-        self.expect_op(Op::Colon, "expected ':'");
         let body = self.parse_block();
         let mut branches = vec![(condition, body)];
+        self.skip_newlines();
         while self.eat_kw(Keyword::Elif) {
             let condition = self.parse_expression();
-            self.expect_op(Op::Colon, "expected ':'");
             branches.push((condition, self.parse_block()));
+            self.skip_newlines();
         }
         let else_body = if self.eat_kw(Keyword::Else) {
-            self.expect_op(Op::Colon, "expected ':'");
             Some(self.parse_block())
         } else {
             None
@@ -200,7 +196,6 @@ impl Parser {
         } else {
             None
         };
-        self.expect_op(Op::Colon, "expected ':'");
         let body = self.parse_block();
         Stmt::Class {
             name,
@@ -227,7 +222,6 @@ impl Parser {
                 params.push(param);
             }
         }
-        self.expect_op(Op::Colon, "expected ':'");
         let body = self.parse_block();
         Stmt::Func {
             name,
@@ -239,6 +233,14 @@ impl Parser {
     }
 
     fn parse_block(&mut self) -> Block {
+        if self.eat_op(Op::LBrace) {
+            return self.parse_brace_block();
+        }
+        self.expect_op(Op::Colon, "expected ':' or '{'");
+        self.parse_indented_block()
+    }
+
+    fn parse_indented_block(&mut self) -> Block {
         if self.eat_kind(TokenKind::Newline) {
             if !self.eat_kind(TokenKind::Indent) {
                 let span = self.peek().span;
@@ -272,10 +274,40 @@ impl Parser {
         }
     }
 
+    fn parse_brace_block(&mut self) -> Block {
+        let mut statements = Vec::new();
+        self.skip_layout();
+        while !matches!(self.peek().kind, TokenKind::Op(Op::RBrace) | TokenKind::Eof) {
+            let before = self.pos;
+            if let Some(stmt) = self.parse_statement() {
+                statements.push(stmt);
+            }
+            if self.pos == before {
+                self.advance();
+            }
+            self.skip_layout();
+        }
+        self.eat_op(Op::RBrace);
+        Block { statements }
+    }
+
+    fn skip_newlines(&mut self) {
+        while self.eat_kind(TokenKind::Newline) {}
+    }
+
+    fn skip_layout(&mut self) {
+        while matches!(
+            self.peek().kind,
+            TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent
+        ) {
+            self.advance();
+        }
+    }
+
     fn at_statement_end(&self) -> bool {
         matches!(
             self.peek().kind,
-            TokenKind::Newline | TokenKind::Dedent | TokenKind::Eof
+            TokenKind::Newline | TokenKind::Dedent | TokenKind::Op(Op::RBrace) | TokenKind::Eof
         )
     }
 
@@ -475,6 +507,8 @@ impl Parser {
     }
 
     fn is_expr_start(&self) -> bool {
+        // `{` starts a block after a condition, so it is not an implicit
+        // call argument; write `f({...})` for a dictionary argument.
         matches!(
             self.peek().kind,
             TokenKind::Int(_)
@@ -486,7 +520,6 @@ impl Parser {
                 | TokenKind::Keyword(Keyword::Null)
                 | TokenKind::Op(Op::LParen)
                 | TokenKind::Op(Op::LBracket)
-                | TokenKind::Op(Op::LBrace)
         )
     }
 

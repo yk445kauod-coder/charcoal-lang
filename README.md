@@ -6,14 +6,15 @@
 
 ## Status
 
-The **M1a native core** is complete:
+The **M1a native core** and **M1b classes** are complete:
 
 - UTF-8 lexer, parser, resolver, bytecode compiler and verifier
 - GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
+- Classes, instances, `me`, `init` and single inheritance
 - Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`
 - `charcoal run`, `charcoal check` and `charcoal repl`
 - `charcoalc build --bytecode` standalone bundles
-- 20 conformance cases, bilingual diagnostics and fuzz targets
+- 24 conformance cases, bilingual diagnostics and fuzz targets
 
 ## Quick start
 
@@ -59,6 +60,20 @@ p.greet()
 
 Classes support single inheritance with `inherit`; a subclass method overrides the
 base method of the same name.
+
+Blocks can use indentation or braces, and the two styles can be mixed:
+
+```text
+func greet name {
+  أظهر "أهلاً " + name
+}
+
+if true {
+  greet("علي")
+} else {
+  أظهر "مش تمام"
+}
+```
 
 Arabic keyword aliases are accepted, so the same class can be written as:
 
