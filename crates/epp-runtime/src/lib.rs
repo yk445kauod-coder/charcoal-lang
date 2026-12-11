@@ -11,11 +11,13 @@ use epp_syntax::parser::parse;
 use epp_syntax::{Diagnostic, Severity, Span};
 use epp_vm::{Host, RuntimeError, Value, Vm};
 
+#[derive(Debug)]
 pub struct RunResult {
     pub output: String,
     pub value: Value,
 }
 
+#[derive(Debug)]
 pub struct CheckResult {
     pub diagnostics: Vec<Diagnostic>,
 }

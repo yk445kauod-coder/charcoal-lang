@@ -11,6 +11,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - run: bash scripts/m1a-acceptance.sh
   deny:
     runs-on: ubuntu-latest
     steps:
