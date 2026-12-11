@@ -1,0 +1,90 @@
+use crate::source::Span;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keyword {
+    Show,
+    If,
+    Elif,
+    Else,
+    Repeat,
+    While,
+    For,
+    In,
+    Func,
+    Return,
+    Break,
+    Continue,
+    True,
+    False,
+    Null,
+    And,
+    Or,
+    Not,
+    Use,
+    Input,
+    Class,
+    Inherit,
+    Async,
+    Await,
+    Try,
+    Catch,
+    Test,
+    Property,
+    Lambda,
+    Pass,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Op {
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    FloorDiv,
+    Percent,
+    Power,
+    EqEq,
+    NotEq,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Assign,
+    Colon,
+    Comma,
+    Dot,
+    LParen,
+    RParen,
+    LBracket,
+    RBracket,
+    LBrace,
+    RBrace,
+    Pipe,
+    Amp,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TokenKind {
+    Int(i64),
+    Float(f64),
+    Str(String),
+    Ident(String),
+    Keyword(Keyword),
+    Op(Op),
+    Newline,
+    Indent,
+    Dedent,
+    Eof,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Token {
+    pub kind: TokenKind,
+    pub span: Span,
+}
+
+impl Token {
+    pub fn new(kind: TokenKind, span: Span) -> Self {
+        Self { kind, span }
+    }
+}
