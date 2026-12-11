@@ -17,3 +17,21 @@
 - CLI diagnostics are Rust-style code frames (`error[CODE]`, `--> file:line:col`, source line + caret, Arabic line, hint/stack). `Diagnostic` now has `line: Option<u32>`; runtime errors map the VM line back to a source span via `compile_with_source`. Runtime diagnostics include `stack: main -> fn` and work in bundles as `--> <bundle>:line` (no column). Exit codes: 0 success, 1 user error, 2 tool failure.
 
 - GitHub: private repo `yk445kauod-coder/charcoal` at https://github.com/yk445kauod-coder/charcoal (created 2026-12-11). Remote `origin` is clean, no token stored.
+
+## CharCoal Studio + modules (2026-12-11)
+- **`use name` modules are engine-level.** `Project::expand_source` replaces leading `use`
+  lines with blank lines, recursively prepends `packages/<name>.coal` (also `src/`, root,
+  package `main.coal`, dotted names map to directories), and records line segments so
+  diagnostics map back to the imported file/line. Duplicate imports are skipped; depth 16.
+- **CLI and IDE share it:** `charcoal run/check/test` and `/api/run|check` call
+  `Project::run_source/check_source`; `LocatedDiagnostic { file,line,column,end_column }`
+  is the DTO. Package panel install writes `packages/<name>.coal` and updates the manifest.
+- **Built-in package sources** live in root `packages/` and are embedded with `include_str!`
+  in `crates/charcoal-ide/src/packages.rs`; demo `examples/ide-project` imports `mathx`.
+- **Studio ports:** Rust API `:12001`, Vite `:12000` with `server.allowedHosts: true`
+  (Vite blocks work-host names otherwise). `charcoal-ide <project-root>`.
+- **Active-tab bug fixed:** `openFile` must not depend on `openFiles`; the mount effect
+  re-ran and reset the active tab to `main.coal`. It now uses `openFilesRef` and functional
+  dedupe. Diagnostics click opens the diagnostic file first, then positions the editor.
+- `npm run build` in `ide/` succeeds; full `cargo test --workspace`, clippy, fmt, and
+  `scripts/m1a-acceptance.sh` pass.
