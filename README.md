@@ -2,8 +2,6 @@
 
 **CharCoal** is a beginner-friendly programming language with a native Rust core, a portable stack-based bytecode VM, and bilingual (English + Arabic) diagnostics.
 
-> لغة برمجة عربية/إنجليزية للمبتدئين، مكتوبة بلغة Rust، بمفسّر أصلي ورسائل أخطاء ثنائية اللغة.
-
 ## Status
 
 The **M1a native core** and **M1b classes** are complete:
@@ -65,32 +63,15 @@ Blocks can use indentation or braces, and the two styles can be mixed:
 
 ```text
 func greet name {
-  أظهر "أهلاً " + name
+  show "Hello, " + name
 }
 
 if true {
-  greet("علي")
+  greet("Ali")
 } else {
-  أظهر "مش تمام"
+  show "not ok"
 }
 ```
-
-Arabic keyword aliases are accepted, so the same class can be written as:
-
-```text
-فئة شخص:
-  دالة أنشئ اسم:
-    أنا.اسم = اسم
-
-  دالة رحب:
-    أظهر "أهلاً " + أنا.اسم
-
-ش = شخص("علي")
-ش.رحب()
-```
-
-`أنا` is an alias for `me`, and `أنشئ` is an alias for `init`. English and Arabic
-keywords can be mixed in the same file.
 
 Source files use the `.coal` extension.
 

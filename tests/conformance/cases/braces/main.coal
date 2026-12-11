@@ -1,26 +1,26 @@
 func greet name {
-  أظهر "أهلاً " + name
+  show "Hello, " + name
 }
 
-فئة شخص {
-  دالة أنشئ اسم {
-    أنا.اسم = اسم
+class Person {
+  func init name {
+    me.name = name
   }
 
-  دالة رحب {
-    greet(أنا.اسم)
+  func greet {
+    greet(me.name)
   }
 }
 
-ش = شخص("علي")
-ش.رحب()
+p = Person("Ali")
+p.greet()
 
 if true {
-  أظهر "تمام"
+  show "ok"
 } else {
-  أظهر "مش تمام"
+  show "not ok"
 }
 
 for i in [1, 2] {
-  أظهر i
+  show i
 }

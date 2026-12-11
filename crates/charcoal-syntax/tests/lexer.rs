@@ -49,39 +49,6 @@ fn mixed_tabs_and_spaces_report_chc001() {
 }
 
 #[test]
-fn accepts_arabic_keywords_and_aliases() {
-    let src =
-        "فئة شخص:\n  دالة أنشئ اسم:\n    أنا.اسم = اسم\n  دالة رحب:\n    أظهر \"أهلاً \" + أنا.اسم\n";
-    let out = lex(src, 0);
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    assert!(
-        out.tokens
-            .iter()
-            .any(|t| t.kind == TokenKind::Keyword(Keyword::Class))
-    );
-    assert!(
-        out.tokens
-            .iter()
-            .any(|t| t.kind == TokenKind::Keyword(Keyword::Func))
-    );
-    assert!(
-        out.tokens
-            .iter()
-            .any(|t| t.kind == TokenKind::Keyword(Keyword::Show))
-    );
-    assert!(
-        out.tokens
-            .iter()
-            .any(|t| t.kind == TokenKind::Ident("init".into()))
-    );
-    assert!(
-        out.tokens
-            .iter()
-            .any(|t| t.kind == TokenKind::Ident("me".into()))
-    );
-}
-
-#[test]
 fn braces_suppress_indent_tokens() {
     let out = lex("if true {\n  show 1\n}\n", 0);
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);

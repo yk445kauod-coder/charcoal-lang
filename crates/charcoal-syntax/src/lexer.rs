@@ -300,11 +300,6 @@ impl Lexer<'_> {
             }
         }
         let text = &self.source[start..cursor];
-        let text = match text {
-            "أنا" | "انا" | "self" => "me",
-            "أنشئ" | "انشئ" | "ابدأ" | "ابدا" => "init",
-            _ => text,
-        };
         let kind = keyword(text)
             .map(TokenKind::Keyword)
             .unwrap_or_else(|| TokenKind::Ident(text.to_string()));
@@ -443,27 +438,6 @@ fn keyword(text: &str) -> Option<Keyword> {
         "property" => Keyword::Property,
         "lambda" => Keyword::Lambda,
         "pass" => Keyword::Pass,
-        "أظهر" | "اظهر" => Keyword::Show,
-        "إذا" | "اذا" => Keyword::If,
-        "وإذا" | "واذا" => Keyword::Elif,
-        "وإلا" | "والا" => Keyword::Else,
-        "كرر" => Keyword::Repeat,
-        "طالما" => Keyword::While,
-        "لكل" => Keyword::For,
-        "في" => Keyword::In,
-        "دالة" => Keyword::Func,
-        "أرجع" | "ارجع" => Keyword::Return,
-        "توقف" => Keyword::Break,
-        "استمر" => Keyword::Continue,
-        "صح" => Keyword::True,
-        "خطأ" | "خطا" => Keyword::False,
-        "عدم" => Keyword::Null,
-        "و" => Keyword::And,
-        "أو" | "او" => Keyword::Or,
-        "ليس" => Keyword::Not,
-        "اقرأ" | "اقرا" => Keyword::Input,
-        "فئة" => Keyword::Class,
-        "يرث" => Keyword::Inherit,
         _ => return None,
     })
 }

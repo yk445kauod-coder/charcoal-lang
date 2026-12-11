@@ -3,9 +3,8 @@
 This document is normative for M1b. The design document is the authority for
 anything not fixed here; `spec/decisions.md` records resolved choices.
 
-Keywords are accepted in English or Arabic (`show`/`أظهر`, `func`/`دالة`,
-`class`/`فئة`, `return`/`أرجع`). The lexer maps both spellings to the same token;
-semantics are identical regardless of the spelling used.
+Keywords are English. Identifiers and string literals are UTF-8, so Arabic names
+and text are supported as data.
 
 Blocks may use indentation after `:` or braces (`{ ... }`). Braces are layout
 independent; indentation inside them is ignored.

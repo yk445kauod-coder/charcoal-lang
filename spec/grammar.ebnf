@@ -1,7 +1,7 @@
 (* CharCoal 3.0 grammar, M1b.
    Blocks use either indentation (COLON NEWLINE INDENT ... DEDENT) or braces.
    Statements end with NEWLINE unless they are the last statement in a brace block.
-   Keywords accept Arabic aliases: فئة/دالة/أرجع/إذا/طالما/لكل/في/أظهر/اقرأ/صح/خطأ/عدم/و/أو/ليس/يرث. *)
+   Keywords are English. *)
 
 program    := statement*
 statement  := assignment | show_stmt | if_stmt | repeat_stmt | while_stmt
