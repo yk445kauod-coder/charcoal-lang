@@ -18,6 +18,7 @@ source span, and an optional hint. Codes do not change meaning after release.
 | `CHC302` | runtime | type mismatch or wrong arity |
 | `CHC303` | runtime | call-depth limit |
 | `CHC304` | runtime | index/key out of range or missing |
+| `CHC305` | runtime | invalid regular expression |
 
 Severity is `error` unless a future warning code says otherwise. The CLI prints
 `file:line:col: code: message` in the selected language and returns exit `1` for

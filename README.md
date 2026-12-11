@@ -9,10 +9,11 @@ The **M1a native core** and **M1b classes** are complete:
 - UTF-8 lexer, parser, resolver, bytecode compiler and verifier
 - GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
 - Classes, instances, `me`, `init` and single inheritance
-- Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`
+- Natural-language aliases for comparisons, loops and assignment
+- Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`
 - `charcoal run`, `charcoal check` and `charcoal repl`
 - `charcoalc build --bytecode` standalone bundles
-- 24 conformance cases, bilingual diagnostics and fuzz targets
+- 25 conformance cases, bilingual diagnostics and fuzz targets
 
 ## Quick start
 
@@ -73,6 +74,68 @@ if true {
 }
 ```
 
+### Natural-language style
+
+CharCoal accepts a more natural spelling for the parts beginners usually find
+hard. Colons are optional when a block is indented, and braces can replace
+indentation entirely.
+
+```text
+set count to 0
+repeat 3 times {
+  set count to count + 1
+}
+
+for each item in [10, 20, 30] {
+  show item
+}
+
+for i from 1 to 3 {
+  show i
+}
+
+if count is greater than 2 and count is at most 3 {
+  show "done"
+} else if count is 2 {
+  show "two"
+} else {
+  show "other"
+}
+
+loop {
+  set count to count - 1
+  if count is 0 {
+    break
+  }
+}
+```
+
+`fn` is short for `func`, `ret` is short for `return`, and `&&`, `||`, `!`
+work like `and`, `or`, `not`. A semicolon can separate statements on one line:
+
+```text
+a = 1; b = 2; show a + b
+```
+
+Regular expressions are plain function calls, so no extra punctuation is
+needed:
+
+```text
+text = "order 123 shipped"
+if matches(text, "[0-9]+") {
+  show find(text, "[0-9]+")      # 123
+  show replace(text, "[0-9]+", "#")
+}
+```
+
+`matches(text, pattern)` returns a boolean, `find(text, pattern)` returns the
+first match or `null`, and `replace(text, pattern, replacement)` replaces every
+match.
+
+CharCoal is beginner-first and agent-first: `for each` removes manual index
+setup, blocks do not need punctuation, and `charcoal check --json` returns
+machine-readable diagnostics for tools and agents.
+
 Source files use the `.coal` extension.
 
 ## Diagnostics
@@ -87,6 +150,7 @@ Source files use the `.coal` extension.
 | `CHC302` | Type mismatch or wrong arity |
 | `CHC303` | Call-depth limit |
 | `CHC304` | Index or key out of range |
+| `CHC305` | Invalid regular expression |
 
 Every runtime diagnostic includes both English and Arabic text.
 

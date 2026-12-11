@@ -32,6 +32,24 @@ pub enum Keyword {
     Property,
     Lambda,
     Pass,
+    Is,
+    Greater,
+    More,
+    Less,
+    Than,
+    At,
+    Least,
+    Most,
+    Equal,
+    Equals,
+    Each,
+    Times,
+    Set,
+    Let,
+    To,
+    From,
+    Be,
+    Loop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +79,10 @@ pub enum Op {
     RBrace,
     Pipe,
     Amp,
+    Bang,
+    AndAnd,
+    OrOr,
+    Semicolon,
 }
 
 #[derive(Clone, Debug, PartialEq)]

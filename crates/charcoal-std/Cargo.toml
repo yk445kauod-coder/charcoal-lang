@@ -7,3 +7,4 @@ license.workspace = true
 
 [dependencies]
 charcoal-vm = { path = "../charcoal-vm", version = "0.1.0" }
+regex = "1"

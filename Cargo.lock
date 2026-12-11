@@ -204,6 +204,7 @@ name = "charcoal-std"
 version = "0.1.0"
 dependencies = [
  "charcoal-vm",
+ "regex",
 ]
 
 [[package]]

@@ -3,30 +3,36 @@
    Statements end with NEWLINE unless they are the last statement in a brace block.
    Keywords are English. *)
 
-program    := statement*
+program    := (statement | ";")*
 statement  := assignment | show_stmt | if_stmt | repeat_stmt | while_stmt
             | for_stmt | func_decl | class_decl | return_stmt | break_stmt
             | continue_stmt | input_stmt | expr_stmt
 assignment := IDENT "=" expr
+            | ("set" | "let") IDENT ("to" | "be" | "=")? expr
 show_stmt  := "show" expr
 input_stmt := "input" IDENT
-if_stmt    := "if" expr block ("elif" expr block)* ("else" block)?
-repeat_stmt:= "repeat" expr block
-while_stmt := "while" expr block
-for_stmt   := "for" IDENT "in" expr block
-func_decl  := "func" IDENT IDENT* block
+if_stmt    := "if" expr block (("elif" | "else" "if") expr block)* ("else" block)?
+repeat_stmt:= "repeat" expr ("time" | "times")? block
+while_stmt := "while" expr block | "loop" block
+for_stmt   := "for" "each"? IDENT ("in" expr | "from" expr "to" expr) block
+func_decl  := ("func" | "fn") IDENT IDENT* block
 class_decl := "class" IDENT ("inherit" IDENT)? block
-return_stmt:= "return" expr?
-block      := ":" NEWLINE INDENT statement+ DEDENT
-            | ":" statement
+return_stmt:= ("return" | "ret") expr?
+block      := [":"] NEWLINE INDENT statement+ DEDENT
+            | [":"] statement
             | "{" statement* "}"
 
 expr       := logic
-logic      := comparison (("and" | "or") comparison)*
-comparison := sum (("==" | "!=" | "<" | "<=" | ">" | ">=") sum)*
+logic      := comparison (("and" | "&&" | "or" | "||") comparison)*
+comparison := sum (comparison_op sum)*
+comparison_op := "==" | "!=" | "<" | "<=" | ">" | ">=" | "equals" ["to"]
+            | "is" ["not"] ("greater" | "more" | "less") ["than"]
+              ["or" "equal" "to"]
+            | "is" "at" ("least" | "most")
+            | "is" ["equal" "to"]
 sum        := product (("+" | "-") product)*
 product    := unary (("*" | "/" | "//" | "%") unary)*
-unary      := ("-" | "not") unary | power
+unary      := ("-" | "not" | "!") unary | power
 power      := postfix ("**" unary)?
 postfix    := atom ("." IDENT | "[" expr "]" | "(" expr* ")")*
 atom       := INT | FLOAT | STRING | IDENT | "true" | "false" | "null"

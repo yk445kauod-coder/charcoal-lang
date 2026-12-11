@@ -1,0 +1,26 @@
+set count to 0
+repeat 3 times {
+  set count to count + 1
+}
+
+for each item in [10, 20, 30] {
+  show item
+}
+
+for i from 1 to 3 {
+  show i
+}
+
+if count is greater than 2 and count is at most 3 {
+  show "done"
+} else if count is 2 {
+  show "two"
+} else {
+  show "other"
+}
+
+text = "order 123 shipped"
+if matches(text, "[0-9]+") {
+  show find(text, "[0-9]+")
+}
+show replace(text, "[0-9]+", "#")

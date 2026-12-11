@@ -34,15 +34,21 @@ impl Parser {
     fn parse_program(&mut self) -> Program {
         let mut statements = Vec::new();
         while !self.at_eof() {
-            if matches!(self.peek().kind, TokenKind::Newline | TokenKind::Dedent) {
+            if matches!(
+                self.peek().kind,
+                TokenKind::Newline | TokenKind::Dedent | TokenKind::Op(Op::Semicolon)
+            ) {
                 self.advance();
                 continue;
             }
             let before = self.pos;
+            let errors = self.diagnostics.len();
             if let Some(stmt) = self.parse_statement() {
                 statements.push(stmt);
             }
-            if self.pos == before {
+            if self.diagnostics.len() > errors {
+                self.synchronize();
+            } else if self.pos == before {
                 self.advance();
             }
         }
@@ -64,9 +70,19 @@ impl Parser {
         if self.eat_kw(Keyword::Repeat) {
             let start = self.previous_span().start;
             let count = self.parse_expression();
+            self.eat_kw(Keyword::Times);
             let body = self.parse_block();
             return Some(Stmt::Repeat {
                 count,
+                body,
+                span: self.span_from(start),
+            });
+        }
+        if self.eat_kw(Keyword::Loop) {
+            let start = self.previous_span().start;
+            let body = self.parse_block();
+            return Some(Stmt::While {
+                condition: Expr::Bool(true),
                 body,
                 span: self.span_from(start),
             });
@@ -83,14 +99,49 @@ impl Parser {
         }
         if self.eat_kw(Keyword::For) {
             let start = self.previous_span().start;
+            self.eat_kw(Keyword::Each);
             let name = self.expect_ident("expected loop variable")?;
-            self.expect_kw(Keyword::In, "expected 'in'");
-            let iterable = self.parse_expression();
+            let iterable = if self.eat_kw(Keyword::From) {
+                let first = self.parse_expression();
+                self.expect_kw(Keyword::To, "expected 'to'");
+                let last = self.parse_expression();
+                let end = Expr::Binary {
+                    op: BinaryOp::Add,
+                    left: Box::new(last),
+                    right: Box::new(Expr::Int(1)),
+                    span: self.span_from(start),
+                };
+                Expr::Call {
+                    callee: Box::new(Expr::Ident("range".to_string())),
+                    args: vec![first, end],
+                    span: self.span_from(start),
+                }
+            } else {
+                self.expect_kw(Keyword::In, "expected 'in' or 'from'");
+                self.parse_expression()
+            };
             let body = self.parse_block();
             return Some(Stmt::For {
                 name,
                 iterable,
                 body,
+                span: self.span_from(start),
+            });
+        }
+        if matches!(
+            self.peek().kind,
+            TokenKind::Keyword(Keyword::Set | Keyword::Let)
+        ) {
+            let start = self.peek().span.start;
+            self.advance();
+            let name = self.expect_ident("expected a name after 'set' or 'let'")?;
+            if !self.eat_kw(Keyword::To) && !self.eat_kw(Keyword::Be) {
+                self.eat_op(Op::Assign);
+            }
+            let value = self.parse_expression();
+            return Some(Stmt::Assign {
+                target: Expr::Ident(name),
+                value,
                 span: self.span_from(start),
             });
         }
@@ -170,17 +221,24 @@ impl Parser {
         let condition = self.parse_expression();
         let body = self.parse_block();
         let mut branches = vec![(condition, body)];
-        self.skip_newlines();
-        while self.eat_kw(Keyword::Elif) {
-            let condition = self.parse_expression();
-            branches.push((condition, self.parse_block()));
+        let mut else_body = None;
+        loop {
             self.skip_newlines();
+            if self.eat_kw(Keyword::Elif) {
+                let condition = self.parse_expression();
+                branches.push((condition, self.parse_block()));
+                continue;
+            }
+            if self.eat_kw(Keyword::Else) {
+                if self.eat_kw(Keyword::If) {
+                    let condition = self.parse_expression();
+                    branches.push((condition, self.parse_block()));
+                    continue;
+                }
+                else_body = Some(self.parse_block());
+            }
+            break;
         }
-        let else_body = if self.eat_kw(Keyword::Else) {
-            Some(self.parse_block())
-        } else {
-            None
-        };
         Stmt::If {
             branches,
             else_body,
@@ -236,7 +294,7 @@ impl Parser {
         if self.eat_op(Op::LBrace) {
             return self.parse_brace_block();
         }
-        self.expect_op(Op::Colon, "expected ':' or '{'");
+        self.eat_op(Op::Colon);
         self.parse_indented_block()
     }
 
@@ -253,14 +311,21 @@ impl Parser {
             }
             let mut statements = Vec::new();
             while !matches!(self.peek().kind, TokenKind::Dedent | TokenKind::Eof) {
-                if self.eat_kind(TokenKind::Newline) {
+                if matches!(
+                    self.peek().kind,
+                    TokenKind::Newline | TokenKind::Op(Op::Semicolon)
+                ) {
+                    self.advance();
                     continue;
                 }
                 let before = self.pos;
+                let errors = self.diagnostics.len();
                 if let Some(stmt) = self.parse_statement() {
                     statements.push(stmt);
                 }
-                if self.pos == before {
+                if self.diagnostics.len() > errors {
+                    self.synchronize();
+                } else if self.pos == before {
                     self.advance();
                 }
             }
@@ -279,10 +344,13 @@ impl Parser {
         self.skip_layout();
         while !matches!(self.peek().kind, TokenKind::Op(Op::RBrace) | TokenKind::Eof) {
             let before = self.pos;
+            let errors = self.diagnostics.len();
             if let Some(stmt) = self.parse_statement() {
                 statements.push(stmt);
             }
-            if self.pos == before {
+            if self.diagnostics.len() > errors {
+                self.synchronize();
+            } else if self.pos == before {
                 self.advance();
             }
             self.skip_layout();
@@ -298,7 +366,29 @@ impl Parser {
     fn skip_layout(&mut self) {
         while matches!(
             self.peek().kind,
-            TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent
+            TokenKind::Newline
+                | TokenKind::Indent
+                | TokenKind::Dedent
+                | TokenKind::Op(Op::Semicolon)
+        ) {
+            self.advance();
+        }
+    }
+
+    fn synchronize(&mut self) {
+        while !matches!(
+            self.peek().kind,
+            TokenKind::Newline
+                | TokenKind::Dedent
+                | TokenKind::Op(Op::RBrace)
+                | TokenKind::Op(Op::Semicolon)
+                | TokenKind::Eof
+        ) {
+            self.advance();
+        }
+        if matches!(
+            self.peek().kind,
+            TokenKind::Newline | TokenKind::Op(Op::Semicolon)
         ) {
             self.advance();
         }
@@ -307,7 +397,11 @@ impl Parser {
     fn at_statement_end(&self) -> bool {
         matches!(
             self.peek().kind,
-            TokenKind::Newline | TokenKind::Dedent | TokenKind::Op(Op::RBrace) | TokenKind::Eof
+            TokenKind::Newline
+                | TokenKind::Dedent
+                | TokenKind::Op(Op::RBrace)
+                | TokenKind::Op(Op::Semicolon)
+                | TokenKind::Eof
         )
     }
 
@@ -319,9 +413,9 @@ impl Parser {
         let start = self.peek().span.start;
         let mut left = self.parse_comparison();
         loop {
-            let op = if self.eat_kw(Keyword::And) {
+            let op = if self.eat_kw(Keyword::And) || self.eat_op(Op::AndAnd) {
                 BinaryOp::And
-            } else if self.eat_kw(Keyword::Or) {
+            } else if self.eat_kw(Keyword::Or) || self.eat_op(Op::OrOr) {
                 BinaryOp::Or
             } else {
                 break;
@@ -340,17 +434,7 @@ impl Parser {
     fn parse_comparison(&mut self) -> Expr {
         let start = self.peek().span.start;
         let mut left = self.parse_sum();
-        loop {
-            let op = match self.peek().kind {
-                TokenKind::Op(Op::EqEq) => BinaryOp::Eq,
-                TokenKind::Op(Op::NotEq) => BinaryOp::Ne,
-                TokenKind::Op(Op::Lt) => BinaryOp::Lt,
-                TokenKind::Op(Op::Le) => BinaryOp::Le,
-                TokenKind::Op(Op::Gt) => BinaryOp::Gt,
-                TokenKind::Op(Op::Ge) => BinaryOp::Ge,
-                _ => break,
-            };
-            self.advance();
+        while let Some(op) = self.parse_comparison_op() {
             let right = self.parse_sum();
             left = Expr::Binary {
                 op,
@@ -360,6 +444,80 @@ impl Parser {
             };
         }
         left
+    }
+
+    fn parse_comparison_op(&mut self) -> Option<BinaryOp> {
+        let op = match self.peek().kind {
+            TokenKind::Op(Op::EqEq) => BinaryOp::Eq,
+            TokenKind::Op(Op::NotEq) => BinaryOp::Ne,
+            TokenKind::Op(Op::Lt) => BinaryOp::Lt,
+            TokenKind::Op(Op::Le) => BinaryOp::Le,
+            TokenKind::Op(Op::Gt) => BinaryOp::Gt,
+            TokenKind::Op(Op::Ge) => BinaryOp::Ge,
+            _ => return self.parse_natural_comparison_op(),
+        };
+        self.advance();
+        Some(op)
+    }
+
+    fn parse_natural_comparison_op(&mut self) -> Option<BinaryOp> {
+        if self.eat_kw(Keyword::Equals) {
+            self.eat_kw(Keyword::To);
+            return Some(BinaryOp::Eq);
+        }
+        if !self.eat_kw(Keyword::Is) {
+            return None;
+        }
+        if self.eat_kw(Keyword::Not) {
+            if self.eat_kw(Keyword::Greater) || self.eat_kw(Keyword::More) {
+                self.eat_kw(Keyword::Than);
+                return Some(BinaryOp::Le);
+            }
+            if self.eat_kw(Keyword::Less) {
+                self.eat_kw(Keyword::Than);
+                return Some(BinaryOp::Ge);
+            }
+            if self.eat_kw(Keyword::At) {
+                if self.eat_kw(Keyword::Least) {
+                    return Some(BinaryOp::Lt);
+                }
+                if self.eat_kw(Keyword::Most) {
+                    return Some(BinaryOp::Gt);
+                }
+            }
+            self.eat_kw(Keyword::Equal);
+            self.eat_kw(Keyword::To);
+            return Some(BinaryOp::Ne);
+        }
+        if self.eat_kw(Keyword::Greater) || self.eat_kw(Keyword::More) {
+            self.eat_kw(Keyword::Than);
+            if self.eat_kw(Keyword::Or) {
+                self.eat_kw(Keyword::Equal);
+                self.eat_kw(Keyword::To);
+                return Some(BinaryOp::Ge);
+            }
+            return Some(BinaryOp::Gt);
+        }
+        if self.eat_kw(Keyword::Less) {
+            self.eat_kw(Keyword::Than);
+            if self.eat_kw(Keyword::Or) {
+                self.eat_kw(Keyword::Equal);
+                self.eat_kw(Keyword::To);
+                return Some(BinaryOp::Le);
+            }
+            return Some(BinaryOp::Lt);
+        }
+        if self.eat_kw(Keyword::At) {
+            if self.eat_kw(Keyword::Least) {
+                return Some(BinaryOp::Ge);
+            }
+            if self.eat_kw(Keyword::Most) {
+                return Some(BinaryOp::Le);
+            }
+        }
+        self.eat_kw(Keyword::Equal);
+        self.eat_kw(Keyword::To);
+        Some(BinaryOp::Eq)
     }
 
     fn parse_sum(&mut self) -> Expr {
@@ -416,7 +574,7 @@ impl Parser {
                 span: self.span_from(start),
             };
         }
-        if self.eat_kw(Keyword::Not) {
+        if self.eat_kw(Keyword::Not) || self.eat_op(Op::Bang) {
             let operand = self.parse_unary();
             return Expr::Unary {
                 op: UnaryOp::Not,
@@ -470,7 +628,7 @@ impl Parser {
                 if !self.check_op(Op::RParen) {
                     loop {
                         args.push(self.parse_expression());
-                        if !self.eat_op(Op::Comma) {
+                        if !self.eat_op(Op::Comma) || self.check_op(Op::RParen) {
                             break;
                         }
                     }
@@ -524,7 +682,24 @@ impl Parser {
     }
 
     fn parse_primary(&mut self) -> Expr {
-        let token = self.advance();
+        let token = self.peek().clone();
+        if matches!(
+            token.kind,
+            TokenKind::Newline
+                | TokenKind::Dedent
+                | TokenKind::Op(Op::RBrace)
+                | TokenKind::Op(Op::Semicolon)
+                | TokenKind::Eof
+        ) {
+            self.diagnostics.push(Diagnostic::error(
+                "CHC002",
+                "expected an expression",
+                "متوقع تعبير",
+                token.span,
+            ));
+            return Expr::Null;
+        }
+        self.advance();
         match token.kind {
             TokenKind::Int(value) => Expr::Int(value),
             TokenKind::Float(value) => Expr::Float(value),
@@ -557,7 +732,7 @@ impl Parser {
         if !self.check_op(Op::RBracket) {
             loop {
                 items.push(self.parse_expression());
-                if !self.eat_op(Op::Comma) {
+                if !self.eat_op(Op::Comma) || self.check_op(Op::RBracket) {
                     break;
                 }
             }
@@ -574,7 +749,7 @@ impl Parser {
                 self.expect_op(Op::Colon, "expected ':'");
                 let value = self.parse_expression();
                 entries.push((key, value));
-                if !self.eat_op(Op::Comma) {
+                if !self.eat_op(Op::Comma) || self.check_op(Op::RBrace) {
                     break;
                 }
             }

@@ -328,6 +328,10 @@ impl Lexer<'_> {
             (Op::Le, 2)
         } else if rest.starts_with(">=") {
             (Op::Ge, 2)
+        } else if rest.starts_with("&&") {
+            (Op::AndAnd, 2)
+        } else if rest.starts_with("||") {
+            (Op::OrOr, 2)
         } else {
             let ch = rest.chars().next().unwrap();
             let op = match ch {
@@ -350,6 +354,8 @@ impl Lexer<'_> {
                 '}' => Op::RBrace,
                 '|' => Op::Pipe,
                 '&' => Op::Amp,
+                '!' => Op::Bang,
+                ';' => Op::Semicolon,
                 other => {
                     self.diagnostics.push(Diagnostic::error(
                         "CHC001",
@@ -417,7 +423,9 @@ fn keyword(text: &str) -> Option<Keyword> {
         "for" => Keyword::For,
         "in" => Keyword::In,
         "func" => Keyword::Func,
+        "fn" => Keyword::Func,
         "return" => Keyword::Return,
+        "ret" => Keyword::Return,
         "break" => Keyword::Break,
         "continue" => Keyword::Continue,
         "true" => Keyword::True,
@@ -438,6 +446,25 @@ fn keyword(text: &str) -> Option<Keyword> {
         "property" => Keyword::Property,
         "lambda" => Keyword::Lambda,
         "pass" => Keyword::Pass,
+        "is" => Keyword::Is,
+        "greater" => Keyword::Greater,
+        "more" => Keyword::More,
+        "less" => Keyword::Less,
+        "than" => Keyword::Than,
+        "at" => Keyword::At,
+        "least" => Keyword::Least,
+        "most" => Keyword::Most,
+        "equal" => Keyword::Equal,
+        "equals" => Keyword::Equals,
+        "each" => Keyword::Each,
+        "times" => Keyword::Times,
+        "time" => Keyword::Times,
+        "set" => Keyword::Set,
+        "let" => Keyword::Let,
+        "to" => Keyword::To,
+        "from" => Keyword::From,
+        "be" => Keyword::Be,
+        "loop" => Keyword::Loop,
         _ => return None,
     })
 }

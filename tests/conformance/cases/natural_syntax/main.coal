@@ -1,0 +1,36 @@
+set total to 0
+repeat 3 times {
+  set total to total + 2
+}
+show total
+
+for each n in [1, 2, 3] {
+  show n
+}
+
+if total is greater than 5 and total is at most 6 {
+  show "ok"
+} else if total is 5 {
+  show "five"
+} else {
+  show "other"
+}
+
+text = "abc 123"
+if matches(text, "[0-9]+") {
+  show find(text, "[0-9]+")
+}
+show replace(text, "[0-9]+", "#")
+
+n = 0
+loop {
+  n = n + 1
+  if n is 3 {
+    break
+  }
+}
+show n
+
+for i from 1 to 3 {
+  show i
+}

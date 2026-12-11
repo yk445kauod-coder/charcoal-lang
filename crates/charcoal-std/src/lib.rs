@@ -18,6 +18,9 @@ impl Stdlib {
             ("max", 2, native_max),
             ("range", 2, native_range),
             ("print", 1, native_print),
+            ("matches", 2, native_matches),
+            ("find", 2, native_find),
+            ("replace", 3, native_replace),
         ];
         for (name, arity, function) in natives {
             vm.register_native(name, *arity, *function);
@@ -148,6 +151,50 @@ fn native_print(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = vm.value_to_string(*one(vm, args)?);
     vm.write_output(&text);
     Ok(Value::Null)
+}
+
+fn text_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<String, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::Str(text) => Ok(text.clone()),
+            _ => Err(type_error(vm, &format!("{name} expects strings"))),
+        },
+        _ => Err(type_error(vm, &format!("{name} expects strings"))),
+    }
+}
+
+fn regex_arg(vm: &Vm, args: &[Value], index: usize) -> Result<regex::Regex, RuntimeError> {
+    let pattern = text_arg(vm, args, index, "regex")?;
+    regex::Regex::new(&pattern).map_err(|error| {
+        vm.runtime_error(
+            "CHC305",
+            format!("invalid regular expression: {error}"),
+            "تعبير نمطي غير صالح",
+        )
+    })
+}
+
+fn native_matches(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "matches")?;
+    let pattern = regex_arg(vm, args, 1)?;
+    Ok(Value::Bool(pattern.is_match(&text)))
+}
+
+fn native_find(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "find")?;
+    let pattern = regex_arg(vm, args, 1)?;
+    Ok(match pattern.find(&text) {
+        Some(found) => vm.alloc_string(found.as_str().to_string()),
+        None => Value::Null,
+    })
+}
+
+fn native_replace(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "replace")?;
+    let pattern = regex_arg(vm, args, 1)?;
+    let replacement = text_arg(vm, args, 2, "replace")?;
+    let result = pattern.replace_all(&text, replacement.as_str()).to_string();
+    Ok(vm.alloc_string(result))
 }
 
 fn numbers(vm: &Vm, left: Value, right: Value) -> Result<(f64, f64), RuntimeError> {

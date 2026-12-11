@@ -66,3 +66,81 @@ fn parses_single_line_brace_block() {
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     assert!(matches!(out.program.statements[0], Stmt::If { .. }));
 }
+
+#[test]
+fn parses_natural_language_loops_and_assignments() {
+    let src = "set count to 0\nlet name be \"x\"\nrepeat 3 times { count = count + 1 }\nfor each item in [1, 2] { show item }\nloop { break }\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert_eq!(out.program.statements.len(), 5);
+    assert!(matches!(out.program.statements[0], Stmt::Assign { .. }));
+    assert!(matches!(out.program.statements[1], Stmt::Assign { .. }));
+    assert!(matches!(out.program.statements[2], Stmt::Repeat { .. }));
+    assert!(matches!(out.program.statements[3], Stmt::For { .. }));
+    assert!(matches!(out.program.statements[4], Stmt::While { .. }));
+}
+
+#[test]
+fn parses_natural_for_from_to() {
+    let out = parse(
+        lex(
+            "for i from 1 to 3 { show i }
+",
+            0,
+        )
+        .tokens,
+        0,
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let Stmt::For { iterable, .. } = &out.program.statements[0] else {
+        panic!("expected for");
+    };
+    assert!(matches!(iterable, charcoal_syntax::ast::Expr::Call { .. }));
+}
+
+#[test]
+fn parses_natural_comparisons() {
+    use charcoal_syntax::ast::{BinaryOp, Expr};
+    let src = "if x is greater than 1 { show 1 }\nif x is at least 1 { show 2 }\nif x is not 5 { show 3 }\nif x equals 1 { show 4 }\nif x is less than or equal to 9 { show 5 }\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let expected = [
+        BinaryOp::Gt,
+        BinaryOp::Ge,
+        BinaryOp::Ne,
+        BinaryOp::Eq,
+        BinaryOp::Le,
+    ];
+    for (stmt, op) in out.program.statements.iter().zip(expected) {
+        let Stmt::If { branches, .. } = stmt else {
+            panic!("expected if");
+        };
+        assert!(
+            matches!(&branches[0].0, Expr::Binary { op: found, .. } if *found == op),
+            "expected {op:?}, got {:?}",
+            branches[0].0
+        );
+    }
+}
+
+#[test]
+fn parses_forgiving_punctuation() {
+    let src = "if true\n  show \"a\"\nelse if false\n  show \"b\"\nelse\n  show \"c\"\na = 1; b = 2; show a + b\nshow [1, 2,]\nshow {\"a\": 1,}\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert_eq!(out.program.statements.len(), 6);
+}
+
+#[test]
+fn recovers_after_missing_expression() {
+    let out = parse(lex("show 1\nx = \nshow 2\n", 0).tokens, 0);
+    assert!(!out.diagnostics.is_empty());
+    assert_eq!(
+        out.program
+            .statements
+            .iter()
+            .filter(|stmt| matches!(stmt, Stmt::Show { .. }))
+            .count(),
+        2
+    );
+}

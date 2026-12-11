@@ -6,8 +6,23 @@ anything not fixed here; `spec/decisions.md` records resolved choices.
 Keywords are English. Identifiers and string literals are UTF-8, so Arabic names
 and text are supported as data.
 
-Blocks may use indentation after `:` or braces (`{ ... }`). Braces are layout
-independent; indentation inside them is ignored.
+Blocks may use indentation with an optional `:` or braces (`{ ... }`). Braces are
+layout independent; indentation inside them is ignored. A semicolon separates
+statements on one line.
+
+Natural-language spellings are aliases, not new semantics:
+
+- `fn` is `func`; `ret` is `return`.
+- `set x to v`, `let x be v`, and `set x v` assign like `x = v`.
+- `repeat n times` is `repeat n`; `for each x in xs` is `for x in xs`.
+- `for i from a to b` iterates `a` through `b` inclusive.
+- `loop` is `while true`.
+- `x is v`, `x equals v`, `x is equal to v` mean `x == v`.
+- `x is not v` means `x != v`.
+- `x is greater than v` / `x is more than v` mean `x > v`.
+- `x is less than v` means `x < v`.
+- `x is at least v` means `x >= v`; `x is at most v` means `x <= v`.
+- `&&`, `||`, `!` mean `and`, `or`, `not`.
 
 ## Values
 
@@ -69,17 +84,28 @@ bodies cannot contain nested functions, and there is no `super` keyword.
 
 ## Loops
 
-`break` and `continue` are legal only inside `while`, `for`, or `repeat`; otherwise
-the resolver reports `CHC202`. `repeat n` evaluates `n` once, requires a
+`break` and `continue` are legal only inside `while`, `loop`, `for`, or `repeat`;
+otherwise the resolver reports `CHC202`. `repeat n` evaluates `n` once, requires a
 non-negative integer, and runs the body that many times. `for name in iterable`
 iterates lists, strings (Unicode scalar values), and dictionaries (keys in
-insertion order).
+insertion order). `loop` runs until `break` or fuel exhaustion.
+
+## Regular expressions
+
+The standard library exposes three functions backed by the Rust `regex` crate:
+
+- `matches(text, pattern)` returns a boolean.
+- `find(text, pattern)` returns the first matching substring, or `null`.
+- `replace(text, pattern, replacement)` replaces every match.
+
+An invalid pattern is `CHC305`. Patterns use the `regex` crate syntax.
 
 ## Errors
 
 Runtime errors carry a stable code, an English message, an Arabic message, the
-source line, and a call stack. The VM never panics on user input. Fuel exhaustion
-(10 million loop iterations by default) is `CHC301` rather than a hang.
+source line, and a call stack. `CHC305` reports an invalid regular expression.
+The VM never panics on user input. Fuel exhaustion (10 million loop iterations
+by default) is `CHC301` rather than a hang.
 
 ## Determinism
 
