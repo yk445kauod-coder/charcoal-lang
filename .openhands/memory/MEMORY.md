@@ -1,9 +1,11 @@
 # CharCoal (charcoal-v3) project memory
 
 - Rust workspace at `/workspace/project/charcoal-v3`; crates: charcoal-syntax, charcoal-semantic, charcoal-bytecode, charcoal-vm, charcoal-std, charcoal-runtime, charcoal-cli, charcoal-conformance (+ future engine/pkg/wasm/robotics/ffi).
-- M1a native core is complete (plan `.superpowers/sdd/2026-12-11-charcoal-v3-m0-m1a-native-core/`, tasks 1–19 ledgered). Latest functional commit `e78f8f6`; lockfiles `6ec9ec7`.
+- M1a native core is complete (plan `.superpowers/sdd/2026-12-11-charcoal-v3-m0-m1a-native-core/`, tasks 1–19 ledgered). Latest functional commit `fbcca1a`; lockfiles `6ec9ec7`.
 - `cargo test --workspace`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `bash scripts/m1a-acceptance.sh` pass. 25 conformance cases pass.
-- Tooling: `charcoal new <dir>`, `run`, `check`, `build`, `repl`; `run`/`check`/`build` default to `main.coal` and accept a project directory. `charcoal build` emits a standalone executable by default (`--emit bytecode` for `.coalc`); `charcoal run app.coalc` executes bytecode. `charcoalc build --bytecode` is a legacy executable-build alias.
+- Tooling: `charcoal new <dir>`, `run`, `check`, `build`, `test`, `repl`; `run`/`check`/`build` use `charcoal.toml` `entry` (fallback `main.coal`), work from nested dirs, and accept a project directory. `charcoal build` emits a standalone executable by default (`--emit bytecode` for `.coalc`); `charcoal run app.coalc` executes bytecode. `charcoalc build --bytecode` is a legacy executable-build alias.
+- `charcoal-pkg` parses `charcoal.toml` (`name`, `version`, `entry`) and finds the project root. `charcoal test` recursively runs `tests/**/*.coal`; `assert(condition)` / `assert_eq(left, right)` raise `CHC306`, and the runner prints per-file ok/FAILED plus `N passed; M failed`.
+- Natural aliases: `function`/`method` = `func`/`fn`; `otherwise` = `else`; `then` is optional after `if`/`while` conditions.
 - Natural-language English syntax (no Arabic syntax): `fn`/`ret`, optional colons, `;`, braces or indentation, `set x to v`/`let x be v`, `repeat n times`, `for each x in xs`, `for i from a to b` (inclusive, desugars to `range(a, b + 1)`), `loop { }`, and comparisons `is`, `is not`, `is greater/more than`, `is less than`, `is at least/most`, `equals`, plus `&&`/`||`/`!`.
 - Parser recovers at statement boundaries after an error (does not consume newline/`}`/`;` as a missing expression), so one typo does not cascade or swallow the next statement.
 - Regex stdlib natives backed by the `regex` crate: `matches(text, pattern)`, `find(text, pattern)` (first match or null), `replace(text, pattern, replacement)` (all matches); invalid pattern is `CHC305`.
