@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod bundle;
 pub mod repl;
 
 use std::path::{Path, PathBuf};

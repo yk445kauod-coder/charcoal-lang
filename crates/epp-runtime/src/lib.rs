@@ -35,7 +35,7 @@ impl Host for CaptureHost {
     }
 }
 
-pub fn run_source(source: &str, name: &str) -> Result<RunResult, Vec<Diagnostic>> {
+pub fn compile_source(source: &str, name: &str) -> Result<epp_bytecode::Module, Vec<Diagnostic>> {
     let lexed = lex(source, 0);
     if !lexed.diagnostics.is_empty() {
         return Err(lexed.diagnostics);
@@ -48,7 +48,10 @@ pub fn run_source(source: &str, name: &str) -> Result<RunResult, Vec<Diagnostic>
     if !resolved.diagnostics.is_empty() {
         return Err(resolved.diagnostics);
     }
-    let module = compile(&parsed.program, name)?;
+    compile(&parsed.program, name)
+}
+
+pub fn run_module(module: epp_bytecode::Module) -> Result<RunResult, Vec<Diagnostic>> {
     let host = CaptureHost::default();
     let capture = host.clone();
     let mut vm = Vm::new(module, Box::new(host));
@@ -60,6 +63,10 @@ pub fn run_source(source: &str, name: &str) -> Result<RunResult, Vec<Diagnostic>
         }),
         Err(error) => Err(vec![runtime_diagnostic(error)]),
     }
+}
+
+pub fn run_source(source: &str, name: &str) -> Result<RunResult, Vec<Diagnostic>> {
+    run_module(compile_source(source, name)?)
 }
 
 pub fn check_source(source: &str, _name: &str) -> CheckResult {
