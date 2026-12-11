@@ -1,0 +1,13 @@
+[package]
+name = "epp-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+epp-syntax = { path = "../epp-syntax" }
+epp-semantic = { path = "../epp-semantic" }
+epp-bytecode = { path = "../epp-bytecode" }
+epp-vm = { path = "../epp-vm" }
+epp-std = { path = "../epp-std" }
