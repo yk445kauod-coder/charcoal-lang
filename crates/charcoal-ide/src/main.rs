@@ -1,5 +1,6 @@
 mod ai;
 mod api;
+mod assets;
 mod ecosystem;
 mod files;
 mod packages;
@@ -13,7 +14,6 @@ use axum::Router;
 use axum::routing::{get, post};
 use charcoal_engine::Project;
 use tower_http::cors::CorsLayer;
-use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
 use api::AppState;
@@ -31,10 +31,6 @@ async fn main() {
         std::process::exit(1);
     }
     let root = fs::canonicalize(&root).unwrap_or(root);
-    let dist = std::env::var("CHARCOAL_IDE_DIST")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("ide/dist"));
-    let index = dist.join("index.html");
     let state = Arc::new(AppState {
         root: root.clone(),
         client: reqwest::Client::new(),
@@ -68,7 +64,7 @@ async fn main() {
         .with_state(state)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
-        .fallback_service(ServeDir::new(&dist).not_found_service(ServeFile::new(index)));
+        .fallback(get(assets::serve));
 
     let port: u16 = std::env::var("CHARCOAL_IDE_PORT")
         .ok()

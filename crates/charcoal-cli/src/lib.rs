@@ -72,6 +72,18 @@ enum Command {
         #[command(subcommand)]
         command: PluginCommand,
     },
+    /// Launch the standalone CharCoal Studio application.
+    Studio {
+        /// Project directory to open.
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// Local port for the Studio server.
+        #[arg(long, default_value_t = 12001)]
+        port: u16,
+        /// Do not open the default browser.
+        #[arg(long)]
+        no_open: bool,
+    },
     /// Run every `.coal` file under `tests/`.
     Test {
         path: Option<PathBuf>,
@@ -140,6 +152,11 @@ pub fn run_cli() -> i32 {
         Command::Pkg { command } => package_command(command),
         Command::Framework { command } => framework_command(command),
         Command::Plugin { command } => plugin_command(command),
+        Command::Studio {
+            project,
+            port,
+            no_open,
+        } => launch_studio(project, port, no_open),
         Command::Test { path } => run_tests(path),
         Command::Repl => {
             repl::start();
@@ -318,6 +335,60 @@ fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
     } else {
         report(&result.diagnostics, Some(&source), &name, false)
     }
+}
+
+fn launch_studio(project: Option<PathBuf>, port: u16, no_open: bool) -> i32 {
+    let root =
+        project.unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let root = root.canonicalize().unwrap_or(root);
+    let binary = std::env::var_os("CHARCOAL_IDE_BIN")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::current_exe().ok().and_then(|path| {
+                let name = if cfg!(windows) {
+                    "charcoal-ide.exe"
+                } else {
+                    "charcoal-ide"
+                };
+                path.parent().map(|parent| parent.join(name))
+            })
+        });
+    let Some(binary) = binary.filter(|path| path.is_file()) else {
+        eprintln!("charcoal: charcoal-ide binary not found; set CHARCOAL_IDE_BIN");
+        return 1;
+    };
+    if !no_open {
+        let url = format!("http://127.0.0.1:{port}");
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            let _ = open_browser(&url);
+        });
+    }
+    let status = std::process::Command::new(binary)
+        .env("CHARCOAL_IDE_PROJECT", &root)
+        .env("CHARCOAL_IDE_PORT", port.to_string())
+        .status();
+    match status {
+        Ok(status) if status.success() => 0,
+        Ok(status) => status.code().unwrap_or(1),
+        Err(error) => {
+            eprintln!("charcoal: cannot launch Studio: {error}");
+            1
+        }
+    }
+}
+
+fn open_browser(url: &str) -> std::io::Result<()> {
+    if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(url).status()?;
+    } else if cfg!(windows) {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .status()?;
+    } else {
+        std::process::Command::new("xdg-open").arg(url).status()?;
+    }
+    Ok(())
 }
 
 fn project_root() -> Result<PathBuf, i32> {
