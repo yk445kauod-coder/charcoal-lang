@@ -12,15 +12,37 @@ pub fn compile(program: &Program, name: &str) -> Result<Module, Vec<Diagnostic>>
     compiler.collect_globals();
     let mut functions = vec![compiler.compile_main()];
     for statement in &program.statements {
-        if let Stmt::Func {
-            name,
-            params,
-            body,
-            span,
-            ..
-        } = statement
-        {
-            functions.push(compiler.compile_function(name, params, body, *span));
+        match statement {
+            Stmt::Func {
+                name,
+                params,
+                body,
+                span,
+                ..
+            } => {
+                functions.push(compiler.compile_function(name, params, body, *span));
+            }
+            Stmt::Class { name, body, .. } => {
+                for statement in &body.statements {
+                    if let Stmt::Func {
+                        name: method,
+                        params,
+                        body,
+                        span,
+                        ..
+                    } = statement
+                    {
+                        functions.push(compiler.compile_method(
+                            name,
+                            method,
+                            params,
+                            body,
+                            *span,
+                        ));
+                    }
+                }
+            }
+            _ => {}
         }
     }
     let module = Module {
@@ -41,6 +63,7 @@ struct Compiler<'a> {
     globals: Vec<String>,
     global_indices: HashMap<String, u32>,
     function_indices: HashMap<String, usize>,
+    method_indices: HashMap<(String, String), usize>,
     diagnostics: Vec<Diagnostic>,
     loops: Vec<LoopCtx>,
     next_hidden: usize,
@@ -49,13 +72,30 @@ struct Compiler<'a> {
 impl<'a> Compiler<'a> {
     fn new(program: &'a Program) -> Self {
         let mut function_indices = HashMap::new();
+        let mut method_indices = HashMap::new();
         let mut next = 1usize;
         for statement in &program.statements {
-            if let Stmt::Func { name, .. } = statement {
-                if !function_indices.contains_key(name) {
-                    function_indices.insert(name.clone(), next);
-                    next += 1;
+            match statement {
+                Stmt::Func { name, .. } => {
+                    if !function_indices.contains_key(name) {
+                        function_indices.insert(name.clone(), next);
+                        next += 1;
+                    }
                 }
+                Stmt::Class { name, body, .. } => {
+                    for statement in &body.statements {
+                        if let Stmt::Func { name: method, .. } = statement {
+                            method_indices
+                                .entry((name.clone(), method.clone()))
+                                .or_insert_with(|| {
+                                    let index = next;
+                                    next += 1;
+                                    index
+                                });
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         Self {
@@ -63,6 +103,7 @@ impl<'a> Compiler<'a> {
             globals: Vec::new(),
             global_indices: HashMap::new(),
             function_indices,
+            method_indices,
             diagnostics: Vec::new(),
             loops: Vec::new(),
             next_hidden: 0,
@@ -80,7 +121,8 @@ impl<'a> Compiler<'a> {
                     ..
                 }
                 | Stmt::Input { name, .. }
-                | Stmt::Func { name, .. } => Some(name.clone()),
+                | Stmt::Func { name, .. }
+                | Stmt::Class { name, .. } => Some(name.clone()),
                 _ => None,
             })
             .collect();
@@ -127,6 +169,37 @@ impl<'a> Compiler<'a> {
             self.diagnostics.push(Diagnostic::error(
                 "CHC204",
                 "too many function parameters",
+                "عدد معاملات الدالة كبير جدًا",
+                span,
+            ));
+        }
+        for statement in &body.statements {
+            self.statement(statement, &mut ctx, false);
+        }
+        if !matches!(ctx.code.last(), Some(Op::Return)) {
+            ctx.emit(Op::Null);
+            ctx.emit(Op::Return);
+        }
+        ctx.finish()
+    }
+
+    fn compile_method(
+        &mut self,
+        class_name: &str,
+        name: &str,
+        params: &[String],
+        body: &Block,
+        span: Span,
+    ) -> FunctionProto {
+        let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
+        ctx.declare_local("me");
+        for param in params {
+            ctx.declare_local(param);
+        }
+        if params.len() > 255 {
+            self.diagnostics.push(Diagnostic::error(
+                "CHC204",
+                format!("too many parameters in method '{class_name}.{name}'"),
                 "عدد معاملات الدالة كبير جدًا",
                 span,
             ));
@@ -201,13 +274,56 @@ impl<'a> Compiler<'a> {
                     ));
                 }
             }
-            Stmt::Class { span, .. } => {
-                self.diagnostics.push(Diagnostic::error(
-                    "CHC204",
-                    "class compilation is not implemented yet",
-                    "تجميع الفئات غير مكتمل بعد",
-                    *span,
-                ));
+            Stmt::Class {
+                name,
+                base,
+                body,
+                span,
+            } => {
+                if !top {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CHC204",
+                        "classes must be declared at the top level",
+                        "يجب تعريف الفئات في المستوى الأعلى",
+                        *span,
+                    ));
+                    return;
+                }
+                if let Some(base) = base {
+                    self.expr(&Expr::Ident(base.clone()), ctx);
+                } else {
+                    ctx.emit(Op::Null);
+                }
+                let mut method_count = 0u16;
+                for statement in &body.statements {
+                    let Stmt::Func {
+                        name: method, ..
+                    } = statement
+                    else {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CHC204",
+                            "class bodies may only contain methods",
+                            "جسم الفئة يمكن أن يحتوي على دوال فقط",
+                            *span,
+                        ));
+                        continue;
+                    };
+                    let Some(index) = self
+                        .method_indices
+                        .get(&(name.clone(), method.clone()))
+                        .copied()
+                    else {
+                        continue;
+                    };
+                    let method_name = ctx.constant(Constant::Str(method.clone()));
+                    ctx.emit(Op::Const(method_name));
+                    ctx.emit(Op::MakeFunction(index as u32));
+                    method_count += 1;
+                }
+                let class_name = ctx.constant(Constant::Str(name.clone()));
+                ctx.emit(Op::MakeClass(class_name, method_count));
+                let global = self.ensure_global(name);
+                ctx.emit(Op::SetGlobal(global));
             }
             Stmt::Return { value, .. } => {
                 if let Some(value) = value {

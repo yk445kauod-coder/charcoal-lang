@@ -39,3 +39,25 @@ fn verifier_accepts_compiled_programs() {
     let module = compile(&out.program, "t").unwrap();
     assert!(verify(&module).is_ok());
 }
+
+#[test]
+fn compiles_class_methods_and_me() {
+    let src = "class A:\n  func f x:\n    return me.x + x\nshow A()\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let module = compile(&out.program, "t").unwrap();
+    let method = module
+        .functions
+        .iter()
+        .find(|p| p.name == "f")
+        .expect("method proto");
+    assert_eq!(method.arity, 1);
+    assert!(method.locals >= 2);
+    assert!(method.code.contains(&Op::GetLocal(0)));
+    assert!(
+        module.functions[module.main]
+            .code
+            .iter()
+            .any(|op| matches!(op, Op::MakeClass(_, 1)))
+    );
+}
