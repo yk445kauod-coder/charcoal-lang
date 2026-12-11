@@ -27,6 +27,24 @@ pub fn mark(roots: &[Value], slots: &[Option<Object>]) -> Vec<bool> {
                     push_value(value, &mut stack);
                 }
             }
+            Object::Class(class) => {
+                if let Some(base) = class.base {
+                    stack.push(base);
+                }
+                for (_, method) in &class.methods {
+                    push_value(method, &mut stack);
+                }
+            }
+            Object::Instance(instance) => {
+                stack.push(instance.class);
+                for (_, value) in &instance.fields {
+                    push_value(value, &mut stack);
+                }
+            }
+            Object::BoundMethod(bound) => {
+                stack.push(bound.receiver);
+                push_value(&bound.method, &mut stack);
+            }
             Object::Str(_) | Object::Function(_) => {}
         }
     }

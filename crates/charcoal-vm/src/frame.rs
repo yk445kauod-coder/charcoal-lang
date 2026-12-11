@@ -5,4 +5,5 @@ pub(crate) struct Frame {
     pub ip: usize,
     pub base: usize,
     pub locals: Vec<Value>,
+    pub constructor: bool,
 }

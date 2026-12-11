@@ -5,7 +5,9 @@ use charcoal_bytecode::{Constant, Module, Op};
 use crate::error::RuntimeError;
 use crate::frame::Frame;
 use crate::heap::Heap;
-use crate::value::{FunctionValue, ObjId, Object, Value};
+use crate::value::{
+    BoundMethodValue, ClassValue, FunctionValue, InstanceValue, ObjId, Object, Value,
+};
 
 pub trait Host {
     fn write(&mut self, text: &str);
@@ -96,6 +98,9 @@ impl Vm {
                 Object::List(_) => "list",
                 Object::Dict(_) => "dict",
                 Object::Function(_) => "function",
+                Object::Class(_) => "class",
+                Object::Instance(_) => "instance",
+                Object::BoundMethod(_) => "function",
             },
         }
     }
@@ -145,6 +150,7 @@ impl Vm {
             ip: 0,
             base: 0,
             locals: vec![Value::Null; locals],
+            constructor: false,
         });
         loop {
             if self.fuel == 0 {
@@ -276,12 +282,45 @@ impl Vm {
                         Value::Obj(self.alloc(Object::Function(FunctionValue { proto: index })));
                     self.stack.push(value);
                 }
-                Op::MakeClass(_, _) => {
-                    return Err(self.error(
-                        "CHC204",
-                        "class execution is not implemented yet",
-                        "تنفيذ الفئات غير مكتمل بعد",
-                    ));
+                Op::MakeClass(name, count) => {
+                    let class_name = self.prop_name(function, name)?;
+                    let method_count = count as usize;
+                    let needed = 1 + method_count * 2;
+                    if self.stack.len() < needed {
+                        return Err(self.error(
+                            "CHC302",
+                            "not enough values for class",
+                            "قيم غير كافية لإنشاء الفئة",
+                        ));
+                    }
+                    let mut methods = Vec::with_capacity(method_count);
+                    let values = self.stack.split_off(self.stack.len() - method_count * 2);
+                    let mut iter = values.into_iter();
+                    while let (Some(name_value), Some(method)) = (iter.next(), iter.next()) {
+                        let Value::Obj(name_id) = name_value else {
+                            return Err(self.type_error("method name must be a string"));
+                        };
+                        let name = match self.heap.get(name_id) {
+                            Object::Str(name) => name.clone(),
+                            _ => return Err(self.type_error("method name must be a string")),
+                        };
+                        methods.push((name, method));
+                    }
+                    let base = self.pop()?;
+                    let base = match base {
+                        Value::Null => None,
+                        Value::Obj(id) => match self.heap.get(id) {
+                            Object::Class(_) => Some(id),
+                            _ => return Err(self.type_error("base must be a class")),
+                        },
+                        _ => return Err(self.type_error("base must be a class")),
+                    };
+                    let value = Value::Obj(self.alloc(Object::Class(ClassValue {
+                        name: class_name,
+                        base,
+                        methods,
+                    })));
+                    self.stack.push(value);
                 }
                 Op::Call(argc) => {
                     let count = argc as usize;
@@ -300,10 +339,15 @@ impl Vm {
                     let value = self.pop()?;
                     let frame = self.frames.pop().expect("frame");
                     self.stack.truncate(frame.base);
+                    let result = if frame.constructor {
+                        frame.locals.first().copied().unwrap_or(Value::Null)
+                    } else {
+                        value
+                    };
                     if self.frames.is_empty() {
-                        return Ok(value);
+                        return Ok(result);
                     }
-                    self.stack.push(value);
+                    self.stack.push(result);
                 }
                 Op::MakeList(count) => {
                     let count = count as usize;
@@ -372,39 +416,10 @@ impl Vm {
     fn invoke(&mut self, callee: Value, args: Vec<Value>) -> Result<(), RuntimeError> {
         match callee {
             Value::Obj(id) => match self.heap.get(id).clone() {
-                Object::Function(function) => {
-                    if self.frames.len() >= 1000 {
-                        return Err(self.error(
-                            "CHC303",
-                            "maximum call depth exceeded; use iteration",
-                            "تم تجاوز الحد الأقصى لعمق الاستدعاء؛ استخدم التكرار",
-                        ));
-                    }
-                    let (arity, locals_count) = {
-                        let proto = &self.module.functions[function.proto as usize];
-                        (proto.arity, proto.locals)
-                    };
-                    if args.len() != arity as usize {
-                        return Err(self.error(
-                            "CHC302",
-                            "wrong number of arguments",
-                            "عدد الوسائط غير صحيح",
-                        ));
-                    }
-                    let mut locals = vec![Value::Null; locals_count as usize];
-                    for (index, value) in args.into_iter().enumerate() {
-                        locals[index] = value;
-                    }
-                    let base = self.stack.len();
-                    self.frames.push(Frame {
-                        function: function.proto,
-                        ip: 0,
-                        base,
-                        locals,
-                    });
-                    Ok(())
-                }
+                Object::Function(function) => self.call_proto(function.proto, None, args, false),
                 Object::Str(name) => self.invoke_native(&name, args),
+                Object::Class(_) => self.construct(id, args),
+                Object::BoundMethod(bound) => self.invoke_bound(bound, args),
                 _ => Err(self.error(
                     "CHC302",
                     "value is not callable",
@@ -417,6 +432,133 @@ impl Vm {
                 "القيمة غير قابلة للاستدعاء",
             )),
         }
+    }
+
+    fn call_proto(
+        &mut self,
+        proto: u32,
+        receiver: Option<Value>,
+        args: Vec<Value>,
+        constructor: bool,
+    ) -> Result<(), RuntimeError> {
+        if self.frames.len() >= 1000 {
+            return Err(self.error(
+                "CHC303",
+                "maximum call depth exceeded; use iteration",
+                "تم تجاوز الحد الأقصى لعمق الاستدعاء؛ استخدم التكرار",
+            ));
+        }
+        let (arity, locals_count) = {
+            let proto = &self.module.functions[proto as usize];
+            (proto.arity, proto.locals)
+        };
+        if args.len() != arity as usize {
+            return Err(self.error(
+                "CHC302",
+                "wrong number of arguments",
+                "عدد الوسائط غير صحيح",
+            ));
+        }
+        let mut locals = vec![Value::Null; locals_count as usize];
+        let offset = if let Some(receiver) = receiver {
+            locals[0] = receiver;
+            1
+        } else {
+            0
+        };
+        for (index, value) in args.into_iter().enumerate() {
+            locals[offset + index] = value;
+        }
+        let base = self.stack.len();
+        self.frames.push(Frame {
+            function: proto,
+            ip: 0,
+            base,
+            locals,
+            constructor,
+        });
+        Ok(())
+    }
+
+    fn construct(&mut self, class: ObjId, args: Vec<Value>) -> Result<(), RuntimeError> {
+        let init = self.lookup_method(class, "init");
+        if init.is_none() && !args.is_empty() {
+            return Err(self.error(
+                "CHC302",
+                "wrong number of arguments",
+                "عدد الوسائط غير صحيح",
+            ));
+        }
+        let instance = self.alloc(Object::Instance(InstanceValue {
+            class,
+            fields: Vec::new(),
+        }));
+        if let Some(method) = init {
+            let Value::Obj(method_id) = method else {
+                return Err(self.type_error("init is not callable"));
+            };
+            let Object::Function(function) = self.heap.get(method_id).clone() else {
+                return Err(self.type_error("init is not callable"));
+            };
+            self.call_proto(
+                function.proto,
+                Some(Value::Obj(instance)),
+                args,
+                true,
+            )
+        } else {
+            self.stack.push(Value::Obj(instance));
+            Ok(())
+        }
+    }
+
+    fn invoke_bound(
+        &mut self,
+        bound: BoundMethodValue,
+        args: Vec<Value>,
+    ) -> Result<(), RuntimeError> {
+        let Value::Obj(method_id) = bound.method else {
+            return Err(self.type_error("value is not callable"));
+        };
+        let Object::Function(function) = self.heap.get(method_id).clone() else {
+            return Err(self.type_error("value is not callable"));
+        };
+        self.call_proto(
+            function.proto,
+            Some(Value::Obj(bound.receiver)),
+            args,
+            false,
+        )
+    }
+
+    fn class_name(&self, class: ObjId) -> String {
+        match self.heap.get(class) {
+            Object::Class(class) => class.name.clone(),
+            _ => "?".into(),
+        }
+    }
+
+    fn lookup_method(&self, class: ObjId, name: &str) -> Option<Value> {
+        let mut current = Some(class);
+        let mut depth = 0;
+        while let Some(id) = current {
+            if depth > 100 {
+                return None;
+            }
+            match self.heap.get(id) {
+                Object::Class(class) => {
+                    if let Some((_, method)) =
+                        class.methods.iter().find(|(candidate, _)| candidate == name)
+                    {
+                        return Some(*method);
+                    }
+                    current = class.base;
+                }
+                _ => return None,
+            }
+            depth += 1;
+        }
+        None
     }
 
     fn invoke_native(&mut self, name: &str, args: Vec<Value>) -> Result<(), RuntimeError> {
@@ -785,6 +927,22 @@ impl Vm {
         };
         let entries = match self.heap.get(id).clone() {
             Object::Dict(entries) => entries,
+            Object::Instance(instance) => {
+                if let Some((_, value)) = instance
+                    .fields
+                    .iter()
+                    .find(|(candidate, _)| candidate == name)
+                {
+                    return Ok(*value);
+                }
+                if let Some(method) = self.lookup_method(instance.class, name) {
+                    return Ok(Value::Obj(self.alloc(Object::BoundMethod(BoundMethodValue {
+                        receiver: id,
+                        method,
+                    }))));
+                }
+                return Err(self.error("CHC304", "property not found", "الخاصية غير موجودة"));
+            }
             _ => return Err(self.type_error("value has no properties")),
         };
         let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
@@ -800,6 +958,19 @@ impl Vm {
             return Err(self.type_error("value has no properties"));
         };
         let Object::Dict(mut entries) = self.heap.get(id).clone() else {
+            if let Object::Instance(mut instance) = self.heap.get(id).clone() {
+                if let Some((_, slot)) = instance
+                    .fields
+                    .iter_mut()
+                    .find(|(candidate, _)| candidate == name)
+                {
+                    *slot = value;
+                } else {
+                    instance.fields.push((name.to_string(), value));
+                }
+                *self.heap.get_mut(id) = Object::Instance(instance);
+                return Ok(());
+            }
             return Err(self.type_error("value has no properties"));
         };
         let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
@@ -833,6 +1004,7 @@ impl Vm {
                 Object::List(items) => !items.is_empty(),
                 Object::Dict(entries) => !entries.is_empty(),
                 Object::Function(_) => true,
+                Object::Class(_) | Object::Instance(_) | Object::BoundMethod(_) => true,
             },
         }
     }
@@ -870,6 +1042,11 @@ impl Vm {
                     format!("{{{}}}", inner.join(", "))
                 }
                 Object::Function(_) => "<function>".into(),
+                Object::Class(class) => format!("<class {}>", class.name),
+                Object::Instance(instance) => {
+                    format!("<{} instance>", self.class_name(instance.class))
+                }
+                Object::BoundMethod(_) => "<bound method>".into(),
             },
         }
     }

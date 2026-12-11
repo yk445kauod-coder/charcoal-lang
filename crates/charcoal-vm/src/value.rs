@@ -16,9 +16,31 @@ pub enum Object {
     List(Vec<Value>),
     Dict(Vec<(Value, Value)>),
     Function(FunctionValue),
+    Class(ClassValue),
+    Instance(InstanceValue),
+    BoundMethod(BoundMethodValue),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FunctionValue {
     pub proto: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClassValue {
+    pub name: String,
+    pub base: Option<ObjId>,
+    pub methods: Vec<(String, Value)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstanceValue {
+    pub class: ObjId,
+    pub fields: Vec<(String, Value)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoundMethodValue {
+    pub receiver: ObjId,
+    pub method: Value,
 }
