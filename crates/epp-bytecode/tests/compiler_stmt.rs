@@ -1,0 +1,41 @@
+use epp_bytecode::{Op, compile, verify};
+use epp_syntax::lexer::lex;
+use epp_syntax::parser::parse;
+
+#[test]
+fn compiles_if_and_loops_with_patches() {
+    let src = "if x:\n  show 1\nelse:\n  show 2\nwhile x:\n  break\nfor i in [1,2]:\n  show i\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let module = compile(&out.program, "t").unwrap();
+    let code = &module.functions[module.main].code;
+    assert!(code.iter().any(|op| matches!(op, Op::JumpIfFalse(_))));
+    assert!(code.iter().any(|op| matches!(op, Op::Jump(_))));
+}
+
+#[test]
+fn compiles_function_and_call() {
+    let src = "func add a b:\n  return a + b\nshow add 2 3\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let module = compile(&out.program, "t").unwrap();
+    assert!(
+        module
+            .functions
+            .iter()
+            .any(|p| p.name == "add" && p.arity == 2)
+    );
+    assert!(
+        module.functions[module.main]
+            .code
+            .iter()
+            .any(|op| matches!(op, Op::Call(2)))
+    );
+}
+
+#[test]
+fn verifier_accepts_compiled_programs() {
+    let out = parse(lex("x = 1\nshow x + 2\n", 0).tokens, 0);
+    let module = compile(&out.program, "t").unwrap();
+    assert!(verify(&module).is_ok());
+}

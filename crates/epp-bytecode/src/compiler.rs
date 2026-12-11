@@ -42,6 +42,8 @@ struct Compiler<'a> {
     global_indices: HashMap<String, u32>,
     function_indices: HashMap<String, usize>,
     diagnostics: Vec<Diagnostic>,
+    loops: Vec<LoopCtx>,
+    next_hidden: usize,
 }
 
 impl<'a> Compiler<'a> {
@@ -62,6 +64,8 @@ impl<'a> Compiler<'a> {
             global_indices: HashMap::new(),
             function_indices,
             diagnostics: Vec::new(),
+            loops: Vec::new(),
+            next_hidden: 0,
         }
     }
 
@@ -195,22 +199,165 @@ impl<'a> Compiler<'a> {
                 self.expr(expr, ctx);
                 ctx.emit(Op::Pop);
             }
-            Stmt::Break { .. } | Stmt::Continue { .. } => {}
-            Stmt::If { .. } | Stmt::Repeat { .. } | Stmt::While { .. } | Stmt::For { .. } => {
-                self.diagnostics.push(Diagnostic {
-                    code: "EPP204",
-                    severity: Severity::Error,
-                    message_en: "control flow is compiled in the next task".into(),
-                    message_ar: "سيتم تجميع التحكم في المهمة التالية".into(),
-                    span: Span {
-                        source: 0,
-                        start: 0,
-                        end: 0,
-                    },
-                    hint: None,
-                });
+            Stmt::If {
+                branches,
+                else_body,
+                ..
+            } => self.compile_if(branches, else_body.as_ref(), ctx),
+            Stmt::Repeat { count, body, .. } => self.compile_repeat(count, body, ctx),
+            Stmt::While {
+                condition, body, ..
+            } => self.compile_while(condition, body, ctx),
+            Stmt::For {
+                name,
+                iterable,
+                body,
+                ..
+            } => self.compile_for(name, iterable, body, ctx),
+            Stmt::Break { .. } => {
+                if let Some(loop_ctx) = self.loops.last_mut() {
+                    let jump = ctx.emit_placeholder(Op::Jump(0));
+                    loop_ctx.breaks.push(jump);
+                }
+            }
+            Stmt::Continue { .. } => {
+                if let Some(loop_ctx) = self.loops.last_mut() {
+                    let jump = ctx.emit_placeholder(Op::Jump(0));
+                    loop_ctx.continues.push(jump);
+                }
             }
         }
+    }
+
+    fn compile_if(
+        &mut self,
+        branches: &[(Expr, Block)],
+        else_body: Option<&Block>,
+        ctx: &mut FnCtx,
+    ) {
+        let mut end_jumps = Vec::new();
+        for (condition, body) in branches {
+            self.expr(condition, ctx);
+            let next = ctx.emit_placeholder(Op::JumpIfFalse(0));
+            for statement in &body.statements {
+                self.statement(statement, ctx, false);
+            }
+            end_jumps.push(ctx.emit_placeholder(Op::Jump(0)));
+            let target = ctx.code.len() as u32;
+            ctx.patch(next, target);
+        }
+        if let Some(body) = else_body {
+            for statement in &body.statements {
+                self.statement(statement, ctx, false);
+            }
+        }
+        let end = ctx.code.len() as u32;
+        for jump in end_jumps {
+            ctx.patch(jump, end);
+        }
+    }
+
+    fn compile_while(&mut self, condition: &Expr, body: &Block, ctx: &mut FnCtx) {
+        let start = ctx.code.len() as u32;
+        self.expr(condition, ctx);
+        let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
+        self.loops.push(LoopCtx::default());
+        for statement in &body.statements {
+            self.statement(statement, ctx, false);
+        }
+        let back = ctx.emit_placeholder(Op::Jump(0));
+        ctx.patch(back, start);
+        let end = ctx.code.len() as u32;
+        ctx.patch(exit, end);
+        let loop_ctx = self.loops.pop().expect("loop context");
+        for jump in loop_ctx.continues {
+            ctx.patch(jump, start);
+        }
+        for jump in loop_ctx.breaks {
+            ctx.patch(jump, end);
+        }
+    }
+
+    fn compile_repeat(&mut self, count: &Expr, body: &Block, ctx: &mut FnCtx) {
+        let counter = self.hidden_local(ctx, "repeat");
+        self.expr(count, ctx);
+        ctx.emit(Op::SetLocal(counter));
+        let start = ctx.code.len() as u32;
+        ctx.emit(Op::GetLocal(counter));
+        let zero = ctx.constant(Constant::Int(0));
+        ctx.emit(Op::Const(zero));
+        ctx.emit(Op::Gt);
+        let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
+        self.loops.push(LoopCtx::default());
+        for statement in &body.statements {
+            self.statement(statement, ctx, false);
+        }
+        let decrement = ctx.code.len() as u32;
+        ctx.emit(Op::GetLocal(counter));
+        let one = ctx.constant(Constant::Int(1));
+        ctx.emit(Op::Const(one));
+        ctx.emit(Op::Sub);
+        ctx.emit(Op::SetLocal(counter));
+        let back = ctx.emit_placeholder(Op::Jump(0));
+        ctx.patch(back, start);
+        let end = ctx.code.len() as u32;
+        ctx.patch(exit, end);
+        let loop_ctx = self.loops.pop().expect("loop context");
+        for jump in loop_ctx.continues {
+            ctx.patch(jump, decrement);
+        }
+        for jump in loop_ctx.breaks {
+            ctx.patch(jump, end);
+        }
+    }
+
+    fn compile_for(&mut self, name: &str, iterable: &Expr, body: &Block, ctx: &mut FnCtx) {
+        let iterator = self.hidden_local(ctx, "iter");
+        let index = self.hidden_local(ctx, "index");
+        let variable = ctx.ensure_local(name);
+        self.expr(iterable, ctx);
+        ctx.emit(Op::SetLocal(iterator));
+        let zero = ctx.constant(Constant::Int(0));
+        ctx.emit(Op::Const(zero));
+        ctx.emit(Op::SetLocal(index));
+        let start = ctx.code.len() as u32;
+        let len = ctx.constant(Constant::Str("len".into()));
+        ctx.emit(Op::GetLocal(iterator));
+        ctx.emit(Op::GetProp(len));
+        ctx.emit(Op::GetLocal(index));
+        ctx.emit(Op::Lt);
+        let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
+        ctx.emit(Op::GetLocal(iterator));
+        ctx.emit(Op::GetLocal(index));
+        ctx.emit(Op::Index);
+        ctx.emit(Op::SetLocal(variable));
+        self.loops.push(LoopCtx::default());
+        for statement in &body.statements {
+            self.statement(statement, ctx, false);
+        }
+        let increment = ctx.code.len() as u32;
+        ctx.emit(Op::GetLocal(index));
+        let one = ctx.constant(Constant::Int(1));
+        ctx.emit(Op::Const(one));
+        ctx.emit(Op::Add);
+        ctx.emit(Op::SetLocal(index));
+        let back = ctx.emit_placeholder(Op::Jump(0));
+        ctx.patch(back, start);
+        let end = ctx.code.len() as u32;
+        ctx.patch(exit, end);
+        let loop_ctx = self.loops.pop().expect("loop context");
+        for jump in loop_ctx.continues {
+            ctx.patch(jump, increment);
+        }
+        for jump in loop_ctx.breaks {
+            ctx.patch(jump, end);
+        }
+    }
+
+    fn hidden_local(&mut self, ctx: &mut FnCtx, prefix: &str) -> u16 {
+        let name = format!("${prefix}{}", self.next_hidden);
+        self.next_hidden += 1;
+        ctx.declare_local(&name)
     }
 
     fn expr(&mut self, expr: &Expr, ctx: &mut FnCtx) {
@@ -343,6 +490,12 @@ fn binary_op(op: BinaryOp) -> Op {
         BinaryOp::Ge => Op::Ge,
         BinaryOp::And | BinaryOp::Or => unreachable!("short-circuit handled above"),
     }
+}
+
+#[derive(Default)]
+struct LoopCtx {
+    breaks: Vec<usize>,
+    continues: Vec<usize>,
 }
 
 struct FnCtx {

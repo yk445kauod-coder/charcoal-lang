@@ -423,7 +423,34 @@ impl Parser {
                 break;
             }
         }
+        if is_callable(&expr) && self.is_expr_start() {
+            let mut args = Vec::new();
+            while self.is_expr_start() {
+                args.push(self.parse_expression());
+            }
+            expr = Expr::Call {
+                callee: Box::new(expr),
+                args,
+                span: self.span_from(start),
+            };
+        }
         expr
+    }
+
+    fn is_expr_start(&self) -> bool {
+        matches!(
+            self.peek().kind,
+            TokenKind::Int(_)
+                | TokenKind::Float(_)
+                | TokenKind::Str(_)
+                | TokenKind::Ident(_)
+                | TokenKind::Keyword(Keyword::True)
+                | TokenKind::Keyword(Keyword::False)
+                | TokenKind::Keyword(Keyword::Null)
+                | TokenKind::Op(Op::LParen)
+                | TokenKind::Op(Op::LBracket)
+                | TokenKind::Op(Op::LBrace)
+        )
     }
 
     fn parse_primary(&mut self) -> Expr {
@@ -583,4 +610,11 @@ impl Parser {
             }
         }
     }
+}
+
+fn is_callable(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. } | Expr::Call { .. }
+    )
 }
