@@ -137,20 +137,28 @@ impl Parser {
                 span: self.span_from(start),
             });
         }
-        if self.is_assignment_start() {
-            let start = self.peek().span.start;
-            let name = self.expect_ident("expected assignment target")?;
-            let target = Expr::Ident(name);
-            self.expect_op(Op::Assign, "expected '='");
-            let value = self.parse_expression();
-            return Some(Stmt::Assign {
-                target,
-                value,
-                span: self.span_from(start),
-            });
-        }
         let start = self.peek().span.start;
         let expr = self.parse_expression();
+        if self.eat_op(Op::Assign) {
+            if matches!(
+                expr,
+                Expr::Ident(_) | Expr::Index { .. } | Expr::Member { .. }
+            ) {
+                let value = self.parse_expression();
+                return Some(Stmt::Assign {
+                    target: expr,
+                    value,
+                    span: self.span_from(start),
+                });
+            }
+            let span = self.previous_span();
+            self.diagnostics.push(Diagnostic::error(
+                "EPP002",
+                "invalid assignment target",
+                "هدف إسناد غير صالح",
+                span,
+            ));
+        }
         Some(Stmt::Expr {
             expr,
             span: self.span_from(start),
@@ -511,14 +519,6 @@ impl Parser {
         }
         self.expect_op(Op::RBrace, "expected '}'");
         Expr::Dict(entries)
-    }
-
-    fn is_assignment_start(&self) -> bool {
-        matches!(self.peek().kind, TokenKind::Ident(_))
-            && matches!(
-                self.tokens.get(self.pos + 1).map(|token| &token.kind),
-                Some(TokenKind::Op(Op::Assign))
-            )
     }
 
     fn at_eof(&self) -> bool {

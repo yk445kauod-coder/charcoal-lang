@@ -147,9 +147,9 @@ impl<'a> Compiler<'a> {
                 self.expr(value, ctx);
                 ctx.emit(Op::Show);
             }
-            Stmt::Assign { target, value, .. } => {
-                self.expr(value, ctx);
-                if let Expr::Ident(name) = target {
+            Stmt::Assign { target, value, .. } => match target {
+                Expr::Ident(name) => {
+                    self.expr(value, ctx);
                     if top {
                         let index = self.ensure_global(name);
                         ctx.emit(Op::SetGlobal(index));
@@ -157,10 +157,24 @@ impl<'a> Compiler<'a> {
                         let local = ctx.ensure_local(name);
                         ctx.emit(Op::SetLocal(local));
                     }
-                } else {
+                }
+                Expr::Index { object, index, .. } => {
+                    self.expr(object, ctx);
+                    self.expr(index, ctx);
+                    self.expr(value, ctx);
+                    ctx.emit(Op::SetIndex);
+                }
+                Expr::Member { object, name, .. } => {
+                    self.expr(object, ctx);
+                    self.expr(value, ctx);
+                    let index = ctx.constant(Constant::Str(name.clone()));
+                    ctx.emit(Op::SetProp(index));
+                }
+                _ => {
+                    self.expr(value, ctx);
                     ctx.emit(Op::Pop);
                 }
-            }
+            },
             Stmt::Input { name, .. } => {
                 ctx.emit(Op::Input);
                 if top {

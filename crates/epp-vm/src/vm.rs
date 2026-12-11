@@ -65,6 +65,7 @@ impl Vm {
                 vm.globals[global] = Some(value);
             }
         }
+        vm.register_native("len", 1, native_len);
         vm
     }
 
@@ -736,7 +737,7 @@ impl Vm {
             .iter()
             .find(|(candidate, _)| self.values_equal(*candidate, key))
             .map(|(_, value)| *value)
-            .ok_or_else(|| self.error("EPP302", "property not found", "الخاصية غير موجودة"))
+            .ok_or_else(|| self.error("EPP304", "property not found", "الخاصية غير موجودة"))
     }
 
     fn set_prop(&mut self, object: Value, name: &str, value: Value) -> Result<(), RuntimeError> {
@@ -877,7 +878,7 @@ impl Vm {
     }
 
     fn index_error(&self) -> RuntimeError {
-        self.error("EPP302", "index out of range", "الفهرس خارج النطاق")
+        self.error("EPP304", "index out of range", "الفهرس خارج النطاق")
     }
 }
 
@@ -897,5 +898,24 @@ fn normalize_index(index: i64, len: usize) -> usize {
         usize::MAX
     } else {
         index as usize
+    }
+}
+
+fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let Some(value) = args.first() else {
+        return Err(vm.error(
+            "EPP302",
+            "len expects one argument",
+            "len تتوقع وسيطًا واحدًا",
+        ));
+    };
+    match value {
+        Value::Obj(id) => match vm.heap.get(*id) {
+            Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
+            Object::List(items) => Ok(Value::Int(items.len() as i64)),
+            Object::Dict(entries) => Ok(Value::Int(entries.len() as i64)),
+            _ => Err(vm.type_error("len expects a string, list or dict")),
+        },
+        _ => Err(vm.type_error("len expects a string, list or dict")),
     }
 }
