@@ -8,7 +8,23 @@ use crate::op::{Constant, Op};
 use crate::verifier::verify;
 
 pub fn compile(program: &Program, name: &str) -> Result<Module, Vec<Diagnostic>> {
-    let mut compiler = Compiler::new(program);
+    compile_inner(program, name, None)
+}
+
+pub fn compile_with_source(
+    program: &Program,
+    name: &str,
+    source: &str,
+) -> Result<Module, Vec<Diagnostic>> {
+    compile_inner(program, name, Some(source))
+}
+
+fn compile_inner(
+    program: &Program,
+    name: &str,
+    source: Option<&str>,
+) -> Result<Module, Vec<Diagnostic>> {
+    let mut compiler = Compiler::new(program, source);
     compiler.collect_globals();
     let mut functions = vec![compiler.compile_main()];
     for statement in &program.statements {
@@ -61,10 +77,20 @@ struct Compiler<'a> {
     diagnostics: Vec<Diagnostic>,
     loops: Vec<LoopCtx>,
     next_hidden: usize,
+    line_starts: Option<Vec<u32>>,
 }
 
 impl<'a> Compiler<'a> {
-    fn new(program: &'a Program) -> Self {
+    fn new(program: &'a Program, source: Option<&str>) -> Self {
+        let line_starts = source.map(|text| {
+            let mut starts = vec![0u32];
+            for (index, ch) in text.char_indices() {
+                if ch == '\n' {
+                    starts.push((index + 1) as u32);
+                }
+            }
+            starts
+        });
         let mut function_indices = HashMap::new();
         let mut method_indices = HashMap::new();
         let mut next = 1usize;
@@ -101,6 +127,17 @@ impl<'a> Compiler<'a> {
             diagnostics: Vec::new(),
             loops: Vec::new(),
             next_hidden: 0,
+            line_starts,
+        }
+    }
+
+    fn line_of(&self, span: Span) -> u32 {
+        let Some(starts) = &self.line_starts else {
+            return 1;
+        };
+        match starts.binary_search(&span.start) {
+            Ok(index) => index as u32 + 1,
+            Err(index) => index.max(1) as u32,
         }
     }
 
@@ -217,6 +254,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn statement(&mut self, statement: &Stmt, ctx: &mut FnCtx, top: bool) {
+        ctx.line = self.line_of(statement_span(statement));
         match statement {
             Stmt::Show { value, .. } => {
                 self.expr(value, ctx);
@@ -612,6 +650,7 @@ impl<'a> Compiler<'a> {
                             start: 0,
                             end: 0,
                         },
+                        line: None,
                         hint: None,
                     });
                 }
@@ -647,6 +686,24 @@ fn binary_op(op: BinaryOp) -> Op {
         BinaryOp::Gt => Op::Gt,
         BinaryOp::Ge => Op::Ge,
         BinaryOp::And | BinaryOp::Or => unreachable!("short-circuit handled above"),
+    }
+}
+
+fn statement_span(statement: &Stmt) -> Span {
+    match statement {
+        Stmt::Assign { span, .. }
+        | Stmt::Show { span, .. }
+        | Stmt::If { span, .. }
+        | Stmt::Repeat { span, .. }
+        | Stmt::While { span, .. }
+        | Stmt::For { span, .. }
+        | Stmt::Func { span, .. }
+        | Stmt::Class { span, .. }
+        | Stmt::Return { span, .. }
+        | Stmt::Break { span }
+        | Stmt::Continue { span }
+        | Stmt::Input { span, .. }
+        | Stmt::Expr { span, .. } => *span,
     }
 }
 

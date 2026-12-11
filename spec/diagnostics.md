@@ -21,5 +21,19 @@ source span, and an optional hint. Codes do not change meaning after release.
 | `CHC305` | runtime | invalid regular expression |
 
 Severity is `error` unless a future warning code says otherwise. The CLI prints
-`file:line:col: code: message` in the selected language and returns exit `1` for
-any error. `--json` prints an array of diagnostic objects with both messages.
+a code frame with the file, line, column, source line and caret:
+
+```text
+error[CHC301]: division by zero
+  --> app.coal:2:1
+   |
+  2 | show 1 / 0
+   | ^
+  = Arabic: قسمة على صفر
+  = stack: main
+```
+
+Compile-time spans point at the exact token. Runtime diagnostics carry a
+`line` field and a `stack` hint because bytecode does not retain column
+information. `--json` prints an array of diagnostic objects with both messages.
+Exit codes are `0` for success, `1` for user errors, and `2` for tool failures.

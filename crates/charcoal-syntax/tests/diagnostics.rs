@@ -24,6 +24,7 @@ fn diagnostic_serializes_bilingual_fields() {
             start: 0,
             end: 1,
         },
+        line: None,
         hint: None,
     };
     let json = serde_json::to_string(&d).unwrap();

@@ -3,7 +3,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use charcoal_bytecode::compile;
 use charcoal_semantic::resolve;
 use charcoal_std::Stdlib;
 use charcoal_syntax::lexer::lex;
@@ -53,10 +52,21 @@ pub fn compile_source(
     if !resolved.diagnostics.is_empty() {
         return Err(resolved.diagnostics);
     }
-    compile(&parsed.program, name)
+    charcoal_bytecode::compile_with_source(&parsed.program, name, source)
 }
 
 pub fn run_module(module: charcoal_bytecode::Module) -> Result<RunResult, Vec<Diagnostic>> {
+    run_module_with_source(module, None)
+}
+
+pub fn run_source(source: &str, name: &str) -> Result<RunResult, Vec<Diagnostic>> {
+    run_module_with_source(compile_source(source, name)?, Some(source))
+}
+
+fn run_module_with_source(
+    module: charcoal_bytecode::Module,
+    source: Option<&str>,
+) -> Result<RunResult, Vec<Diagnostic>> {
     let host = CaptureHost::default();
     let capture = host.clone();
     let mut vm = Vm::new(module, Box::new(host));
@@ -66,12 +76,8 @@ pub fn run_module(module: charcoal_bytecode::Module) -> Result<RunResult, Vec<Di
             output: capture.out.borrow().clone(),
             value,
         }),
-        Err(error) => Err(vec![runtime_diagnostic(error)]),
+        Err(error) => Err(vec![runtime_diagnostic(error, source)]),
     }
-}
-
-pub fn run_source(source: &str, name: &str) -> Result<RunResult, Vec<Diagnostic>> {
-    run_module(compile_source(source, name)?)
 }
 
 pub fn check_source(source: &str, _name: &str) -> CheckResult {
@@ -84,21 +90,44 @@ pub fn check_source(source: &str, _name: &str) -> CheckResult {
     CheckResult { diagnostics }
 }
 
-fn runtime_diagnostic(error: RuntimeError) -> Diagnostic {
+fn runtime_diagnostic(error: RuntimeError, source: Option<&str>) -> Diagnostic {
+    let span = source
+        .and_then(|text| line_span(text, error.line))
+        .unwrap_or(Span {
+            source: 0,
+            start: 0,
+            end: 0,
+        });
     Diagnostic {
         code: error.code,
         severity: Severity::Error,
         message_en: error.message_en,
         message_ar: error.message_ar,
-        span: Span {
-            source: 0,
-            start: 0,
-            end: 0,
-        },
+        span,
+        line: Some(error.line),
         hint: if error.stack.is_empty() {
             None
         } else {
-            Some(error.stack.join(" -> "))
+            Some(format!("stack: {}", error.stack.join(" -> ")))
         },
     }
+}
+
+fn line_span(source: &str, line: u32) -> Option<Span> {
+    if line == 0 {
+        return None;
+    }
+    let mut offset: usize = 0;
+    for (index, text) in source.split_inclusive('\n').enumerate() {
+        if index + 1 == line as usize {
+            let offset = offset as u32;
+            return Some(Span {
+                source: 0,
+                start: offset,
+                end: offset,
+            });
+        }
+        offset += text.len();
+    }
+    None
 }

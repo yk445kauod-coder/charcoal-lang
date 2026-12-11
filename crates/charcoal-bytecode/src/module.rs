@@ -340,6 +340,7 @@ fn bad_bytes() -> Vec<Diagnostic> {
             start: 0,
             end: 0,
         },
+        line: None,
         hint: Some("expected a valid CHARCOAL container".into()),
     }]
 }

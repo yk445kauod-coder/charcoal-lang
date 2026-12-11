@@ -31,7 +31,7 @@ pub fn read_bundle(executable: &Path) -> io::Result<Option<Vec<u8>>> {
     let length = u64::from_le_bytes(
         bytes[length_start..magic_start]
             .try_into()
-            .expect("eight bytes"),
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "bundle length is invalid"))?,
     ) as usize;
     let start = length_start
         .checked_sub(length)
@@ -69,13 +69,5 @@ pub fn run_bundle_if_present() -> Option<i32> {
 }
 
 fn print_bundle_diagnostics(diagnostics: &[charcoal_syntax::Diagnostic]) {
-    for diagnostic in diagnostics {
-        eprintln!(
-            "{}: {} / {}",
-            diagnostic.code, diagnostic.message_en, diagnostic.message_ar
-        );
-        if let Some(hint) = &diagnostic.hint {
-            eprintln!("  hint: {hint}");
-        }
-    }
+    crate::diagnostics::print(diagnostics, None, "<bundle>");
 }

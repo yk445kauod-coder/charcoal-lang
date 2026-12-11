@@ -166,9 +166,14 @@ fn text_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<String,
 fn regex_arg(vm: &Vm, args: &[Value], index: usize) -> Result<regex::Regex, RuntimeError> {
     let pattern = text_arg(vm, args, index, "regex")?;
     regex::Regex::new(&pattern).map_err(|error| {
+        let message = error.to_string();
+        let detail = message
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("error:").map(str::trim))
+            .unwrap_or("invalid pattern");
         vm.runtime_error(
             "CHC305",
-            format!("invalid regular expression: {error}"),
+            format!("invalid regular expression: {detail}"),
             "تعبير نمطي غير صالح",
         )
     })

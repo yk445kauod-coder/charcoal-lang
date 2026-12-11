@@ -16,6 +16,7 @@ pub struct Diagnostic {
     pub message_en: String,
     pub message_ar: String,
     pub span: Span,
+    pub line: Option<u32>,
     pub hint: Option<String>,
 }
 
@@ -32,6 +33,7 @@ impl Diagnostic {
             message_en: message_en.into(),
             message_ar: message_ar.into(),
             span,
+            line: None,
             hint: None,
         }
     }

@@ -1,13 +1,18 @@
 #![forbid(unsafe_code)]
 
+pub mod build;
 pub mod bundle;
+pub mod diagnostics;
 pub mod repl;
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
-use charcoal_runtime::{check_source, run_source};
-use charcoal_syntax::{Diagnostic, SourceMap};
+use charcoal_runtime::{check_source, run_module, run_source};
+use charcoal_syntax::Diagnostic;
 use clap::{Parser, Subcommand};
+
+use build::{BuildFormat, build_file};
 
 #[derive(Parser)]
 #[command(name = "charcoal", version, about = "CharCoal programming language")]
@@ -18,21 +23,57 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Run a source file or a compiled .coalc file.
     Run {
-        file: PathBuf,
-    },
-    Check {
-        file: PathBuf,
+        file: Option<PathBuf>,
         #[arg(long)]
         json: bool,
+    },
+    /// Check a source file without running it.
+    Check {
+        file: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Build a standalone executable or a .coalc bytecode file.
+    Build {
+        source: Option<PathBuf>,
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        #[arg(long, value_enum, default_value = "exe")]
+        emit: BuildFormat,
+        #[arg(long, hide = true)]
+        bytecode: bool,
+    },
+    /// Create a new CharCoal project.
+    New {
+        name: String,
     },
     Repl,
 }
 
 pub fn run_cli() -> i32 {
     match Cli::parse().command {
-        Command::Run { file } => run_file(&file),
-        Command::Check { file, json } => check_file(&file, json),
+        Command::Run { file, json } => run_file(resolve_source(file), json),
+        Command::Check { file, json } => check_file(resolve_source(file), json),
+        Command::Build {
+            source,
+            output,
+            emit,
+            bytecode,
+        } => {
+            let source = match resolve_source(source) {
+                Ok(source) => source,
+                Err(code) => return code,
+            };
+            let format = if bytecode {
+                BuildFormat::Bytecode
+            } else {
+                emit
+            };
+            build_file(&source, output.as_deref(), format, false)
+        }
+        Command::New { name } => new_project(&name),
         Command::Repl => {
             repl::start();
             0
@@ -40,36 +81,81 @@ pub fn run_cli() -> i32 {
     }
 }
 
+fn resolve_source(path: Option<PathBuf>) -> Result<PathBuf, i32> {
+    let path = path.unwrap_or_else(|| PathBuf::from("main.coal"));
+    let path = if path.is_dir() {
+        path.join("main.coal")
+    } else {
+        path
+    };
+    if path.is_file() {
+        Ok(path)
+    } else {
+        eprintln!("charcoal: cannot find {}", path.display());
+        Err(1)
+    }
+}
+
 fn read_source(path: &Path) -> Result<String, i32> {
-    match std::fs::read_to_string(path) {
+    match fs::read_to_string(path) {
         Ok(source) => Ok(source),
         Err(error) => {
-            eprintln!("{}: {error}", path.display());
+            eprintln!("charcoal: {}: {error}", path.display());
             Err(1)
         }
     }
 }
 
-fn run_file(path: &Path) -> i32 {
-    let source = match read_source(path) {
-        Ok(source) => source,
+fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
+    let path = match path {
+        Ok(path) => path,
         Err(code) => return code,
     };
     let name = path.display().to_string();
+    if path.extension().and_then(|extension| extension.to_str()) == Some("coalc") {
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("charcoal: {}: {error}", path.display());
+                return 1;
+            }
+        };
+        let module = match charcoal_bytecode::deserialize(&bytes) {
+            Ok(module) => module,
+            Err(diagnostics) => return report(&diagnostics, None, &name, json),
+        };
+        return match run_module(module) {
+            Ok(result) => {
+                print!("{}", result.output);
+                0
+            }
+            Err(diagnostics) => report(&diagnostics, None, &name, json),
+        };
+    }
+
+    let source = match read_source(&path) {
+        Ok(source) => source,
+        Err(code) => return code,
+    };
     match run_source(&source, &name) {
         Ok(result) => {
             print!("{}", result.output);
             0
         }
-        Err(diagnostics) => {
-            print_diagnostics(&diagnostics, &source, &name);
-            1
-        }
+        Err(diagnostics) => report(&diagnostics, Some(&source), &name, json),
     }
 }
 
-fn check_file(path: &Path, json: bool) -> i32 {
-    let source = match read_source(path) {
+fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
+    let path = match path {
+        Ok(path) => path,
+        Err(code) => return code,
+    };
+    if path.extension().and_then(|extension| extension.to_str()) == Some("coalc") {
+        eprintln!("charcoal: check expects a .coal source file");
+        return 1;
+    }
+    let source = match read_source(&path) {
         Ok(source) => source,
         Err(code) => return code,
     };
@@ -79,27 +165,48 @@ fn check_file(path: &Path, json: bool) -> i32 {
         match serde_json::to_string(&result.diagnostics) {
             Ok(text) => println!("{text}"),
             Err(error) => {
-                eprintln!("{error}");
+                eprintln!("charcoal: {error}");
                 return 1;
             }
         }
+        i32::from(!result.diagnostics.is_empty())
+    } else if result.diagnostics.is_empty() {
+        0
     } else {
-        print_diagnostics(&result.diagnostics, &source, &name);
+        report(&result.diagnostics, Some(&source), &name, false)
     }
-    i32::from(!result.diagnostics.is_empty())
 }
 
-fn print_diagnostics(diagnostics: &[Diagnostic], source: &str, name: &str) {
-    let mut map = SourceMap::new();
-    map.add(name, source);
-    for diagnostic in diagnostics {
-        let (line, column) = map.line_col(diagnostic.span);
-        eprintln!(
-            "{name}:{line}:{column}: {}: {} / {}",
-            diagnostic.code, diagnostic.message_en, diagnostic.message_ar
-        );
-        if let Some(hint) = &diagnostic.hint {
-            eprintln!("  hint: {hint}");
-        }
+fn new_project(name: &str) -> i32 {
+    let directory = Path::new(name);
+    if directory.exists() {
+        eprintln!("charcoal: '{}' already exists", directory.display());
+        return 1;
     }
+    if let Err(error) = fs::create_dir_all(directory) {
+        eprintln!("charcoal: {}: {error}", directory.display());
+        return 1;
+    }
+    let file = directory.join("main.coal");
+    let greeting = name.replace('"', "\\\"");
+    let program = format!("show \"Hello from {greeting}!\"\n");
+    if let Err(error) = fs::write(&file, program) {
+        eprintln!("charcoal: {}: {error}", file.display());
+        return 1;
+    }
+    eprintln!("Created {}", file.display());
+    eprintln!("Next: charcoal run {}", directory.display());
+    0
+}
+
+fn report(diagnostics: &[Diagnostic], source: Option<&str>, name: &str, json: bool) -> i32 {
+    if json {
+        match serde_json::to_string(diagnostics) {
+            Ok(text) => println!("{text}"),
+            Err(error) => eprintln!("charcoal: {error}"),
+        }
+    } else {
+        diagnostics::print(diagnostics, source, name);
+    }
+    1
 }

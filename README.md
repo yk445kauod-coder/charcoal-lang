@@ -11,8 +11,9 @@ The **M1a native core** and **M1b classes** are complete:
 - Classes, instances, `me`, `init` and single inheritance
 - Natural-language aliases for comparisons, loops and assignment
 - Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`
-- `charcoal run`, `charcoal check` and `charcoal repl`
-- `charcoalc build --bytecode` standalone bundles
+- `charcoal new`, `charcoal run`, `charcoal check`, `charcoal build` and `charcoal repl`
+- Standalone executables and portable `.coalc` bytecode files
+- Code-frame diagnostics with line/column, Arabic text, hints and runtime stack traces
 - 25 conformance cases, bilingual diagnostics and fuzz targets
 
 ## Quick start
@@ -20,17 +21,31 @@ The **M1a native core** and **M1b classes** are complete:
 ```bash
 cargo build -p charcoal-cli --bins
 
-./target/debug/charcoal run examples/hello.coal
-./target/debug/charcoal check examples/hello.coal
+./target/debug/charcoal new hello
+./target/debug/charcoal run hello
+./target/debug/charcoal check hello
 ./target/debug/charcoal repl
 ```
 
-Build a standalone executable:
+`charcoal run`, `check` and `build` default to `main.coal` when no file is
+given, and accept a project directory as well as a file.
+
+## Build commands
 
 ```bash
-./target/debug/charcoalc build --bytecode examples/hello.coal -o /tmp/hello
-/tmp/hello
+# Standalone executable next to the source: hello/main.coal -> hello/main
+charcoal build hello
+
+# Choose the output path
+charcoal build hello/main.coal -o dist/hello
+
+# Portable bytecode (no launcher, no native code)
+charcoal build hello/main.coal --emit bytecode -o dist/hello.coalc
+charcoal run dist/hello.coalc
 ```
+
+`charcoalc build --bytecode` remains available as a compatibility alias for
+building a standalone executable.
 
 ## Example
 
@@ -152,7 +167,22 @@ Source files use the `.coal` extension.
 | `CHC304` | Index or key out of range |
 | `CHC305` | Invalid regular expression |
 
-Every runtime diagnostic includes both English and Arabic text.
+Every diagnostic includes English and Arabic text. The CLI prints a Rust-style
+code frame with the source line and caret:
+
+```text
+error[CHC301]: division by zero
+  --> app.coal:2:1
+   |
+  2 | show 1 / 0
+   | ^
+  = Arabic: قسمة على صفر
+  = stack: main
+```
+
+Compile-time errors point at the exact token. Runtime errors point at the
+statement line and include the call stack. Exit codes are `0` for success, `1`
+for user errors, and `2` when the tool itself cannot continue.
 
 ## Workspace
 

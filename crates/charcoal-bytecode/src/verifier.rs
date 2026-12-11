@@ -219,6 +219,7 @@ fn bad(module: &Module, message: &str) -> Diagnostic {
             start: 0,
             end: 0,
         },
+        line: None,
         hint: Some(message.into()),
     }
 }
