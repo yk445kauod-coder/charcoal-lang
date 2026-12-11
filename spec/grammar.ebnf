@@ -1,11 +1,10 @@
-(* CharCoal 3.0 grammar, M1a.
-   Later productions are reserved: class, inherit, async, await, use, try, catch.
+(* CharCoal 3.0 grammar, M1b.
    Whitespace is significant: blocks use INDENT/DEDENT, statements end with NEWLINE. *)
 
 program    := statement*
 statement  := assignment | show_stmt | if_stmt | repeat_stmt | while_stmt
-            | for_stmt | func_decl | return_stmt | break_stmt | continue_stmt
-            | input_stmt | expr_stmt
+            | for_stmt | func_decl | class_decl | return_stmt | break_stmt
+            | continue_stmt | input_stmt | expr_stmt
 assignment := IDENT "=" expr
 show_stmt  := "show" expr
 input_stmt := "input" IDENT
@@ -14,6 +13,7 @@ repeat_stmt:= "repeat" expr ":" block
 while_stmt := "while" expr ":" block
 for_stmt   := "for" IDENT "in" expr ":" block
 func_decl  := "func" IDENT IDENT* ":" block
+class_decl := "class" IDENT ("inherit" IDENT)? ":" block
 return_stmt:= "return" expr?
 block      := NEWLINE INDENT statement+ DEDENT | statement
 

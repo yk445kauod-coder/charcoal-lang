@@ -1,0 +1,8 @@
+class Person:
+  func init name:
+    me.name = name
+  func greet:
+    show "Hi " + me.name
+
+p = Person("Ali")
+p.greet()

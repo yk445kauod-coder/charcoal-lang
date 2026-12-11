@@ -32,13 +32,7 @@ pub fn compile(program: &Program, name: &str) -> Result<Module, Vec<Diagnostic>>
                         ..
                     } = statement
                     {
-                        functions.push(compiler.compile_method(
-                            name,
-                            method,
-                            params,
-                            body,
-                            *span,
-                        ));
+                        functions.push(compiler.compile_method(name, method, params, body, *span));
                     }
                 }
             }
@@ -296,10 +290,7 @@ impl<'a> Compiler<'a> {
                 }
                 let mut method_count = 0u16;
                 for statement in &body.statements {
-                    let Stmt::Func {
-                        name: method, ..
-                    } = statement
-                    else {
+                    let Stmt::Func { name: method, .. } = statement else {
                         self.diagnostics.push(Diagnostic::error(
                             "CHC204",
                             "class bodies may only contain methods",

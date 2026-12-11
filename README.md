@@ -43,6 +43,23 @@ func add a b:
 show add 2 3
 ```
 
+Classes and methods use `me` for the current instance:
+
+```text
+class Person:
+  func init name:
+    me.name = name
+
+  func greet:
+    show "Hi " + me.name
+
+p = Person("Ali")
+p.greet()
+```
+
+Classes support single inheritance with `inherit`; a subclass method overrides the
+base method of the same name.
+
 Source files use the `.coal` extension.
 
 ## Diagnostics

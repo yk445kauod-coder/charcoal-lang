@@ -1,0 +1,16 @@
+class Animal:
+  func speak:
+    show "animal"
+
+class Dog inherit Animal:
+  func speak:
+    show "dog"
+
+class Cat inherit Animal:
+  func other:
+    return 1
+
+d = Dog()
+d.speak()
+c = Cat()
+c.speak()

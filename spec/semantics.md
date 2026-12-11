@@ -33,14 +33,31 @@ member targets evaluate the object before the index.
 
 Top-level assignments create globals. Function parameters and assignments inside
 a function create locals. A name read inside a function resolves to a local if
-one exists, otherwise to a global. Unknown names are `CHC003` at runtime. M1a has
-no closures; a nested function declaration is `CHC204` (reserved for M1b).
+one exists, otherwise to a global. Unknown names are `CHC003` at runtime. CharCoal
+has no closures; a nested function declaration is `CHC204`.
 
 ## Functions
 
 A function value captures its prototype and arity. Calling with the wrong number
 of arguments is `CHC302`. Calls are limited to 1,000 active frames; exceeding the
 limit is `CHC303`. A function without an explicit `return` returns `null`.
+
+## Classes
+
+A class body contains only method declarations; any other statement is `CHC204`.
+`class Name:` creates a class without a base. `class Name inherit Base:` requires
+`Base` to be an existing class; otherwise construction is `CHC302`.
+
+Calling a class creates an instance and runs its `init` method, if one exists,
+with `me` bound to the new instance. A class without `init` takes no arguments.
+`init` always returns the instance even if the body returns another value.
+`me` is a local slot in every method and resolves to the receiver; assigning
+`me.field` creates or updates an instance field. Reading a missing field or
+method is `CHC304`.
+
+Method lookup walks the class and then its base chain. A subclass method with the
+same name overrides the base method. M1b supports single inheritance only; class
+bodies cannot contain nested functions, and there is no `super` keyword.
 
 ## Loops
 

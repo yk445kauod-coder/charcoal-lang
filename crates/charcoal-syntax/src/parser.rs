@@ -194,10 +194,7 @@ impl Parser {
 
     fn parse_class(&mut self) -> Stmt {
         let start = self.previous_span().start;
-        let name = match self.expect_ident("expected class name") {
-            Some(name) => name,
-            None => String::new(),
-        };
+        let name = self.expect_ident("expected class name").unwrap_or_default();
         let base = if self.eat_kw(Keyword::Inherit) {
             self.expect_ident("expected base class name")
         } else {

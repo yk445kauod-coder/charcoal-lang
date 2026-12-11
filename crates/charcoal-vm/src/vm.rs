@@ -500,12 +500,7 @@ impl Vm {
             let Object::Function(function) = self.heap.get(method_id).clone() else {
                 return Err(self.type_error("init is not callable"));
             };
-            self.call_proto(
-                function.proto,
-                Some(Value::Obj(instance)),
-                args,
-                true,
-            )
+            self.call_proto(function.proto, Some(Value::Obj(instance)), args, true)
         } else {
             self.stack.push(Value::Obj(instance));
             Ok(())
@@ -547,8 +542,10 @@ impl Vm {
             }
             match self.heap.get(id) {
                 Object::Class(class) => {
-                    if let Some((_, method)) =
-                        class.methods.iter().find(|(candidate, _)| candidate == name)
+                    if let Some((_, method)) = class
+                        .methods
+                        .iter()
+                        .find(|(candidate, _)| candidate == name)
                     {
                         return Some(*method);
                     }
@@ -936,10 +933,12 @@ impl Vm {
                     return Ok(*value);
                 }
                 if let Some(method) = self.lookup_method(instance.class, name) {
-                    return Ok(Value::Obj(self.alloc(Object::BoundMethod(BoundMethodValue {
-                        receiver: id,
-                        method,
-                    }))));
+                    return Ok(Value::Obj(self.alloc(Object::BoundMethod(
+                        BoundMethodValue {
+                            receiver: id,
+                            method,
+                        },
+                    ))));
                 }
                 return Err(self.error("CHC304", "property not found", "الخاصية غير موجودة"));
             }
