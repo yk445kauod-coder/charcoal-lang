@@ -9,12 +9,13 @@ The **M1a native core** and **M1b classes** are complete:
 - UTF-8 lexer, parser, resolver, bytecode compiler and verifier
 - GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
 - Classes, instances, `me`, `init` and single inheritance
-- Natural-language aliases for comparisons, loops and assignment
-- Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`
-- `charcoal new`, `charcoal run`, `charcoal check`, `charcoal build` and `charcoal repl`
+- Natural-language aliases for comparisons, loops, assignment, functions and classes
+- Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`, `assert`, `assert_eq`
+- `charcoal new`, `run`, `check`, `build`, `test` and `repl`
+- `charcoal.toml` projects with a configurable entry file
 - Standalone executables and portable `.coalc` bytecode files
 - Code-frame diagnostics with line/column, Arabic text, hints and runtime stack traces
-- 25 conformance cases, bilingual diagnostics and fuzz targets
+- 27 conformance cases, bilingual diagnostics and fuzz targets
 
 ## Quick start
 
@@ -24,11 +25,24 @@ cargo build -p charcoal-cli --bins
 ./target/debug/charcoal new hello
 ./target/debug/charcoal run hello
 ./target/debug/charcoal check hello
+./target/debug/charcoal test hello
 ./target/debug/charcoal repl
 ```
 
-`charcoal run`, `check` and `build` default to `main.coal` when no file is
-given, and accept a project directory as well as a file.
+`charcoal run`, `check` and `build` default to the manifest entry (or
+`main.coal`), work from nested directories, and accept a project directory as
+well as a file.
+
+A new project contains `charcoal.toml`:
+
+```toml
+name = "hello"
+version = "0.1.0"
+entry = "main.coal"
+```
+
+Set `entry` to any relative path inside the project, for example
+`src/main.coal`.
 
 ## Build commands
 
@@ -46,6 +60,18 @@ charcoal run dist/hello.coalc
 
 `charcoalc build --bytecode` remains available as a compatibility alias for
 building a standalone executable.
+
+## Tests
+
+`charcoal test` runs every `.coal` file under the project's `tests/` directory:
+
+```bash
+charcoal test hello
+```
+
+Use `assert(condition)` and `assert_eq(left, right)` in test files. A failed
+assertion is `CHC306`; the runner prints the source frame, then a summary such
+as `2 passed; 1 failed`, and exits `1` if anything failed.
 
 ## Example
 
@@ -109,6 +135,16 @@ for i from 1 to 3 {
   show i
 }
 
+function double x {
+  return x * 2
+}
+
+if double(2) equals 4 then {
+  show "four"
+} otherwise {
+  show "not four"
+}
+
 if count is greater than 2 and count is at most 3 {
   show "done"
 } else if count is 2 {
@@ -166,6 +202,7 @@ Source files use the `.coal` extension.
 | `CHC303` | Call-depth limit |
 | `CHC304` | Index or key out of range |
 | `CHC305` | Invalid regular expression |
+| `CHC306` | Assertion failed |
 
 Every diagnostic includes English and Arabic text. The CLI prints a Rust-style
 code frame with the source line and caret:
@@ -189,6 +226,7 @@ for user errors, and `2` when the tool itself cannot continue.
 | Crate | Role |
 | --- | --- |
 | `charcoal-syntax` | Source maps, tokens, lexer, AST, parser, diagnostics |
+| `charcoal-pkg` | `charcoal.toml` manifest parsing and project discovery |
 | `charcoal-semantic` | Name resolution |
 | `charcoal-bytecode` | Bytecode model, compiler, verifier and serialization |
 | `charcoal-vm` | Heap, GC, call frames and bytecode execution |

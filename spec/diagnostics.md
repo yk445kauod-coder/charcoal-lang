@@ -19,6 +19,7 @@ source span, and an optional hint. Codes do not change meaning after release.
 | `CHC303` | runtime | call-depth limit |
 | `CHC304` | runtime | index/key out of range or missing |
 | `CHC305` | runtime | invalid regular expression |
+| `CHC306` | runtime | assertion failed |
 
 Severity is `error` unless a future warning code says otherwise. The CLI prints
 a code frame with the file, line, column, source line and caret:

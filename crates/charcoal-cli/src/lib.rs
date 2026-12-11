@@ -8,6 +8,7 @@ pub mod repl;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use charcoal_pkg::{MANIFEST_FILE, Manifest, find_root};
 use charcoal_runtime::{check_source, run_module, run_source};
 use charcoal_syntax::Diagnostic;
 use clap::{Parser, Subcommand};
@@ -49,6 +50,10 @@ enum Command {
     New {
         name: String,
     },
+    /// Run every `.coal` file under `tests/`.
+    Test {
+        path: Option<PathBuf>,
+    },
     Repl,
 }
 
@@ -74,6 +79,7 @@ pub fn run_cli() -> i32 {
             build_file(&source, output.as_deref(), format, false)
         }
         Command::New { name } => new_project(&name),
+        Command::Test { path } => run_tests(path),
         Command::Repl => {
             repl::start();
             0
@@ -82,16 +88,53 @@ pub fn run_cli() -> i32 {
 }
 
 fn resolve_source(path: Option<PathBuf>) -> Result<PathBuf, i32> {
-    let path = path.unwrap_or_else(|| PathBuf::from("main.coal"));
-    let path = if path.is_dir() {
-        path.join("main.coal")
-    } else {
-        path
+    match path {
+        Some(path) if path.is_dir() => project_entry(&path),
+        Some(path) if path.is_file() => Ok(path),
+        Some(path) => {
+            eprintln!("charcoal: cannot find {}", path.display());
+            Err(1)
+        }
+        None => {
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            match find_root(&cwd) {
+                Some(root) => project_entry(&root),
+                None => {
+                    let path = cwd.join("main.coal");
+                    if path.is_file() {
+                        Ok(path)
+                    } else {
+                        eprintln!("charcoal: cannot find {}", path.display());
+                        Err(1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn project_entry(root: &Path) -> Result<PathBuf, i32> {
+    if !root.join(MANIFEST_FILE).is_file() {
+        let path = root.join("main.coal");
+        return if path.is_file() {
+            Ok(path)
+        } else {
+            eprintln!("charcoal: cannot find {}", path.display());
+            Err(1)
+        };
+    }
+    let manifest = match Manifest::load(root) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            eprintln!("charcoal: {error}");
+            return Err(1);
+        }
     };
-    if path.is_file() {
-        Ok(path)
+    let entry = manifest.entry_path(root);
+    if entry.is_file() {
+        Ok(entry)
     } else {
-        eprintln!("charcoal: cannot find {}", path.display());
+        eprintln!("charcoal: entry '{}' not found", entry.display());
         Err(1)
     }
 }
@@ -187,16 +230,107 @@ fn new_project(name: &str) -> i32 {
         eprintln!("charcoal: {}: {error}", directory.display());
         return 1;
     }
+    let project_name = directory
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(name);
+    let manifest = Manifest::new(project_name);
+    let manifest_text = match manifest.to_toml() {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("charcoal: {error}");
+            return 1;
+        }
+    };
+    let manifest_file = directory.join(MANIFEST_FILE);
+    if let Err(error) = fs::write(&manifest_file, manifest_text) {
+        eprintln!("charcoal: {}: {error}", manifest_file.display());
+        return 1;
+    }
     let file = directory.join("main.coal");
-    let greeting = name.replace('"', "\\\"");
+    let greeting = project_name.replace('"', "\\\"");
     let program = format!("show \"Hello from {greeting}!\"\n");
     if let Err(error) = fs::write(&file, program) {
         eprintln!("charcoal: {}: {error}", file.display());
         return 1;
     }
+    eprintln!("Created {}", manifest_file.display());
     eprintln!("Created {}", file.display());
     eprintln!("Next: charcoal run {}", directory.display());
     0
+}
+
+fn run_tests(path: Option<PathBuf>) -> i32 {
+    let root = match path {
+        Some(path) if path.is_dir() => path,
+        Some(path) => path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf(),
+        None => {
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            find_root(&cwd).unwrap_or(cwd)
+        }
+    };
+    let tests_dir = root.join("tests");
+    if !tests_dir.is_dir() {
+        println!("no tests found in {}", tests_dir.display());
+        return 0;
+    }
+    let mut files = Vec::new();
+    if let Err(error) = collect_coal_files(&tests_dir, &mut files) {
+        eprintln!("charcoal: {}: {error}", tests_dir.display());
+        return 1;
+    }
+    files.sort();
+    if files.is_empty() {
+        println!("no tests found in {}", tests_dir.display());
+        return 0;
+    }
+
+    let mut passed = 0;
+    let mut failed = 0;
+    for file in &files {
+        let relative = file.strip_prefix(&root).unwrap_or(file).display();
+        let source = match read_source(file) {
+            Ok(source) => source,
+            Err(_) => {
+                println!("test {relative} ... FAILED");
+                failed += 1;
+                continue;
+            }
+        };
+        let name = file.display().to_string();
+        match run_source(&source, &name) {
+            Ok(result) => {
+                if !result.output.is_empty() {
+                    print!("{}", result.output);
+                }
+                println!("test {relative} ... ok");
+                passed += 1;
+            }
+            Err(diagnostics) => {
+                println!("test {relative} ... FAILED");
+                diagnostics::print(&diagnostics, Some(&source), &name);
+                failed += 1;
+            }
+        }
+    }
+    println!("\n{passed} passed; {failed} failed");
+    i32::from(failed > 0)
+}
+
+fn collect_coal_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir() {
+            collect_coal_files(&path, files)?;
+        } else if path.extension().and_then(|extension| extension.to_str()) == Some("coal") {
+            files.push(path);
+        }
+    }
+    Ok(())
 }
 
 fn report(diagnostics: &[Diagnostic], source: Option<&str>, name: &str, json: bool) -> i32 {

@@ -34,3 +34,14 @@ show n
 for i from 1 to 3 {
   show i
 }
+
+function double x {
+  return x * 2
+}
+show double(2)
+
+if 1 equals 1 then {
+  show "then"
+} otherwise {
+  show "otherwise"
+}

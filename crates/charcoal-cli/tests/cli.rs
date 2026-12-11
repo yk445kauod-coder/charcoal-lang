@@ -61,6 +61,7 @@ fn new_project_creates_runnable_main() {
     new.current_dir(dir.path()).args(["new", "hello"]);
     new.assert().success();
     assert!(dir.path().join("hello/main.coal").is_file());
+    assert!(dir.path().join("hello/charcoal.toml").is_file());
     let mut run = Command::cargo_bin("charcoal").unwrap();
     run.current_dir(dir.path()).args(["run", "hello"]);
     run.assert().success().stdout("Hello from hello!\n");
@@ -93,4 +94,69 @@ fn runtime_error_reports_line_and_stack() {
         .stderr(predicate::str::contains("error[CHC301]"))
         .stderr(predicate::str::contains(":2:1"))
         .stderr(predicate::str::contains("stack: main"));
+}
+
+#[test]
+fn run_from_nested_directory_uses_manifest() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut new = Command::cargo_bin("charcoal").unwrap();
+    new.current_dir(dir.path()).args(["new", "hello"]);
+    new.assert().success();
+    let nested = dir.path().join("hello/src/nested");
+    std::fs::create_dir_all(&nested).unwrap();
+    let mut run = Command::cargo_bin("charcoal").unwrap();
+    run.current_dir(&nested).arg("run");
+    run.assert().success().stdout("Hello from hello!\n");
+}
+
+#[test]
+fn manifest_entry_is_used() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"demo\"\nentry = \"src/app.coal\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("src/app.coal"), "show \"entry\"\n").unwrap();
+    let mut run = Command::cargo_bin("charcoal").unwrap();
+    run.current_dir(dir.path()).arg("run");
+    run.assert().success().stdout("entry\n");
+}
+
+#[test]
+fn test_command_runs_passing_tests() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut new = Command::cargo_bin("charcoal").unwrap();
+    new.current_dir(dir.path()).args(["new", "hello"]);
+    new.assert().success();
+    std::fs::create_dir_all(dir.path().join("hello/tests")).unwrap();
+    std::fs::write(
+        dir.path().join("hello/tests/math.coal"),
+        "assert_eq(1 + 1, 2)\n",
+    )
+    .unwrap();
+    let mut test = Command::cargo_bin("charcoal").unwrap();
+    test.current_dir(dir.path()).args(["test", "hello"]);
+    test.assert()
+        .success()
+        .stdout(predicate::str::contains("test tests/math.coal ... ok"))
+        .stdout(predicate::str::contains("1 passed; 0 failed"));
+}
+
+#[test]
+fn test_command_fails_on_assertion() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut new = Command::cargo_bin("charcoal").unwrap();
+    new.current_dir(dir.path()).args(["new", "hello"]);
+    new.assert().success();
+    std::fs::create_dir_all(dir.path().join("hello/tests")).unwrap();
+    std::fs::write(dir.path().join("hello/tests/fail.coal"), "assert(false)\n").unwrap();
+    let mut test = Command::cargo_bin("charcoal").unwrap();
+    test.current_dir(dir.path()).args(["test", "hello"]);
+    test.assert()
+        .code(1)
+        .stdout(predicate::str::contains("FAILED"))
+        .stdout(predicate::str::contains("0 passed; 1 failed"))
+        .stderr(predicate::str::contains("CHC306"));
 }

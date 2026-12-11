@@ -21,6 +21,8 @@ impl Stdlib {
             ("matches", 2, native_matches),
             ("find", 2, native_find),
             ("replace", 3, native_replace),
+            ("assert", 1, native_assert),
+            ("assert_eq", 2, native_assert_eq),
         ];
         for (name, arity, function) in natives {
             vm.register_native(name, *arity, *function);
@@ -209,5 +211,36 @@ fn numbers(vm: &Vm, left: Value, right: Value) -> Result<(f64, f64), RuntimeErro
         (Value::Float(a), Value::Int(b)) => Ok((a, b as f64)),
         (Value::Float(a), Value::Float(b)) => Ok((a, b)),
         _ => Err(type_error(vm, "expected numbers")),
+    }
+}
+
+fn native_assert(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    match args.first() {
+        Some(Value::Bool(true)) => Ok(Value::Null),
+        Some(Value::Bool(false)) => {
+            Err(vm.runtime_error("CHC306", "assertion failed", "فشل التحقق"))
+        }
+        Some(_) => Err(type_error(vm, "assert expects a boolean")),
+        None => Err(vm.runtime_error("CHC302", "assert expects one argument", "متوقع وسيط واحد")),
+    }
+}
+
+fn native_assert_eq(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let Some(left) = args.first().copied() else {
+        return Err(vm.runtime_error("CHC302", "assert_eq expects two arguments", "متوقع وسيطان"));
+    };
+    let Some(right) = args.get(1).copied() else {
+        return Err(vm.runtime_error("CHC302", "assert_eq expects two arguments", "متوقع وسيطان"));
+    };
+    if vm.values_equal(left, right) {
+        Ok(Value::Null)
+    } else {
+        let left_text = vm.value_to_string(left);
+        let right_text = vm.value_to_string(right);
+        Err(vm.runtime_error(
+            "CHC306",
+            format!("assertion failed: expected {right_text}, got {left_text}"),
+            "فشل التحقق: القيم غير متساوية",
+        ))
     }
 }

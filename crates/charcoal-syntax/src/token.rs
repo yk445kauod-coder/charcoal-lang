@@ -6,6 +6,7 @@ pub enum Keyword {
     If,
     Elif,
     Else,
+    Then,
     Repeat,
     While,
     For,

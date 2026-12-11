@@ -90,6 +90,7 @@ impl Parser {
         if self.eat_kw(Keyword::While) {
             let start = self.previous_span().start;
             let condition = self.parse_expression();
+            self.eat_kw(Keyword::Then);
             let body = self.parse_block();
             return Some(Stmt::While {
                 condition,
@@ -219,6 +220,7 @@ impl Parser {
     fn parse_if(&mut self) -> Stmt {
         let start = self.previous_span().start;
         let condition = self.parse_expression();
+        self.eat_kw(Keyword::Then);
         let body = self.parse_block();
         let mut branches = vec![(condition, body)];
         let mut else_body = None;
@@ -226,12 +228,14 @@ impl Parser {
             self.skip_newlines();
             if self.eat_kw(Keyword::Elif) {
                 let condition = self.parse_expression();
+                self.eat_kw(Keyword::Then);
                 branches.push((condition, self.parse_block()));
                 continue;
             }
             if self.eat_kw(Keyword::Else) {
                 if self.eat_kw(Keyword::If) {
                     let condition = self.parse_expression();
+                    self.eat_kw(Keyword::Then);
                     branches.push((condition, self.parse_block()));
                     continue;
                 }

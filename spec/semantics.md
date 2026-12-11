@@ -16,6 +16,10 @@ Natural-language spellings are aliases, not new semantics:
 - `set x to v`, `let x be v`, and `set x v` assign like `x = v`.
 - `repeat n times` is `repeat n`; `for each x in xs` is `for x in xs`.
 - `for i from a to b` iterates `a` through `b` inclusive.
+- `function` and `method` are aliases for `func`/`fn`; `then` is optional after
+  `if`/`while` conditions; `otherwise` is an alias for `else`.
+- `assert(condition)` fails with `CHC306` when the value is `false`;
+  `assert_eq(left, right)` fails when the values differ.
 - `loop` is `while true`.
 - `x is v`, `x equals v`, `x is equal to v` mean `x == v`.
 - `x is not v` means `x != v`.

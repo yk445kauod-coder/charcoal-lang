@@ -11,11 +11,13 @@ assignment := IDENT "=" expr
             | ("set" | "let") IDENT ("to" | "be" | "=")? expr
 show_stmt  := "show" expr
 input_stmt := "input" IDENT
-if_stmt    := "if" expr block (("elif" | "else" "if") expr block)* ("else" block)?
+if_stmt    := "if" expr ["then"] block
+              (("elif" | ("else" | "otherwise") "if") expr ["then"] block)*
+              (("else" | "otherwise") block)?
 repeat_stmt:= "repeat" expr ("time" | "times")? block
-while_stmt := "while" expr block | "loop" block
+while_stmt := "while" expr ["then"] block | "loop" block
 for_stmt   := "for" "each"? IDENT ("in" expr | "from" expr "to" expr) block
-func_decl  := ("func" | "fn") IDENT IDENT* block
+func_decl  := ("func" | "fn" | "function" | "method") IDENT IDENT* block
 class_decl := "class" IDENT ("inherit" IDENT)? block
 return_stmt:= ("return" | "ret") expr?
 block      := [":"] NEWLINE INDENT statement+ DEDENT

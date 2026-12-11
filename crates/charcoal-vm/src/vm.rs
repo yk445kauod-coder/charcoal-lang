@@ -825,7 +825,7 @@ impl Vm {
         }
     }
 
-    fn values_equal(&self, left: Value, right: Value) -> bool {
+    pub fn values_equal(&self, left: Value, right: Value) -> bool {
         match (left, right) {
             (Value::Null, Value::Null) => true,
             (Value::Bool(a), Value::Bool(b)) => a == b,
