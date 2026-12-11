@@ -273,6 +273,8 @@ impl ExpandContext<'_> {
             base.join(format!("{relative}.coal")),
             self.root.join("packages").join(format!("{relative}.coal")),
             self.root.join("packages").join(&relative).join("main.coal"),
+            self.root.join("plugins").join(format!("{relative}.coal")),
+            self.root.join("plugins").join(&relative).join("main.coal"),
             self.root.join("src").join(format!("{relative}.coal")),
             self.root.join(format!("{relative}.coal")),
         ];

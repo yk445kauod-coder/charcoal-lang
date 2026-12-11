@@ -7,6 +7,16 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub mod catalog;
+pub mod frameworks;
+pub mod manager;
+pub mod plugins;
+
+pub use catalog::{BundledPackage, PackageRecord, catalog, source};
+pub use frameworks::{FrameworkTemplate, framework, frameworks, scaffold};
+pub use manager::{InstallResult, LOCK_FILE, PackageError, PackageManager};
+pub use plugins::{PluginTemplate, plugin, plugins};
+
 pub const MANIFEST_FILE: &str = "charcoal.toml";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +28,30 @@ pub struct Manifest {
     pub entry: String,
     #[serde(default)]
     pub dependencies: BTreeMap<String, String>,
+    #[serde(default)]
+    pub framework: Option<FrameworkSpec>,
+    #[serde(default)]
+    pub plugins: Vec<PluginSpec>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrameworkSpec {
+    pub name: String,
+    #[serde(default = "default_version")]
+    pub version: String,
+    #[serde(default)]
+    pub entry: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginSpec {
+    pub name: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub hooks: Vec<String>,
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
 }
 
 impl Manifest {
@@ -27,6 +61,8 @@ impl Manifest {
             version: default_version(),
             entry: default_entry(),
             dependencies: BTreeMap::new(),
+            framework: None,
+            plugins: Vec::new(),
         }
     }
 
@@ -47,6 +83,12 @@ impl Manifest {
         Ok(manifest)
     }
 
+    pub fn save(&self, root: &Path) -> Result<(), ManifestError> {
+        let path = root.join(MANIFEST_FILE);
+        fs::write(&path, self.to_toml()?).map_err(|source| ManifestError::Io { path, source })?;
+        Ok(())
+    }
+
     pub fn entry_path(&self, root: &Path) -> PathBuf {
         root.join(&self.entry)
     }
@@ -61,6 +103,24 @@ impl Manifest {
 
     pub fn remove(&mut self, name: &str) -> bool {
         self.dependencies.remove(name).is_some()
+    }
+
+    pub fn add_plugin(&mut self, plugin: PluginSpec) {
+        if let Some(existing) = self
+            .plugins
+            .iter_mut()
+            .find(|item| item.name == plugin.name)
+        {
+            *existing = plugin;
+        } else {
+            self.plugins.push(plugin);
+        }
+    }
+
+    pub fn remove_plugin(&mut self, name: &str) -> bool {
+        let before = self.plugins.len();
+        self.plugins.retain(|plugin| plugin.name != name);
+        before != self.plugins.len()
     }
 
     fn validate(&self) -> Result<(), ManifestError> {
@@ -143,4 +203,8 @@ fn default_version() -> String {
 
 fn default_entry() -> String {
     "main.coal".into()
+}
+
+fn default_enabled() -> bool {
+    true
 }

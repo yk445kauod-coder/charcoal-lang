@@ -2,9 +2,11 @@ import type {
   ChatMessage,
   ChatResponse,
   Diagnostic,
+  FrameworkInfo,
   Health,
   ModelInfo,
   PackageInfo,
+  PluginInfo,
   RunResponse,
   TreeNode,
 } from './types'
@@ -86,6 +88,18 @@ export const api = {
     }),
   removePackage: (name: string) =>
     request<{ ok: boolean }>('/api/packages/remove', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  frameworks: () => request<FrameworkInfo[]>('/api/frameworks'),
+  plugins: () => request<PluginInfo[]>('/api/plugins'),
+  addPlugin: (name: string) =>
+    request<{ ok: boolean }>('/api/plugins/add', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  removePlugin: (name: string) =>
+    request<{ ok: boolean }>('/api/plugins/remove', {
       method: 'POST',
       body: JSON.stringify({ name }),
     }),

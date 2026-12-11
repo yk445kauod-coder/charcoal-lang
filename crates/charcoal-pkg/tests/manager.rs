@@ -1,0 +1,68 @@
+use std::fs;
+
+use charcoal_pkg::{Manifest, PackageManager, catalog, framework, plugins, scaffold, source};
+
+#[test]
+fn catalog_has_one_hundred_packages_and_one_thousand_functions() {
+    let records = catalog();
+    assert!(
+        records.len() >= 100,
+        "catalog has {} packages",
+        records.len()
+    );
+    let functions: usize = records
+        .iter()
+        .map(|record| {
+            source(record.name)
+                .unwrap_or_default()
+                .matches("func ")
+                .count()
+        })
+        .sum();
+    assert!(functions >= 1000, "catalog has {} functions", functions);
+    assert!(framework("web").is_some());
+    assert!(plugins().iter().any(|plugin| plugin.name == "format"));
+}
+
+#[test]
+fn installs_and_removes_a_package_with_a_lockfile() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    let result = manager.install("text_basic").unwrap();
+    assert!(result.path.is_file());
+    assert!(manager.manifest().dependencies.contains_key("text_basic"));
+    let lockfile = manager.lockfile().unwrap();
+    assert!(lockfile.packages.contains_key("text_basic"));
+    assert!(manager.remove("text_basic").unwrap());
+    assert!(!manager.manifest().dependencies.contains_key("text_basic"));
+}
+
+#[test]
+fn scaffolds_a_framework_with_dependencies_and_plugins() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("app");
+    scaffold(&root, "app", "web").unwrap();
+    let manifest = Manifest::load(&root).unwrap();
+    assert_eq!(manifest.framework.unwrap().name, "web");
+    assert!(root.join("packages/web_url.coal").is_file());
+    assert!(root.join("plugins/format.coal").is_file());
+    assert_eq!(manifest.plugins.len(), 2);
+}
+
+#[test]
+fn adds_and_removes_plugins() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let spec = charcoal_pkg::plugins::add_to_project(dir.path(), "trace").unwrap();
+    assert_eq!(spec.name, "trace");
+    assert!(dir.path().join("plugins/trace.coal").is_file());
+    assert!(charcoal_pkg::plugins::remove_from_project(dir.path(), "trace").unwrap());
+    assert!(
+        !Manifest::load(dir.path())
+            .unwrap()
+            .plugins
+            .iter()
+            .any(|plugin| plugin.name == "trace")
+    );
+}

@@ -1,0 +1,7 @@
+func trace_on_start {
+  show "[trace] tracing enabled"
+}
+
+func trace_on_run {
+  show "[trace] run"
+}

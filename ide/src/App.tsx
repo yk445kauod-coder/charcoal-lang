@@ -1,11 +1,12 @@
 import Editor, { type OnMount } from '@monaco-editor/react'
 import type { Monaco } from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
-import { Bot, Files, Package, Sparkles, X } from 'lucide-react'
+import { Bot, Files, Layers, Package, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, problemSummary } from './api'
 import { AssistantPanel } from './components/AssistantPanel'
 import { BottomPanel } from './components/BottomPanel'
+import { EcosystemPanel } from './components/EcosystemPanel'
 import { FileTree } from './components/FileTree'
 import { PackagesPanel } from './components/PackagesPanel'
 import { SettingsModal } from './components/SettingsModal'
@@ -15,14 +16,16 @@ import { registerCharcoal } from './lib/charcoalLanguage'
 import type {
   ChatMessage,
   Diagnostic,
+  FrameworkInfo,
   Health,
   ModelInfo,
   OpenFile,
   PackageInfo,
+  PluginInfo,
   TreeNode,
 } from './types'
 
-type Sidebar = 'files' | 'packages' | 'assistant'
+type Sidebar = 'files' | 'packages' | 'ecosystem' | 'assistant'
 type BottomTab = 'output' | 'problems'
 
 function languageFor(path: string) {
@@ -57,6 +60,9 @@ export default function App() {
   const [assistantOpen, setAssistantOpen] = useState(true)
   const [packages, setPackages] = useState<PackageInfo[]>([])
   const [packageBusy, setPackageBusy] = useState<string | null>(null)
+  const [frameworks, setFrameworks] = useState<FrameworkInfo[]>([])
+  const [pluginList, setPluginList] = useState<PluginInfo[]>([])
+  const [pluginBusy, setPluginBusy] = useState<string | null>(null)
   const [models, setModels] = useState<ModelInfo[]>([])
   const [model, setModel] = useState('local')
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -94,6 +100,15 @@ export default function App() {
     setPackages(await api.packages())
   }, [])
 
+  const refreshEcosystem = useCallback(async () => {
+    const [nextFrameworks, nextPlugins] = await Promise.all([
+      api.frameworks(),
+      api.plugins(),
+    ])
+    setFrameworks(nextFrameworks)
+    setPluginList(nextPlugins)
+  }, [])
+
   const openFile = useCallback(
     async (path: string) => {
       setActivePath(path)
@@ -117,13 +132,22 @@ export default function App() {
 
   useEffect(() => {
     let alive = true
-    Promise.all([api.health(), api.tree(), api.packages(), api.models()])
-      .then(([nextHealth, nextTree, nextPackages, nextModels]) => {
+    Promise.all([
+      api.health(),
+      api.tree(),
+      api.packages(),
+      api.models(),
+      api.frameworks(),
+      api.plugins(),
+    ])
+      .then(([nextHealth, nextTree, nextPackages, nextModels, nextFrameworks, nextPlugins]) => {
         if (!alive) return
         setHealth(nextHealth)
         setTree(nextTree)
         setPackages(nextPackages)
         setModels(nextModels.models)
+        setFrameworks(nextFrameworks)
+        setPluginList(nextPlugins)
         setModel(nextModels.models[0]?.id ?? 'local')
         const entry = nextHealth.entry ?? 'main.coal'
         const path = findFile(nextTree, entry)
@@ -332,6 +356,32 @@ export default function App() {
     }
   }
 
+  const addPlugin = async (name: string) => {
+    setPluginBusy(name)
+    try {
+      await api.addPlugin(name)
+      await Promise.all([refreshEcosystem(), refreshTree()])
+      notify(`تم تفعيل ${name}`)
+    } catch (error) {
+      notify(String(error))
+    } finally {
+      setPluginBusy(null)
+    }
+  }
+
+  const removePlugin = async (name: string) => {
+    setPluginBusy(name)
+    try {
+      await api.removePlugin(name)
+      await Promise.all([refreshEcosystem(), refreshTree()])
+      notify(`تمت إزالة ${name}`)
+    } catch (error) {
+      notify(String(error))
+    } finally {
+      setPluginBusy(null)
+    }
+  }
+
   const sendMessage = async (text: string) => {
     const context = activeFile
       ? `File: ${activeFile.path}\n\n\`\`\`\n${activeFile.content}\n\`\`\`\n\nDiagnostics:\n${problemSummary(diagnostics)}`
@@ -428,6 +478,16 @@ export default function App() {
             <Package size={20} />
           </button>
           <button
+            className={`activity ${sidebar === 'ecosystem' ? 'active' : ''}`}
+            onClick={() => {
+              setSidebar('ecosystem')
+              setAssistantOpen(false)
+            }}
+            title="أطر العمل والإضافات"
+          >
+            <Layers size={20} />
+          </button>
+          <button
             className={`activity ${assistantOpen ? 'active' : ''}`}
             onClick={() => setAssistantOpen((value) => !value)}
             title="المساعد"
@@ -460,6 +520,15 @@ export default function App() {
               busy={packageBusy}
               onInstall={(name) => void installPackage(name)}
               onRemove={(name) => void removePackage(name)}
+            />
+          )}
+          {sidebar === 'ecosystem' && (
+            <EcosystemPanel
+              frameworks={frameworks}
+              plugins={pluginList}
+              busy={pluginBusy}
+              onAddPlugin={(name) => void addPlugin(name)}
+              onRemovePlugin={(name) => void removePlugin(name)}
             />
           )}
           {sidebar === 'assistant' && (

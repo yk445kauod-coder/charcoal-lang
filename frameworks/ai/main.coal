@@ -1,0 +1,3 @@
+use ai_vector
+show "AI framework ready"
+show ai_vector_dot([1, 2, 3], [4, 5, 6])

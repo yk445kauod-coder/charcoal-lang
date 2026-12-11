@@ -1,0 +1,3 @@
+name = "robotics"
+version = "0.1.0"
+description = "Robotics and control helpers"

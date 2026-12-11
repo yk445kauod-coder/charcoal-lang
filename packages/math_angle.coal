@@ -1,0 +1,42 @@
+# math_angle 0.1.0 — math
+# category: math
+
+func math_angle_add a b {
+  return a + b
+}
+
+func math_angle_sub a b {
+  return a - b
+}
+
+func math_angle_mul a b {
+  return a * b
+}
+
+func math_angle_div a b {
+  return a / b
+}
+
+func math_angle_mod a b {
+  return a % b
+}
+
+func math_angle_abs a {
+  return abs(a)
+}
+
+func math_angle_min a b {
+  return min(a, b)
+}
+
+func math_angle_max a b {
+  return max(a, b)
+}
+
+func math_angle_sqrt a {
+  return sqrt(a)
+}
+
+func math_angle_clamp a low high {
+  return clamp_num(a, low, high)
+}

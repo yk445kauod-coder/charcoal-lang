@@ -1,0 +1,62 @@
+# probability_dist 0.1.0 — probability
+# category: probability
+
+func probability_dist_factorial n {
+  return factorial(n)
+}
+
+func probability_dist_permutations n r {
+  return factorial(n) // factorial(n - r)
+}
+
+func probability_dist_combinations n r {
+  return factorial(n) // (factorial(r) * factorial(n - r))
+}
+
+func probability_dist_binomial n k p {
+  return probability_dist_combinations(n, k) * (p ** k) * ((1 - p) ** (n - k))
+}
+
+func probability_dist_mean xs {
+  if len(xs) is 0 {
+    return 0
+  }
+  return sum_list(xs) / len(xs)
+}
+
+func probability_dist_variance xs {
+  set m to probability_dist_mean(xs)
+  set total to 0
+  for each x in xs {
+    set total to total + (x - m) * (x - m)
+  }
+  if len(xs) is 0 {
+    return 0
+  }
+  return total / len(xs)
+}
+
+func probability_dist_uniform a b {
+  return a + (b - a) * random()
+}
+
+func probability_dist_normal_pdf x mean sd {
+  if sd is 0 {
+    return 0
+  }
+  return exp(-0.5 * ((x - mean) / sd) ** 2) / (sd * sqrt(2 * pi()))
+}
+
+func probability_dist_bayes p_a p_b_given_a p_b {
+  if p_b is 0 {
+    return 0
+  }
+  return p_a * p_b_given_a / p_b
+}
+
+func probability_dist_odds p {
+  if p is 1 {
+    return null
+  }
+  return p / (1 - p)
+}

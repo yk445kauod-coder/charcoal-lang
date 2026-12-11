@@ -39,6 +39,24 @@ export type PackageInfo = {
   installed_version?: string | null
 }
 
+export type FrameworkInfo = {
+  name: string
+  version: string
+  description_ar: string
+  description_en: string
+  dependencies: string[]
+}
+
+export type PluginInfo = {
+  name: string
+  version: string
+  description_ar: string
+  description_en: string
+  hooks: string[]
+  configured: boolean
+  enabled: boolean
+}
+
 export type Health = {
   name: string
   version: string

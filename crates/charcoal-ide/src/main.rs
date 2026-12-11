@@ -1,5 +1,6 @@
 mod ai;
 mod api;
+mod ecosystem;
 mod files;
 mod packages;
 
@@ -58,6 +59,10 @@ async fn main() {
         .route("/api/packages", get(packages::list))
         .route("/api/packages/install", post(packages::install))
         .route("/api/packages/remove", post(packages::remove))
+        .route("/api/frameworks", get(ecosystem::list_frameworks))
+        .route("/api/plugins", get(ecosystem::list_plugins))
+        .route("/api/plugins/add", post(ecosystem::add_plugin))
+        .route("/api/plugins/remove", post(ecosystem::remove_plugin))
         .route("/api/ai/models", get(ai::models))
         .route("/api/ai/chat", post(ai::chat))
         .with_state(state)

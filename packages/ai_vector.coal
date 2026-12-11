@@ -1,0 +1,100 @@
+# ai_vector 0.1.0 — ai
+# category: ai
+
+func ai_vector_dot a b {
+  set total to 0
+  for i from 0 to len(a) - 1 {
+    set total to total + a[i] * b[i]
+  }
+  return total
+}
+
+func ai_vector_norm v {
+  return sqrt(ai_vector_dot(v, v))
+}
+
+func ai_vector_normalize_vector v {
+  set n to ai_vector_norm(v)
+  set out to []
+  for each x in v {
+    if n is 0 {
+      set out to push(out, 0)
+    } else {
+      set out to push(out, x / n)
+    }
+  }
+  return out
+}
+
+func ai_vector_euclidean a b {
+  set total to 0
+  for i from 0 to len(a) - 1 {
+    set total to total + (a[i] - b[i]) * (a[i] - b[i])
+  }
+  return sqrt(total)
+}
+
+func ai_vector_manhattan a b {
+  set total to 0
+  for i from 0 to len(a) - 1 {
+    set total to total + abs(a[i] - b[i])
+  }
+  return total
+}
+
+func ai_vector_cosine a b {
+  set na to ai_vector_norm(a)
+  set nb to ai_vector_norm(b)
+  if na is 0 or nb is 0 {
+    return 0
+  }
+  return ai_vector_dot(a, b) / (na * nb)
+}
+
+func ai_vector_softmax xs {
+  set m to max_list(xs)
+  set exps to []
+  for each x in xs {
+    set exps to push(exps, exp(x - m))
+  }
+  set total to sum_list(exps)
+  set out to []
+  for each e in exps {
+    set out to push(out, e / total)
+  }
+  return out
+}
+
+func ai_vector_argmax xs {
+  set best to 0
+  for i from 1 to len(xs) - 1 {
+    if xs[i] > xs[best] {
+      set best to i
+    }
+  }
+  return best
+}
+
+func ai_vector_accuracy predicted actual {
+  set correct to 0
+  for i from 0 to len(actual) - 1 {
+    if predicted[i] is actual[i] {
+      set correct to correct + 1
+    }
+  }
+  if len(actual) is 0 {
+    return 0
+  }
+  return correct / len(actual)
+}
+
+func ai_vector_mse predicted actual {
+  set total to 0
+  for i from 0 to len(actual) - 1 {
+    set total to total + (predicted[i] - actual[i]) * (predicted[i] - actual[i])
+  }
+  if len(actual) is 0 {
+    return 0
+  }
+  return total / len(actual)
+}

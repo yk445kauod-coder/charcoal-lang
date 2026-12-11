@@ -1,0 +1,42 @@
+# text_arabic 0.1.0 — text
+# category: text
+
+func text_arabic_upper s {
+  return upper(s)
+}
+
+func text_arabic_lower s {
+  return lower(s)
+}
+
+func text_arabic_trim s {
+  return trim(s)
+}
+
+func text_arabic_starts_with s p {
+  return starts_with(s, p)
+}
+
+func text_arabic_ends_with s p {
+  return ends_with(s, p)
+}
+
+func text_arabic_split_words s {
+  return words(s)
+}
+
+func text_arabic_join_words xs {
+  return join(xs, " ")
+}
+
+func text_arabic_repeat s n {
+  return repeat_text(s, n)
+}
+
+func text_arabic_reverse s {
+  return reverse_text(s)
+}
+
+func text_arabic_count s sub {
+  return count_text(s, sub)
+}

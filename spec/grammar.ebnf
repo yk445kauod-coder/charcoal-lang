@@ -10,8 +10,9 @@ statement  := use_stmt | assignment | show_stmt | if_stmt | repeat_stmt
             | expr_stmt
 use_stmt   := "use" IDENT ("." IDENT)*
             (* resolved by the project loader; must precede executable code *)
-assignment := IDENT "=" expr
-            | ("set" | "let") IDENT ("to" | "be" | "=")? expr
+assignment := assignable "=" expr
+            | ("set" | "let") assignable ("to" | "be" | "=")? expr
+assignable := IDENT | postfix ("[" expr "]") | postfix "." IDENT
 show_stmt  := "show" expr
 input_stmt := "input" IDENT
 try_stmt   := "try" block "catch" IDENT? block

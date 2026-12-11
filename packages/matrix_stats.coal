@@ -1,0 +1,98 @@
+# matrix_stats 0.1.0 — matrix
+# category: matrix
+
+func matrix_stats_rows m {
+  return len(m)
+}
+
+func matrix_stats_cols m {
+  if len(m) is 0 {
+    return 0
+  }
+  return len(m[0])
+}
+
+func matrix_stats_get m r c {
+  return m[r][c]
+}
+
+func matrix_stats_set m r c v {
+  set m[r][c] to v
+  return m
+}
+
+func matrix_stats_transpose m {
+  set out to []
+  for c from 0 to matrix_stats_cols(m) - 1 {
+    set row to []
+    for r from 0 to matrix_stats_rows(m) - 1 {
+      set row to push(row, m[r][c])
+    }
+    set out to push(out, row)
+  }
+  return out
+}
+
+func matrix_stats_identity n {
+  set out to []
+  for r from 0 to n - 1 {
+    set row to []
+    for c from 0 to n - 1 {
+      if r is c {
+        set row to push(row, 1)
+      } else {
+        set row to push(row, 0)
+      }
+    }
+    set out to push(out, row)
+  }
+  return out
+}
+
+func matrix_stats_add a b {
+  set out to []
+  for r from 0 to matrix_stats_rows(a) - 1 {
+    set row to []
+    for c from 0 to matrix_stats_cols(a) - 1 {
+      set row to push(row, a[r][c] + b[r][c])
+    }
+    set out to push(out, row)
+  }
+  return out
+}
+
+func matrix_stats_scale m k {
+  set out to []
+  for r from 0 to matrix_stats_rows(m) - 1 {
+    set row to []
+    for c from 0 to matrix_stats_cols(m) - 1 {
+      set row to push(row, m[r][c] * k)
+    }
+    set out to push(out, row)
+  }
+  return out
+}
+
+func matrix_stats_dot a b {
+  set total to 0
+  for i from 0 to len(a) - 1 {
+    set total to total + a[i] * b[i]
+  }
+  return total
+}
+
+func matrix_stats_multiply a b {
+  set out to []
+  for r from 0 to matrix_stats_rows(a) - 1 {
+    set row to []
+    for c from 0 to matrix_stats_cols(b) - 1 {
+      set total to 0
+      for k from 0 to matrix_stats_cols(a) - 1 {
+        set total to total + a[r][k] * b[k][c]
+      }
+      set row to push(row, total)
+    }
+    set out to push(out, row)
+  }
+  return out
+}

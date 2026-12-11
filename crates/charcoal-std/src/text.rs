@@ -1,0 +1,274 @@
+use charcoal_vm::{Object, RuntimeError, Value, Vm};
+
+use crate::{text_arg, type_error};
+
+fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Int(value)) => Ok(*value),
+        _ => Err(type_error(vm, &format!("{name} expects an integer"))),
+    }
+}
+
+pub fn upper(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_string(text_arg(vm, args, 0, "upper")?.to_uppercase()))
+}
+
+pub fn lower(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_string(text_arg(vm, args, 0, "lower")?.to_lowercase()))
+}
+
+pub fn trim(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_string(text_arg(vm, args, 0, "trim")?.trim().to_string()))
+}
+
+pub fn starts_with(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "starts_with")?;
+    let prefix = text_arg(vm, args, 1, "starts_with")?;
+    Ok(Value::Bool(text.starts_with(&prefix)))
+}
+
+pub fn ends_with(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "ends_with")?;
+    let suffix = text_arg(vm, args, 1, "ends_with")?;
+    Ok(Value::Bool(text.ends_with(&suffix)))
+}
+
+pub fn repeat_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "repeat_text")?;
+    let count = int_arg(vm, args, 1, "repeat_text")?;
+    if count < 0 || count > 1_000_000 {
+        return Err(type_error(vm, "repeat_text count is out of range"));
+    }
+    Ok(vm.alloc_string(text.repeat(count as usize)))
+}
+
+pub fn ord(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "ord")?;
+    let Some(ch) = text.chars().next() else {
+        return Err(type_error(vm, "ord expects a non-empty string"));
+    };
+    Ok(Value::Int(ch as i64))
+}
+
+pub fn chr(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let code = int_arg(vm, args, 0, "chr")?;
+    let Some(ch) = u32::try_from(code).ok().and_then(char::from_u32) else {
+        return Err(type_error(vm, "chr expects a valid Unicode code point"));
+    };
+    Ok(vm.alloc_string(ch.to_string()))
+}
+
+pub fn capitalize(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "capitalize")?;
+    let mut chars = text.chars();
+    let result = match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase(),
+        None => String::new(),
+    };
+    Ok(vm.alloc_string(result))
+}
+
+pub fn title(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "title")?;
+    let result = text
+        .split_whitespace()
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    Ok(vm.alloc_string(result))
+}
+
+pub fn is_digit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "is_digit")?;
+    Ok(Value::Bool(
+        !text.is_empty() && text.chars().all(|ch| ch.is_ascii_digit()),
+    ))
+}
+
+pub fn is_alpha(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "is_alpha")?;
+    Ok(Value::Bool(
+        !text.is_empty() && text.chars().all(char::is_alphabetic),
+    ))
+}
+
+pub fn is_space(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "is_space")?;
+    Ok(Value::Bool(
+        !text.is_empty() && text.chars().all(char::is_whitespace),
+    ))
+}
+
+pub fn strip_prefix(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "strip_prefix")?;
+    let prefix = text_arg(vm, args, 1, "strip_prefix")?;
+    Ok(vm.alloc_string(text.strip_prefix(&prefix).unwrap_or(&text).to_string()))
+}
+
+pub fn strip_suffix(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "strip_suffix")?;
+    let suffix = text_arg(vm, args, 1, "strip_suffix")?;
+    Ok(vm.alloc_string(text.strip_suffix(&suffix).unwrap_or(&text).to_string()))
+}
+
+fn fill_arg(vm: &Vm, args: &[Value]) -> Result<String, RuntimeError> {
+    match args.get(2) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::Str(fill) if !fill.is_empty() => Ok(fill.clone()),
+            _ => Ok(" ".to_string()),
+        },
+        None => Ok(" ".to_string()),
+        _ => Err(type_error(vm, "pad expects a string fill")),
+    }
+}
+
+pub fn pad_left(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "pad_left")?;
+    let width = int_arg(vm, args, 1, "pad_left")?.max(0) as usize;
+    let fill = fill_arg(vm, args)?;
+    let padding = width.saturating_sub(text.chars().count());
+    Ok(vm.alloc_string(fill.repeat(padding) + &text))
+}
+
+pub fn pad_right(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "pad_right")?;
+    let width = int_arg(vm, args, 1, "pad_right")?.max(0) as usize;
+    let fill = fill_arg(vm, args)?;
+    let padding = width.saturating_sub(text.chars().count());
+    Ok(vm.alloc_string(text + &fill.repeat(padding)))
+}
+
+pub fn count_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "count_text")?;
+    let needle = text_arg(vm, args, 1, "count_text")?;
+    if needle.is_empty() {
+        return Ok(Value::Int(0));
+    }
+    Ok(Value::Int(text.matches(&needle).count() as i64))
+}
+
+pub fn reverse_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_string(
+        text_arg(vm, args, 0, "reverse_text")?
+            .chars()
+            .rev()
+            .collect(),
+    ))
+}
+
+pub fn lines(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "lines")?;
+    let items = text
+        .lines()
+        .map(|line| vm.alloc_string(line.to_string()))
+        .collect();
+    Ok(vm.alloc_object_value(Object::List(items)))
+}
+
+pub fn words(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "words")?;
+    let items = text
+        .split_whitespace()
+        .map(|word| vm.alloc_string(word.to_string()))
+        .collect();
+    Ok(vm.alloc_object_value(Object::List(items)))
+}
+
+pub fn format(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let template = text_arg(vm, args, 0, "format")?;
+    let values = match args.get(1) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::List(items) => items.clone(),
+            _ => return Err(type_error(vm, "format expects a list of values")),
+        },
+        _ => return Err(type_error(vm, "format expects a list of values")),
+    };
+    let mut index = 0;
+    let mut result = String::new();
+    let mut rest = template.as_str();
+    while let Some(position) = rest.find("{}") {
+        result.push_str(&rest[..position]);
+        if let Some(value) = values.get(index) {
+            result.push_str(&vm.value_to_string(*value));
+        } else {
+            result.push_str("{}");
+        }
+        index += 1;
+        rest = &rest[position + 2..];
+    }
+    result.push_str(rest);
+    Ok(vm.alloc_string(result))
+}
+
+fn words_of(text: &str) -> Vec<String> {
+    text.split(|ch: char| !ch.is_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .map(|part| part.to_lowercase())
+        .collect()
+}
+
+pub fn camel(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "camel")?;
+    let parts = words_of(&text);
+    let result = parts
+        .iter()
+        .enumerate()
+        .map(|(index, part)| {
+            if index == 0 {
+                part.clone()
+            } else {
+                let mut chars = part.chars();
+                match chars.next() {
+                    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                    None => String::new(),
+                }
+            }
+        })
+        .collect::<String>();
+    Ok(vm.alloc_string(result))
+}
+
+pub fn snake(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "snake")?;
+    Ok(vm.alloc_string(words_of(&text).join("_")))
+}
+
+pub fn kebab(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "kebab")?;
+    Ok(vm.alloc_string(words_of(&text).join("-")))
+}
+
+pub fn slug(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "slug")?;
+    let slug = words_of(&text).join("-");
+    Ok(vm.alloc_string(slug.trim_matches('-').to_string()))
+}
+
+pub fn char_code_at(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "char_code_at")?;
+    let index = int_arg(vm, args, 1, "char_code_at")?;
+    let Some(ch) = text.chars().nth(index.max(0) as usize) else {
+        return Ok(Value::Null);
+    };
+    Ok(Value::Int(ch as i64))
+}
+
+pub fn code_point_count(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "code_point_count")?;
+    Ok(Value::Int(text.chars().count() as i64))
+}
+
+pub fn char_at(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "char_at")?;
+    let index = int_arg(vm, args, 1, "char_at")?;
+    Ok(match text.chars().nth(index.max(0) as usize) {
+        Some(ch) => vm.alloc_string(ch.to_string()),
+        None => Value::Null,
+    })
+}

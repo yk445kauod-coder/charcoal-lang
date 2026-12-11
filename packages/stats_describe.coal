@@ -1,0 +1,75 @@
+# stats_describe 0.1.0 — stats
+# category: stats
+
+func stats_describe_sum xs {
+  return sum_list(xs)
+}
+
+func stats_describe_mean xs {
+  if len(xs) is 0 {
+    return 0
+  }
+  return sum_list(xs) / len(xs)
+}
+
+func stats_describe_median xs {
+  set s to sort(xs)
+  set n to len(s)
+  if n is 0 {
+    return 0
+  }
+  if n % 2 is 1 {
+    return s[n // 2]
+  }
+  return (s[n // 2 - 1] + s[n // 2]) / 2
+}
+
+func stats_describe_variance xs {
+  set m to stats_describe_mean(xs)
+  set total to 0
+  for each x in xs {
+    set total to total + (x - m) * (x - m)
+  }
+  if len(xs) is 0 {
+    return 0
+  }
+  return total / len(xs)
+}
+
+func stats_describe_stddev xs {
+  return sqrt(stats_describe_variance(xs))
+}
+
+func stats_describe_minimum xs {
+  return min_list(xs)
+}
+
+func stats_describe_maximum xs {
+  return max_list(xs)
+}
+
+func stats_describe_range xs {
+  return stats_describe_maximum(xs) - stats_describe_minimum(xs)
+}
+
+func stats_describe_normalize xs {
+  set m to stats_describe_mean(xs)
+  set s to stats_describe_stddev(xs)
+  set out to []
+  for each x in xs {
+    if s is 0 {
+      set out to push(out, 0)
+    } else {
+      set out to push(out, (x - m) / s)
+    }
+  }
+  return out
+}
+
+func stats_describe_zscore xs x {
+  set s to stats_describe_stddev(xs)
+  if s is 0 {
+    return 0
+  }
+  return (x - stats_describe_mean(xs)) / s
+}

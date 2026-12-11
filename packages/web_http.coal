@@ -1,0 +1,71 @@
+# web_http 0.1.0 — web
+# category: web
+
+func web_http_url_join base path {
+  if ends_with(base, "/") {
+    return base + path
+  }
+  return base + "/" + path
+}
+
+func web_http_url_params base pairs {
+  set out to base
+  set first to true
+  for each pair in pairs {
+    if first {
+      set out to out + "?" + pair[0] + "=" + pair[1]
+      set first to false
+    } else {
+      set out to out + "&" + pair[0] + "=" + pair[1]
+    }
+  }
+  return out
+}
+
+func web_http_query_get query key {
+  set parts to split(query, "&")
+  for each part in parts {
+    set pair to split(part, "=")
+    if len(pair) is 2 and pair[0] is key {
+      return pair[1]
+    }
+  }
+  return null
+}
+
+func web_http_status_ok code {
+  return code >= 200 and code < 300
+}
+
+func web_http_status_error code {
+  return code >= 400
+}
+
+func web_http_method_get verb {
+  return upper(verb) is "GET"
+}
+
+func web_http_method_post verb {
+  return upper(verb) is "POST"
+}
+
+func web_http_header_get headers name {
+  return get(headers, lower(name), null)
+}
+
+func web_http_header_set headers name value {
+  set headers[lower(name)] to value
+  return headers
+}
+
+func web_http_cookie_parse text {
+  set out to json_parse("{}")
+  set parts to split(text, ";")
+  for each part in parts {
+    set pair to split(trim(part), "=")
+    if len(pair) is 2 {
+      set out[pair[0]] to pair[1]
+    }
+  }
+  return out
+}

@@ -1,0 +1,72 @@
+# game_maze 0.1.0 — game
+# category: game
+
+func game_maze_grid_new rows cols value {
+  set out to []
+  for r from 1 to rows {
+    set row to []
+    for c from 1 to cols {
+      set row to push(row, value)
+    }
+    set out to push(out, row)
+  }
+  return out
+}
+
+func game_maze_grid_get grid row col {
+  return grid[row][col]
+}
+
+func game_maze_grid_set grid row col value {
+  set grid[row][col] to value
+  return grid
+}
+
+func game_maze_grid_in_bounds grid row col {
+  return row >= 0 and row < len(grid) and col >= 0 and col < len(grid[0])
+}
+
+func game_maze_grid_neighbors grid row col {
+  set out to []
+  for dr from -1 to 1 {
+    for dc from -1 to 1 {
+      if not (dr is 0 and dc is 0) {
+        set r to row + dr
+        set c to col + dc
+        if game_maze_grid_in_bounds(grid, r, c) {
+          set out to push(out, [r, c])
+        }
+      }
+    }
+  }
+  return out
+}
+
+func game_maze_manhattan a b {
+  return abs(a[0] - b[0]) + abs(a[1] - b[1])
+}
+
+func game_maze_dice sides {
+  return random_int(1, sides)
+}
+
+func game_maze_shuffle xs {
+  set out to slice(xs, 0, len(xs))
+  if len(out) > 1 {
+    for i from len(out) - 1 to 1 {
+      set j to random_int(0, i)
+      set t to out[i]
+      set out[i] to out[j]
+      set out[j] to t
+    }
+  }
+  return out
+}
+
+func game_maze_score hits {
+  return hits * 10
+}
+
+func game_maze_winner scores {
+  return index_of(scores, max_list(scores))
+}

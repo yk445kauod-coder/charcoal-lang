@@ -1,0 +1,42 @@
+# data_list 0.1.0 — data
+# category: data
+
+func data_list_head xs {
+  return first(xs)
+}
+
+func data_list_tail xs {
+  return drop(xs, 1)
+}
+
+func data_list_take_n xs n {
+  return take(xs, n)
+}
+
+func data_list_drop_n xs n {
+  return drop(xs, n)
+}
+
+func data_list_chunk_n xs n {
+  return chunk(xs, n)
+}
+
+func data_list_flatten xs {
+  return flatten(xs)
+}
+
+func data_list_zip xs ys {
+  return zip(xs, ys)
+}
+
+func data_list_enumerate xs {
+  return enumerate(xs)
+}
+
+func data_list_keys d {
+  return keys(d)
+}
+
+func data_list_values d {
+  return values(d)
+}

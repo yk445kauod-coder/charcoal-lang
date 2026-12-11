@@ -1,0 +1,11 @@
+func format_on_start {
+  show "[format] ready"
+}
+
+func format_on_run {
+  show "[format] run"
+}
+
+func format_on_build {
+  show "[format] build"
+}

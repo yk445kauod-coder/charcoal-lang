@@ -9,7 +9,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use charcoal_engine::{LocatedDiagnostic, Project, RunFailureOrProjectError};
-use charcoal_pkg::{MANIFEST_FILE, Manifest, find_root};
+use charcoal_pkg::{
+    LOCK_FILE, MANIFEST_FILE, Manifest, PackageManager, find_root, framework, frameworks, plugins,
+    scaffold,
+};
 use charcoal_runtime::{check_source, run_module_capture, run_source_capture};
 use charcoal_syntax::Diagnostic;
 use clap::{Parser, Subcommand};
@@ -50,12 +53,66 @@ enum Command {
     /// Create a new CharCoal project.
     New {
         name: String,
+        /// Framework to scaffold: blank, cli, web, ai, robotics, game.
+        #[arg(long, default_value = "blank")]
+        framework: String,
+    },
+    /// Manage packages from the bundled CharCoal catalog.
+    Pkg {
+        #[command(subcommand)]
+        command: PkgCommand,
+    },
+    /// Inspect and scaffold application frameworks.
+    Framework {
+        #[command(subcommand)]
+        command: FrameworkCommand,
+    },
+    /// Manage and run project plugins.
+    Plugin {
+        #[command(subcommand)]
+        command: PluginCommand,
     },
     /// Run every `.coal` file under `tests/`.
     Test {
         path: Option<PathBuf>,
     },
     Repl,
+}
+
+#[derive(Subcommand)]
+enum PkgCommand {
+    /// List available packages and mark installed ones.
+    List,
+    /// Search packages by name, category, or description.
+    Search { query: String },
+    /// Show package metadata.
+    Info { name: String },
+    /// Install a package into the current project.
+    Install { name: String },
+    /// Remove a package from the current project.
+    Remove { name: String },
+    /// Recompute charcoal.lock from the manifest.
+    Update,
+}
+
+#[derive(Subcommand)]
+enum FrameworkCommand {
+    /// List built-in frameworks.
+    List,
+    /// Show framework details.
+    Info { name: String },
+}
+
+#[derive(Subcommand)]
+enum PluginCommand {
+    /// List available and configured plugins.
+    List,
+    /// Add a bundled plugin to the current project.
+    Add { name: String },
+    /// Remove a plugin from the current project.
+    Remove { name: String },
+    /// Run a hook (on_start, on_run, on_build) for enabled plugins.
+    Run { hook: String },
 }
 
 pub fn run_cli() -> i32 {
@@ -79,7 +136,10 @@ pub fn run_cli() -> i32 {
             };
             build_file(&source, output.as_deref(), format, false)
         }
-        Command::New { name } => new_project(&name),
+        Command::New { name, framework } => new_project(&name, &framework),
+        Command::Pkg { command } => package_command(command),
+        Command::Framework { command } => framework_command(command),
+        Command::Plugin { command } => plugin_command(command),
         Command::Test { path } => run_tests(path),
         Command::Repl => {
             repl::start();
@@ -260,42 +320,284 @@ fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
     }
 }
 
-fn new_project(name: &str) -> i32 {
+fn project_root() -> Result<PathBuf, i32> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    find_root(&cwd).ok_or_else(|| {
+        eprintln!("charcoal: not inside a project (missing {MANIFEST_FILE})");
+        1
+    })
+}
+
+fn package_command(command: PkgCommand) -> i32 {
+    let root = match project_root() {
+        Ok(root) => root,
+        Err(code) => return code,
+    };
+    let mut manager = match PackageManager::open(&root) {
+        Ok(manager) => manager,
+        Err(error) => {
+            eprintln!("charcoal: {error}");
+            return 1;
+        }
+    };
+    match command {
+        PkgCommand::List => {
+            let installed = manager.installed();
+            for record in manager.available() {
+                let marker = if installed.contains_key(record.name) {
+                    "*"
+                } else {
+                    " "
+                };
+                println!(
+                    "{marker} {:<22} {:<8} {:<12} {}",
+                    record.name, record.version, record.category, record.description_ar
+                );
+            }
+            0
+        }
+        PkgCommand::Search { query } => {
+            let results = manager.search(&query);
+            if results.is_empty() {
+                println!("no packages matched '{query}'");
+            } else {
+                for record in results {
+                    println!(
+                        "{:<22} {:<12} {}",
+                        record.name, record.category, record.description_en
+                    );
+                }
+            }
+            0
+        }
+        PkgCommand::Info { name } => match manager.info(&name) {
+            Some(record) => {
+                println!("name: {}", record.name);
+                println!("version: {}", record.version);
+                println!("category: {}", record.category);
+                println!("description (ar): {}", record.description_ar);
+                println!("description (en): {}", record.description_en);
+                println!(
+                    "installed: {}",
+                    manager.installed().contains_key(record.name)
+                );
+                0
+            }
+            None => {
+                eprintln!("charcoal: package '{name}' is not in the catalog");
+                1
+            }
+        },
+        PkgCommand::Install { name } => match manager.install(&name) {
+            Ok(result) => {
+                println!(
+                    "installed {} {} -> {}",
+                    result.name,
+                    result.version,
+                    result.path.display()
+                );
+                0
+            }
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+        },
+        PkgCommand::Remove { name } => match manager.remove(&name) {
+            Ok(true) => {
+                println!("removed {name}");
+                0
+            }
+            Ok(false) => {
+                println!("{name} is not installed");
+                0
+            }
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+        },
+        PkgCommand::Update => match manager.update_lock() {
+            Ok(lockfile) => {
+                println!(
+                    "updated {LOCK_FILE} with {} packages",
+                    lockfile.packages.len()
+                );
+                0
+            }
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+        },
+    }
+}
+
+fn framework_command(command: FrameworkCommand) -> i32 {
+    match command {
+        FrameworkCommand::List => {
+            for framework in frameworks() {
+                println!(
+                    "{:<12} {:<8} {}",
+                    framework.name, framework.version, framework.description_ar
+                );
+            }
+            0
+        }
+        FrameworkCommand::Info { name } => match framework(&name) {
+            Some(framework) => {
+                println!("name: {}", framework.name);
+                println!("version: {}", framework.version);
+                println!("description (ar): {}", framework.description_ar);
+                println!("description (en): {}", framework.description_en);
+                println!(
+                    "dependencies: {}",
+                    if framework.dependencies.is_empty() {
+                        "none".to_string()
+                    } else {
+                        framework.dependencies.join(", ")
+                    }
+                );
+                0
+            }
+            None => {
+                eprintln!("charcoal: framework '{name}' is not available");
+                1
+            }
+        },
+    }
+}
+
+fn plugin_command(command: PluginCommand) -> i32 {
+    let root = match project_root() {
+        Ok(root) => root,
+        Err(code) => return code,
+    };
+    match command {
+        PluginCommand::List => {
+            let manifest = match Manifest::load(&root) {
+                Ok(manifest) => manifest,
+                Err(error) => {
+                    eprintln!("charcoal: {error}");
+                    return 1;
+                }
+            };
+            for plugin in plugins() {
+                let configured = manifest
+                    .plugins
+                    .iter()
+                    .find(|item| item.name == plugin.name);
+                let marker = match configured {
+                    Some(item) if item.enabled => "*",
+                    Some(_) => "-",
+                    None => " ",
+                };
+                println!(
+                    "{marker} {:<10} {:<8} {}",
+                    plugin.name, plugin.version, plugin.description_ar
+                );
+            }
+            0
+        }
+        PluginCommand::Add { name } => match charcoal_pkg::plugins::add_to_project(&root, &name) {
+            Ok(spec) => {
+                println!(
+                    "added plugin {} -> {}",
+                    spec.name,
+                    spec.path.unwrap_or_default()
+                );
+                0
+            }
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+        },
+        PluginCommand::Remove { name } => {
+            match charcoal_pkg::plugins::remove_from_project(&root, &name) {
+                Ok(true) => {
+                    println!("removed plugin {name}");
+                    0
+                }
+                Ok(false) => {
+                    println!("plugin {name} is not configured");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("charcoal: {error}");
+                    1
+                }
+            }
+        }
+        PluginCommand::Run { hook } => run_plugin_hook(&root, &hook),
+    }
+}
+
+fn run_plugin_hook(root: &Path, hook: &str) -> i32 {
+    let manifest = match Manifest::load(root) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            eprintln!("charcoal: {error}");
+            return 1;
+        }
+    };
+    let enabled: Vec<_> = manifest
+        .plugins
+        .iter()
+        .filter(|plugin| plugin.enabled)
+        .collect();
+    if enabled.is_empty() {
+        println!("no enabled plugins");
+        return 0;
+    }
+    let mut source = String::new();
+    for plugin in &enabled {
+        source.push_str(&format!("use {}\n", plugin.name));
+    }
+    for plugin in &enabled {
+        source.push_str(&format!("{}_{}()\n", plugin.name, hook));
+    }
+    let project = match Project::open(root) {
+        Ok(project) => project,
+        Err(error) => {
+            eprintln!("charcoal: {error}");
+            return 1;
+        }
+    };
+    match project.run_source(&source, "<plugin>") {
+        Ok(result) => {
+            print!("{}", result.output);
+            0
+        }
+        Err(RunFailureOrProjectError::Project(error)) => {
+            eprintln!("charcoal: {error}");
+            1
+        }
+        Err(RunFailureOrProjectError::Run(failure)) => {
+            print!("{}", failure.output);
+            report_located(&failure.diagnostics, project.root(), false)
+        }
+    }
+}
+
+fn new_project(name: &str, framework_name: &str) -> i32 {
     let directory = Path::new(name);
     if directory.exists() {
         eprintln!("charcoal: '{}' already exists", directory.display());
-        return 1;
-    }
-    if let Err(error) = fs::create_dir_all(directory) {
-        eprintln!("charcoal: {}: {error}", directory.display());
         return 1;
     }
     let project_name = directory
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or(name);
-    let manifest = Manifest::new(project_name);
-    let manifest_text = match manifest.to_toml() {
-        Ok(text) => text,
-        Err(error) => {
-            eprintln!("charcoal: {error}");
-            return 1;
-        }
-    };
-    let manifest_file = directory.join(MANIFEST_FILE);
-    if let Err(error) = fs::write(&manifest_file, manifest_text) {
-        eprintln!("charcoal: {}: {error}", manifest_file.display());
+    if let Err(error) = scaffold(directory, project_name, framework_name) {
+        eprintln!("charcoal: {error}");
         return 1;
     }
-    let file = directory.join("main.coal");
-    let greeting = project_name.replace('"', "\\\"");
-    let program = format!("show \"Hello from {greeting}!\"\n");
-    if let Err(error) = fs::write(&file, program) {
-        eprintln!("charcoal: {}: {error}", file.display());
-        return 1;
-    }
-    eprintln!("Created {}", manifest_file.display());
-    eprintln!("Created {}", file.display());
+    eprintln!(
+        "Created {} with the {framework_name} framework",
+        directory.display()
+    );
     eprintln!("Next: charcoal run {}", directory.display());
     0
 }

@@ -1,0 +1,52 @@
+# validate_number 0.1.0 — validate
+# category: validate
+
+func validate_number_is_empty x {
+  if type(x) is "str" {
+    return len(x) is 0
+  }
+  if type(x) is "list" {
+    return len(x) is 0
+  }
+  if type(x) is "dict" {
+    return len(x) is 0
+  }
+  return x is null
+}
+
+func validate_number_is_number x {
+  set t to type(x)
+  return t is "int" or t is "float"
+}
+
+func validate_number_is_string x {
+  return type(x) is "str"
+}
+
+func validate_number_is_list x {
+  return type(x) is "list"
+}
+
+func validate_number_is_dict x {
+  return type(x) is "dict"
+}
+
+func validate_number_is_bool x {
+  return type(x) is "bool"
+}
+
+func validate_number_between x low high {
+  return x >= low and x <= high
+}
+
+func validate_number_positive x {
+  return x > 0
+}
+
+func validate_number_negative x {
+  return x < 0
+}
+
+func validate_number_non_empty x {
+  return not validate_number_is_empty(x)
+}

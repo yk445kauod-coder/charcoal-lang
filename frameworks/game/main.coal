@@ -1,0 +1,3 @@
+use game_grid
+show "Game framework ready"
+show game_grid_grid_new(3, 3, 0)

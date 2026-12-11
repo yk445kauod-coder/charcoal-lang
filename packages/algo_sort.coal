@@ -1,0 +1,134 @@
+# algo_sort 0.1.0 — algo
+# category: algo
+
+func algo_sort_linear_search xs target {
+  for i from 0 to len(xs) - 1 {
+    if xs[i] is target {
+      return i
+    }
+  }
+  return -1
+}
+
+func algo_sort_binary_search xs target {
+  set low to 0
+  set high to len(xs) - 1
+  while low <= high {
+    set mid to (low + high) // 2
+    if xs[mid] is target {
+      return mid
+    }
+    if xs[mid] < target {
+      set low to mid + 1
+    } else {
+      set high to mid - 1
+    }
+  }
+  return -1
+}
+
+func algo_sort_bubble_sort xs {
+  set out to slice(xs, 0, len(xs))
+  set n to len(out)
+  for i from 0 to n - 1 {
+    for j from 0 to n - 2 - i {
+      if out[j] > out[j + 1] {
+        set t to out[j]
+        set out[j] to out[j + 1]
+        set out[j + 1] to t
+      }
+    }
+  }
+  return out
+}
+
+func algo_sort_selection_sort xs {
+  set out to slice(xs, 0, len(xs))
+  for i from 0 to len(out) - 1 {
+    set best to i
+    for j from i + 1 to len(out) - 1 {
+      if out[j] < out[best] {
+        set best to j
+      }
+    }
+    if best is not i {
+      set t to out[i]
+      set out[i] to out[best]
+      set out[best] to t
+    }
+  }
+  return out
+}
+
+func algo_sort_insertion_sort xs {
+  set out to slice(xs, 0, len(xs))
+  for i from 1 to len(out) - 1 {
+    set key to out[i]
+    set j to i - 1
+    while j >= 0 and out[j] > key {
+      set out[j + 1] to out[j]
+      set j to j - 1
+    }
+    set out[j + 1] to key
+  }
+  return out
+}
+
+func algo_sort_quick_sort xs {
+  if len(xs) <= 1 {
+    return xs
+  }
+  set pivot to xs[0]
+  set left to []
+  set right to []
+  for i from 1 to len(xs) - 1 {
+    if xs[i] < pivot {
+      set left to push(left, xs[i])
+    } else {
+      set right to push(right, xs[i])
+    }
+  }
+  return concat(concat(algo_sort_quick_sort(left), [pivot]), algo_sort_quick_sort(right))
+}
+
+func algo_sort_merge_sort xs {
+  if len(xs) <= 1 {
+    return xs
+  }
+  set mid to len(xs) // 2
+  set left to algo_sort_merge_sort(slice(xs, 0, mid))
+  set right to algo_sort_merge_sort(slice(xs, mid, len(xs)))
+  set out to []
+  set i to 0
+  set j to 0
+  while i < len(left) and j < len(right) {
+    if left[i] <= right[j] {
+      set out to push(out, left[i])
+      set i to i + 1
+    } else {
+      set out to push(out, right[j])
+      set j to j + 1
+    }
+  }
+  while i < len(left) {
+    set out to push(out, left[i])
+    set i to i + 1
+  }
+  while j < len(right) {
+    set out to push(out, right[j])
+    set j to j + 1
+  }
+  return out
+}
+
+func algo_sort_factorial n {
+  return factorial(n)
+}
+
+func algo_sort_fib n {
+  return fib(n)
+}
+
+func algo_sort_gcd a b {
+  return gcd(a, b)
+}

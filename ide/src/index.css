@@ -330,6 +330,9 @@ code, pre, kbd { font-family: "JetBrains Mono", "Fira Code", Consolas, monospace
 .packages-section { padding-bottom: 20px; }
 .package-hint { padding: 0 8px 10px; line-height: 1.6; }
 .package-hint code { color: var(--ember); }
+.package-search { display: flex; align-items: center; gap: 6px; margin: 0 8px 7px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--muted); }
+.package-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font-size: 11px; }
+.package-filter { width: calc(100% - 16px); margin: 0 8px 9px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--muted); font-size: 10.5px; }
 .package-list { display: flex; flex-direction: column; gap: 7px; padding: 0 4px; }
 .package-card {
   border: 1px solid var(--border); border-radius: 10px;
@@ -343,6 +346,10 @@ code, pre, kbd { font-family: "JetBrains Mono", "Fira Code", Consolas, monospace
 .package-category { margin-inline-start: auto; font-size: 9px; color: var(--muted); border: 1px solid var(--border); padding: 1px 6px; border-radius: 999px; }
 .package-card p { margin: 7px 0 8px; font-size: 10.5px; line-height: 1.55; color: var(--muted); }
 .package-actions { display: flex; justify-content: flex-end; }
+.ecosystem-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 0 8px 9px; }
+.ecosystem-tabs button { display: flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); border-radius: 7px; padding: 6px; font-size: 10.5px; }
+.ecosystem-tabs button.active { border-color: var(--ember-soft); color: var(--ember); background: rgba(124, 45, 18, 0.16); }
+.ecosystem-deps { font-family: "JetBrains Mono", monospace; font-size: 9px !important; direction: ltr; text-align: left; color: var(--faint) !important; }
 
 /* Status */
 .statusbar {

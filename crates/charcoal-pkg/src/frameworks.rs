@@ -1,0 +1,194 @@
+use std::fs;
+use std::path::Path;
+
+use crate::manager::PackageError;
+use crate::plugins::plugin;
+use crate::{FrameworkSpec, Manifest, PluginSpec, catalog};
+
+pub struct FrameworkTemplate {
+    pub name: &'static str,
+    pub version: &'static str,
+    pub description_ar: &'static str,
+    pub description_en: &'static str,
+    pub dependencies: &'static [&'static str],
+    pub files: &'static [(&'static str, &'static str)],
+}
+
+pub fn frameworks() -> &'static [FrameworkTemplate] {
+    &[
+        FrameworkTemplate {
+            name: "blank",
+            version: "0.1.0",
+            description_ar: "تطبيق CharCoal فارغ",
+            description_en: "Minimal CharCoal application",
+            dependencies: &[],
+            files: &[
+                (
+                    "framework.toml",
+                    include_str!("../../../frameworks/blank/framework.toml"),
+                ),
+                (
+                    "main.coal",
+                    include_str!("../../../frameworks/blank/main.coal"),
+                ),
+            ],
+        },
+        FrameworkTemplate {
+            name: "cli",
+            version: "0.1.0",
+            description_ar: "تطبيق سطر أوامر",
+            description_en: "Command-line application",
+            dependencies: &[],
+            files: &[
+                (
+                    "framework.toml",
+                    include_str!("../../../frameworks/cli/framework.toml"),
+                ),
+                (
+                    "main.coal",
+                    include_str!("../../../frameworks/cli/main.coal"),
+                ),
+            ],
+        },
+        FrameworkTemplate {
+            name: "web",
+            version: "0.1.0",
+            description_ar: "إطار عمل للويب وHTTP",
+            description_en: "Web and HTTP helpers",
+            dependencies: &["web_url", "web_http", "web_headers"],
+            files: &[
+                (
+                    "framework.toml",
+                    include_str!("../../../frameworks/web/framework.toml"),
+                ),
+                (
+                    "main.coal",
+                    include_str!("../../../frameworks/web/main.coal"),
+                ),
+            ],
+        },
+        FrameworkTemplate {
+            name: "ai",
+            version: "0.1.0",
+            description_ar: "إطار عمل للذكاء الاصطناعي والمتجهات",
+            description_en: "AI and vector helpers",
+            dependencies: &["ai_vector", "ai_metrics"],
+            files: &[
+                (
+                    "framework.toml",
+                    include_str!("../../../frameworks/ai/framework.toml"),
+                ),
+                (
+                    "main.coal",
+                    include_str!("../../../frameworks/ai/main.coal"),
+                ),
+            ],
+        },
+        FrameworkTemplate {
+            name: "robotics",
+            version: "0.1.0",
+            description_ar: "إطار عمل للروبوتات والتحكم",
+            description_en: "Robotics and control helpers",
+            dependencies: &["robot_kinematics", "robot_pid"],
+            files: &[
+                (
+                    "framework.toml",
+                    include_str!("../../../frameworks/robotics/framework.toml"),
+                ),
+                (
+                    "main.coal",
+                    include_str!("../../../frameworks/robotics/main.coal"),
+                ),
+            ],
+        },
+        FrameworkTemplate {
+            name: "game",
+            version: "0.1.0",
+            description_ar: "إطار عمل للألعاب والشبكات",
+            description_en: "Game grids and scoring",
+            dependencies: &["game_grid", "game_score"],
+            files: &[
+                (
+                    "framework.toml",
+                    include_str!("../../../frameworks/game/framework.toml"),
+                ),
+                (
+                    "main.coal",
+                    include_str!("../../../frameworks/game/main.coal"),
+                ),
+            ],
+        },
+    ]
+}
+
+pub fn framework(name: &str) -> Option<&'static FrameworkTemplate> {
+    frameworks().iter().find(|framework| framework.name == name)
+}
+
+pub fn scaffold(root: &Path, project_name: &str, framework_name: &str) -> Result<(), PackageError> {
+    let template = framework(framework_name)
+        .ok_or_else(|| PackageError::FrameworkMissing(framework_name.into()))?;
+    fs::create_dir_all(root)?;
+    for (relative, text) in template.files {
+        let path = root.join(relative);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, text)?;
+    }
+
+    if template.name == "blank" {
+        let greeting = project_name.replace('"', "\\\"");
+        fs::write(
+            root.join("main.coal"),
+            format!("show \"Hello from {greeting}!\"\n"),
+        )?;
+    }
+
+    let mut manifest = Manifest::new(project_name);
+    manifest.framework = Some(FrameworkSpec {
+        name: template.name.into(),
+        version: template.version.into(),
+        entry: Some(manifest.entry.clone()),
+    });
+    let catalog = catalog();
+    for dependency in template.dependencies {
+        let version = catalog
+            .iter()
+            .find(|record| record.name == *dependency)
+            .map(|record| record.version)
+            .unwrap_or("0.1.0");
+        manifest.install(*dependency, version);
+        if let Some(text) = crate::source(dependency) {
+            let directory = root.join("packages");
+            fs::create_dir_all(&directory)?;
+            fs::write(directory.join(format!("{dependency}.coal")), text)?;
+        }
+    }
+    for plugin_name in ["format", "lint"] {
+        if let Some(plugin) = plugin(plugin_name) {
+            let plugin_path = root.join("plugins").join(format!("{plugin_name}.coal"));
+            if let Some(parent) = plugin_path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(plugin_path, plugin.source)?;
+            manifest.add_plugin(PluginSpec {
+                name: plugin.name.into(),
+                path: Some(format!("plugins/{plugin_name}.coal")),
+                hooks: plugin
+                    .hooks
+                    .iter()
+                    .map(|hook| (*hook).to_string())
+                    .collect(),
+                enabled: true,
+            });
+        }
+    }
+    manifest.save(root)?;
+    let readme = format!(
+        "# {project_name}\n\nCreated with the CharCoal `{}` framework.\n\nRun with:\n\n```sh\ncharcoal run\n```\n",
+        template.name
+    );
+    fs::write(root.join("README.md"), readme)?;
+    Ok(())
+}

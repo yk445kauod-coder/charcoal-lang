@@ -146,13 +146,13 @@ impl Parser {
         ) {
             let start = self.peek().span.start;
             self.advance();
-            let name = self.expect_ident("expected a name after 'set' or 'let'")?;
+            let target = self.parse_expression();
             if !self.eat_kw(Keyword::To) && !self.eat_kw(Keyword::Be) {
                 self.eat_op(Op::Assign);
             }
             let value = self.parse_expression();
             return Some(Stmt::Assign {
-                target: Expr::Ident(name),
+                target,
                 value,
                 span: self.span_from(start),
             });

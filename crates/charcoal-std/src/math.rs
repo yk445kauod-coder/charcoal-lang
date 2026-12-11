@@ -1,0 +1,282 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use charcoal_vm::{RuntimeError, Value, Vm};
+
+use crate::type_error;
+
+static RANDOM_STATE: AtomicU64 = AtomicU64::new(0x9e3779b97f4a7c15);
+
+fn number(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<f64, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Int(value)) => Ok(*value as f64),
+        Some(Value::Float(value)) => Ok(*value),
+        _ => Err(type_error(vm, &format!("{name} expects a number"))),
+    }
+}
+
+fn integer(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Int(value)) => Ok(*value),
+        _ => Err(type_error(vm, &format!("{name} expects an integer"))),
+    }
+}
+
+pub fn sqrt(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "sqrt")?.sqrt()))
+}
+
+pub fn cbrt(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "cbrt")?.cbrt()))
+}
+
+pub fn sin(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "sin")?.sin()))
+}
+
+pub fn cos(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "cos")?.cos()))
+}
+
+pub fn tan(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "tan")?.tan()))
+}
+
+pub fn asin(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "asin")?.asin()))
+}
+
+pub fn acos(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "acos")?.acos()))
+}
+
+pub fn atan(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "atan")?.atan()))
+}
+
+pub fn atan2(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(
+        number(vm, args, 0, "atan2")?.atan2(number(vm, args, 1, "atan2")?),
+    ))
+}
+
+pub fn log(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "log")?.ln()))
+}
+
+pub fn log10(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "log10")?.log10()))
+}
+
+pub fn exp(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "exp")?.exp()))
+}
+
+pub fn floor(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(number(vm, args, 0, "floor")?.floor() as i64))
+}
+
+pub fn ceil(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(number(vm, args, 0, "ceil")?.ceil() as i64))
+}
+
+pub fn round(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(number(vm, args, 0, "round")?.round() as i64))
+}
+
+pub fn pi(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    let _ = vm;
+    Ok(Value::Float(std::f64::consts::PI))
+}
+
+pub fn e(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    let _ = vm;
+    Ok(Value::Float(std::f64::consts::E))
+}
+
+fn next_random() -> u64 {
+    let mut state = RANDOM_STATE.load(Ordering::Relaxed);
+    if state == 0 {
+        state = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos() as u64)
+            .unwrap_or(0x2545f4914f6cdd1d)
+            | 1;
+    }
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    RANDOM_STATE.store(state, Ordering::Relaxed);
+    state
+}
+
+pub fn random(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    let _ = vm;
+    let value = (next_random() >> 11) as f64 / (1u64 << 53) as f64;
+    Ok(Value::Float(value))
+}
+
+pub fn random_int(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let low = integer(vm, args, 0, "random_int")?;
+    let high = integer(vm, args, 1, "random_int")?;
+    if high < low {
+        return Err(type_error(vm, "random_int expects low <= high"));
+    }
+    let span = (high - low + 1) as u64;
+    Ok(Value::Int(low + (next_random() % span) as i64))
+}
+
+pub fn hypot(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(
+        number(vm, args, 0, "hypot")?.hypot(number(vm, args, 1, "hypot")?),
+    ))
+}
+
+pub fn sign(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = number(vm, args, 0, "sign")?;
+    Ok(Value::Int(if value > 0.0 {
+        1
+    } else if value < 0.0 {
+        -1
+    } else {
+        0
+    }))
+}
+
+pub fn gcd(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut a = integer(vm, args, 0, "gcd")?.abs();
+    let mut b = integer(vm, args, 1, "gcd")?.abs();
+    while b != 0 {
+        let next = a % b;
+        a = b;
+        b = next;
+    }
+    Ok(Value::Int(a))
+}
+
+pub fn lcm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let a = integer(vm, args, 0, "lcm")?.abs();
+    let b = integer(vm, args, 1, "lcm")?.abs();
+    if a == 0 || b == 0 {
+        return Ok(Value::Int(0));
+    }
+    let gcd = {
+        let mut x = a;
+        let mut y = b;
+        while y != 0 {
+            let next = x % y;
+            x = y;
+            y = next;
+        }
+        x
+    };
+    a.checked_div(gcd)
+        .and_then(|value| value.checked_mul(b))
+        .map(Value::Int)
+        .ok_or_else(|| vm.runtime_error("CHC301", "integer overflow", "تجاوز سعة العدد الصحيح"))
+}
+
+pub fn is_prime(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = integer(vm, args, 0, "is_prime")?;
+    if value < 2 {
+        return Ok(Value::Bool(false));
+    }
+    if value % 2 == 0 {
+        return Ok(Value::Bool(value == 2));
+    }
+    let mut divisor = 3i64;
+    while divisor <= value / divisor {
+        if value % divisor == 0 {
+            return Ok(Value::Bool(false));
+        }
+        divisor += 2;
+    }
+    Ok(Value::Bool(true))
+}
+
+pub fn factorial(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = integer(vm, args, 0, "factorial")?;
+    if value < 0 {
+        return Err(type_error(vm, "factorial expects a non-negative integer"));
+    }
+    let mut result = 1i64;
+    for factor in 2..=value {
+        result = result.checked_mul(factor).ok_or_else(|| {
+            vm.runtime_error("CHC301", "integer overflow", "تجاوز سعة العدد الصحيح")
+        })?;
+    }
+    Ok(Value::Int(result))
+}
+
+pub fn fib(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = integer(vm, args, 0, "fib")?;
+    if value < 0 {
+        return Err(type_error(vm, "fib expects a non-negative integer"));
+    }
+    let mut a = 0i64;
+    let mut b = 1i64;
+    for _ in 0..value {
+        let next = a.checked_add(b).ok_or_else(|| {
+            vm.runtime_error("CHC301", "integer overflow", "تجاوز سعة العدد الصحيح")
+        })?;
+        a = b;
+        b = next;
+    }
+    Ok(Value::Int(a))
+}
+
+pub fn deg(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "deg")?.to_degrees()))
+}
+
+pub fn rad(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "rad")?.to_radians()))
+}
+
+pub fn clamp_num(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = number(vm, args, 0, "clamp_num")?;
+    let low = number(vm, args, 1, "clamp_num")?;
+    let high = number(vm, args, 2, "clamp_num")?;
+    Ok(Value::Float(value.max(low).min(high)))
+}
+
+pub fn lerp(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let a = number(vm, args, 0, "lerp")?;
+    let b = number(vm, args, 1, "lerp")?;
+    let t = number(vm, args, 2, "lerp")?;
+    Ok(Value::Float(a + (b - a) * t))
+}
+
+pub fn bit_xor(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(
+        integer(vm, args, 0, "bit_xor")? ^ integer(vm, args, 1, "bit_xor")?,
+    ))
+}
+
+pub fn bit_and(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(
+        integer(vm, args, 0, "bit_and")? & integer(vm, args, 1, "bit_and")?,
+    ))
+}
+
+pub fn bit_or(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(
+        integer(vm, args, 0, "bit_or")? | integer(vm, args, 1, "bit_or")?,
+    ))
+}
+
+pub fn bit_not(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(!integer(vm, args, 0, "bit_not")?))
+}
+
+pub fn shift_left(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = integer(vm, args, 0, "shift_left")?;
+    let count = integer(vm, args, 1, "shift_left")?;
+    Ok(Value::Int(value.checked_shl(count as u32).unwrap_or(0)))
+}
+
+pub fn shift_right(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = integer(vm, args, 0, "shift_right")?;
+    let count = integer(vm, args, 1, "shift_right")?;
+    Ok(Value::Int(value.checked_shr(count as u32).unwrap_or(0)))
+}

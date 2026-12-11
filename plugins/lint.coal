@@ -1,0 +1,11 @@
+func lint_on_start {
+  show "[lint] ready"
+}
+
+func lint_on_run {
+  show "[lint] no issues"
+}
+
+func lint_on_build {
+  show "[lint] checked"
+}

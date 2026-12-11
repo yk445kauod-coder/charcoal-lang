@@ -1,0 +1,75 @@
+# stats_moving 0.1.0 — stats
+# category: stats
+
+func stats_moving_sum xs {
+  return sum_list(xs)
+}
+
+func stats_moving_mean xs {
+  if len(xs) is 0 {
+    return 0
+  }
+  return sum_list(xs) / len(xs)
+}
+
+func stats_moving_median xs {
+  set s to sort(xs)
+  set n to len(s)
+  if n is 0 {
+    return 0
+  }
+  if n % 2 is 1 {
+    return s[n // 2]
+  }
+  return (s[n // 2 - 1] + s[n // 2]) / 2
+}
+
+func stats_moving_variance xs {
+  set m to stats_moving_mean(xs)
+  set total to 0
+  for each x in xs {
+    set total to total + (x - m) * (x - m)
+  }
+  if len(xs) is 0 {
+    return 0
+  }
+  return total / len(xs)
+}
+
+func stats_moving_stddev xs {
+  return sqrt(stats_moving_variance(xs))
+}
+
+func stats_moving_minimum xs {
+  return min_list(xs)
+}
+
+func stats_moving_maximum xs {
+  return max_list(xs)
+}
+
+func stats_moving_range xs {
+  return stats_moving_maximum(xs) - stats_moving_minimum(xs)
+}
+
+func stats_moving_normalize xs {
+  set m to stats_moving_mean(xs)
+  set s to stats_moving_stddev(xs)
+  set out to []
+  for each x in xs {
+    if s is 0 {
+      set out to push(out, 0)
+    } else {
+      set out to push(out, (x - m) / s)
+    }
+  }
+  return out
+}
+
+func stats_moving_zscore xs x {
+  set s to stats_moving_stddev(xs)
+  if s is 0 {
+    return 0
+  }
+  return (x - stats_moving_mean(xs)) / s
+}

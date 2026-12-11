@@ -1,0 +1,107 @@
+name	version	category	desc_ar	desc_en
+ai_knn	0.1.0	ai	أقرب الجيران	Nearest neighbours
+ai_linear	0.1.0	ai	الانحدار الخطي	Linear models
+ai_metrics	0.1.0	ai	مقاييس النماذج	Model metrics
+ai_nlp	0.1.0	ai	معالجة اللغة	NLP helpers
+ai_vector	0.1.0	ai	المتجهات	Vectors
+algo_graph	0.1.0	algo	خوارزميات الرسوم البيانية	Graph algorithms
+algo_recursion	0.1.0	algo	الخوارزميات التكرارية	Recursive algorithms
+algo_search	0.1.0	algo	خوارزميات البحث	Search algorithms
+algo_sort	0.1.0	algo	خوارزميات الترتيب	Sorting algorithms
+algo_string	0.1.0	algo	خوارزميات النصوص	String algorithms
+crypto_base36	0.1.0	crypto	الأساس 36	Base36
+crypto_caesar	0.1.0	crypto	شيفرة قيصر	Caesar
+crypto_hash	0.1.0	crypto	التجزئة	Hashing
+crypto_rot	0.1.0	crypto	ROT13	ROT13
+crypto_xor	0.1.0	crypto	شيفرة XOR	XOR
+data_dict	0.1.0	data	بيانات القواميس	Dictionary data
+data_jsonl	0.1.0	data	أسطر JSON	JSON lines
+data_list	0.1.0	data	بيانات القوائم	List data
+data_record	0.1.0	data	السجلات	Records
+data_table	0.1.0	data	الجداول	Tables
+encoding_base64	0.1.0	encoding	ترميز Base64	Base64
+encoding_hex	0.1.0	encoding	ترميز سداسي	Hex encoding
+encoding_html	0.1.0	encoding	ترميز HTML	HTML escaping
+encoding_json	0.1.0	encoding	ترميز JSON	JSON escaping
+encoding_url	0.1.0	encoding	ترميز الروابط	URL encoding
+finance_basic	0.1.0	finance	حسابات مالية	Basic finance
+finance_interest	0.1.0	finance	الفائدة	Interest
+finance_loan	0.1.0	finance	القروض	Loans
+finance_profit	0.1.0	finance	الربح	Profit
+finance_tax	0.1.0	finance	الضرائب	Taxes
+game_cards	0.1.0	game	البطاقات	Cards
+game_dice	0.1.0	game	النرد	Dice
+game_grid	0.1.0	game	الشبكات	Grids
+game_maze	0.1.0	game	المتاهات	Mazes
+game_score	0.1.0	game	النقاط	Scoring
+geometry_angle	0.1.0	geometry	الزوايا	Angles
+geometry_circle	0.1.0	geometry	الدوائر	Circles
+geometry_plane	0.1.0	geometry	الهندسة المستوية	Plane geometry
+geometry_triangle	0.1.0	geometry	المثلثات	Triangles
+geometry_vector	0.1.0	geometry	المتجهات	Vectors
+http	0.1.0	network	أدوات الشبكة	Network helpers
+io_csv	0.1.0	io	CSV	CSV
+io_format	0.1.0	io	التنسيق	Formatting
+io_lines	0.1.0	io	الأسطر	Lines
+io_text	0.1.0	io	النصوص	Text
+io_tsv	0.1.0	io	TSV	TSV
+json	0.1.0	data	أدوات JSON	JSON helpers
+list_basic	0.1.0	list	أساسيات القوائم	Basic lists
+list_queue	0.1.0	list	عمليات الطابور	Queue operations
+list_range	0.1.0	list	توليد النطاقات	Ranges and chunks
+list_set	0.1.0	list	عمليات المجموعات	Set operations
+list_stack	0.1.0	list	عمليات المكدس	Stack operations
+math_angle	0.1.0	math	الزوايا والمثلثات	Angles and trigonometry
+math_basic	0.1.0	math	العمليات الحسابية	Basic arithmetic
+math_float	0.1.0	math	الأعداد العشرية	Floating point
+math_int	0.1.0	math	الأعداد الصحيحة	Integer math
+math_units	0.1.0	math	التحويل بين الوحدات	Unit conversion
+mathx	0.1.0	math	رياضيات متقدمة	Advanced math
+matrix_basic	0.1.0	matrix	أساسيات المصفوفات	Basic matrices
+matrix_ops	0.1.0	matrix	عمليات المصفوفات	Matrix operations
+matrix_sparse	0.1.0	matrix	المصفوفات المتفرقة	Sparse matrices
+matrix_stats	0.1.0	matrix	إحصاء المصفوفات	Matrix statistics
+matrix_transform	0.1.0	matrix	التحويلات	Transforms
+probability_basic	0.1.0	probability	أساسيات الاحتمال	Basic probability
+probability_bayes	0.1.0	probability	قاعدة بايز	Bayes
+probability_dist	0.1.0	probability	التوزيعات	Distributions
+probability_odds	0.1.0	probability	الاحتمالات والفرص	Odds
+probability_sampling	0.1.0	probability	العينات	Sampling
+robot_control	0.1.0	robot	التحكم العام	Control helpers
+robot_kinematics	0.1.0	robot	حركية الروبوت	Kinematics
+robot_motor	0.1.0	robot	المحركات	Motors
+robot_pid	0.1.0	robot	التحكم PID	PID control
+robot_sensor	0.1.0	robot	الحساسات	Sensors
+robotics	0.1.0	hardware	حركية الروبوتات	Robotics helpers
+stats_basic	0.1.0	stats	إحصاءات أساسية	Basic statistics
+stats_correlation	0.1.0	stats	الارتباط	Correlation
+stats_describe	0.1.0	stats	وصف البيانات	Describe data
+stats_moving	0.1.0	stats	المتوسطات المتحركة	Moving averages
+stats_outlier	0.1.0	stats	كشف الشواذ	Outlier detection
+std	0.1.0	core	نواة اللغة	Core runtime
+system_cli	0.1.0	system	سطر الأوامر	CLI
+system_env	0.1.0	system	البيئة	Environment
+system_file	0.1.0	system	أسماء الملفات	File names
+system_log	0.1.0	system	السجلات	Logs
+system_path	0.1.0	system	المسارات	Paths
+testkit	0.1.0	tooling	أدوات الاختبار	Testing helpers
+text_arabic	0.1.0	text	معالجة النصوص العربية	Arabic text
+text_basic	0.1.0	text	أساسيات النصوص	Basic text
+text_english	0.1.0	text	معالجة النصوص الإنجليزية	English text
+text_slug	0.1.0	text	توليد المعرفات النصية	Slugs and identifiers
+text_unicode	0.1.0	text	نصوص يونيكود	Unicode text
+time_basic	0.1.0	time	أساسيات الوقت	Basic time
+time_calendar	0.1.0	time	التقويم	Calendar
+time_clock	0.1.0	time	الساعات	Clock formatting
+time_duration	0.1.0	time	المدد الزمنية	Durations
+time_schedule	0.1.0	time	الجدولة	Scheduling
+validate_collection	0.1.0	validate	تحقق المجموعات	Collection validation
+validate_core	0.1.0	validate	تحقق أساسي	Core validation
+validate_number	0.1.0	validate	تحقق الأرقام	Number validation
+validate_schema	0.1.0	validate	تحقق المخططات	Schema validation
+validate_text	0.1.0	validate	تحقق النصوص	Text validation
+web_cookie	0.1.0	web	الكوكيز	Cookies
+web_headers	0.1.0	web	رؤوس HTTP	Headers
+web_http	0.1.0	web	حالات HTTP	HTTP status
+web_router	0.1.0	web	التوجيه	Routing
+web_url	0.1.0	web	عناوين URL	URLs

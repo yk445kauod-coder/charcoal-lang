@@ -12,7 +12,7 @@ The **M1a native core**, **M1b classes**, **M2 modules**, and **CharCoal Studio*
 - `try`/`catch` exception handling with `throw`/`raise`
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
 - Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`, `assert`, `assert_eq`
-- `charcoal new`, `run`, `check`, `build`, `test` and `repl`
+- `charcoal new`, `run`, `check`, `build`, `test`, `repl`, `pkg`, `framework` and `plugin`
 - `charcoal.toml` projects with a configurable entry file
 - Standalone executables and portable `.coalc` bytecode files
 - Project-local modules with `use mathx`; installed packages are copied to `packages/<name>.coal`
@@ -74,6 +74,86 @@ mathx = "0.1.0"
 
 Diagnostics from an imported module keep that module's file name and line number, so the
 problems panel can jump to `packages/mathx.coal:12` directly.
+
+## Package manager
+
+CharCoal ships with a bundled catalog of **106 packages** and **1,012 documented functions**.
+Packages are normal `.coal` modules, so installing one is just copying its source into
+`packages/` and recording it in `charcoal.toml`.
+
+```bash
+charcoal pkg list
+charcoal pkg search text
+charcoal pkg info text_basic
+charcoal pkg install text_basic
+charcoal pkg remove text_basic
+charcoal pkg update
+```
+
+`charcoal pkg install` writes `packages/<name>.coal`, adds a `[dependencies]` entry, and
+regenerates `charcoal.lock` with a version and FNV-1a checksum for every dependency.
+The catalog covers text, lists, math, statistics, algorithms, data, validation, encoding,
+time, web, AI, robotics, games, finance, geometry, matrices, probability, IO, crypto and
+system helpers.
+
+## Frameworks
+
+Frameworks are project templates with a manifest contract and preinstalled dependencies.
+
+```bash
+charcoal framework list
+charcoal framework info web
+charcoal new my-app --framework web
+```
+
+Built-in frameworks:
+
+| Name | Purpose |
+| --- | --- |
+| `blank` | Minimal CharCoal program |
+| `cli` | Command-line application |
+| `web` | URL, HTTP and header helpers |
+| `ai` | Vectors and model metrics |
+| `robotics` | Kinematics and PID control |
+| `game` | Grids and scoring |
+
+A scaffolded project records the framework in `charcoal.toml`:
+
+```toml
+[framework]
+name = "web"
+version = "0.1.0"
+entry = "main.coal"
+```
+
+## Plugins
+
+Plugins are small CharCoal modules with lifecycle hooks. A project declares them in
+`charcoal.toml` and keeps their source under `plugins/`.
+
+```bash
+charcoal plugin list
+charcoal plugin add trace
+charcoal plugin run on_start
+charcoal plugin run on_run
+charcoal plugin remove trace
+```
+
+A plugin module exports functions named `<plugin>_<hook>`:
+
+```text
+func trace_on_start {
+  show "[trace] tracing enabled"
+}
+
+func trace_on_run {
+  show "[trace] run"
+}
+```
+
+Built-in plugins are `format`, `lint` and `trace`. Hooks are `on_start`, `on_run` and
+`on_build`; a plugin only runs hooks it declares. New projects start with `format` and
+`lint` enabled.
 
 ## CharCoal Studio
 

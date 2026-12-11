@@ -1,0 +1,42 @@
+# list_queue 0.1.0 — list
+# category: list
+
+func list_queue_push xs v {
+  return push(xs, v)
+}
+
+func list_queue_pop xs {
+  return pop(xs)
+}
+
+func list_queue_first xs {
+  return first(xs)
+}
+
+func list_queue_last xs {
+  return last(xs)
+}
+
+func list_queue_slice xs a b {
+  return slice(xs, a, b)
+}
+
+func list_queue_reverse xs {
+  return reverse(xs)
+}
+
+func list_queue_sort xs {
+  return sort(xs)
+}
+
+func list_queue_contains xs v {
+  return contains(xs, v)
+}
+
+func list_queue_index_of xs v {
+  return index_of(xs, v)
+}
+
+func list_queue_unique xs {
+  return unique(xs)
+}

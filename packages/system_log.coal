@@ -1,0 +1,62 @@
+# system_log 0.1.0 — system
+# category: system
+
+func system_log_path_join a b {
+  if ends_with(a, "/") {
+    return a + b
+  }
+  return a + "/" + b
+}
+
+func system_log_path_split p {
+  return [system_log_dirname(p), system_log_basename(p)]
+}
+
+func system_log_ext p {
+  set name to system_log_basename(p)
+  set i to index_of(name, ".")
+  if i < 0 {
+    return ""
+  }
+  return slice(name, i, len(name))
+}
+
+func system_log_basename p {
+  set parts to split(p, "/")
+  return last(parts)
+}
+
+func system_log_dirname p {
+  set parts to split(p, "/")
+  if len(parts) <= 1 {
+    return "."
+  }
+  return join(slice(parts, 0, len(parts) - 1), "/")
+}
+
+func system_log_normalize_path p {
+  return replace(p, "//", "/")
+}
+
+func system_log_is_abs p {
+  return starts_with(p, "/")
+}
+
+func system_log_strip_ext p {
+  set i to index_of(p, ".")
+  if i < 0 {
+    return p
+  }
+  return slice(p, 0, i)
+}
+
+func system_log_add_ext p e {
+  if starts_with(e, ".") {
+    return p + e
+  }
+  return p + "." + e
+}
+
+func system_log_quote s {
+  return "\"" + s + "\""
+}

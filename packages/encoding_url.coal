@@ -1,0 +1,42 @@
+# encoding_url 0.1.0 — encoding
+# category: encoding
+
+func encoding_url_hex_encode s {
+  return hex_encode(s)
+}
+
+func encoding_url_hex_decode s {
+  return hex_decode(s)
+}
+
+func encoding_url_base64_encode s {
+  return base64_encode(s)
+}
+
+func encoding_url_base64_decode s {
+  return base64_decode(s)
+}
+
+func encoding_url_url_encode s {
+  return url_encode(s)
+}
+
+func encoding_url_url_decode s {
+  return url_decode(s)
+}
+
+func encoding_url_html_escape s {
+  return html_escape(s)
+}
+
+func encoding_url_html_unescape s {
+  return html_unescape(s)
+}
+
+func encoding_url_json_escape s {
+  return json_escape(s)
+}
+
+func encoding_url_json_unescape s {
+  return json_unescape(s)
+}

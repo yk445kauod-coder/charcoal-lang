@@ -1,0 +1,42 @@
+# text_unicode 0.1.0 — text
+# category: text
+
+func text_unicode_upper s {
+  return upper(s)
+}
+
+func text_unicode_lower s {
+  return lower(s)
+}
+
+func text_unicode_trim s {
+  return trim(s)
+}
+
+func text_unicode_starts_with s p {
+  return starts_with(s, p)
+}
+
+func text_unicode_ends_with s p {
+  return ends_with(s, p)
+}
+
+func text_unicode_split_words s {
+  return words(s)
+}
+
+func text_unicode_join_words xs {
+  return join(xs, " ")
+}
+
+func text_unicode_repeat s n {
+  return repeat_text(s, n)
+}
+
+func text_unicode_reverse s {
+  return reverse_text(s)
+}
+
+func text_unicode_count s sub {
+  return count_text(s, sub)
+}

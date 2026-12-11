@@ -1,0 +1,42 @@
+# math_basic 0.1.0 — math
+# category: math
+
+func math_basic_add a b {
+  return a + b
+}
+
+func math_basic_sub a b {
+  return a - b
+}
+
+func math_basic_mul a b {
+  return a * b
+}
+
+func math_basic_div a b {
+  return a / b
+}
+
+func math_basic_mod a b {
+  return a % b
+}
+
+func math_basic_abs a {
+  return abs(a)
+}
+
+func math_basic_min a b {
+  return min(a, b)
+}
+
+func math_basic_max a b {
+  return max(a, b)
+}
+
+func math_basic_sqrt a {
+  return sqrt(a)
+}
+
+func math_basic_clamp a low high {
+  return clamp_num(a, low, high)
+}

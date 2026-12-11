@@ -1,0 +1,3 @@
+use web_url
+show "Web framework ready"
+show web_url_url_join("https://example.com", "api")

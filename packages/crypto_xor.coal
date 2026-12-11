@@ -1,0 +1,83 @@
+# crypto_xor 0.1.0 — crypto
+# category: crypto
+
+func crypto_xor_caesar text shift {
+  set out to ""
+  for each ch in chars(text) {
+    set code to ord(ch)
+    if code >= 65 and code <= 90 {
+      set code to 65 + (code - 65 + shift) % 26
+    } elif code >= 97 and code <= 122 {
+      set code to 97 + (code - 97 + shift) % 26
+    }
+    set out to out + chr(code)
+  }
+  return out
+}
+
+func crypto_xor_caesar_decode text shift {
+  return crypto_xor_caesar(text, 0 - shift)
+}
+
+func crypto_xor_xor_cipher text key {
+  set out to ""
+  if len(key) is 0 {
+    return text
+  }
+  for i from 0 to len(text) - 1 {
+    set code to bit_xor(ord(text[i]), ord(key[i % len(key)]))
+    set out to out + chr(code)
+  }
+  return out
+}
+
+func crypto_xor_xor_decode text key {
+  return crypto_xor_xor_cipher(text, key)
+}
+
+func crypto_xor_checksum text {
+  set total to 0
+  for each ch in chars(text) {
+    set total to total + ord(ch)
+  }
+  return total % 256
+}
+
+func crypto_xor_hash_simple text {
+  set h to 0
+  for each ch in chars(text) {
+    set h to (h * 31 + ord(ch)) % 1000000007
+  }
+  return h
+}
+
+func crypto_xor_rot13 text {
+  return crypto_xor_caesar(text, 13)
+}
+
+func crypto_xor_rot13_decode text {
+  return crypto_xor_caesar(text, -13)
+}
+
+func crypto_xor_base36 n {
+  set digits to "0123456789abcdefghijklmnopqrstuvwxyz"
+  if n is 0 {
+    return "0"
+  }
+  set out to ""
+  while n > 0 {
+    set d to n % 36
+    set out to char_at(digits, d) + out
+    set n to n // 36
+  }
+  return out
+}
+
+func crypto_xor_from_base36 text {
+  set digits to "0123456789abcdefghijklmnopqrstuvwxyz"
+  set total to 0
+  for each ch in chars(lower(text)) {
+    set total to total * 36 + index_of(digits, ch)
+  }
+  return total
+}
