@@ -69,6 +69,54 @@ impl Vm {
         vm
     }
 
+    pub fn heap_get(&self, id: ObjId) -> &Object {
+        self.heap.get(id)
+    }
+
+    pub fn alloc_string(&mut self, text: String) -> Value {
+        Value::Obj(self.alloc(Object::Str(text)))
+    }
+
+    pub fn alloc_object_value(&mut self, object: Object) -> Value {
+        Value::Obj(self.alloc(object))
+    }
+
+    pub fn value_to_string(&self, value: Value) -> String {
+        self.format_value(value, 0)
+    }
+
+    pub fn type_name(&self, value: Value) -> &'static str {
+        match value {
+            Value::Null => "null",
+            Value::Bool(_) => "bool",
+            Value::Int(_) => "int",
+            Value::Float(_) => "float",
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Str(_) => "str",
+                Object::List(_) => "list",
+                Object::Dict(_) => "dict",
+                Object::Function(_) => "function",
+            },
+        }
+    }
+
+    pub fn is_truthy(&self, value: Value) -> bool {
+        self.truthy(value)
+    }
+
+    pub fn write_output(&mut self, text: &str) {
+        self.host.write(text);
+    }
+
+    pub fn runtime_error(
+        &self,
+        code: &'static str,
+        message_en: impl Into<String>,
+        message_ar: impl Into<String>,
+    ) -> RuntimeError {
+        self.error(code, message_en, message_ar)
+    }
+
     pub fn register_native(&mut self, name: &'static str, arity: u8, function: NativeFn) {
         self.natives.insert(name, Native { arity, function });
         let value = Value::Obj(self.heap.alloc(Object::Str(name.to_string())));

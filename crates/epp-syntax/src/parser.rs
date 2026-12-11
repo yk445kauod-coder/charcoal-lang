@@ -403,7 +403,8 @@ impl Parser {
                     name,
                     span: self.span_from(start),
                 };
-            } else if self.eat_op(Op::LBracket) {
+            } else if self.check_op(Op::LBracket) && self.bracket_is_adjacent() {
+                self.advance();
                 let index = self.parse_expression();
                 self.expect_op(Op::RBracket, "expected ']'");
                 expr = Expr::Index {
@@ -439,6 +440,13 @@ impl Parser {
             expr = Expr::Call {
                 callee: Box::new(expr),
                 args,
+                span: self.span_from(start),
+            };
+        } else if is_callable(&expr) && self.is_negative_argument_start() {
+            let arg = self.parse_expression();
+            expr = Expr::Call {
+                callee: Box::new(expr),
+                args: vec![arg],
                 span: self.span_from(start),
             };
         }
@@ -519,6 +527,30 @@ impl Parser {
         }
         self.expect_op(Op::RBrace, "expected '}'");
         Expr::Dict(entries)
+    }
+
+    fn is_negative_argument_start(&self) -> bool {
+        let Some(minus) = self.tokens.get(self.pos) else {
+            return false;
+        };
+        let Some(next) = self.tokens.get(self.pos + 1) else {
+            return false;
+        };
+        matches!(minus.kind, TokenKind::Op(Op::Minus))
+            && matches!(next.kind, TokenKind::Int(_) | TokenKind::Float(_))
+            && minus.span.end == next.span.start
+            && self
+                .tokens
+                .get(self.pos.wrapping_sub(1))
+                .map(|previous| previous.span.end < minus.span.start)
+                .unwrap_or(false)
+    }
+
+    fn bracket_is_adjacent(&self) -> bool {
+        self.tokens
+            .get(self.pos.wrapping_sub(1))
+            .map(|previous| previous.span.end == self.peek().span.start)
+            .unwrap_or(false)
     }
 
     fn at_eof(&self) -> bool {
