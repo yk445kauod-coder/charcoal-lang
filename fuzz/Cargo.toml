@@ -9,8 +9,8 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-charcoal-syntax = { path = "../crates/charcoal-syntax" }
-charcoal-bytecode = { path = "../crates/charcoal-bytecode" }
+charcoal-syntax = { path = "../crates/charcoal-syntax", version = "0.1.0" }
+charcoal-bytecode = { path = "../crates/charcoal-bytecode", version = "0.1.0" }
 
 [[bin]]
 name = "lexer"

@@ -6,4 +6,4 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-charcoal-vm = { path = "../charcoal-vm" }
+charcoal-vm = { path = "../charcoal-vm", version = "0.1.0" }

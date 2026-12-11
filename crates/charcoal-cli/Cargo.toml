@@ -6,10 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-charcoal-runtime = { path = "../charcoal-runtime" }
-charcoal-syntax = { path = "../charcoal-syntax" }
-charcoal-vm = { path = "../charcoal-vm" }
-charcoal-bytecode = { path = "../charcoal-bytecode" }
+charcoal-runtime = { path = "../charcoal-runtime", version = "0.1.0" }
+charcoal-syntax = { path = "../charcoal-syntax", version = "0.1.0" }
+charcoal-vm = { path = "../charcoal-vm", version = "0.1.0" }
+charcoal-bytecode = { path = "../charcoal-bytecode", version = "0.1.0" }
 clap.workspace = true
 serde_json.workspace = true
 
