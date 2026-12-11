@@ -1,7 +1,7 @@
 # CharCoal (charcoal-v3) project memory
 
 - Rust workspace at `/workspace/project/charcoal-v3`; crates: charcoal-syntax, charcoal-semantic, charcoal-bytecode, charcoal-vm, charcoal-std, charcoal-runtime, charcoal-cli, charcoal-conformance (+ future engine/pkg/wasm/robotics/ffi).
-- M1a native core is complete (plan `.superpowers/sdd/2026-12-11-charcoal-v3-m0-m1a-native-core/`, tasks 1–19 ledgered). Latest functional commit `cdb9308`; lockfiles `6ec9ec7`.
+- M1a native core is complete (plan `.superpowers/sdd/2026-12-11-charcoal-v3-m0-m1a-native-core/`, tasks 1–19 ledgered). Latest functional commit `e78f8f6`; lockfiles `6ec9ec7`.
 - `cargo test --workspace`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `bash scripts/m1a-acceptance.sh` pass. 25 conformance cases pass.
 - Tooling: `charcoal new <dir>`, `run`, `check`, `build`, `repl`; `run`/`check`/`build` default to `main.coal` and accept a project directory. `charcoal build` emits a standalone executable by default (`--emit bytecode` for `.coalc`); `charcoal run app.coalc` executes bytecode. `charcoalc build --bytecode` is a legacy executable-build alias.
 - Natural-language English syntax (no Arabic syntax): `fn`/`ret`, optional colons, `;`, braces or indentation, `set x to v`/`let x be v`, `repeat n times`, `for each x in xs`, `for i from a to b` (inclusive, desugars to `range(a, b + 1)`), `loop { }`, and comparisons `is`, `is not`, `is greater/more than`, `is less than`, `is at least/most`, `equals`, plus `&&`/`||`/`!`.
