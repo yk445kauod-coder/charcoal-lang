@@ -243,3 +243,34 @@ fn verify_lock_rejects_a_package_file_symlinked_outside() {
     assert!(error.to_string().contains("escapes the project"));
     let _ = fs::remove_file(outside);
 }
+
+#[test]
+fn install_does_not_write_when_another_dependency_is_invalid() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"demo\"\n[dependencies]\nai_knn = \"9.9.9\"\n",
+    )
+    .unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    assert!(manager.install("text_basic").is_err());
+    assert!(!dir.path().join("packages/text_basic.coal").exists());
+    assert!(!manager.manifest().dependencies.contains_key("text_basic"));
+}
+
+#[test]
+fn remove_does_not_mutate_when_a_remaining_dependency_is_invalid() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    manager.install("text_basic").unwrap();
+    let mut manifest = Manifest::load(dir.path()).unwrap();
+    manifest
+        .dependencies
+        .insert("ai_knn".into(), "9.9.9".into());
+    manifest.save(dir.path()).unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    assert!(manager.remove("text_basic").is_err());
+    assert!(manager.manifest().dependencies.contains_key("text_basic"));
+    assert!(dir.path().join("packages/text_basic.coal").is_file());
+}

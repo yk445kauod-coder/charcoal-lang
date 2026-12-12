@@ -54,6 +54,8 @@ versions.
   plugin paths must stay inside the project.
 - Package install/update/verify/remove reject a `packages/` directory or package
   file that canonicalizes outside the project.
+- `pkg install`/`remove` validate the prospective dependency set before writing,
+  so a bad existing dependency cannot leave a partial install.
 - `charcoal new` escapes the project name in the generated greeting, so a name
   containing quotes or newlines cannot inject source lines.
 - `use` imports reject parent-directory, absolute and symlink-escaping paths.
@@ -69,7 +71,7 @@ versions.
 - `docs/CHARCOAL_1_0_AUDIT.md`, `docs/CHARCOAL_1_0_ROADMAP.md` and
   `docs/LANGUAGE_SPECIFICATION.md`.
 - Regression, GC-cycle, conformance and bytecode fuzz smoke tests; workspace
-  total is 159 passing tests.
+  total is 161 passing tests.
 - `cargo-fuzz` targets for deserialization, verification and VM execution, plus
   Windows/macOS CI jobs.
 - Deterministic arithmetic property tests, manifest traversal tests and CLI

@@ -78,11 +78,14 @@ impl PackageManager {
             .info(name)
             .ok_or_else(|| PackageError::NotFound(name.into()))?;
         let text = source(name).ok_or_else(|| PackageError::SourceMissing(name.into()))?;
+        let mut prospective = self.manifest.clone();
+        prospective.install(record.name, record.version);
+        self.validate_dependencies(&prospective.dependencies)?;
         let packages = self.packages_dir()?;
         let path = packages.join(format!("{name}.coal"));
         self.ensure_target_inside(&path, name)?;
         fs::write(&path, text)?;
-        self.manifest.install(record.name, record.version);
+        self.manifest = prospective;
         self.manifest.save(&self.root)?;
         self.update_lock()?;
         Ok(InstallResult {
@@ -93,11 +96,14 @@ impl PackageManager {
     }
 
     pub fn remove(&mut self, name: &str) -> Result<bool, PackageError> {
-        let removed = self.manifest.remove(name);
+        let mut prospective = self.manifest.clone();
+        let removed = prospective.remove(name);
         if removed {
-            self.manifest.save(&self.root)?;
+            self.validate_dependencies(&prospective.dependencies)?;
             let path = self.root.join("packages").join(format!("{name}.coal"));
             self.ensure_target_inside(&path, name)?;
+            self.manifest = prospective;
+            self.manifest.save(&self.root)?;
             if path.is_file() {
                 fs::remove_file(path)?;
             }
@@ -155,6 +161,17 @@ impl PackageManager {
             verified.push(name.clone());
         }
         Ok(verified)
+    }
+
+    fn validate_dependencies(
+        &self,
+        dependencies: &BTreeMap<String, String>,
+    ) -> Result<(), PackageError> {
+        for (name, version) in dependencies {
+            source(name).ok_or_else(|| PackageError::SourceMissing(name.clone()))?;
+            self.require_catalog_version(name, version)?;
+        }
+        Ok(())
     }
 
     fn packages_dir(&self) -> Result<PathBuf, PackageError> {

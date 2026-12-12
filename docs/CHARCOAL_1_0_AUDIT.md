@@ -29,7 +29,7 @@ bash scripts/m1a-acceptance.sh
 
 Result after the audit fixes:
 
-- `cargo test --workspace`: **159 passed, 0 failed** (current)
+- `cargo test --workspace`: **161 passed, 0 failed** (current)
 - `scripts/m1a-acceptance.sh`: **exit 0**
 - clippy: clean under `-D warnings`
 - conformance cases: **31**
