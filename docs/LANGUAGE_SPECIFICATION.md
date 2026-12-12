@@ -98,10 +98,13 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - Negative list indexes count from the end.
 - Missing list indexes, missing dictionary keys and missing instance fields are
   `CHC304`.
-- **LIMITATION:** list, dictionary, class and instance equality is identity
-  equality. `[1] == [1]` is `false`; two separate dictionaries with the same
-  contents are not equal. This is the current implementation and must be
-  settled before 1.0.
+- Lists and dictionaries compare structurally. `[1] == [1]` is `true`, and two
+  dictionaries are equal when they have the same keys and equal values. A
+  duplicate key in a dictionary literal keeps its first position and its last
+  value.
+  Structural equality is cycle-safe: recursive containers compare
+  coinductively instead of looping forever.
+- Classes, instances, functions and bound methods compare by identity.
 
 ### 3.5 Equality and comparison
 
@@ -109,11 +112,13 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - Booleans compare by value; `true == 1` is `false`.
 - Integers and floats compare numerically; `1 == 1.0` is `true`.
 - Strings compare by contents.
-- Other objects compare by identity.
+- Lists and dictionaries compare structurally and recursively.
+- Classes, instances, functions and bound methods compare by identity.
 - Ordering (`<`, `<=`, `>`, `>=`) is defined for two numbers or two strings.
   Cross-type ordering and ordering of lists/objects are `CHC302`.
-- **LIMITATION:** comparisons are left-associative, so `1 < 2 < 3` parses as
-  `(1 < 2) < 3` and fails with `CHC302`. Chained comparison is not supported.
+- Comparison chains are supported: `1 < 2 < 3` means `1 < 2 and 2 < 3`.
+  Every operand is evaluated once and later operands are skipped when an
+  earlier comparison is false.
 
 ## 4. Truthiness
 
@@ -127,20 +132,21 @@ From lowest to highest binding:
 
 1. `or`, `||`
 2. `and`, `&&`
-3. comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=`, natural-language forms
-4. `+`, `-`
-5. `*`, `/`, `//`, `%`
-6. unary `-`, `not`, `!`
-7. power `**` (right-associative)
-8. postfix call `f(...)`, index `xs[...]`, member `obj.name`
-9. atoms: literals, identifiers, `(...)`, `[...]`, `{...}`
+3. `not`, `!`
+4. comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=`, natural-language forms
+5. `+`, `-`
+6. `*`, `/`, `//`, `%`
+7. unary `-`
+8. power `**` (right-associative)
+9. postfix call `f(...)`, index `xs[...]`, member `obj.name`
+10. atoms: literals, identifiers, `(...)`, `[...]`, `{...}`
 
 Consequences of the current implementation:
 
 - `-2 ** 2` is `-(2 ** 2) = -4`.
 - `2 ** 3 ** 2` is `2 ** (3 ** 2) = 512`.
-- `not a == b` parses as `(not a) == b`. This is a known surprise and is a
-  candidate for a documented breaking change before 1.0.
+- `not a == b` parses as `not (a == b)`.
+- `not a and b` parses as `(not a) and b`.
 
 ## 6. Statements and control flow
 
@@ -148,11 +154,10 @@ Consequences of the current implementation:
 - `while COND:` and `loop:`; `break` and `continue` are legal only inside a
   loop (`CHC202` otherwise).
 - `repeat N times:` evaluates `N` once and runs the body `N` times. `N` must be
-  a non-negative number. **LIMITATION:** a float count is accepted and compared
-  numerically; integer-only counts should be enforced before 1.0.
-- `for x in iterable:` iterates a list, string (scalars) or dictionary (keys).
-  **LIMITATION:** the compiler currently desugars every `for ... in` through
-  `len` and integer indexing, so dictionary iteration is not correct yet.
+  a non-negative integer; other values are `CHC302`.
+- `for x in iterable:` iterates a list (elements), string (scalars) or
+  dictionary (keys). Iteration is snapshot-based for dictionaries; mutating a
+  dictionary during its loop does not change the current key list.
 - `for i from A to B:` iterates inclusive `A..=B`.
 
 ## 7. Variables and scope
@@ -195,10 +200,12 @@ show await f
   the result is wrapped in a future. `await` unwraps one future level; `await`
   on a non-future is the identity.
 - A future is GC-traced.
+- `await` is allowed at top level and inside async functions; using it in a
+  synchronous function is `CHC204`.
 - **LIMITATION:** there is no scheduler, suspension, rejection state, or
-  validation that `await` appears only inside an async function. Nested async
-  calls can produce a future inside a future. This syntax is the stable surface;
-  the execution model is not 1.0-final.
+  automatic flattening of nested futures. Nested async calls can produce a
+  future inside a future. This syntax is the stable surface; the execution
+  model is not 1.0-final.
 
 ## 9. Classes and inheritance
 
@@ -304,6 +311,8 @@ Runtime limits:
 ## 15. Known gaps that MUST be closed before 1.0
 
 See `docs/CHARCOAL_1_0_AUDIT.md` and `docs/CHARCOAL_1_0_ROADMAP.md`. The largest
-language-level gaps are control-flow-sensitive verification, collection
-equality, dictionary `for` iteration, multi-line collection literals, async
-scheduling/validation, and real stdin support.
+remaining language-level gaps are async scheduling/rejection/validation and
+classes/instances as ordered values. Control-flow
+verification, structural collection equality, dictionary `for` iteration,
+multi-line collection/call/parenthesized expressions, and stdin-backed `input`
+are implemented.

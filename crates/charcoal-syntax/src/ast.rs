@@ -110,6 +110,11 @@ pub enum Expr {
         right: Box<Expr>,
         span: Span,
     },
+    Chain {
+        operands: Vec<Expr>,
+        ops: Vec<BinaryOp>,
+        span: Span,
+    },
     Call {
         callee: Box<Expr>,
         args: Vec<Expr>,

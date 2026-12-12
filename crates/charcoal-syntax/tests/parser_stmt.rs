@@ -144,3 +144,23 @@ fn recovers_after_missing_expression() {
         2
     );
 }
+
+#[test]
+fn reports_a_missing_closing_brace() {
+    let out = parse(lex("if true {\n  show 1\n", 0).tokens, 0);
+    assert!(
+        out.diagnostics
+            .iter()
+            .any(|d| d.message_en == "expected '}'")
+    );
+}
+
+#[test]
+fn reports_an_invalid_set_target() {
+    let out = parse(lex("set 1 to 2\n", 0).tokens, 0);
+    assert!(
+        out.diagnostics
+            .iter()
+            .any(|d| d.message_en == "invalid assignment target")
+    );
+}

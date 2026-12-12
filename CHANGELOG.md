@@ -19,12 +19,36 @@ versions.
 - The verifier checks `arity <= locals`, `main.arity == 0`, global and property
   constants, and a final `Return`.
 - `parse([])` no longer panics.
+- The verifier now uses a control-flow worklist, checks every reachable edge,
+  rejects inconsistent stack/handler states, validates `TryBegin`/`TryEnd`
+  pairing, and guards `TryEnd` in the VM by frame index.
+- `compile()` rejects duplicate function and method prototypes without relying
+  on the resolver.
+- Dictionary `for` loops now iterate keys; list and string loops still iterate
+  elements and scalars.
+- Lists and dictionaries compare structurally with a cycle guard; mixed
+  number/string sorting is rejected.
+- `not` now binds below comparisons (`not a == b` means `not (a == b)`).
+- Missing `}` and invalid `set` targets are parser errors.
+- Multi-line list/dictionary literals, call arguments and parenthesized
+  expressions are accepted.
+- `input` reads real stdin in CLI file runs and standalone builds; REPL/TUI
+  evaluation stays capture-based to avoid owning the terminal.
+- `repeat` requires a non-negative integer count.
+- Chained comparisons evaluate each operand once and short-circuit.
+- Duplicate dictionary-literal keys keep the first position and last value.
+- `await` in a synchronous function is rejected; top-level and async-function
+  `await` remain valid.
+- The VM enforces heap-object and string-size budgets; padding and repeat
+  helpers bound their result sizes.
+- `parse([])` and malformed-bytecode fuzz smoke cases are covered.
 
 ### Added
 
 - `docs/CHARCOAL_1_0_AUDIT.md`, `docs/CHARCOAL_1_0_ROADMAP.md` and
   `docs/LANGUAGE_SPECIFICATION.md`.
-- Regression tests for the fixes above; workspace total is 107 passing tests.
+- Regression, GC-cycle, conformance and bytecode fuzz smoke tests; workspace
+  total is 130 passing tests.
 
 ## 0.1.0 — M1b development snapshot
 

@@ -17,20 +17,22 @@ any accepted program, and the specification matches observed behavior.
 - [x] Guard `json_stringify` recursion.
 - [x] Verify `arity <= locals`, `main.arity == 0`, global/property indices and
       final `Return`.
-- [ ] Replace the linear verifier with a control-flow worklist over basic
+- [x] Replace the linear verifier with a control-flow worklist over basic
       blocks; verify every reachable path has the same stack depth.
-- [ ] Verify `TryBegin`/`TryEnd` pairing and frame ownership; guard `TryEnd` in
+- [x] Verify `TryBegin`/`TryEnd` pairing and frame ownership; guard `TryEnd` in
       the VM by frame index.
-- [ ] Make `compile()` run the resolver or reject duplicate prototypes itself.
-- [ ] Add allocation and native-work budgets to the VM; make fuel exhaustion
-      catchable or explicitly document that it is fatal.
-- [ ] Implement a real stdin `Host` for the CLI and test interactive input.
-- [ ] Fix parser gaps: missing `}`, invalid `set` targets, multi-line
-      `()`/`[]`, `not`/comparison precedence, comparison chaining, `is at`
-      fall-through.
-- [ ] Define and test equality/comparison for lists, dicts, classes and
-      instances; remove the non-total mixed-type `sort` comparator.
-- [ ] Add GC stress tests for dict/class/instance/Future cycles.
+- [x] Make `compile()` run the resolver or reject duplicate prototypes itself.
+- [x] Add allocation and native-work budgets to the VM; make fuel exhaustion
+      catchable or explicitly document that it is fatal. (Heap/string budgets
+      are enforced; fuel remains fatal.)
+- [x] Implement a real stdin `Host` for the CLI and test interactive input.
+- [x] Fix parser gaps: missing `}`, invalid `set` targets, multi-line
+      `()`/`[]`/`{}`, `not`/comparison precedence, comparison chaining and
+      `is at` fall-through.
+- [~] Define and test equality/comparison for lists and dicts (structural,
+      cycle-safe); mixed-type `sort` is rejected. Classes/instances remain
+      identity values and are not orderable.
+- [x] Add GC stress tests for dict/class/instance/Future cycles.
 
 ## P1 — Testing, fuzzing and package integrity
 

@@ -292,6 +292,8 @@ fn put_op(out: &mut Vec<u8>, op: Op) {
             put_u32(out, index);
         }
         Op::Await => out.push(45),
+        Op::Iterate => out.push(46),
+        Op::CheckInt => out.push(47),
     }
 }
 
@@ -343,6 +345,8 @@ fn read_op(reader: &mut Reader<'_>) -> Option<Op> {
         43 => Op::CatchValue,
         44 => Op::MakeAsyncFunction(reader.u32()?),
         45 => Op::Await,
+        46 => Op::Iterate,
+        47 => Op::CheckInt,
         _ => return None,
     })
 }

@@ -56,7 +56,7 @@ pub fn run_bundle_if_present() -> Option<i32> {
             return Some(1);
         }
     };
-    match charcoal_runtime::run_module_capture(module) {
+    match charcoal_runtime::run_module_stdin(module) {
         Ok(result) => {
             print!("{}", result.output);
             Some(0)

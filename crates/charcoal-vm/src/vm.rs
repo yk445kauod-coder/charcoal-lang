@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use charcoal_bytecode::{Constant, Module, Op};
 
@@ -36,6 +36,8 @@ pub struct Vm {
     handlers: Vec<Handler>,
     exception: Option<Value>,
 }
+
+const MAX_LIVE_OBJECTS: usize = 1_000_000;
 
 #[derive(Clone, Copy)]
 struct Handler {
@@ -90,6 +92,10 @@ impl Vm {
 
     pub fn heap_get(&self, id: ObjId) -> &Object {
         self.heap.get(id)
+    }
+
+    pub fn set_fuel(&mut self, fuel: u64) {
+        self.fuel = fuel;
     }
 
     pub fn alloc_string(&mut self, text: String) -> Value {
@@ -186,6 +192,13 @@ impl Vm {
             self.fuel -= 1;
             if self.allocations >= self.gc_threshold {
                 self.collect_gc();
+            }
+            if self.heap.live() >= MAX_LIVE_OBJECTS {
+                return Err(self.error(
+                    "CHC301",
+                    "heap object limit exceeded",
+                    "تم تجاوز حد كائنات الذاكرة",
+                ));
             }
             let frame_index = self.frames.len() - 1;
             let function = self.frames[frame_index].function;
@@ -308,7 +321,19 @@ impl Vm {
                 });
             }
             Op::TryEnd => {
-                self.handlers.pop();
+                let frame_index = self.frames.len().saturating_sub(1);
+                match self.handlers.last() {
+                    Some(handler) if handler.frame_index == frame_index => {
+                        self.handlers.pop();
+                    }
+                    _ => {
+                        return Err(self.error(
+                            "CHC204",
+                            "TryEnd without a handler in the current frame",
+                            "إنهاء try بدون معالج في الإطار الحالي",
+                        ));
+                    }
+                }
             }
             Op::Throw => {
                 let value = self.pop()?;
@@ -350,6 +375,16 @@ impl Vm {
                     _ => value,
                 };
                 self.stack.push(resolved);
+            }
+            Op::Iterate => {
+                let value = self.pop()?;
+                let values = self.iterate(value)?;
+                self.stack.push(values);
+            }
+            Op::CheckInt => {
+                if !matches!(self.stack.last(), Some(Value::Int(value)) if *value >= 0) {
+                    return Err(self.type_error("repeat count must be a non-negative integer"));
+                }
             }
             Op::MakeClass(name, count) => {
                 let class_name = self.prop_name(function, name)?;
@@ -441,10 +476,17 @@ impl Vm {
                     return Err(self.error("CHC302", "stack underflow", "نقص في المكدس"));
                 }
                 let values = self.stack.split_off(self.stack.len() - count * 2);
-                let mut entries = Vec::with_capacity(count);
+                let mut entries: Vec<(Value, Value)> = Vec::with_capacity(count);
                 let mut iter = values.into_iter();
                 while let (Some(key), Some(value)) = (iter.next(), iter.next()) {
-                    entries.push((key, value));
+                    if let Some((_, slot)) = entries
+                        .iter_mut()
+                        .find(|(existing, _)| self.values_equal(*existing, key))
+                    {
+                        *slot = value;
+                    } else {
+                        entries.push((key, value));
+                    }
                 }
                 let value = Value::Obj(self.alloc(Object::Dict(entries)));
                 self.stack.push(value);
@@ -703,6 +745,31 @@ impl Vm {
         Ok(())
     }
 
+    fn iterate(&mut self, value: Value) -> Result<Value, RuntimeError> {
+        let Value::Obj(id) = value else {
+            return Err(self.type_error("for loop expects a list, string or dictionary"));
+        };
+        let chars = match self.heap.get(id) {
+            Object::Str(text) => Some(text.chars().collect::<Vec<_>>()),
+            _ => None,
+        };
+        if let Some(chars) = chars {
+            let values = chars
+                .into_iter()
+                .map(|ch| self.alloc_string(ch.to_string()))
+                .collect();
+            return Ok(Value::Obj(self.alloc(Object::List(values))));
+        }
+        let values: Vec<Value> = match self.heap.get(id) {
+            Object::List(items) => items.clone(),
+            Object::Dict(entries) => entries.iter().map(|(key, _)| *key).collect(),
+            _ => {
+                return Err(self.type_error("for loop expects a list, string or dictionary"));
+            }
+        };
+        Ok(Value::Obj(self.alloc(Object::List(values))))
+    }
+
     fn pop(&mut self) -> Result<Value, RuntimeError> {
         if let Some(value) = self.stack.pop() {
             Ok(value)
@@ -793,7 +860,22 @@ impl Vm {
                     Object::Str(value) => value.clone(),
                     _ => return Err(self.type_error("cannot add these values")),
                 };
-                let value = Value::Obj(self.alloc(Object::Str(left + &right)));
+                const MAX_STRING_BYTES: usize = 64 * 1024 * 1024;
+                let total = left
+                    .len()
+                    .checked_add(right.len())
+                    .filter(|length| *length <= MAX_STRING_BYTES)
+                    .ok_or_else(|| {
+                        self.error(
+                            "CHC301",
+                            "string size limit exceeded",
+                            "تم تجاوز حد حجم النص",
+                        )
+                    })?;
+                let mut combined = String::with_capacity(total);
+                combined.push_str(&left);
+                combined.push_str(&right);
+                let value = Value::Obj(self.alloc(Object::Str(combined)));
                 Ok(value)
             }
             _ => Err(self.type_error("cannot add these values")),
@@ -951,6 +1033,10 @@ impl Vm {
     }
 
     pub fn values_equal(&self, left: Value, right: Value) -> bool {
+        self.values_equal_seen(left, right, &mut HashSet::new())
+    }
+
+    fn values_equal_seen(&self, left: Value, right: Value, seen: &mut HashSet<(u32, u32)>) -> bool {
         match (left, right) {
             (Value::Null, Value::Null) => true,
             (Value::Bool(a), Value::Bool(b)) => a == b,
@@ -962,8 +1048,29 @@ impl Vm {
                 if a == b {
                     return true;
                 }
+                if !seen.insert((a.0, b.0)) {
+                    return true;
+                }
                 match (self.heap.get(a), self.heap.get(b)) {
                     (Object::Str(a), Object::Str(b)) => a == b,
+                    (Object::List(a), Object::List(b)) => {
+                        a.len() == b.len()
+                            && a.iter()
+                                .zip(b.iter())
+                                .all(|(a, b)| self.values_equal_seen(*a, *b, seen))
+                    }
+                    (Object::Dict(a), Object::Dict(b)) => {
+                        a.len() == b.len()
+                            && a.iter().all(|(key, value)| {
+                                b.iter()
+                                    .find(|(candidate, _)| {
+                                        self.values_equal_seen(*key, *candidate, seen)
+                                    })
+                                    .is_some_and(|(_, candidate)| {
+                                        self.values_equal_seen(*value, *candidate, seen)
+                                    })
+                            })
+                    }
                     _ => false,
                 }
             }

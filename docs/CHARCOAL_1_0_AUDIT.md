@@ -1,5 +1,12 @@
 # CharCoal 1.0 Engineering Audit
 
+
+> **Status update (2026-12-11):** several findings below are now closed:
+> control-flow verification, duplicate prototypes, stdin `input`, dictionary
+> `for`, structural collection equality, multi-line collection/call expressions,
+> chained comparisons, async `await` validation, integer `repeat` counts and GC
+> cycle stress tests. See `CHANGELOG.md` and `docs/CHARCOAL_1_0_ROADMAP.md`.
+
 Date: 2026-12-12
 Repository: `yk445kauod-coder/charcoal-v3`
 Baseline commit: `430dd57` (audit fixes are in the working tree described below)
@@ -22,7 +29,7 @@ bash scripts/m1a-acceptance.sh
 
 Result after the audit fixes:
 
-- `cargo test --workspace`: **107 passed, 0 failed**
+- `cargo test --workspace`: **130 passed, 0 failed** (current)
 - `scripts/m1a-acceptance.sh`: **exit 0**
 - clippy: clean under `-D warnings`
 - conformance cases: **31**
@@ -73,7 +80,7 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 | Classes / inheritance | VERIFIED | `me`, `init`, single inheritance, method override; conformance cases pass. |
 | Async/await | PARTIAL | `async func` and `await` work. Futures are eager: the body runs at call time and `await` unwraps one level. No scheduler, rejection state, or async validation. |
 | Exceptions | VERIFIED | `try`/`catch`/`throw`, nested handlers, return/break/continue through `try`; conformance covers these. Fuel exhaustion is not catchable. |
-| Standard library | PARTIAL | 124 native registrations plus 106 package modules / 1,012 functions. Not every function has a documented contract or edge-case test. Mixed-type `sort` has a non-total comparator. |
+| Standard library | PARTIAL | 124 native registrations plus 106 package modules / 1,012 functions. Not every function has a documented contract or edge-case test. Mixed-type `sort` is now rejected. |
 | Modules | PARTIAL | `use` is a project-loader textual expansion (`charcoal-engine`), not an AST/module system. Depth 16, duplicate imports skipped, caller line numbers preserved. |
 | Package manager | PARTIAL | 106 packages install, manifest/lockfile written, FNV-1a checksum. FNV is integrity-against-accident, not authenticity; no registry, signatures, or conflict solver. |
 | CLI | VERIFIED | `new`, `run`, `check`, `build`, `test`, `repl`, `pkg`, `framework`, `plugin`, `studio`; exit codes 0/1/2; acceptance script passes. |
@@ -97,9 +104,8 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 3. **Unbounded memory and native work.** Fuel counts instructions, not bytes or
    native comparisons. `s = s + s` and repeated large strings can exhaust memory;
    linear scans in natives can run far longer than the fuel budget suggests.
-4. **`input` has no real host implementation in the CLI.** The VM returns `null`
-   when the host has no line, which is deterministic but means interactive
-   programs cannot read stdin.
+4. **Closed:** `input` reads real stdin in CLI file runs and standalone builds;
+   REPL/TUI evaluation stays capture-based because the UI owns the terminal.
 5. **Compile-without-resolve path.** `compile()` accepts duplicate function
    names and can misalign prototype indices. The public API should either run
    the resolver or reject duplicates itself.

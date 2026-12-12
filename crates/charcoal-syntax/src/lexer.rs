@@ -15,6 +15,7 @@ pub fn lex(source: &str, source_id: SourceId) -> LexOutput {
         pos: 0,
         indents: vec![0],
         brace_depth: 0,
+        paren_depth: 0,
         tokens: Vec::new(),
         diagnostics: Vec::new(),
     };
@@ -31,6 +32,7 @@ struct Lexer<'a> {
     pos: usize,
     indents: Vec<usize>,
     brace_depth: usize,
+    paren_depth: usize,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -60,7 +62,7 @@ impl Lexer<'_> {
                 };
                 continue;
             }
-            if mixed && self.brace_depth == 0 {
+            if mixed && self.brace_depth == 0 && self.paren_depth == 0 {
                 self.diagnostics.push(Diagnostic::error(
                     "CHC001",
                     "mixed tabs and spaces in indentation",
@@ -72,7 +74,7 @@ impl Lexer<'_> {
                     },
                 ));
             }
-            if self.brace_depth == 0 {
+            if self.brace_depth == 0 && self.paren_depth == 0 {
                 self.apply_indent(width, line_start);
             }
             let mut cursor = line_start + content_start;
@@ -87,14 +89,16 @@ impl Lexer<'_> {
                 }
                 cursor = self.token_at(cursor, line_end);
             }
-            self.tokens.push(Token::new(
-                TokenKind::Newline,
-                Span {
-                    source: self.source_id,
-                    start: raw_end as u32,
-                    end: (raw_end + usize::from(raw_end < bytes.len())) as u32,
-                },
-            ));
+            if self.paren_depth == 0 {
+                self.tokens.push(Token::new(
+                    TokenKind::Newline,
+                    Span {
+                        source: self.source_id,
+                        start: raw_end as u32,
+                        end: (raw_end + usize::from(raw_end < bytes.len())) as u32,
+                    },
+                ));
+            }
             self.pos = if raw_end < bytes.len() {
                 raw_end + 1
             } else {
@@ -388,6 +392,10 @@ impl Lexer<'_> {
         match op {
             Op::LBrace => self.brace_depth += 1,
             Op::RBrace => self.brace_depth = self.brace_depth.saturating_sub(1),
+            Op::LParen | Op::LBracket => self.paren_depth += 1,
+            Op::RParen | Op::RBracket => {
+                self.paren_depth = self.paren_depth.saturating_sub(1);
+            }
             _ => {}
         }
         start + width

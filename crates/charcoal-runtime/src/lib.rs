@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::cell::RefCell;
+use std::io::{self, Write};
 use std::rc::Rc;
 
 use charcoal_semantic::resolve;
@@ -42,6 +43,29 @@ impl Host for CaptureHost {
     }
 }
 
+#[derive(Clone, Default)]
+struct StdinHost {
+    out: Rc<RefCell<String>>,
+}
+
+impl Host for StdinHost {
+    fn write(&mut self, text: &str) {
+        self.out.borrow_mut().push_str(text);
+    }
+
+    fn read_line(&mut self, prompt: &str) -> Option<String> {
+        if !prompt.is_empty() {
+            eprint!("{prompt}");
+            let _ = io::stdout().flush();
+        }
+        let mut line = String::new();
+        match io::stdin().read_line(&mut line) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => Some(line.trim_end_matches(['\r', '\n']).to_string()),
+        }
+    }
+}
+
 pub fn compile_source(
     source: &str,
     name: &str,
@@ -73,6 +97,20 @@ pub fn run_source(source: &str, name: &str) -> Result<RunResult, Vec<Diagnostic>
     run_source_capture(source, name).map_err(|failure| failure.diagnostics)
 }
 
+pub fn run_source_stdin(source: &str, name: &str) -> Result<RunResult, RunFailure> {
+    let module = compile_source(source, name).map_err(|diagnostics| RunFailure {
+        output: String::new(),
+        diagnostics,
+    })?;
+    run_module_stdin(module)
+}
+
+pub fn run_module_stdin(module: charcoal_bytecode::Module) -> Result<RunResult, RunFailure> {
+    let host = StdinHost::default();
+    let capture = host.out.clone();
+    run_module_with_host(module, None, Box::new(host), capture)
+}
+
 pub fn run_source_capture(source: &str, name: &str) -> Result<RunResult, RunFailure> {
     let module = compile_source(source, name).map_err(|diagnostics| RunFailure {
         output: String::new(),
@@ -92,16 +130,25 @@ fn run_module_with_source(
         });
     }
     let host = CaptureHost::default();
-    let capture = host.clone();
-    let mut vm = Vm::new(module, Box::new(host));
+    let capture = host.out.clone();
+    run_module_with_host(module, source, Box::new(host), capture)
+}
+
+fn run_module_with_host(
+    module: charcoal_bytecode::Module,
+    source: Option<&str>,
+    host: Box<dyn Host>,
+    capture: Rc<RefCell<String>>,
+) -> Result<RunResult, RunFailure> {
+    let mut vm = Vm::new(module, host);
     Stdlib::install(&mut vm);
     match vm.run() {
         Ok(value) => Ok(RunResult {
-            output: capture.out.borrow().clone(),
+            output: capture.borrow().clone(),
             value,
         }),
         Err(error) => Err(RunFailure {
-            output: capture.out.borrow().clone(),
+            output: capture.borrow().clone(),
             diagnostics: vec![runtime_diagnostic(error, source)],
         }),
     }

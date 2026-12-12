@@ -77,3 +77,29 @@ fn compiles_class_methods_and_me() {
             .any(|op| matches!(op, Op::MakeClass(_, 1)))
     );
 }
+
+#[test]
+fn compile_rejects_duplicate_functions_without_the_resolver() {
+    let out = parse(
+        lex("func f:\n  return 1\nfunc f:\n  return 2\n", 0).tokens,
+        0,
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let errs = compile(&out.program, "t").unwrap_err();
+    assert_eq!(errs[0].code, "CHC204");
+}
+
+#[test]
+fn compile_rejects_duplicate_methods_without_the_resolver() {
+    let out = parse(
+        lex(
+            "class A:\n  func f:\n    return 1\n  func f:\n    return 2\n",
+            0,
+        )
+        .tokens,
+        0,
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let errs = compile(&out.program, "t").unwrap_err();
+    assert_eq!(errs[0].code, "CHC204");
+}

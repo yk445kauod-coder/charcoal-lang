@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use charcoal_syntax::{Diagnostic, Severity, Span};
 
 use crate::module::{FunctionProto, Module};
@@ -41,218 +43,292 @@ fn verify_function(module: &Module, function: &FunctionProto) -> Result<(), Vec<
             &format!("function '{}' does not end with Return", function.name),
         )]);
     }
-    let mut stack = 0usize;
+
     for (index, op) in function.code.iter().enumerate() {
-        let fail = |message: &str| {
-            Err(vec![bad(
-                module,
-                &format!(
-                    "function '{}' instruction {index}: {message}",
-                    function.name
-                ),
-            )])
-        };
-        match *op {
-            Op::Const(constant) => {
-                if constant as usize >= function.constants.len() {
-                    return fail("constant index out of range");
-                }
-                stack += 1;
+        check_operands(module, function, index, *op)?;
+    }
+
+    let mut states: Vec<Option<State>> = vec![None; function.code.len()];
+    let mut queue = VecDeque::new();
+    states[0] = Some(State {
+        stack: 0,
+        handlers: Vec::new(),
+    });
+    queue.push_back(0);
+    while let Some(pc) = queue.pop_front() {
+        let state = states[pc].clone().expect("queued state");
+        let (_, successors) = step(module, function, pc, state)?;
+        for (target, next) in successors {
+            if target >= function.code.len() {
+                return Err(vec![bad(
+                    module,
+                    &format!(
+                        "function '{}' instruction {pc}: execution falls off the end",
+                        function.name
+                    ),
+                )]);
             }
-            Op::Null | Op::True | Op::False | Op::Input => stack += 1,
-            Op::GetLocal(local) => {
-                if local >= function.locals {
-                    return fail("local index out of range");
+            match &states[target] {
+                None => {
+                    states[target] = Some(next);
+                    queue.push_back(target);
                 }
-                stack += 1;
-            }
-            Op::SetLocal(local) => {
-                if local >= function.locals {
-                    return fail("local index out of range");
+                Some(existing) if existing != &next => {
+                    return Err(vec![bad(
+                        module,
+                        &format!(
+                            "function '{}' instruction {target}: inconsistent stack or handler state on incoming edge",
+                            function.name
+                        ),
+                    )]);
                 }
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-                stack -= 1;
-            }
-            Op::GetGlobal(index) => {
-                if index as usize >= module.globals.len() {
-                    return fail("global index out of range");
-                }
-                stack += 1;
-            }
-            Op::SetGlobal(index) => {
-                if index as usize >= module.globals.len() {
-                    return fail("global index out of range");
-                }
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-                stack -= 1;
-            }
-            Op::Pop => {
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-                stack -= 1;
-            }
-            Op::Dup => {
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-                stack += 1;
-            }
-            Op::Add
-            | Op::Sub
-            | Op::Mul
-            | Op::Div
-            | Op::FloorDiv
-            | Op::Mod
-            | Op::Pow
-            | Op::Eq
-            | Op::Ne
-            | Op::Lt
-            | Op::Le
-            | Op::Gt
-            | Op::Ge => {
-                if stack < 2 {
-                    return fail("stack underflow");
-                }
-                stack -= 1;
-            }
-            Op::Neg | Op::Not => {
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-            }
-            Op::Jump(target) | Op::TryBegin(target) => {
-                if target as usize >= function.code.len() {
-                    return fail("jump target out of range");
-                }
-            }
-            Op::TryEnd => {}
-            Op::Throw => {
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-                stack -= 1;
-            }
-            Op::CatchValue => stack += 1,
-            Op::JumpIfFalse(target) | Op::JumpIfTrue(target) => {
-                if target as usize >= function.code.len() {
-                    return fail("jump target out of range");
-                }
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-                stack -= 1;
-            }
-            Op::MakeFunction(index) | Op::MakeAsyncFunction(index) => {
-                if index as usize >= module.functions.len() {
-                    return fail("function index out of range");
-                }
-                stack += 1;
-            }
-            Op::Await => {
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-            }
-            Op::MakeClass(name, count) => {
-                if name as usize >= function.constants.len() {
-                    return fail("class name constant out of range");
-                }
-                if !matches!(
-                    function.constants.get(name as usize),
-                    Some(crate::Constant::Str(_))
-                ) {
-                    return fail("class name constant must be a string");
-                }
-                let needed = 1 + count as usize * 2;
-                if stack < needed {
-                    return fail("stack underflow");
-                }
-                stack -= needed;
-                stack += 1;
-            }
-            Op::Call(argc) => {
-                let needed = argc as usize + 1;
-                if stack < needed {
-                    return fail("stack underflow");
-                }
-                stack -= needed;
-                stack += 1;
-            }
-            Op::Return => {
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-                stack -= 1;
-                if stack != 0 {
-                    return fail("stack not empty at return");
-                }
-            }
-            Op::MakeList(count) => {
-                if stack < count as usize {
-                    return fail("stack underflow");
-                }
-                stack -= count as usize;
-                stack += 1;
-            }
-            Op::MakeDict(count) => {
-                let needed = count as usize * 2;
-                if stack < needed {
-                    return fail("stack underflow");
-                }
-                stack -= needed;
-                stack += 1;
-            }
-            Op::Index => {
-                if stack < 2 {
-                    return fail("stack underflow");
-                }
-                stack -= 1;
-            }
-            Op::SetIndex => {
-                if stack < 3 {
-                    return fail("stack underflow");
-                }
-                stack -= 3;
-            }
-            Op::GetProp(name) | Op::SetProp(name) => {
-                if name as usize >= function.constants.len() {
-                    return fail("property name constant out of range");
-                }
-                if !matches!(
-                    function.constants.get(name as usize),
-                    Some(crate::Constant::Str(_))
-                ) {
-                    return fail("property name constant must be a string");
-                }
-                if matches!(op, Op::SetProp(_)) {
-                    if stack < 2 {
-                        return fail("stack underflow");
-                    }
-                    stack -= 2;
-                } else if stack == 0 {
-                    return fail("stack underflow");
-                }
-            }
-            Op::Show => {
-                if stack == 0 {
-                    return fail("stack underflow");
-                }
-                stack -= 1;
+                _ => {}
             }
         }
     }
-    if stack != 0 {
-        return Err(vec![bad(
-            module,
-            &format!("function '{}' leaves values on the stack", function.name),
-        )]);
-    }
     Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct State {
+    stack: usize,
+    handlers: Vec<u32>,
+}
+
+fn check_operands(
+    module: &Module,
+    function: &FunctionProto,
+    index: usize,
+    op: Op,
+) -> Result<(), Vec<Diagnostic>> {
+    let fail = |message: &str| {
+        Err(vec![bad(
+            module,
+            &format!(
+                "function '{}' instruction {index}: {message}",
+                function.name
+            ),
+        )])
+    };
+    match op {
+        Op::Const(constant) if constant as usize >= function.constants.len() => {
+            fail("constant index out of range")
+        }
+        Op::GetLocal(local) | Op::SetLocal(local) if local >= function.locals => {
+            fail("local index out of range")
+        }
+        Op::GetGlobal(global) | Op::SetGlobal(global)
+            if global as usize >= module.globals.len() =>
+        {
+            fail("global index out of range")
+        }
+        Op::Jump(target)
+        | Op::JumpIfFalse(target)
+        | Op::JumpIfTrue(target)
+        | Op::TryBegin(target)
+            if target as usize >= function.code.len() =>
+        {
+            fail("jump target out of range")
+        }
+        Op::TryBegin(target)
+            if !matches!(function.code.get(target as usize), Some(Op::CatchValue)) =>
+        {
+            fail("try target must be a CatchValue")
+        }
+        Op::MakeFunction(proto) | Op::MakeAsyncFunction(proto)
+            if proto as usize >= module.functions.len() =>
+        {
+            fail("function index out of range")
+        }
+        Op::MakeClass(name, _) | Op::GetProp(name) | Op::SetProp(name) => {
+            if name as usize >= function.constants.len() {
+                return fail("name constant out of range");
+            }
+            if !matches!(
+                function.constants.get(name as usize),
+                Some(crate::Constant::Str(_))
+            ) {
+                return fail("name constant must be a string");
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+type Successors = Vec<(usize, State)>;
+
+fn step(
+    module: &Module,
+    function: &FunctionProto,
+    pc: usize,
+    mut state: State,
+) -> Result<(State, Successors), Vec<Diagnostic>> {
+    let fail = |message: &str| {
+        Err(vec![bad(
+            module,
+            &format!("function '{}' instruction {pc}: {message}", function.name),
+        )])
+    };
+    let mut successors = Vec::new();
+    let fallthrough = pc + 1;
+    match function.code[pc] {
+        Op::Const(_)
+        | Op::Null
+        | Op::True
+        | Op::False
+        | Op::Input
+        | Op::GetLocal(_)
+        | Op::GetGlobal(_)
+        | Op::MakeFunction(_)
+        | Op::MakeAsyncFunction(_)
+        | Op::CatchValue => {
+            state.stack += 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::SetLocal(_) | Op::SetGlobal(_) | Op::Pop | Op::Throw => {
+            if state.stack == 0 {
+                return fail("stack underflow");
+            }
+            state.stack -= 1;
+            if !matches!(function.code[pc], Op::Throw) {
+                successors.push((fallthrough, state.clone()));
+            }
+        }
+        Op::Dup => {
+            if state.stack == 0 {
+                return fail("stack underflow");
+            }
+            state.stack += 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::Add
+        | Op::Sub
+        | Op::Mul
+        | Op::Div
+        | Op::FloorDiv
+        | Op::Mod
+        | Op::Pow
+        | Op::Eq
+        | Op::Ne
+        | Op::Lt
+        | Op::Le
+        | Op::Gt
+        | Op::Ge => {
+            if state.stack < 2 {
+                return fail("stack underflow");
+            }
+            state.stack -= 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::Neg | Op::Not | Op::Await | Op::Iterate | Op::CheckInt => {
+            if state.stack == 0 {
+                return fail("stack underflow");
+            }
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::Jump(target) => {
+            successors.push((target as usize, state.clone()));
+        }
+        Op::JumpIfFalse(target) | Op::JumpIfTrue(target) => {
+            if state.stack == 0 {
+                return fail("stack underflow");
+            }
+            state.stack -= 1;
+            successors.push((target as usize, state.clone()));
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::TryBegin(target) => {
+            successors.push((fallthrough, {
+                let mut normal = state.clone();
+                normal.handlers.push(target);
+                normal
+            }));
+            successors.push((target as usize, state.clone()));
+        }
+        Op::TryEnd => {
+            if state.handlers.pop().is_none() {
+                return fail("TryEnd without an active handler");
+            }
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::Return => {
+            if state.stack != 1 {
+                return fail("Return requires exactly one value");
+            }
+            state.stack = 0;
+        }
+        Op::MakeClass(_, count) => {
+            let needed = 1 + count as usize * 2;
+            if state.stack < needed {
+                return fail("stack underflow");
+            }
+            state.stack -= needed;
+            state.stack += 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::Call(argc) => {
+            let needed = argc as usize + 1;
+            if state.stack < needed {
+                return fail("stack underflow");
+            }
+            state.stack -= needed;
+            state.stack += 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::MakeList(count) => {
+            if state.stack < count as usize {
+                return fail("stack underflow");
+            }
+            state.stack -= count as usize;
+            state.stack += 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::MakeDict(count) => {
+            let needed = count as usize * 2;
+            if state.stack < needed {
+                return fail("stack underflow");
+            }
+            state.stack -= needed;
+            state.stack += 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::Index => {
+            if state.stack < 2 {
+                return fail("stack underflow");
+            }
+            state.stack -= 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::SetIndex => {
+            if state.stack < 3 {
+                return fail("stack underflow");
+            }
+            state.stack -= 3;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::GetProp(_) => {
+            if state.stack == 0 {
+                return fail("stack underflow");
+            }
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::SetProp(_) => {
+            if state.stack < 2 {
+                return fail("stack underflow");
+            }
+            state.stack -= 2;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::Show => {
+            if state.stack == 0 {
+                return fail("stack underflow");
+            }
+            state.stack -= 1;
+            successors.push((fallthrough, state.clone()));
+        }
+    }
+    Ok((state, successors))
 }
 
 fn bad(module: &Module, message: &str) -> Diagnostic {

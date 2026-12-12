@@ -61,3 +61,67 @@ fn exception_payload_survives_garbage_collection() {
     .unwrap();
     assert!(!result.output.trim().is_empty());
 }
+
+#[test]
+fn for_iterates_dict_keys_lists_and_strings() {
+    let result = run_source(
+        "d = {\"a\": 1, \"b\": 2}\nfor k in d:\n  show k\nfor x in [10, 20]:\n  show x\nfor ch in \"hi\":\n  show ch\n",
+        "for",
+    )
+    .unwrap();
+    assert_eq!(result.output, "a\nb\n10\n20\nh\ni\n");
+}
+
+#[test]
+fn lists_and_dicts_compare_structurally() {
+    let result = run_source(
+        "show [1, [2]] == [1, [2]]\nshow {\"a\": 1} == {\"a\": 1}\nshow {\"a\": 1} == {\"a\": 2}\na = []\npush(a, a)\nb = []\npush(b, b)\nshow a == b\n",
+        "equality",
+    )
+    .unwrap();
+    assert_eq!(result.output, "true\ntrue\nfalse\ntrue\n");
+}
+
+#[test]
+fn sort_rejects_mixed_number_and_string_lists() {
+    let errors = run_source("show sort [1, \"a\"]\n", "sort").unwrap_err();
+    assert_eq!(errors[0].code, "CHC302");
+}
+
+#[test]
+fn not_binds_below_comparisons() {
+    let result = run_source("show not 1 == 2\nshow not 1 == 1\n", "not").unwrap();
+    assert_eq!(result.output, "true\nfalse\n");
+}
+
+#[test]
+fn repeat_rejects_float_counts() {
+    let errors = run_source("repeat 1.5 times:\n  show \"x\"\n", "repeat").unwrap_err();
+    assert_eq!(errors[0].code, "CHC302");
+}
+
+#[test]
+fn chained_comparisons_evaluate_each_operand_once_and_short_circuit() {
+    let source = r#"
+counter = [0]
+func bump x:
+  counter[0] = counter[0] + 1
+  return x
+show 1 < bump(2) < 3
+show counter[0]
+show 1 < bump(0) < 3
+show counter[0]
+show 1 < 0 < bump(2)
+show counter[0]
+"#;
+    let result = run_source(source, "chain").unwrap();
+    assert_eq!(result.output, "true\n1\nfalse\n2\nfalse\n2\n");
+}
+
+#[test]
+fn await_is_rejected_in_sync_functions_but_allowed_at_top_level() {
+    let errors = run_source("func f:\n  return await 1\n", "sync-await").unwrap_err();
+    assert_eq!(errors[0].code, "CHC204");
+    let result = run_source("show await 1\n", "top-await").unwrap();
+    assert_eq!(result.output, "1\n");
+}

@@ -33,10 +33,10 @@ fn compile_inner(
                 name,
                 params,
                 body,
+                is_async,
                 span,
-                ..
             } => {
-                functions.push(compiler.compile_function(name, params, body, *span));
+                functions.push(compiler.compile_function(name, params, body, *is_async, *span));
             }
             Stmt::Class { name, body, .. } => {
                 for statement in &body.statements {
@@ -44,11 +44,13 @@ fn compile_inner(
                         name: method,
                         params,
                         body,
+                        is_async,
                         span,
-                        ..
                     } = statement
                     {
-                        functions.push(compiler.compile_method(name, method, params, body, *span));
+                        functions.push(
+                            compiler.compile_method(name, method, params, body, *is_async, *span),
+                        );
                     }
                 }
             }
@@ -79,6 +81,7 @@ struct Compiler<'a> {
     next_hidden: usize,
     line_starts: Option<Vec<u32>>,
     try_depth: usize,
+    async_allowed: bool,
 }
 
 impl<'a> Compiler<'a> {
@@ -94,25 +97,44 @@ impl<'a> Compiler<'a> {
         });
         let mut function_indices = HashMap::new();
         let mut method_indices = HashMap::new();
+        let mut diagnostics = Vec::new();
         let mut next = 1usize;
         for statement in &program.statements {
             match statement {
-                Stmt::Func { name, .. } => {
-                    if !function_indices.contains_key(name) {
-                        function_indices.insert(name.clone(), next);
+                Stmt::Func { name, span, .. } => {
+                    if let std::collections::hash_map::Entry::Vacant(entry) =
+                        function_indices.entry(name.clone())
+                    {
+                        entry.insert(next);
                         next += 1;
+                    } else {
+                        diagnostics.push(Diagnostic::error(
+                            "CHC204",
+                            format!("duplicate function '{name}'"),
+                            "دالة مكررة",
+                            *span,
+                        ));
                     }
                 }
                 Stmt::Class { name, body, .. } => {
                     for statement in &body.statements {
-                        if let Stmt::Func { name: method, .. } = statement {
-                            method_indices
-                                .entry((name.clone(), method.clone()))
-                                .or_insert_with(|| {
-                                    let index = next;
-                                    next += 1;
-                                    index
-                                });
+                        if let Stmt::Func {
+                            name: method, span, ..
+                        } = statement
+                        {
+                            if let std::collections::hash_map::Entry::Vacant(entry) =
+                                method_indices.entry((name.clone(), method.clone()))
+                            {
+                                entry.insert(next);
+                                next += 1;
+                            } else {
+                                diagnostics.push(Diagnostic::error(
+                                    "CHC204",
+                                    format!("duplicate method '{name}.{method}'"),
+                                    "دالة مكررة",
+                                    *span,
+                                ));
+                            }
                         }
                     }
                 }
@@ -125,11 +147,12 @@ impl<'a> Compiler<'a> {
             global_indices: HashMap::new(),
             function_indices,
             method_indices,
-            diagnostics: Vec::new(),
+            diagnostics,
             loops: Vec::new(),
             next_hidden: 0,
             line_starts,
             try_depth: 0,
+            async_allowed: true,
         }
     }
 
@@ -190,6 +213,7 @@ impl<'a> Compiler<'a> {
         name: &str,
         params: &[String],
         body: &Block,
+        is_async: bool,
         span: Span,
     ) -> FunctionProto {
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
@@ -204,9 +228,11 @@ impl<'a> Compiler<'a> {
                 span,
             ));
         }
+        self.async_allowed = is_async;
         for statement in &body.statements {
             self.statement(statement, &mut ctx, false);
         }
+        self.async_allowed = false;
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         ctx.finish()
@@ -218,6 +244,7 @@ impl<'a> Compiler<'a> {
         name: &str,
         params: &[String],
         body: &Block,
+        is_async: bool,
         span: Span,
     ) -> FunctionProto {
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
@@ -241,9 +268,11 @@ impl<'a> Compiler<'a> {
                 span,
             ));
         }
+        self.async_allowed = is_async;
         for statement in &body.statements {
             self.statement(statement, &mut ctx, false);
         }
+        self.async_allowed = false;
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         ctx.finish()
@@ -508,6 +537,7 @@ impl<'a> Compiler<'a> {
     fn compile_repeat(&mut self, count: &Expr, body: &Block, ctx: &mut FnCtx, top: bool) {
         let counter = self.hidden_local(ctx, "repeat");
         self.expr(count, ctx);
+        ctx.emit(Op::CheckInt);
         ctx.emit(Op::SetLocal(counter));
         let start = ctx.code.len() as u32;
         ctx.emit(Op::GetLocal(counter));
@@ -551,6 +581,7 @@ impl<'a> Compiler<'a> {
     ) {
         let iterator = self.hidden_local(ctx, "iter");
         let index = self.hidden_local(ctx, "index");
+        let values = self.hidden_local(ctx, "values");
         let local = if top {
             None
         } else {
@@ -563,17 +594,20 @@ impl<'a> Compiler<'a> {
         };
         self.expr(iterable, ctx);
         ctx.emit(Op::SetLocal(iterator));
+        ctx.emit(Op::GetLocal(iterator));
+        ctx.emit(Op::Iterate);
+        ctx.emit(Op::SetLocal(values));
         let zero = ctx.constant(Constant::Int(0));
         ctx.emit(Op::Const(zero));
         ctx.emit(Op::SetLocal(index));
         let start = ctx.code.len() as u32;
         let len = ctx.constant(Constant::Str("len".into()));
         ctx.emit(Op::GetLocal(index));
-        ctx.emit(Op::GetLocal(iterator));
+        ctx.emit(Op::GetLocal(values));
         ctx.emit(Op::GetProp(len));
         ctx.emit(Op::Lt);
         let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
-        ctx.emit(Op::GetLocal(iterator));
+        ctx.emit(Op::GetLocal(values));
         ctx.emit(Op::GetLocal(index));
         ctx.emit(Op::Index);
         if let Some(local) = local {
@@ -683,7 +717,15 @@ impl<'a> Compiler<'a> {
                 }
                 ctx.emit(Op::MakeDict(entries.len() as u16));
             }
-            Expr::Await { value, .. } => {
+            Expr::Await { value, span } => {
+                if !self.async_allowed {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CHC204",
+                        "await is only allowed inside async functions",
+                        "await مسموح فقط داخل الدوال غير المتزامنة",
+                        *span,
+                    ));
+                }
                 self.expr(value, ctx);
                 ctx.emit(Op::Await);
             }
@@ -726,6 +768,38 @@ impl<'a> Compiler<'a> {
                 self.expr(left, ctx);
                 self.expr(right, ctx);
                 ctx.emit(binary_op(*op));
+            }
+            Expr::Chain { operands, ops, .. } => {
+                let mut previous = self.hidden_local(ctx, "cmp");
+                self.expr(&operands[0], ctx);
+                ctx.emit(Op::SetLocal(previous));
+                let mut false_jumps = Vec::new();
+                for (index, op) in ops.iter().enumerate() {
+                    let next = self.hidden_local(ctx, "cmp");
+                    self.expr(&operands[index + 1], ctx);
+                    ctx.emit(Op::SetLocal(next));
+                    ctx.emit(Op::GetLocal(previous));
+                    ctx.emit(Op::GetLocal(next));
+                    ctx.emit(binary_op(*op));
+                    if index + 1 < ops.len() {
+                        false_jumps.push(ctx.emit_placeholder(Op::JumpIfFalse(0)));
+                    }
+                    previous = next;
+                }
+                let end_jump = if false_jumps.is_empty() {
+                    None
+                } else {
+                    Some(ctx.emit_placeholder(Op::Jump(0)))
+                };
+                let false_target = ctx.code.len() as u32;
+                for jump in false_jumps {
+                    ctx.patch(jump, false_target);
+                }
+                if let Some(jump) = end_jump {
+                    ctx.emit(Op::False);
+                    let end = ctx.code.len() as u32;
+                    ctx.patch(jump, end);
+                }
             }
             Expr::Call { callee, args, .. } => {
                 self.expr(callee, ctx);

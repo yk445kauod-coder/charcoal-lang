@@ -162,26 +162,35 @@ fn compare_values(vm: &Vm, left: Value, right: Value) -> Ordering {
     }
 }
 
+fn check_sortable(vm: &Vm, items: &[Value], name: &str) -> Result<(), RuntimeError> {
+    let numeric = items.first().is_some_and(is_number);
+    let valid = items.iter().all(|item| {
+        if numeric {
+            is_number(item)
+        } else {
+            text_value(vm, *item).is_some()
+        }
+    });
+    if valid {
+        Ok(())
+    } else {
+        Err(type_error(
+            vm,
+            &format!("{name} expects a list of numbers or a list of strings"),
+        ))
+    }
+}
+
 pub fn sort(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let mut items = list_arg(vm, args, 0, "sort")?;
-    if !items
-        .iter()
-        .all(|item| is_number(item) || text_value(vm, *item).is_some())
-    {
-        return Err(type_error(vm, "sort expects numbers or strings"));
-    }
+    check_sortable(vm, &items, "sort")?;
     items.sort_by(|a, b| compare_values(vm, *a, *b));
     Ok(list_value(vm, items))
 }
 
 pub fn sort_desc(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let mut items = list_arg(vm, args, 0, "sort_desc")?;
-    if !items
-        .iter()
-        .all(|item| is_number(item) || text_value(vm, *item).is_some())
-    {
-        return Err(type_error(vm, "sort_desc expects numbers or strings"));
-    }
+    check_sortable(vm, &items, "sort_desc")?;
     items.sort_by(|a, b| compare_values(vm, *b, *a));
     Ok(list_value(vm, items))
 }

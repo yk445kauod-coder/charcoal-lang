@@ -101,3 +101,57 @@ fn accepts_make_class_stack_effect() {
     let back = deserialize(&serialize(&module)).unwrap();
     assert_eq!(back, module);
 }
+
+#[test]
+fn rejects_branch_with_inconsistent_stack_depth() {
+    let module = Module {
+        name: "t".into(),
+        globals: vec![],
+        main: 0,
+        functions: vec![FunctionProto {
+            name: "main".into(),
+            arity: 0,
+            locals: 0,
+            constants: vec![Constant::Int(0)],
+            code: vec![Op::Const(0), Op::JumpIfFalse(2), Op::Return, Op::Return],
+            lines: vec![1, 1, 1, 1],
+        }],
+    };
+    assert_eq!(verify(&module).unwrap_err()[0].code, "CHC204");
+}
+
+#[test]
+fn rejects_try_end_without_an_active_handler() {
+    let module = Module {
+        name: "t".into(),
+        globals: vec![],
+        main: 0,
+        functions: vec![FunctionProto {
+            name: "main".into(),
+            arity: 0,
+            locals: 0,
+            constants: vec![],
+            code: vec![Op::TryEnd, Op::Null, Op::Return],
+            lines: vec![1, 1, 1],
+        }],
+    };
+    assert_eq!(verify(&module).unwrap_err()[0].code, "CHC204");
+}
+
+#[test]
+fn rejects_try_target_that_is_not_a_catch_value() {
+    let module = Module {
+        name: "t".into(),
+        globals: vec![],
+        main: 0,
+        functions: vec![FunctionProto {
+            name: "main".into(),
+            arity: 0,
+            locals: 0,
+            constants: vec![],
+            code: vec![Op::TryBegin(2), Op::Null, Op::Return],
+            lines: vec![1, 1, 1],
+        }],
+    };
+    assert_eq!(verify(&module).unwrap_err()[0].code, "CHC204");
+}

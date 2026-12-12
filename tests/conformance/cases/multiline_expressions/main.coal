@@ -1,0 +1,10 @@
+func add a b:
+  return a + b
+show add(
+  2,
+  3
+)
+show (
+  1 +
+  2
+)

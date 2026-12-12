@@ -44,6 +44,8 @@ pub enum Op {
     MakeFunction(u32),
     MakeAsyncFunction(u32),
     Await,
+    Iterate,
+    CheckInt,
     MakeClass(u32, u16),
     Call(u8),
     Return,

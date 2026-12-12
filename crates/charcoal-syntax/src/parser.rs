@@ -157,6 +157,18 @@ impl Parser {
             let start = self.peek().span.start;
             self.advance();
             let target = self.parse_expression();
+            if !matches!(
+                target,
+                Expr::Ident(_) | Expr::Index { .. } | Expr::Member { .. }
+            ) {
+                let span = self.previous_span();
+                self.diagnostics.push(Diagnostic::error(
+                    "CHC002",
+                    "invalid assignment target",
+                    "هدف إسناد غير صالح",
+                    span,
+                ));
+            }
             if !self.eat_kw(Keyword::To) && !self.eat_kw(Keyword::Be) {
                 self.eat_op(Op::Assign);
             }
@@ -416,7 +428,15 @@ impl Parser {
             }
             self.skip_layout();
         }
-        self.eat_op(Op::RBrace);
+        if !self.eat_op(Op::RBrace) {
+            let span = self.peek().span;
+            self.diagnostics.push(Diagnostic::error(
+                "CHC002",
+                "expected '}'",
+                "متوقع '}'",
+                span,
+            ));
+        }
         Block { statements }
     }
 
@@ -472,7 +492,7 @@ impl Parser {
 
     fn parse_logic(&mut self) -> Expr {
         let start = self.peek().span.start;
-        let mut left = self.parse_comparison();
+        let mut left = self.parse_not();
         loop {
             let op = if self.eat_kw(Keyword::And) || self.eat_op(Op::AndAnd) {
                 BinaryOp::And
@@ -481,7 +501,7 @@ impl Parser {
             } else {
                 break;
             };
-            let right = self.parse_comparison();
+            let right = self.parse_not();
             left = Expr::Binary {
                 op,
                 left: Box::new(left),
@@ -492,19 +512,46 @@ impl Parser {
         left
     }
 
+    fn parse_not(&mut self) -> Expr {
+        let start = self.peek().span.start;
+        if self.eat_kw(Keyword::Not) || self.eat_op(Op::Bang) {
+            let operand = self.parse_not();
+            return Expr::Unary {
+                op: UnaryOp::Not,
+                operand: Box::new(operand),
+                span: self.span_from(start),
+            };
+        }
+        self.parse_comparison()
+    }
+
     fn parse_comparison(&mut self) -> Expr {
         let start = self.peek().span.start;
-        let mut left = self.parse_sum();
+        let first = self.parse_sum();
+        let mut operands = vec![first];
+        let mut ops = Vec::new();
         while let Some(op) = self.parse_comparison_op() {
-            let right = self.parse_sum();
-            left = Expr::Binary {
+            ops.push(op);
+            operands.push(self.parse_sum());
+        }
+        if ops.len() > 1 {
+            Expr::Chain {
+                operands,
+                ops,
+                span: self.span_from(start),
+            }
+        } else if let Some(op) = ops.pop() {
+            let right = operands.pop().expect("right operand");
+            let left = operands.pop().expect("left operand");
+            Expr::Binary {
                 op,
                 left: Box::new(left),
                 right: Box::new(right),
                 span: self.span_from(start),
-            };
+            }
+        } else {
+            operands.pop().expect("operand")
         }
-        left
     }
 
     fn parse_comparison_op(&mut self) -> Option<BinaryOp> {
@@ -642,14 +689,6 @@ impl Parser {
                 span: self.span_from(start),
             };
         }
-        if self.eat_kw(Keyword::Not) || self.eat_op(Op::Bang) {
-            let operand = self.parse_unary();
-            return Expr::Unary {
-                op: UnaryOp::Not,
-                operand: Box::new(operand),
-                span: self.span_from(start),
-            };
-        }
         self.parse_power()
     }
 
@@ -693,14 +732,18 @@ impl Parser {
                 };
             } else if self.eat_op(Op::LParen) {
                 let mut args = Vec::new();
+                self.skip_layout();
                 if !self.check_op(Op::RParen) {
                     loop {
                         args.push(self.parse_expression());
+                        self.skip_layout();
                         if !self.eat_op(Op::Comma) || self.check_op(Op::RParen) {
                             break;
                         }
+                        self.skip_layout();
                     }
                 }
+                self.skip_layout();
                 self.expect_op(Op::RParen, "expected ')'");
                 expr = Expr::Call {
                     callee: Box::new(expr),
@@ -778,7 +821,9 @@ impl Parser {
             TokenKind::Keyword(Keyword::False) => Expr::Bool(false),
             TokenKind::Keyword(Keyword::Null) => Expr::Null,
             TokenKind::Op(Op::LParen) => {
+                self.skip_layout();
                 let expr = self.parse_expression();
+                self.skip_layout();
                 self.expect_op(Op::RParen, "expected ')'");
                 expr
             }
@@ -798,31 +843,39 @@ impl Parser {
 
     fn parse_list(&mut self) -> Expr {
         let mut items = Vec::new();
+        self.skip_layout();
         if !self.check_op(Op::RBracket) {
             loop {
                 items.push(self.parse_expression());
+                self.skip_layout();
                 if !self.eat_op(Op::Comma) || self.check_op(Op::RBracket) {
                     break;
                 }
+                self.skip_layout();
             }
         }
+        self.skip_layout();
         self.expect_op(Op::RBracket, "expected ']'");
         Expr::List(items)
     }
 
     fn parse_dict(&mut self) -> Expr {
         let mut entries = Vec::new();
+        self.skip_layout();
         if !self.check_op(Op::RBrace) {
             loop {
                 let key = self.parse_expression();
                 self.expect_op(Op::Colon, "expected ':'");
                 let value = self.parse_expression();
                 entries.push((key, value));
+                self.skip_layout();
                 if !self.eat_op(Op::Comma) || self.check_op(Op::RBrace) {
                     break;
                 }
+                self.skip_layout();
             }
         }
+        self.skip_layout();
         self.expect_op(Op::RBrace, "expected '}'");
         Expr::Dict(entries)
     }

@@ -189,3 +189,16 @@ fn try_catch_recovers_from_runtime_error() {
         .success()
         .stdout("caught: CHC301: division by zero\ndone\n");
 }
+
+#[test]
+fn run_reads_input_from_stdin() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("input.coal");
+    std::fs::write(&src, "input name\nshow \"Hello \" + name\n").unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.args(["run", src.to_str().unwrap()]);
+    cmd.write_stdin("Youssef\n")
+        .assert()
+        .success()
+        .stdout("Hello Youssef\n");
+}

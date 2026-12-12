@@ -97,7 +97,7 @@ specification are in:
 - `spec/` — grammar, bytecode, diagnostics and decision records
 
 The workspace currently passes `cargo fmt`, clippy with `-D warnings`,
-`cargo test --workspace` (107 tests) and `scripts/m1a-acceptance.sh`.
+`cargo test --workspace` (130 tests) and `scripts/m1a-acceptance.sh`.
 
 A static, interactive preview of the four tabs with real terminal captures is in
 `preview/index.html`; the PNG captures are `preview/repl.png`, `preview/packages.png`,

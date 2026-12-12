@@ -14,7 +14,7 @@ use charcoal_pkg::{
     LOCK_FILE, MANIFEST_FILE, Manifest, PackageManager, find_root, framework, frameworks, plugins,
     scaffold,
 };
-use charcoal_runtime::{check_source, run_module_capture, run_source_capture};
+use charcoal_runtime::{check_source, run_module_stdin, run_source_capture, run_source_stdin};
 use charcoal_syntax::Diagnostic;
 use clap::{Parser, Subcommand};
 
@@ -253,7 +253,7 @@ fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
             Ok(module) => module,
             Err(diagnostics) => return report(&diagnostics, None, &name, json),
         };
-        return match run_module_capture(module) {
+        return match run_module_stdin(module) {
             Ok(result) => {
                 print!("{}", result.output);
                 0
@@ -286,7 +286,7 @@ fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
             }
         };
     }
-    match run_source_capture(&source, &name) {
+    match run_source_stdin(&source, &name) {
         Ok(result) => {
             print!("{}", result.output);
             0

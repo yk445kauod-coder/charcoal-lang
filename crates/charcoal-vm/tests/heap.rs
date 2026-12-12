@@ -26,3 +26,40 @@ fn keeps_reachable_objects() {
     assert_eq!(heap.collect(&[Value::Obj(id)]), 0);
     assert!(heap.is_alive(id));
 }
+
+#[test]
+fn collects_dict_class_instance_and_future_cycles() {
+    use charcoal_vm::value::{ClassValue, FutureValue, InstanceValue};
+
+    let mut heap = Heap::new();
+    let key = heap.alloc(Object::Str("self".into()));
+    let dict = heap.alloc(Object::Dict(vec![(Value::Obj(key), Value::Null)]));
+    if let Object::Dict(entries) = heap.get_mut(dict) {
+        entries[0].1 = Value::Obj(dict);
+    }
+    let class = heap.alloc(Object::Class(ClassValue {
+        name: "A".into(),
+        base: None,
+        methods: vec![],
+    }));
+    if let Object::Class(value) = heap.get_mut(class) {
+        value.base = Some(class);
+    }
+    let instance = heap.alloc(Object::Instance(InstanceValue {
+        class,
+        fields: vec![],
+    }));
+    if let Object::Instance(value) = heap.get_mut(instance) {
+        value.fields.push(("self".into(), Value::Obj(instance)));
+    }
+    let future = heap.alloc(Object::Future(FutureValue { value: Value::Null }));
+    if let Object::Future(value) = heap.get_mut(future) {
+        value.value = Value::Obj(future);
+    }
+
+    assert_eq!(heap.collect(&[]), 5);
+    assert!(!heap.is_alive(dict));
+    assert!(!heap.is_alive(class));
+    assert!(!heap.is_alive(instance));
+    assert!(!heap.is_alive(future));
+}

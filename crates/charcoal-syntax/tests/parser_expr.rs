@@ -48,3 +48,21 @@ fn parses_list_and_dict_literals() {
     let out = parse(lex("show [1, 2, {\"a\": 3}]\n", 0).tokens, 0);
     assert!(out.diagnostics.is_empty());
 }
+
+#[test]
+fn parses_multiline_lists_and_dicts() {
+    let out = parse(
+        lex("x = [\n  1,\n  2\n]\nd = {\n  \"a\": 1\n}\n", 0).tokens,
+        0,
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
+#[test]
+fn parses_multiline_calls_and_parentheses() {
+    let out = parse(
+        lex("show add(\n  1,\n  2\n)\nshow (\n  1 +\n  2\n)\n", 0).tokens,
+        0,
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
