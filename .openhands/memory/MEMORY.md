@@ -73,3 +73,19 @@
   `a`/`r`/`t` via `charcoal_pkg::plugins` helpers.
 - TUI actions are pty-tested: package install updated `charcoal.toml` + `packages/<name>.coal`;
   plugin add/toggle/remove updated `[[plugins]]` and deleted `plugins/<name>.coal`.
+
+## TUI preview + async basics (2026-12-12)
+- **Preview assets:** `preview/index.html` is a static interactive gallery of four real 140×40
+  TUI captures (`repl`, `packages`, `frameworks`, `plugins`) plus `preview/*.png` screenshots.
+  Captured with tmux `capture-pane -p -e`, converted from SGR to HTML spans, screenshotted with
+  headless Chromium. Serve with `python3 -m http.server 12000 --directory preview`; public
+  work-host root maps to it. Query `?tab=packages` opens a specific capture.
+- **Sidebar fix:** the TUI sidebar still said `:packages installed packages`; it now lists
+  `:packages`, `:frameworks`, `:plugins` as catalogs.
+- **Async is eager in M1:** `async func` compiles to `MakeAsyncFunction`; calling it runs the
+  body immediately and wraps the result in `Object::Future`; `await` compiles to `Op::Await`
+  and unwraps a future (identity for non-futures). Async methods work; constructors pass
+  `is_async=false` so `init` still returns the instance. `Future` is GC-traced and serialized.
+- **Next real step:** replace eager futures with the cooperative scheduler; `await` should yield,
+  not just unwrap. Keep syntax stable.
+- Test suite is now **101 passed, 0 failed**; clippy still only the 2 `charcoal-std` range warnings.
