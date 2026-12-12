@@ -192,6 +192,20 @@ enum PkgCommand {
     Update,
     /// Verify installed package files against charcoal.lock.
     Verify,
+    /// Sign an installed package file with an Ed25519 private key.
+    Sign {
+        name: String,
+        #[arg(long)]
+        key: PathBuf,
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Trust an Ed25519 public key for package verification.
+    Trust { key: PathBuf },
+    /// Remove a trusted Ed25519 public key.
+    Untrust { key: PathBuf },
+    /// List trusted package-signing keys.
+    Keys,
 }
 
 #[derive(Subcommand)]
@@ -678,16 +692,116 @@ fn package_command(command: PkgCommand) -> i32 {
             }
         },
         PkgCommand::Verify => match manager.verify_lock() {
-            Ok(verified) => {
-                println!("verified {} packages", verified.len());
-                0
-            }
+            Ok(verified) => match verify_package_signatures(&manager) {
+                Ok(signed) => {
+                    println!("verified {} packages ({signed} signed)", verified.len());
+                    0
+                }
+                Err(error) => {
+                    eprintln!("charcoal: {error}");
+                    1
+                }
+            },
             Err(error) => {
                 eprintln!("charcoal: {error}");
                 1
             }
         },
+        PkgCommand::Sign { name, key, output } => {
+            if !manager.installed().contains_key(&name) {
+                eprintln!("charcoal: package '{name}' is not installed");
+                return 1;
+            }
+            let path = manager.root().join("packages").join(format!("{name}.coal"));
+            match sign::sign(&path, &key, output.as_deref()) {
+                Ok(()) => 0,
+                Err(error) => {
+                    eprintln!("charcoal: {error}");
+                    1
+                }
+            }
+        }
+        PkgCommand::Trust { key } => {
+            let public = match sign::read_public_key(&key) {
+                Ok(public) => public,
+                Err(error) => {
+                    eprintln!("charcoal: {error}");
+                    return 1;
+                }
+            };
+            let mut manifest = manager.manifest().clone();
+            if !manifest.trusted_keys.contains(&public) {
+                manifest.trusted_keys.push(public.clone());
+            }
+            match manifest.save(manager.root()) {
+                Ok(()) => {
+                    println!("trusted {public}");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("charcoal: {error}");
+                    1
+                }
+            }
+        }
+        PkgCommand::Untrust { key } => {
+            let public = match sign::read_public_key(&key) {
+                Ok(public) => public,
+                Err(error) => {
+                    eprintln!("charcoal: {error}");
+                    return 1;
+                }
+            };
+            let mut manifest = manager.manifest().clone();
+            let before = manifest.trusted_keys.len();
+            manifest.trusted_keys.retain(|item| item != &public);
+            if manifest.trusted_keys.len() == before {
+                println!("{public} was not trusted");
+                return 0;
+            }
+            match manifest.save(manager.root()) {
+                Ok(()) => {
+                    println!("untrusted {public}");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("charcoal: {error}");
+                    1
+                }
+            }
+        }
+        PkgCommand::Keys => {
+            if manager.manifest().trusted_keys.is_empty() {
+                println!("no trusted keys");
+            } else {
+                for key in &manager.manifest().trusted_keys {
+                    println!("{key}");
+                }
+            }
+            0
+        }
     }
+}
+
+fn verify_package_signatures(manager: &PackageManager) -> Result<usize, String> {
+    let keys = &manager.manifest().trusted_keys;
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    let mut signed = 0;
+    for name in manager.manifest().dependencies.keys() {
+        let path = manager.root().join("packages").join(format!("{name}.coal"));
+        let signature = sign::default_signature_path(&path);
+        if !signature.is_file() {
+            return Err(format!(
+                "package '{name}' has no signature; run `charcoal pkg sign {name} --key <private-key>`"
+            ));
+        }
+        sign::verify_with_keys(&path, &signature, keys)
+            .map_err(|error| format!("package '{name}': {error}"))?;
+        signed += 1;
+    }
+    Ok(signed)
 }
 
 fn framework_command(command: FrameworkCommand) -> i32 {
@@ -1033,11 +1147,24 @@ fn doctor(path: Option<PathBuf>, json: bool) -> i32 {
     if lock.is_file() {
         match PackageManager::open(&root) {
             Ok(manager) => match manager.verify_lock() {
-                Ok(verified) => checks.push((
-                    "lockfile",
-                    "ok",
-                    format!("{} package(s) verified", verified.len()),
-                )),
+                Ok(verified) => {
+                    checks.push((
+                        "lockfile",
+                        "ok",
+                        format!("{} package(s) verified", verified.len()),
+                    ));
+                    match verify_package_signatures(&manager) {
+                        Ok(signed) if signed > 0 => {
+                            checks.push(("signatures", "ok", format!("{signed} package(s) signed")))
+                        }
+                        Ok(_) => checks.push((
+                            "signatures",
+                            "warn",
+                            "no trusted keys; package signatures are not enforced".into(),
+                        )),
+                        Err(error) => checks.push(("signatures", "error", error)),
+                    }
+                }
                 Err(error) => checks.push(("lockfile", "error", error.to_string())),
             },
             Err(error) => checks.push(("lockfile", "error", error.to_string())),

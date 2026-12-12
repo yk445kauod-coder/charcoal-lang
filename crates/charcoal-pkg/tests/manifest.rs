@@ -25,3 +25,9 @@ fn finds_root_from_nested_directory() {
         Some(root.to_path_buf())
     );
 }
+
+#[test]
+fn rejects_invalid_trusted_keys() {
+    let text = "name = \"demo\"\ntrusted_keys = [\"abc\"]\n";
+    assert!(charcoal_pkg::Manifest::parse(text).is_err());
+}

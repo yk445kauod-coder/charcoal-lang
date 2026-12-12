@@ -53,7 +53,7 @@ pub fn sign(file: &Path, key: &Path, output: Option<&Path>) -> Result<(), String
     });
     let output = output
         .map(Path::to_path_buf)
-        .unwrap_or_else(|| signature_path(file));
+        .unwrap_or_else(|| default_signature_path(file));
     fs::write(&output, format!("{payload}\n"))
         .map_err(|error| format!("{}: {error}", output.display()))?;
     println!("signed {} -> {}", file.display(), output.display());
@@ -65,11 +65,58 @@ pub fn verify(
     signature: Option<&Path>,
     public_key: Option<&Path>,
 ) -> Result<(), String> {
-    let bytes = fs::read(file).map_err(|error| format!("{}: {error}", file.display()))?;
     let signature_path = signature
         .map(Path::to_path_buf)
-        .unwrap_or_else(|| signature_path(file));
-    let text = fs::read_to_string(&signature_path)
+        .unwrap_or_else(|| default_signature_path(file));
+    let trusted = match public_key {
+        Some(path) => vec![
+            hex_decode(&read_public_key(path)?)
+                .ok_or_else(|| "invalid trusted public key".to_string())?,
+        ],
+        None => Vec::new(),
+    };
+    let checksum = verify_core(file, &signature_path, &trusted)?;
+    println!("verified {} (blake3 {checksum})", file.display());
+    Ok(())
+}
+
+/// Verify a signature against a manifest key ring. Returns the BLAKE3 checksum.
+pub fn verify_with_keys(file: &Path, signature: &Path, keys: &[String]) -> Result<String, String> {
+    if keys.is_empty() {
+        return Err("no trusted public keys configured".into());
+    }
+    let trusted: Vec<Vec<u8>> = keys
+        .iter()
+        .map(|key| {
+            hex_decode(key)
+                .filter(|bytes| bytes.len() == 32)
+                .ok_or_else(|| format!("invalid trusted public key '{key}'"))
+        })
+        .collect::<Result<_, _>>()?;
+    verify_core(file, signature, &trusted)
+}
+
+pub fn read_public_key(path: &Path) -> Result<String, String> {
+    let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let text = text.trim();
+    let valid = text.len() == 64
+        && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && hex_decode(text).is_some_and(|bytes| bytes.len() == 32);
+    if !valid {
+        return Err(format!("{}: invalid hex public key", path.display()));
+    }
+    Ok(text.to_ascii_lowercase())
+}
+
+pub fn default_signature_path(file: &Path) -> PathBuf {
+    let mut path = file.as_os_str().to_os_string();
+    path.push(".sig");
+    PathBuf::from(path)
+}
+
+fn verify_core(file: &Path, signature_path: &Path, trusted: &[Vec<u8>]) -> Result<String, String> {
+    let bytes = fs::read(file).map_err(|error| format!("{}: {error}", file.display()))?;
+    let text = fs::read_to_string(signature_path)
         .map_err(|error| format!("{}: {error}", signature_path.display()))?;
     let payload: Value = serde_json::from_str(&text)
         .map_err(|error| format!("{}: {error}", signature_path.display()))?;
@@ -80,14 +127,8 @@ pub fn verify(
         .as_str()
         .and_then(hex_decode)
         .ok_or_else(|| "signature has no valid public key".to_string())?;
-    if let Some(public_key) = public_key {
-        let expected = fs::read_to_string(public_key)
-            .map_err(|error| format!("{}: {error}", public_key.display()))?;
-        let expected = hex_decode(expected.trim())
-            .ok_or_else(|| format!("{}: invalid hex public key", public_key.display()))?;
-        if expected != embedded {
-            return Err("signature public key does not match the trusted key".into());
-        }
+    if !trusted.is_empty() && !trusted.iter().any(|key| key == &embedded) {
+        return Err("signature public key is not trusted".into());
     }
     let signature = payload["signature"]
         .as_str()
@@ -100,14 +141,7 @@ pub fn verify(
     if payload["blake3"].as_str() != Some(checksum.as_str()) {
         return Err("BLAKE3 checksum does not match the file".into());
     }
-    println!("verified {} (blake3 {checksum})", file.display());
-    Ok(())
-}
-
-fn signature_path(file: &Path) -> PathBuf {
-    let mut path = file.as_os_str().to_os_string();
-    path.push(".sig");
-    PathBuf::from(path)
+    Ok(checksum)
 }
 
 fn hex(bytes: &[u8]) -> String {

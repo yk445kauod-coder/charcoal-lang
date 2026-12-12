@@ -619,3 +619,122 @@ fn package_inspection_supports_json() {
     assert_eq!(results["query"], "text");
     assert!(!results["packages"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn package_signatures_are_verified_against_trusted_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"demo\"\nversion = \"0.1.0\"\nentry = \"main.coal\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("main.coal"), "show 1\n").unwrap();
+    let keys = dir.path().join("keys-a");
+    let other_keys = dir.path().join("keys-b");
+
+    let mut install = Command::cargo_bin("charcoal").unwrap();
+    install
+        .current_dir(dir.path())
+        .args(["pkg", "install", "text_basic"])
+        .assert()
+        .success();
+    for out in [&keys, &other_keys] {
+        let mut keygen = Command::cargo_bin("charcoal").unwrap();
+        keygen
+            .args(["keygen", "--out", out.to_str().unwrap()])
+            .assert()
+            .success();
+    }
+
+    let mut trust = Command::cargo_bin("charcoal").unwrap();
+    trust
+        .current_dir(dir.path())
+        .args([
+            "pkg",
+            "trust",
+            keys.join("charcoal-signing.pub").to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let mut unsigned = Command::cargo_bin("charcoal").unwrap();
+    unsigned
+        .current_dir(dir.path())
+        .args(["pkg", "verify"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("has no signature"));
+
+    let mut sign = Command::cargo_bin("charcoal").unwrap();
+    sign.current_dir(dir.path())
+        .args([
+            "pkg",
+            "sign",
+            "text_basic",
+            "--key",
+            keys.join("charcoal-signing.key").to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    assert!(dir.path().join("packages/text_basic.coal.sig").is_file());
+
+    let mut verify = Command::cargo_bin("charcoal").unwrap();
+    verify
+        .current_dir(dir.path())
+        .args(["pkg", "verify"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("(1 signed)"));
+
+    let mut doctor = Command::cargo_bin("charcoal").unwrap();
+    let output = doctor
+        .current_dir(dir.path())
+        .args(["doctor", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        report["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|check| { check["name"] == "signatures" && check["status"] == "ok" })
+    );
+
+    let mut untrust = Command::cargo_bin("charcoal").unwrap();
+    untrust
+        .current_dir(dir.path())
+        .args([
+            "pkg",
+            "untrust",
+            keys.join("charcoal-signing.pub").to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let mut untrusted = Command::cargo_bin("charcoal").unwrap();
+    untrusted
+        .current_dir(dir.path())
+        .args(["pkg", "verify"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("(0 signed)"));
+
+    let mut trust_other = Command::cargo_bin("charcoal").unwrap();
+    trust_other
+        .current_dir(dir.path())
+        .args([
+            "pkg",
+            "trust",
+            other_keys.join("charcoal-signing.pub").to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let mut wrong_key = Command::cargo_bin("charcoal").unwrap();
+    wrong_key
+        .current_dir(dir.path())
+        .args(["pkg", "verify"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("not trusted"));
+}

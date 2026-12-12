@@ -109,6 +109,24 @@ tampering or accidental drift; it does not prove who published a package.
 Use `charcoal sign` / `charcoal verify` for detached Ed25519 signatures over
 package or release bytes.
 
+### Package signatures and the key ring
+
+`charcoal.toml` may contain a `trusted_keys` list of 32-byte Ed25519 public keys
+(64 hex characters). When the list is non-empty, `pkg verify` requires a valid
+`packages/<name>.coal.sig` for every dependency; a missing, untrusted or
+tampered signature fails verification. With no trusted keys, signatures are
+ignored for backwards compatibility.
+
+```bash
+charcoal keygen --out .keys
+charcoal pkg sign text_basic --key .keys/charcoal-signing.key
+charcoal pkg trust .keys/charcoal-signing.pub
+charcoal pkg verify
+```
+
+`pkg untrust` removes a key; `pkg keys` lists the key ring. Signatures cover the
+exact package bytes and also record a BLAKE3 checksum.
+
 ### Path containment
 
 `packages/`, each package file and each lockfile entry are constrained to the

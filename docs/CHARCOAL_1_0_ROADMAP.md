@@ -51,9 +51,9 @@ every untrusted input boundary; package installation is deterministic.
 - [x] Add benchmark suite and regression tracking for arithmetic, loops, calls,
       recursion, strings, collections, object creation and module loading
       (`scripts/bench.py`).
-- [~] Package integrity: lockfile checksums use BLAKE3 and release/package
-      files can be signed and verified with Ed25519. A registry key ring and
-      automatic signature verification on install remain future work.
+- [x] Package integrity: lockfile checksums use BLAKE3; package and release
+      files can be signed with Ed25519; `pkg verify` enforces signatures when
+      `trusted_keys` is configured.
 - [x] Add dependency conflict detection and deterministic resolution rules
       (exact catalog versions; unsafe names rejected; atomic lock updates).
 - [x] Manifest entry traversal and symlinked package installation are tested.
@@ -108,9 +108,9 @@ release on Windows, Linux and macOS, and can publish/consume packages.
       versions are validated as SemVer (`docs/VERSIONING.md`).
 - [~] Define a package registry protocol, publishing flow and namespace rules.
       `docs/PACKAGE_REGISTRY.md` documents the index, checksums, namespaces and
-      signing policy. Install now rejects top-level export collisions and the
-      catalog is tested for duplicates; a remote downloader and a trusted key
-      ring remain.
+      signing policy. Install rejects top-level export collisions, the catalog
+      is tested for duplicates, and `pkg verify` enforces a manifest key ring;
+      a remote downloader remains.
 - [x] Add release automation that produces artifacts from a tag
       (`.github/workflows/release.yml`; first tagged run pending).
 

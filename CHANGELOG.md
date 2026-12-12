@@ -122,6 +122,8 @@ versions.
 - The language server offers a `source.fixAll` formatting code action.
 - Added `charcoal doctor [--json]` for project and installation diagnostics.
 - `charcoal pkg list/search/info` accept `--json` for tooling and Studio.
+- Added package signing and a trusted key ring: `pkg sign`, `pkg trust`,
+  `pkg untrust`, `pkg keys`, and signature enforcement in `pkg verify`/`doctor`.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

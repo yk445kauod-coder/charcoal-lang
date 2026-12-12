@@ -33,6 +33,9 @@ pub struct Manifest {
     pub framework: Option<FrameworkSpec>,
     #[serde(default)]
     pub plugins: Vec<PluginSpec>,
+    /// Ed25519 public keys (32-byte hex) trusted for package signatures.
+    #[serde(default)]
+    pub trusted_keys: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +67,7 @@ impl Manifest {
             dependencies: BTreeMap::new(),
             framework: None,
             plugins: Vec::new(),
+            trusted_keys: Vec::new(),
         }
     }
 
@@ -152,6 +156,13 @@ impl Manifest {
                 )));
             }
         }
+        for key in &self.trusted_keys {
+            if !is_public_key_hex(key) {
+                return Err(ManifestError::Invalid(format!(
+                    "trusted key '{key}' must be 64 hex characters"
+                )));
+            }
+        }
         for plugin in &self.plugins {
             if !safe_name(&plugin.name) {
                 return Err(ManifestError::Invalid(format!(
@@ -205,6 +216,10 @@ pub fn exports(source: &str) -> std::collections::BTreeSet<String> {
             _ => None,
         })
         .collect()
+}
+
+fn is_public_key_hex(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 pub fn find_root(start: &Path) -> Option<PathBuf> {
