@@ -54,3 +54,12 @@
   `cargo build -p charcoal-ide` or the binary has no UI. `charcoal studio --project ...`
   launches the sibling `charcoal-ide` binary; `scripts/package-studio.sh` builds the archive.
 - **Never add `ide/dist` or `dist/` to git** (15MB/44MB artifacts); both are gitignored.
+
+## Terminal UI (2026-12-12)
+- `crates/charcoal-cli/src/tui.rs` is a ratatui/crossterm full-screen REPL: syntax
+  highlighting, history, scrollable output, project/package sidebar, F1 help overlay, `:project`,
+  `:packages`, `:load`, `:clear`, `:quit`.
+- `charcoal` with no args, `charcoal repl`, or `charcoal tui` opens it; `--plain` keeps the
+  line REPL, and non-TTY stdin/stdout falls back automatically.
+- Enter submits unless the buffer has an open `{` or ends with `:`; Ctrl+J always inserts a newline.
+- TUI tests use `ratatui::backend::TestBackend`; a pty smoke test verified `show 7 * 6` renders `42`.
