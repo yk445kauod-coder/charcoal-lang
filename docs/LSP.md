@@ -26,11 +26,13 @@ synchronization.
 - **Semantic tokens** classify keywords, declared function/class/property names,
   variables, builtins, strings, numbers and operators. Lengths use UTF-16 code
   units, as required by LSP.
+- **Code actions** offer `source.fixAll` formatting for dirty documents, using
+  the same full-document edit as `textDocument/formatting`.
 - UTF-16 positions, including Arabic and other non-ASCII text.
 
 Imports that escape the project root (`..`, absolute paths) are ignored, and
 import resolution is capped at 16 levels with cycle detection. Not implemented
-yet: code actions.
+yet: import organization and diagnostic quick fixes.
 
 ## Neovim
 
@@ -75,8 +77,8 @@ With the LSP package installed, add to `LSP.sublime-settings`:
 ## Protocol notes
 
 - `initialize` advertises `textDocumentSync: 1` (full), completion,
-  definition, hover, references, rename, document formatting and semantic
-  tokens.
+  definition, hover, references, rename, document formatting, semantic tokens
+  and code actions.
 - Messages are framed with `Content-Length`; the server rejects frames larger
   than 16 MiB.
 - `shutdown` then `exit` terminates the process with status `0`.

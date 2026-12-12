@@ -119,6 +119,7 @@ versions.
 - `charcoal test` accepts `--filter` and `--json` for CI-friendly test runs.
 - The language server now publishes semantic tokens for keywords, names,
   literals and operators, with UTF-16 lengths.
+- The language server offers a `source.fixAll` formatting code action.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

@@ -223,6 +223,7 @@ impl Server {
                         "referencesProvider": true,
                         "renameProvider": true,
                         "documentFormattingProvider": true,
+                        "codeActionProvider": true,
                         "semanticTokensProvider": {
                             "legend": {
                                 "tokenTypes": ["keyword", "function", "class", "property", "variable", "string", "number", "operator"],
@@ -304,6 +305,10 @@ impl Server {
             }
             "textDocument/semanticTokens/full" => {
                 let result = self.semantic_tokens(&params);
+                respond(id, result)
+            }
+            "textDocument/codeAction" => {
+                let result = self.code_actions(&params);
                 respond(id, result)
             }
             _ => match id {
@@ -487,21 +492,41 @@ impl Server {
         let Some(uri) = pointer_str(params, "/textDocument/uri") else {
             return json!([]);
         };
-        let Some(text) = self.documents.get(uri) else {
-            return json!([]);
-        };
+        self.format_edit(uri)
+            .map(|edit| json!([edit]))
+            .unwrap_or_else(|| json!([]))
+    }
+
+    fn format_edit(&self, uri: &str) -> Option<Value> {
+        let text = self.documents.get(uri)?;
         let formatted = charcoal_syntax::format_source(text);
         if formatted == *text {
-            return json!([]);
+            return None;
         }
         let line = text.matches('\n').count() as u64;
         let character = text.rsplit('\n').next().unwrap_or_default().chars().count() as u64;
-        json!([{
+        Some(json!({
             "range": {
                 "start": { "line": 0, "character": 0 },
                 "end": { "line": line, "character": character }
             },
             "newText": formatted
+        }))
+    }
+
+    fn code_actions(&self, params: &Value) -> Value {
+        let Some(uri) = pointer_str(params, "/textDocument/uri") else {
+            return json!([]);
+        };
+        let Some(edit) = self.format_edit(uri) else {
+            return json!([]);
+        };
+        let mut changes = serde_json::Map::new();
+        changes.insert(uri.to_string(), json!([edit]));
+        json!([{
+            "title": "Format document",
+            "kind": "source.fixAll",
+            "edit": { "changes": changes }
         }])
     }
 
@@ -1191,6 +1216,7 @@ mod tests {
         assert_eq!(capabilities["referencesProvider"], true);
         assert_eq!(capabilities["renameProvider"], true);
         assert_eq!(capabilities["documentFormattingProvider"], true);
+        assert_eq!(capabilities["codeActionProvider"], true);
         assert_eq!(
             capabilities["semanticTokensProvider"]["legend"]["tokenTypes"][0],
             "keyword"
@@ -1335,6 +1361,46 @@ mod tests {
         assert_eq!(data[3], 0);
         assert_eq!(data[7], 4);
         assert_eq!(data[8], 5);
+    }
+
+    #[test]
+    fn code_actions_offer_formatting_for_dirty_documents() {
+        let mut server = Server::new();
+        open(&mut server, "show 1  \r\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 17,
+            "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                "context": { "diagnostics": [] }
+            }
+        }));
+        let actions = response[0]["result"].as_array().unwrap();
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0]["kind"], "source.fixAll");
+        assert_eq!(
+            actions[0]["edit"]["changes"]["file:///test.coal"][0]["newText"],
+            "show 1\n"
+        );
+    }
+
+    #[test]
+    fn code_actions_are_empty_for_clean_documents() {
+        let mut server = Server::new();
+        open(&mut server, "show 1\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 18,
+            "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                "context": { "diagnostics": [] }
+            }
+        }));
+        assert_eq!(response[0]["result"].as_array().unwrap().len(), 0);
     }
 
     #[test]
