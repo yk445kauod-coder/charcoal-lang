@@ -66,6 +66,13 @@ Install with checksum verification:
 bash scripts/install.sh --version 1.0.0
 ```
 
+For the private repository, set `GH_TOKEN` (or `GITHUB_TOKEN`) so the installer
+can download release assets through the GitHub API:
+
+```bash
+GH_TOKEN=... bash scripts/install.sh --version 1.0.0
+```
+
 ## Signing
 
 Generate the release key once:

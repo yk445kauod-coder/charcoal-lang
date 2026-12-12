@@ -21,6 +21,15 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and 
 - CharCoal Studio: Monaco editor, file tree, run/check, problems, packages, AI assistant
 - 31 conformance cases, bilingual diagnostics and fuzz targets
 
+## Install a release
+
+```bash
+bash scripts/install.sh --version 1.0.0
+```
+
+For the private repository, authenticate first with `GH_TOKEN` (or
+`GITHUB_TOKEN`); the installer then downloads assets through the GitHub API.
+
 ## Quick start
 
 ```bash
@@ -88,16 +97,21 @@ REPL.
 
 ## Engineering status
 
-CharCoal is **not 1.0 yet**. The current audit, release gate and language
-specification are in:
+CharCoal **1.0.0** is tagged and released. Prebuilt Studio archives for Linux,
+Windows, macOS Intel and macOS Apple Silicon are on the
+[releases page](https://github.com/yk445kauod-coder/charcoal-v3/releases/tag/v1.0.0).
 
+The audit, release gate and language specification are in:
+
+- `docs/RELEASE_1_0.md` — 1.0 engineering report and release evidence
 - `docs/CHARCOAL_1_0_AUDIT.md` — evidence-based feature status and fixed defects
 - `docs/CHARCOAL_1_0_ROADMAP.md` — P0–P3 plan and 1.0 acceptance gate
 - `docs/LANGUAGE_SPECIFICATION.md` — normative behavior, including limitations
 - `spec/` — grammar, bytecode, diagnostics and decision records
 
-The workspace currently passes `cargo fmt`, clippy with `-D warnings`,
-`cargo test --workspace` (165 tests) and `scripts/m1a-acceptance.sh`.
+The workspace passes `cargo fmt`, clippy with `-D warnings`,
+`cargo test --workspace` (230 tests), `scripts/m1a-acceptance.sh` and
+`scripts/bench.py --check`.
 
 A static, interactive preview of the four tabs with real terminal captures is in
 `preview/index.html`; the PNG captures are `preview/repl.png`, `preview/packages.png`,
@@ -145,6 +159,9 @@ charcoal pkg install text_basic
 charcoal pkg remove text_basic
 charcoal pkg update
 charcoal pkg verify
+
+# Install a package from a remote registry (BLAKE3-verified)
+charcoal pkg install my_pkg --registry https://example.com/index.json --version 1.0.0
 ```
 
 `charcoal pkg install` writes `packages/<name>.coal`, adds a `[dependencies]` entry, and
@@ -153,7 +170,8 @@ regenerates `charcoal.lock` with a version and BLAKE3 checksum for every depende
 stale lockfile.
 The catalog covers text, lists, math, statistics, algorithms, data, validation, encoding,
 time, web, AI, robotics, games, finance, geometry, matrices, probability, IO, crypto and
-system helpers.
+system helpers. Remote registries are also supported: an `index.json` points at package
+archives, and every download is size-limited and checked against its BLAKE3 checksum.
 
 ## Frameworks
 

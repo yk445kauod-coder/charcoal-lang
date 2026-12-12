@@ -38,9 +38,18 @@ esac
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+AUTH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+api_curl() {
+  if [[ -n "$AUTH_TOKEN" ]]; then
+    curl -H "Authorization: Bearer $AUTH_TOKEN" "$@"
+  else
+    curl "$@"
+  fi
+}
+
 if [[ -z "$ARCHIVE" ]]; then
   if [[ -z "$VERSION" ]]; then
-    LATEST="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
+    LATEST="$(api_curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
       | sed -n 's/.*"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -1)"
     if [[ -z "$LATEST" ]]; then
       echo "cannot determine the latest release; pass --version" >&2
@@ -51,8 +60,13 @@ if [[ -z "$ARCHIVE" ]]; then
   ASSET="charcoal-studio-$VERSION-$TARGET.tar.gz"
   BASE="https://github.com/$REPO/releases/download/v$VERSION"
   echo "Downloading $ASSET"
-  curl -fL --retry 3 -o "$TMP/$ASSET" "$BASE/$ASSET"
-  curl -fL --retry 3 -o "$TMP/$ASSET.sha256" "$BASE/$ASSET.sha256"
+  if [[ -n "$AUTH_TOKEN" ]] && command -v gh >/dev/null 2>&1; then
+    GH_TOKEN="$AUTH_TOKEN" gh release download "v$VERSION" --repo "$REPO" \
+      --pattern "$ASSET*" --dir "$TMP" --clobber
+  else
+    curl -fL --retry 3 -o "$TMP/$ASSET" "$BASE/$ASSET"
+    curl -fL --retry 3 -o "$TMP/$ASSET.sha256" "$BASE/$ASSET.sha256"
+  fi
   ARCHIVE="$TMP/$ASSET"
 else
   ARCHIVE="$(cd "$(dirname "$ARCHIVE")" && pwd)/$(basename "$ARCHIVE")"
