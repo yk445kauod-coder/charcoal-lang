@@ -16,7 +16,8 @@
 - Runtime diagnostics: CHC003 unknown name, CHC301 arithmetic/overflow/fuel, CHC302 type/arity, CHC303 call depth, CHC304 index/key, CHC305 invalid regex. All runtime errors carry English + Arabic text.
 - CLI diagnostics are Rust-style code frames (`error[CODE]`, `--> file:line:col`, source line + caret, Arabic line, hint/stack). `Diagnostic` now has `line: Option<u32>`; runtime errors map the VM line back to a source span via `compile_with_source`. Runtime diagnostics include `stack: main -> fn` and work in bundles as `--> <bundle>:line` (no column). Exit codes: 0 success, 1 user error, 2 tool failure.
 
-- GitHub: private repo `yk445kauod-coder/charcoal` at https://github.com/yk445kauod-coder/charcoal (created 2026-12-11). Remote `origin` is clean, no token stored.
+- GitHub: private repo `yk445kauod-coder/charcoal` at https://github.com/yk445kauod-coder/charcoal (created 2026-12-11); kept as remote `charcoal-old`.
+- **Primary repo:** private `yk445kauod-coder/charcoal-v3` at https://github.com/yk445kauod-coder/charcoal-v3 (created 2026-12-12). `origin` points here. Token is in `~/.charcoal-github-token` (0600, outside the repo); never commit it.
 
 ## CharCoal Studio + modules (2026-12-11)
 - **`use name` modules are engine-level.** `Project::expand_source` replaces leading `use`
@@ -63,3 +64,12 @@
   line REPL, and non-TTY stdin/stdout falls back automatically.
 - Enter submits unless the buffer has an open `{` or ends with `:`; Ctrl+J always inserts a newline.
 - TUI tests use `ratatui::backend::TestBackend`; a pty smoke test verified `show 7 * 6` renders `42`.
+
+## TUI tabs (2026-12-12)
+- Four tabs: REPL, Packages, Frameworks, Plugins. `F2/F3` cycle; `Ctrl+1..4` jump;
+  `Ctrl+R/P/F/G` direct; `Tab/Shift+Tab` outside the REPL; `Esc` returns to the REPL.
+- Packages tab filters the 106-package catalog with `/`, installs with `i`/Enter and removes
+  with `r`. Frameworks tab is read-only metadata. Plugins tab adds/removes/toggles with
+  `a`/`r`/`t` via `charcoal_pkg::plugins` helpers.
+- TUI actions are pty-tested: package install updated `charcoal.toml` + `packages/<name>.coal`;
+  plugin add/toggle/remove updated `[[plugins]]` and deleted `plugins/<name>.coal`.
