@@ -7,8 +7,9 @@ synchronization.
 ## Capabilities
 
 - **Diagnostics** on open and change, produced by the real compiler pipeline
-  (lexer, parser, resolver, bytecode verifier). Messages include the English
-  and Arabic text and the `CHC` code.
+  (lexer, parser, resolver, bytecode verifier) plus style checks CHC900–CHC903.
+  Compiler messages include the English and Arabic text and the `CHC` code;
+  style diagnostics are warnings.
 - **Completion** for keywords, core built-ins and identifiers already present
   in the document. The current word prefix filters the list.
 - **Go to definition** for functions, classes, properties, `set`/`let`
@@ -26,14 +27,15 @@ synchronization.
 - **Semantic tokens** classify keywords, declared function/class/property names,
   variables, builtins, strings, numbers and operators. Lengths use UTF-16 code
   units, as required by LSP.
-- **Code actions** offer `source.fixAll` formatting for dirty documents and
+- **Code actions** offer `source.fixAll` formatting for dirty documents,
   `source.organizeImports` for a leading block of `use` lines (sorted and
-  deduplicated). Both return full-document edits.
+  deduplicated), and a `quickfix` for fixable style diagnostics. All return
+  full-document edits.
 - UTF-16 positions, including Arabic and other non-ASCII text.
 
 Imports that escape the project root (`..`, absolute paths) are ignored, and
 import resolution is capped at 16 levels with cycle detection. Not implemented
-yet: diagnostic quick fixes.
+yet: semantic quick fixes beyond style formatting.
 
 ## Neovim
 

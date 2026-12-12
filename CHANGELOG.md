@@ -128,6 +128,8 @@ versions.
   blocks.
 - `charcoal pkg verify --json` reports package and signature counts for CI.
 - `charcoal lint --fix` applies whitespace-only formatting before reporting.
+- The language server publishes style warnings (CHC900–CHC903) and offers a
+  quick fix for fixable style diagnostics.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

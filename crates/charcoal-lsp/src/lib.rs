@@ -532,6 +532,22 @@ impl Server {
                 edit,
             ));
         }
+        let style_warning = params
+            .pointer("/context/diagnostics")
+            .and_then(Value::as_array)
+            .is_some_and(|items| {
+                items.iter().any(|item| {
+                    matches!(
+                        item.get("code").and_then(Value::as_str),
+                        Some("CHC900" | "CHC901" | "CHC902")
+                    )
+                })
+            });
+        if style_warning {
+            if let Some(edit) = self.format_edit(uri) {
+                actions.push(code_action(uri, "Fix style issues", "quickfix", edit));
+            }
+        }
         json!(actions)
     }
 
@@ -865,29 +881,52 @@ fn error(id: Value, code: i64, message: &str) -> Vec<Value> {
 }
 
 fn diagnostics_notification(uri: &str, text: &str) -> Value {
-    let diagnostics = match charcoal_runtime::compile_source(text, "<lsp>") {
-        Ok(_) => Vec::new(),
-        Err(items) => items
-            .iter()
-            .map(|diagnostic| {
-                json!({
-                    "range": range_for_span(text, diagnostic.span.start as usize, diagnostic.span.end as usize),
-                    "severity": match diagnostic.severity {
-                        charcoal_syntax::Severity::Error => 1,
-                        charcoal_syntax::Severity::Warning => 2,
-                    },
-                    "code": diagnostic.code,
-                    "source": "charcoal",
-                    "message": format!("{}\n{}", diagnostic.message_en, diagnostic.message_ar)
-                })
+    let mut diagnostics = Vec::new();
+    if let Err(items) = charcoal_runtime::compile_source(text, "<lsp>") {
+        diagnostics.extend(items.iter().map(|diagnostic| {
+            json!({
+                "range": range_for_span(text, diagnostic.span.start as usize, diagnostic.span.end as usize),
+                "severity": match diagnostic.severity {
+                    charcoal_syntax::Severity::Error => 1,
+                    charcoal_syntax::Severity::Warning => 2,
+                },
+                "code": diagnostic.code,
+                "source": "charcoal",
+                "message": format!("{}\n{}", diagnostic.message_en, diagnostic.message_ar)
             })
-            .collect(),
-    };
+        }));
+    }
+    for issue in charcoal_syntax::lint_source(text) {
+        diagnostics.push(json!({
+            "range": lint_range(text, issue.line, issue.column),
+            "severity": 2,
+            "code": issue.code,
+            "source": "charcoal",
+            "message": issue.message
+        }));
+    }
     json!({
         "jsonrpc": "2.0",
         "method": "textDocument/publishDiagnostics",
         "params": { "uri": uri, "diagnostics": diagnostics }
     })
+}
+
+fn lint_range(text: &str, line: u32, column: u32) -> Value {
+    let start = position_to_offset(
+        text,
+        Position {
+            line: line.saturating_sub(1),
+            character: column.saturating_sub(1),
+        },
+    )
+    .unwrap_or(text.len());
+    let end = text[start..]
+        .chars()
+        .next()
+        .map(|ch| start + ch.len_utf8())
+        .unwrap_or(start);
+    range_for_span(text, start, end)
 }
 
 fn pointer_str<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
@@ -1458,6 +1497,36 @@ mod tests {
             }
         }));
         assert_eq!(response[0]["result"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn diagnostics_include_style_warnings() {
+        let mut server = Server::new();
+        let messages = open(&mut server, "show 1  \n");
+        let diagnostics = messages[0]["params"]["diagnostics"].as_array().unwrap();
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic["code"] == "CHC902" && diagnostic["severity"] == 2
+            })
+        );
+    }
+
+    #[test]
+    fn style_diagnostics_offer_a_quick_fix() {
+        let mut server = Server::new();
+        open(&mut server, "show 1  \n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 21,
+            "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                "context": { "diagnostics": [{ "code": "CHC902" }] }
+            }
+        }));
+        let actions = response[0]["result"].as_array().unwrap();
+        assert!(actions.iter().any(|action| action["kind"] == "quickfix"));
     }
 
     #[test]
