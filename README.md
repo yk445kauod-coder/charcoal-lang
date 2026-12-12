@@ -47,6 +47,35 @@ entry = "main.coal"
 Set `entry` to any relative path inside the project, for example
 `src/main.coal`.
 
+## Terminal UI
+
+Run `charcoal` with no arguments, or `charcoal repl` (alias `charcoal tui`), to open the
+full-screen terminal UI. It gives you a syntax-highlighted source pane, scrollable output,
+project/package status, history and command help.
+
+```bash
+charcoal
+charcoal repl
+charcoal tui
+charcoal repl --plain   # simple line-oriented REPL for scripts or minimal terminals
+```
+
+Inside the UI:
+
+| Key | Action |
+| --- | --- |
+| `Enter` | Run the current source |
+| `Ctrl+J` | Insert a newline (useful for multi-line functions) |
+| `Up` / `Down` | Walk through submitted history |
+| `PgUp` / `PgDn` | Scroll output |
+| `F1` | Toggle the help panel |
+| `Ctrl+L` | Clear output |
+| `Ctrl+C` | Quit (or clear the current input) |
+
+Commands start with `:`: `:help`, `:clear`, `:project`, `:packages`, `:load <file>` and
+`:quit`. If stdin/stdout is not a terminal, CharCoal automatically falls back to the plain
+REPL.
+
 
 
 ## Modules and packages

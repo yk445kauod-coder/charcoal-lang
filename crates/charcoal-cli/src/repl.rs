@@ -1,8 +1,18 @@
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 
 use charcoal_runtime::run_source_capture;
 
-pub fn start() {
+pub fn start(plain: bool) {
+    if !plain && io::stdin().is_terminal() && io::stdout().is_terminal() {
+        if crate::tui::run().is_ok() {
+            return;
+        }
+        eprintln!("charcoal: interactive UI unavailable, falling back to plain REPL");
+    }
+    start_plain();
+}
+
+fn start_plain() {
     let stdin = io::stdin();
     let mut buffer = String::new();
     let mut collecting = false;

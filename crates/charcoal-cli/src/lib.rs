@@ -4,6 +4,7 @@ pub mod build;
 pub mod bundle;
 pub mod diagnostics;
 pub mod repl;
+pub mod tui;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,7 +24,7 @@ use build::{BuildFormat, build_file};
 #[command(name = "charcoal", version, about = "CharCoal programming language")]
 struct Cli {
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
@@ -85,10 +86,14 @@ enum Command {
         no_open: bool,
     },
     /// Run every `.coal` file under `tests/`.
-    Test {
-        path: Option<PathBuf>,
+    Test { path: Option<PathBuf> },
+    /// Open the interactive terminal UI.
+    #[command(alias = "tui")]
+    Repl {
+        /// Use the simple line-oriented REPL instead of the full-screen UI.
+        #[arg(long)]
+        plain: bool,
     },
-    Repl,
 }
 
 #[derive(Subcommand)]
@@ -128,7 +133,10 @@ enum PluginCommand {
 }
 
 pub fn run_cli() -> i32 {
-    match Cli::parse().command {
+    match Cli::parse()
+        .command
+        .unwrap_or(Command::Repl { plain: false })
+    {
         Command::Run { file, json } => run_file(resolve_source(file), json),
         Command::Check { file, json } => check_file(resolve_source(file), json),
         Command::Build {
@@ -158,8 +166,8 @@ pub fn run_cli() -> i32 {
             no_open,
         } => launch_studio(project, port, no_open),
         Command::Test { path } => run_tests(path),
-        Command::Repl => {
-            repl::start();
+        Command::Repl { plain } => {
+            repl::start(plain);
             0
         }
     }
