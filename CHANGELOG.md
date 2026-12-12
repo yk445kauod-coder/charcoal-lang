@@ -93,8 +93,9 @@ versions.
   installation docs include an upgrade procedure.
 - Syntax highlighting for `.coal` files in VS Code, Neovim/Vim and Sublime
   Text under `editors/`.
-- `charcoal lsp` language server: compiler diagnostics, completion and go to
-  definition over stdio, including definitions in imported modules.
+- `charcoal lsp` language server: compiler diagnostics, completion, go to
+  definition, hover, references and rename over stdio, including imported
+  modules; references skip strings and comments.
 - Studio rejects cross-origin API requests by default and reports bind/serve
   failures instead of panicking; `CHARCOAL_IDE_CORS=1` restores permissive
   CORS for local frontend development.

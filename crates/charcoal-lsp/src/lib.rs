@@ -218,7 +218,10 @@ impl Server {
                     "capabilities": {
                         "textDocumentSync": 1,
                         "completionProvider": { "triggerCharacters": ["."] },
-                        "definitionProvider": true
+                        "definitionProvider": true,
+                        "hoverProvider": true,
+                        "referencesProvider": true,
+                        "renameProvider": true
                     },
                     "serverInfo": {
                         "name": "charcoal-lsp",
@@ -273,6 +276,18 @@ impl Server {
             }
             "textDocument/definition" => {
                 let result = self.definition(&params);
+                respond(id, result)
+            }
+            "textDocument/hover" => {
+                let result = self.hover(&params);
+                respond(id, result)
+            }
+            "textDocument/references" => {
+                let result = self.references(&params);
+                respond(id, result)
+            }
+            "textDocument/rename" => {
+                let result = self.rename(&params);
                 respond(id, result)
             }
             _ => match id {
@@ -334,6 +349,254 @@ impl Server {
             None => Value::Null,
         }
     }
+
+    fn hover(&self, params: &Value) -> Value {
+        let Some(uri) = pointer_str(params, "/textDocument/uri") else {
+            return Value::Null;
+        };
+        let Some(text) = self.documents.get(uri) else {
+            return Value::Null;
+        };
+        let position = position_from(params);
+        let Some(word) = word_at(text, position) else {
+            return Value::Null;
+        };
+        if let Some(documentation) = keyword_documentation(&word) {
+            return hover_markdown(&format!("**{word}** — {documentation}"));
+        }
+        if let Some(documentation) = builtin_documentation(&word) {
+            return hover_markdown(&format!("**{word}** — {documentation}"));
+        }
+        if let Some((start, end)) = find_definition(text, &word) {
+            let line = definition_line(text, start, end);
+            return hover_code(&line);
+        }
+        if let Some((_, start, end, source)) = imported_definition(uri, text, &word) {
+            let line = definition_line(&source, start, end);
+            return hover_code(&line);
+        }
+        Value::Null
+    }
+
+    fn references(&self, params: &Value) -> Value {
+        let Some(uri) = pointer_str(params, "/textDocument/uri") else {
+            return json!([]);
+        };
+        let Some(text) = self.documents.get(uri) else {
+            return json!([]);
+        };
+        let position = position_from(params);
+        let Some(word) = word_at(text, position) else {
+            return json!([]);
+        };
+        Value::Array(all_references(uri, text, &word))
+    }
+
+    fn rename(&self, params: &Value) -> Value {
+        let Some(uri) = pointer_str(params, "/textDocument/uri") else {
+            return Value::Null;
+        };
+        let Some(text) = self.documents.get(uri) else {
+            return Value::Null;
+        };
+        let Some(new_name) = pointer_str(params, "/newName") else {
+            return Value::Null;
+        };
+        if !valid_identifier(new_name) || KEYWORDS.contains(&new_name) {
+            return Value::Null;
+        }
+        let position = position_from(params);
+        let Some(word) = word_at(text, position) else {
+            return Value::Null;
+        };
+        let mut changes = serde_json::Map::new();
+        for location in all_references(uri, text, &word) {
+            let Some(uri) = location["uri"].as_str() else {
+                continue;
+            };
+            let edits = changes
+                .entry(uri.to_string())
+                .or_insert_with(|| Value::Array(Vec::new()));
+            if let Some(edits) = edits.as_array_mut() {
+                edits.push(json!({
+                    "range": location["range"],
+                    "newText": new_name
+                }));
+            }
+        }
+        json!({ "changes": changes })
+    }
+}
+
+fn all_references(uri: &str, text: &str, word: &str) -> Vec<Value> {
+    let mut locations = reference_locations(text, uri, word);
+    if let Some(path) = uri_to_path(uri) {
+        let base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let root = project_root(&base).unwrap_or_else(|| base.clone());
+        let mut visited = HashSet::new();
+        collect_import_references(text, &base, &root, word, &mut visited, 0, &mut locations);
+    }
+    locations
+}
+
+fn valid_identifier(name: &str) -> bool {
+    let mut characters = name.chars();
+    matches!(characters.next(), Some(first) if first.is_ascii_alphabetic() || first == '_')
+        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
+}
+
+fn hover_markdown(text: &str) -> Value {
+    json!({ "contents": { "kind": "markdown", "value": text } })
+}
+
+fn hover_code(text: &str) -> Value {
+    hover_markdown(&format!("```charcoal\n{text}\n```"))
+}
+
+fn keyword_documentation(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "fn" | "func" | "function" | "method" => "declares a function",
+        "ret" | "return" => "returns a value from a function",
+        "set" | "let" => "binds a name to a value",
+        "if" | "elif" | "else" | "otherwise" => "conditional branch",
+        "while" | "loop" | "repeat" => "loop control",
+        "for" | "each" | "in" => "iteration",
+        "try" | "catch" | "throw" | "raise" => "exception handling",
+        "show" => "prints a value",
+        "use" => "imports a module",
+        "class" | "property" | "inherit" => "class definition",
+        "async" | "await" => "cooperative future syntax",
+        "true" | "false" | "null" => "literal value",
+        "and" | "or" | "not" => "boolean operator",
+        "is" | "equals" | "greater" | "less" | "least" | "most" | "more" => "comparison",
+        _ => return None,
+    })
+}
+
+fn builtin_documentation(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "abs" => "absolute value",
+        "assert" => "raises CHC306 when the condition is false",
+        "assert_eq" => "raises CHC306 when the two values differ",
+        "len" => "number of characters, items or entries",
+        "upper" | "lower" | "trim" => "text case and whitespace helpers",
+        "split" | "join" | "words" => "text/list conversion helpers",
+        "keys" | "values" | "has_key" | "get" => "dictionary helpers",
+        "push" | "pop" | "first" | "last" | "sort" => "list helpers",
+        "json_parse" | "json_stringify" => "JSON conversion",
+        "base64_encode" | "base64_decode" => "Base64 conversion",
+        "hex_encode" | "hex_decode" => "hexadecimal conversion",
+        "int" | "float" | "bool" | "type" => "type conversion or inspection",
+        "range" | "enumerate" | "zip" => "iteration helpers",
+        "sin" | "cos" | "tan" | "sqrt" | "floor" | "ceil" => "math helper",
+        "print" | "show" => "prints a value",
+        _ => return None,
+    })
+}
+
+fn is_word_char(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
+}
+
+fn is_code_position(text: &str, position: usize) -> bool {
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut in_comment = false;
+    for (index, character) in text.char_indices() {
+        if index >= position {
+            break;
+        }
+        if in_comment {
+            if character == '\n' {
+                in_comment = false;
+            }
+        } else if in_string {
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == '"' {
+                in_string = false;
+            }
+        } else if character == '#' {
+            in_comment = true;
+        } else if character == '"' {
+            in_string = true;
+        }
+    }
+    !in_string && !in_comment
+}
+
+fn reference_locations(text: &str, uri: &str, word: &str) -> Vec<Value> {
+    let mut locations = Vec::new();
+    let mut start = 0;
+    while let Some(found) = text[start..].find(word) {
+        let begin = start + found;
+        let end = begin + word.len();
+        let before = text[..begin].chars().next_back();
+        let after = text[end..].chars().next();
+        if before.map(is_word_char).unwrap_or(false)
+            || after.map(is_word_char).unwrap_or(false)
+            || !is_code_position(text, begin)
+        {
+            start = end;
+            continue;
+        }
+        locations.push(json!({
+            "uri": uri,
+            "range": range_for_span(text, begin, end)
+        }));
+        start = end;
+    }
+    locations
+}
+
+fn collect_import_references(
+    text: &str,
+    base: &Path,
+    root: &Path,
+    word: &str,
+    visited: &mut HashSet<PathBuf>,
+    depth: usize,
+    locations: &mut Vec<Value>,
+) {
+    if depth > 16 {
+        return;
+    }
+    for import in imports_of(text) {
+        let Some(path) = resolve_import(import, base, root) else {
+            continue;
+        };
+        let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        if !visited.insert(canonical) {
+            continue;
+        }
+        let Ok(source) = fs::read_to_string(&path) else {
+            continue;
+        };
+        locations.extend(reference_locations(&source, &path_to_uri(&path), word));
+        collect_import_references(
+            &source,
+            path.parent().unwrap_or(base),
+            root,
+            word,
+            visited,
+            depth + 1,
+            locations,
+        );
+    }
+}
+
+fn definition_line(text: &str, start: usize, _end: usize) -> String {
+    let line_start = text[..start]
+        .rfind('\n')
+        .map(|index| index + 1)
+        .unwrap_or(0);
+    let line_end = text[start..]
+        .find('\n')
+        .map(|index| start + index)
+        .unwrap_or(text.len());
+    text[line_start..line_end].trim().to_string()
 }
 
 pub fn run_stdio() -> i32 {
@@ -811,6 +1074,9 @@ mod tests {
         let capabilities = &response[0]["result"]["capabilities"];
         assert_eq!(capabilities["textDocumentSync"], 1);
         assert_eq!(capabilities["definitionProvider"], true);
+        assert_eq!(capabilities["hoverProvider"], true);
+        assert_eq!(capabilities["referencesProvider"], true);
+        assert_eq!(capabilities["renameProvider"], true);
         assert_eq!(
             capabilities["completionProvider"]["triggerCharacters"][0],
             "."
@@ -864,6 +1130,144 @@ mod tests {
             .collect();
         assert!(labels.contains(&"show"));
         assert!(!labels.contains(&"while"));
+    }
+
+    #[test]
+    fn hover_explains_keywords_builtins_and_functions() {
+        let mut server = Server::new();
+        let source = "func greet name {\n  return name\n}\nshow len(\"Ali\")\ngreet(\"Ali\")\n";
+        open(&mut server, source);
+        for (line, character, expected) in
+            [(3, 1, "prints"), (3, 6, "number"), (4, 1, "func greet")]
+        {
+            let response = server.handle(&json!({
+                "jsonrpc": "2.0",
+                "id": 7,
+                "method": "textDocument/hover",
+                "params": {
+                    "textDocument": { "uri": "file:///test.coal" },
+                    "position": { "line": line, "character": character }
+                }
+            }));
+            let value = response[0]["result"]["contents"]["value"]
+                .as_str()
+                .unwrap_or_default();
+            assert!(value.contains(expected), "{value}");
+        }
+    }
+
+    #[test]
+    fn references_find_all_uses_in_the_document() {
+        let mut server = Server::new();
+        let source = "set total to 1\nshow total\nshow total + total\n";
+        open(&mut server, source);
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 8,
+            "method": "textDocument/references",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "position": { "line": 1, "character": 6 }
+            }
+        }));
+        let locations = response[0]["result"].as_array().unwrap();
+        assert_eq!(locations.len(), 4);
+        let lines: Vec<u64> = locations
+            .iter()
+            .map(|location| location["range"]["start"]["line"].as_u64().unwrap())
+            .collect();
+        assert_eq!(lines, vec![0, 1, 2, 2]);
+    }
+
+    #[test]
+    fn rename_returns_edits_for_all_references() {
+        let mut server = Server::new();
+        let source = "set total to 1\nshow total\n";
+        open(&mut server, source);
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 10,
+            "method": "textDocument/rename",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "position": { "line": 1, "character": 6 },
+                "newName": "sum"
+            }
+        }));
+        let edits = response[0]["result"]["changes"]["file:///test.coal"]
+            .as_array()
+            .unwrap();
+        assert_eq!(edits.len(), 2);
+        assert!(edits.iter().all(|edit| edit["newText"] == "sum"));
+    }
+
+    #[test]
+    fn rename_rejects_keywords_and_invalid_names() {
+        let mut server = Server::new();
+        open(&mut server, "set total to 1\nshow total\n");
+        for new_name in ["if", "1bad", "has space"] {
+            let response = server.handle(&json!({
+                "jsonrpc": "2.0",
+                "id": 11,
+                "method": "textDocument/rename",
+                "params": {
+                    "textDocument": { "uri": "file:///test.coal" },
+                    "position": { "line": 1, "character": 6 },
+                    "newName": new_name
+                }
+            }));
+            assert_eq!(response[0]["result"], Value::Null);
+        }
+    }
+
+    #[test]
+    fn references_skip_strings_and_comments() {
+        let mut server = Server::new();
+        let source = "set total to 1\nshow \"total\"\n# total\nshow total\n";
+        open(&mut server, source);
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 12,
+            "method": "textDocument/references",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "position": { "line": 3, "character": 6 }
+            }
+        }));
+        assert_eq!(response[0]["result"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn references_include_imported_modules() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+        std::fs::write(
+            dir.path().join("lib.coal"),
+            "func greet name {\n  return name\n}\n",
+        )
+        .unwrap();
+        let main = dir.path().join("main.coal");
+        let text = "use lib\ngreet(\"Ali\")\n";
+        std::fs::write(&main, text).unwrap();
+        let uri = path_to_uri(&main);
+        let mut server = Server::new();
+        open_at(&mut server, &uri, text);
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 9,
+            "method": "textDocument/references",
+            "params": {
+                "textDocument": { "uri": uri },
+                "position": { "line": 1, "character": 1 }
+            }
+        }));
+        let locations = response[0]["result"].as_array().unwrap();
+        assert_eq!(locations.len(), 2);
+        assert!(
+            locations
+                .iter()
+                .any(|location| location["uri"].as_str().unwrap().ends_with("lib.coal"))
+        );
     }
 
     #[test]

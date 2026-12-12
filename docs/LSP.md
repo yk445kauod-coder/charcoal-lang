@@ -15,11 +15,17 @@ synchronization.
   bindings and simple `name = value` assignments. Definitions in imported
   modules are resolved through leading `use` statements, including nested
   imports and `packages/`/`plugins/` lookups.
+- **Hover** for keywords, common built-ins, and local or imported function and
+  binding definitions.
+- **References** for identifier tokens in the current file and its imported
+  modules. Strings and comments are ignored.
+- **Rename** returns a `WorkspaceEdit` across the current file and imports;
+  keywords and invalid identifiers are rejected.
 - UTF-16 positions, including Arabic and other non-ASCII text.
 
 Imports that escape the project root (`..`, absolute paths) are ignored, and
 import resolution is capped at 16 levels with cycle detection. Not implemented
-yet: hover, rename, references, formatting, semantic tokens and code actions.
+yet: formatting, semantic tokens and code actions.
 
 ## Neovim
 
@@ -63,8 +69,8 @@ With the LSP package installed, add to `LSP.sublime-settings`:
 
 ## Protocol notes
 
-- `initialize` advertises `textDocumentSync: 1` (full), completion and
-  definition.
+- `initialize` advertises `textDocumentSync: 1` (full), completion,
+  definition, hover, references and rename.
 - Messages are framed with `Content-Length`; the server rejects frames larger
   than 16 MiB.
 - `shutdown` then `exit` terminates the process with status `0`.
