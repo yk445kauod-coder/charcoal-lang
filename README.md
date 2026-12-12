@@ -236,7 +236,7 @@ Build a redistributable Studio package:
 
 ```bash
 ./scripts/package-studio.sh
-# dist/charcoal-studio-0.1.0.tar.gz
+# dist/charcoal-studio-1.0.0.tar.gz
 ```
 
 The archive contains `bin/charcoal`, `bin/charcoal-ide`, the `charcoal-studio`

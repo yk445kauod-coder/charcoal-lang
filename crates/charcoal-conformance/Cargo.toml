@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-charcoal-runtime = { path = "../charcoal-runtime", version = "0.1.0" }
+charcoal-runtime = { path = "../charcoal-runtime", version = "1.0.0" }
 
 [dev-dependencies]
 tempfile.workspace = true

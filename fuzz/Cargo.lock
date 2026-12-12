@@ -47,7 +47,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "charcoal-bytecode"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "charcoal-syntax",
@@ -65,14 +65,14 @@ dependencies = [
 
 [[package]]
 name = "charcoal-syntax"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "charcoal-vm"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "charcoal-bytecode",
  "charcoal-syntax",

@@ -12,6 +12,7 @@ pub mod catalog;
 pub mod frameworks;
 pub mod manager;
 pub mod plugins;
+pub mod registry;
 
 pub use catalog::{BundledPackage, PackageRecord, catalog, source};
 pub use frameworks::{FrameworkTemplate, framework, frameworks, scaffold};
@@ -272,7 +273,7 @@ impl From<toml::ser::Error> for ManifestError {
     }
 }
 
-fn safe_name(name: &str) -> bool {
+pub(crate) fn safe_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
         && name

@@ -150,7 +150,7 @@ charcoal version --json
 `--json` is intended for installers and upgrade checks:
 
 ```json
-{"name":"charcoal","version":"0.1.0","bytecode_format":1}
+{"name":"charcoal","version":"1.0.0","bytecode_format":1}
 ```
 
 ## `charcoal new NAME [--framework NAME]`
@@ -228,7 +228,7 @@ project's `charcoal.toml`, `packages/` and `charcoal.lock`.
 | `list [--json]` | List catalog packages and mark installed ones |
 | `search QUERY [--json]` | Search name, category and description |
 | `info NAME [--json]` | Show metadata |
-| `install NAME` | Install the catalog version and update the lockfile |
+| `install NAME [--registry URL] [--version X]` | Install from the bundled catalog or a remote registry |
 | `remove NAME` | Remove a dependency and its package file |
 | `update` | Recompute `charcoal.lock` from the manifest |
 | `verify [--json]` | Re-hash installed files, check the lockfile and verify package signatures |
@@ -237,9 +237,12 @@ project's `charcoal.toml`, `packages/` and `charcoal.lock`.
 | `untrust KEY_FILE` | Remove a trusted key |
 | `keys` | List trusted package-signing keys |
 
-`install`, `update` and `verify` require an exact catalog version. A manifest
-version that is not in the catalog is rejected. Package paths and the
-`packages/` directory must stay inside the project root.
+Bundled installs require an exact catalog version. Remote installs fetch the
+JSON index, select the highest non-yanked version (or `--version`), verify the
+BLAKE3 checksum, then update the manifest and lockfile. `CHARCOAL_REGISTRY` can
+provide the index URL. `update` and `verify` accept installed remote packages;
+a manifest version that conflicts with the bundled catalog is rejected.
+Package paths and the `packages/` directory must stay inside the project root.
 
 When `charcoal.toml` has a non-empty `trusted_keys` list, `pkg verify` requires
 a valid `packages/<name>.coal.sig` for every dependency. With no trusted keys,
@@ -251,6 +254,7 @@ adds a public key to the manifest. `pkg verify --json` returns
 charcoal pkg search text
 charcoal pkg info text_basic --json
 charcoal pkg install text_basic
+charcoal pkg install remote_pkg --registry https://registry.example/index.json
 charcoal keygen --out .keys
 charcoal pkg sign text_basic --key .keys/charcoal-signing.key
 charcoal pkg trust .keys/charcoal-signing.pub

@@ -44,15 +44,15 @@ and generates release notes from commits.
 ## Verification
 
 ```bash
-curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v0.1.0/charcoal-studio-0.1.0-linux-x86_64.tar.gz
-curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v0.1.0/charcoal-studio-0.1.0-linux-x86_64.tar.gz.sha256
-sha256sum -c charcoal-studio-0.1.0-linux-x86_64.tar.gz.sha256
+curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v0.1.0/charcoal-studio-1.0.0-linux-x86_64.tar.gz
+curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v0.1.0/charcoal-studio-1.0.0-linux-x86_64.tar.gz.sha256
+sha256sum -c charcoal-studio-1.0.0-linux-x86_64.tar.gz.sha256
 ```
 
 Install with checksum verification:
 
 ```bash
-bash scripts/install.sh --version 0.1.0
+bash scripts/install.sh --version 1.0.0
 ```
 
 ## Signing
@@ -71,8 +71,8 @@ uploads a matching `.sig` file.
 Verify a downloaded asset against the published public key:
 
 ```bash
-charcoal verify charcoal-studio-0.1.0-linux-x86_64.tar.gz \
-  --signature charcoal-studio-0.1.0-linux-x86_64.tar.gz.sig \
+charcoal verify charcoal-studio-1.0.0-linux-x86_64.tar.gz \
+  --signature charcoal-studio-1.0.0-linux-x86_64.tar.gz.sig \
   --public-key charcoal-signing.pub
 ```
 

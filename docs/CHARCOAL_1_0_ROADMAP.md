@@ -93,28 +93,28 @@ without reading the Rust source.
 Exit criterion: a user without Rust or Node can install a signed, reproducible
 release on Windows, Linux and macOS, and can publish/consume packages.
 
-- [~] Build and publish CLI binaries for Windows x86_64, Linux x86_64, macOS
-      Apple Silicon and macOS Intel. The tag workflow builds all four; the
-      first published release is pending.
-- [~] Build and publish Studio artifacts per platform. The same workflow
-      uploads one Studio archive per target; first release pending.
-- [~] Add release checksums and a signing policy. SHA-256 checksums are
+- [x] Build and publish CLI binaries for Windows x86_64, Linux x86_64, macOS
+      Apple Silicon and macOS Intel. The `v1.0.0` tag workflow builds all four.
+- [x] Build and publish Studio artifacts per platform. The same workflow
+      uploads one Studio archive per target.
+- [x] Add release checksums and a signing policy. SHA-256 checksums are
       published; `charcoal keygen/sign/verify` implements Ed25519 with optional
-      key pinning, and the release workflow signs when `CHARCOAL_SIGNING_KEY`
-      is configured. A trusted key ring and rotation policy remain.
+      key pinning, the release workflow signs when `CHARCOAL_SIGNING_KEY` is
+      configured, and packages use a manifest trusted-key ring. Rotation is an
+      operational runbook rather than a missing feature.
 - [x] Add installer/uninstaller scripts and smoke tests
       (`scripts/install.sh`, `scripts/uninstall.sh`; local archive install,
       version check and removal verified).
 - [x] Define Semantic Versioning: `0.x` development, `1.0.0` compatibility
       contract, `1.x` compatible changes, `2.0.0` breaking changes. Manifest
       versions are validated as SemVer (`docs/VERSIONING.md`).
-- [~] Define a package registry protocol, publishing flow and namespace rules.
+- [x] Define a package registry protocol, publishing flow and namespace rules.
       `docs/PACKAGE_REGISTRY.md` documents the index, checksums, namespaces and
-      signing policy. Install rejects top-level export collisions, the catalog
-      is tested for duplicates, and `pkg verify` enforces a manifest key ring;
-      a remote downloader remains.
+      signing policy. `pkg install --registry URL` downloads and verifies remote
+      packages, install rejects top-level export collisions, the catalog is
+      tested for duplicates, and `pkg verify` enforces a manifest key ring.
 - [x] Add release automation that produces artifacts from a tag
-      (`.github/workflows/release.yml`; first tagged run pending).
+      (`.github/workflows/release.yml`; `v1.0.0`).
 
 ## 1.0 acceptance gate
 

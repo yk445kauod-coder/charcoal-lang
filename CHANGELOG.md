@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to CharCoal are recorded here. The project is pre-1.0 and
-does not yet guarantee bytecode or language compatibility between minor
-versions.
+All notable changes to CharCoal are recorded here. CharCoal follows Semantic
+Versioning: `1.x` releases keep the documented language and bytecode
+compatibility contract; `2.0.0` is reserved for breaking changes.
 
-## Unreleased
+## 1.0.0 - 2026-12-11
 
 ### Fixed
 
@@ -134,6 +134,9 @@ versions.
 - Added `charcoal dap`, a Debug Adapter Protocol server with launch,
   per-file breakpoints, stepping, stack traces, scopes, variables and global
   evaluation.
+- Added remote package registry installs: `pkg install --registry URL
+  [--version X]` or `CHARCOAL_REGISTRY`, with index format validation, BLAKE3
+  checksum verification and the existing namespace/path checks.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

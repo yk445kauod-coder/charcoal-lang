@@ -999,3 +999,15 @@ fn dap_breakpoints_work_in_imported_files() {
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn pkg_install_version_requires_a_registry() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .args(["pkg", "install", "remote", "--version", "1.0.0"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--version requires --registry"));
+}

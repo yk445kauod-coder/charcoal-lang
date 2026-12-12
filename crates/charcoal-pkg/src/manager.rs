@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Manifest, ManifestError, PackageRecord, catalog, source};
+use crate::{Manifest, ManifestError, PackageRecord, catalog, registry, source};
 
 pub const LOCK_FILE: &str = "charcoal.lock";
 
@@ -96,6 +96,49 @@ impl PackageManager {
         })
     }
 
+    pub fn install_from_registry(
+        &mut self,
+        name: &str,
+        version: Option<&str>,
+        registry_url: &str,
+    ) -> Result<InstallResult, PackageError> {
+        let index = registry::fetch_index(registry_url)?;
+        let entry = index.select(name, version)?.clone();
+        if !crate::safe_name(&entry.name) {
+            return Err(PackageError::RegistryInvalid(format!(
+                "invalid package name '{}'",
+                entry.name
+            )));
+        }
+        let bytes = registry::download(&registry::resolve_url(registry_url, &entry.url))?;
+        let actual = registry::checksum_bytes(&bytes);
+        let expected = registry::normalize_checksum(&entry.checksum);
+        if actual != expected {
+            return Err(PackageError::RegistryChecksumMismatch {
+                expected: expected.into(),
+                actual,
+            });
+        }
+        let text = String::from_utf8(bytes)
+            .map_err(|_| PackageError::RegistryInvalid("package is not UTF-8".into()))?;
+        let mut prospective = self.manifest.clone();
+        prospective.install(&entry.name, &entry.version);
+        self.validate_dependencies_skipping(&prospective.dependencies, Some(&entry.name))?;
+        self.validate_namespaces(&entry.name, &text, &prospective.dependencies)?;
+        let packages = self.packages_dir()?;
+        let path = packages.join(format!("{}.coal", entry.name));
+        self.ensure_target_inside(&path, &entry.name)?;
+        fs::write(&path, &text)?;
+        self.manifest = prospective;
+        self.manifest.save(&self.root)?;
+        self.update_lock()?;
+        Ok(InstallResult {
+            name: entry.name,
+            version: entry.version,
+            path,
+        })
+    }
+
     pub fn remove(&mut self, name: &str) -> Result<bool, PackageError> {
         let mut prospective = self.manifest.clone();
         let removed = prospective.remove(name);
@@ -143,7 +186,15 @@ impl PackageManager {
             }
         }
         for (name, version) in &self.manifest.dependencies {
-            self.require_catalog_version(name, version)?;
+            if let Some(record) = self.info(name) {
+                if record.version != *version {
+                    return Err(PackageError::VersionUnavailable {
+                        name: name.clone(),
+                        requested: version.clone(),
+                        available: record.version.to_string(),
+                    });
+                }
+            }
         }
         let packages = self.root.join("packages");
         let mut verified = Vec::with_capacity(lockfile.packages.len());
@@ -175,10 +226,10 @@ impl PackageManager {
             if dependency == new_package {
                 continue;
             }
-            let Some(text) = source(dependency) else {
+            let Some(text) = self.dependency_source(dependency) else {
                 continue;
             };
-            for symbol in crate::exports(text) {
+            for symbol in crate::exports(&text) {
                 if new_exports.contains(&symbol) {
                     return Err(PackageError::NamespaceConflict {
                         symbol,
@@ -195,11 +246,41 @@ impl PackageManager {
         &self,
         dependencies: &BTreeMap<String, String>,
     ) -> Result<(), PackageError> {
+        self.validate_dependencies_skipping(dependencies, None)
+    }
+
+    fn validate_dependencies_skipping(
+        &self,
+        dependencies: &BTreeMap<String, String>,
+        skip: Option<&str>,
+    ) -> Result<(), PackageError> {
         for (name, version) in dependencies {
-            source(name).ok_or_else(|| PackageError::SourceMissing(name.clone()))?;
-            self.require_catalog_version(name, version)?;
+            if skip == Some(name.as_str()) {
+                continue;
+            }
+            if self.dependency_source(name).is_none() {
+                return Err(PackageError::SourceMissing(name.clone()));
+            }
+            if let Some(record) = self.info(name) {
+                if record.version != *version {
+                    return Err(PackageError::VersionUnavailable {
+                        name: name.clone(),
+                        requested: version.clone(),
+                        available: record.version.to_string(),
+                    });
+                }
+            }
         }
         Ok(())
+    }
+
+    pub fn installed_source(&self, name: &str) -> Option<String> {
+        fs::read_to_string(self.root.join("packages").join(format!("{name}.coal"))).ok()
+    }
+
+    fn dependency_source(&self, name: &str) -> Option<String> {
+        self.installed_source(name)
+            .or_else(|| source(name).map(str::to_string))
     }
 
     fn packages_dir(&self) -> Result<PathBuf, PackageError> {
@@ -234,39 +315,37 @@ impl PackageManager {
         path.starts_with(root)
     }
 
-    fn require_catalog_version(&self, name: &str, version: &str) -> Result<(), PackageError> {
-        let record = self
-            .info(name)
-            .ok_or_else(|| PackageError::NotFound(name.into()))?;
-        if record.version != version {
-            return Err(PackageError::VersionUnavailable {
-                name: name.into(),
-                requested: version.into(),
-                available: record.version.into(),
-            });
-        }
-        Ok(())
-    }
-
     pub fn update_lock(&self) -> Result<Lockfile, PackageError> {
         let mut lockfile = Lockfile::default();
         let mut resolved = Vec::with_capacity(self.manifest.dependencies.len());
         for (name, version) in &self.manifest.dependencies {
-            let text = source(name).ok_or_else(|| PackageError::SourceMissing(name.clone()))?;
-            self.validate_namespaces(name, text, &self.manifest.dependencies)?;
-            self.require_catalog_version(name, version)?;
+            let text = self
+                .dependency_source(name)
+                .ok_or_else(|| PackageError::SourceMissing(name.clone()))?;
+            self.validate_namespaces(name, &text, &self.manifest.dependencies)?;
+            if let Some(record) = self.info(name) {
+                if record.version != *version {
+                    return Err(PackageError::VersionUnavailable {
+                        name: name.clone(),
+                        requested: version.clone(),
+                        available: record.version.to_string(),
+                    });
+                }
+            }
             resolved.push((name, version, text));
         }
         let packages = self.packages_dir()?;
         for (name, version, text) in resolved {
             let path = packages.join(format!("{name}.coal"));
             self.ensure_target_inside(&path, name)?;
-            fs::write(path, text)?;
+            if !path.is_file() {
+                fs::write(&path, &text)?;
+            }
             lockfile.packages.insert(
                 name.clone(),
                 LockEntry {
                     version: version.clone(),
-                    checksum: checksum(text),
+                    checksum: checksum(&text),
                 },
             );
         }
@@ -312,6 +391,17 @@ pub enum PackageError {
         new_package: String,
     },
     UnsafePath(String),
+    RegistryFormat(u32),
+    RegistryPackageNotFound(String),
+    RegistryVersionNotFound {
+        name: String,
+        version: String,
+    },
+    RegistryInvalid(String),
+    RegistryChecksumMismatch {
+        expected: String,
+        actual: String,
+    },
 }
 
 impl fmt::Display for PackageError {
@@ -376,6 +466,23 @@ impl fmt::Display for PackageError {
             Self::UnsafePath(name) => {
                 write!(formatter, "package path for '{name}' escapes the project")
             }
+            Self::RegistryFormat(format) => {
+                write!(formatter, "unsupported registry index format {format}")
+            }
+            Self::RegistryPackageNotFound(name) => {
+                write!(formatter, "package '{name}' is not in the registry")
+            }
+            Self::RegistryVersionNotFound { name, version } => {
+                write!(
+                    formatter,
+                    "package '{name}' version {version} is not in the registry"
+                )
+            }
+            Self::RegistryInvalid(message) => write!(formatter, "registry: {message}"),
+            Self::RegistryChecksumMismatch { expected, actual } => write!(
+                formatter,
+                "registry checksum mismatch: expected {expected}, found {actual}"
+            ),
         }
     }
 }

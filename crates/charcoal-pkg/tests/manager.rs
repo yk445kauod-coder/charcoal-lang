@@ -1,6 +1,9 @@
 use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpListener;
 
 use charcoal_pkg::{Manifest, PackageManager, catalog, framework, plugins, scaffold, source};
+use serde_json::{Value, json};
 
 #[test]
 fn catalog_has_one_hundred_packages_and_one_thousand_functions() {
@@ -310,4 +313,85 @@ fn bundled_packages_have_disjoint_top_level_exports() {
             }
         }
     }
+}
+
+fn serve_registry(index: Value, package: Vec<u8>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let index_body = serde_json::to_vec(&index).unwrap();
+    std::thread::spawn(move || {
+        for body in [index_body, package] {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            let _ = stream.read(&mut request);
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+            stream.write_all(&body).unwrap();
+        }
+    });
+    format!("http://{address}/index.json")
+}
+
+#[test]
+fn installs_a_package_from_a_remote_registry() {
+    let package = "func remote_value {\n  return 7\n}\n";
+    let checksum = charcoal_pkg::manager::checksum(package);
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let index = json!({
+        "format": 1,
+        "packages": [{
+            "name": "remote",
+            "version": "0.2.0",
+            "description": "Remote package",
+            "checksum": format!("blake3:{checksum}"),
+            "url": "remote.coal",
+            "yanked": false
+        }]
+    });
+    let registry = serve_registry(index, package.as_bytes().to_vec());
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    let installed = manager
+        .install_from_registry("remote", None, &registry)
+        .unwrap();
+    assert_eq!(installed.version, "0.2.0");
+    assert_eq!(
+        fs::read_to_string(dir.path().join("packages/remote.coal")).unwrap(),
+        package
+    );
+    assert_eq!(manager.manifest().dependencies["remote"], "0.2.0");
+    assert_eq!(manager.verify_lock().unwrap(), vec!["remote"]);
+}
+
+#[test]
+fn rejects_a_registry_package_with_a_bad_checksum() {
+    let package = "func remote_value {\n  return 7\n}\n";
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let index = json!({
+        "format": 1,
+        "packages": [{
+            "name": "remote",
+            "version": "0.2.0",
+            "description": "Remote package",
+            "checksum": "blake3:0000",
+            "url": "remote.coal",
+            "yanked": false
+        }]
+    });
+    let registry = serve_registry(index, package.as_bytes().to_vec());
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    let error = manager
+        .install_from_registry("remote", None, &registry)
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        charcoal_pkg::PackageError::RegistryChecksumMismatch { .. }
+    ));
+    assert!(!dir.path().join("packages/remote.coal").exists());
+    assert!(manager.manifest().dependencies.is_empty());
 }

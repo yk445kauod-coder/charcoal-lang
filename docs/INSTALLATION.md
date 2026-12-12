@@ -20,7 +20,7 @@ asset for this platform, verifies its SHA-256 checksum and installs into
 ```bash
 curl -fLO https://raw.githubusercontent.com/yk445kauod-coder/charcoal-v3/main/scripts/install.sh
 less install.sh
-bash install.sh --version 0.1.0
+bash install.sh --version 1.0.0
 ```
 
 Use `--prefix DIR` for another location and `--archive FILE` for an offline

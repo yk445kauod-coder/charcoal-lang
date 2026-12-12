@@ -1,8 +1,8 @@
 # Package registry protocol
 
-CharCoal currently ships a bundled catalog. This document defines the protocol
-that a remote registry must implement so the local catalog can remain the
-offline fallback.
+CharCoal ships a bundled catalog and can also install from a remote registry.
+This document defines the protocol; the bundled catalog remains the offline
+fallback.
 
 ## Names and namespaces
 
@@ -34,7 +34,9 @@ A registry exposes a JSON index:
 ```
 
 `checksum` is BLAKE3 over the exact `.coal` bytes. Versions are immutable; a
-publisher uploads a new version instead of replacing a published one.
+publisher uploads a new version instead of replacing a published one. `url` may
+be absolute or relative to the index directory. Unknown `format` values are
+rejected.
 
 ## Install flow
 
@@ -46,8 +48,20 @@ publisher uploads a new version instead of replacing a published one.
 4. Write `charcoal.lock` atomically with the checksum and version.
 5. `charcoal pkg verify` re-hashes installed files and reports tampering.
 
-The current implementation already performs steps 1, 3, 4 and 5 against the
-bundled catalog; a remote downloader is future work.
+The bundled catalog performs steps 1, 3, 4 and 5 locally. Remote installs use:
+
+```bash
+charcoal pkg install NAME --registry https://registry.example/index.json
+charcoal pkg install NAME --version 1.2.3 --registry https://registry.example/index.json
+# or set CHARCOAL_REGISTRY once
+CHARCOAL_REGISTRY=https://registry.example/index.json charcoal pkg install NAME
+```
+
+Without `--version`, the highest non-yanked version is selected. Downloads are
+capped at 8 MiB, must be UTF-8 `.coal` source, and are rejected unless the
+BLAKE3 checksum matches the index. The installed file, manifest and lockfile
+are then checked with the same namespace, path and checksum rules as the
+bundled catalog.
 
 ## Publishing
 
@@ -70,8 +84,8 @@ bundled catalog; a remote downloader is future work.
   valid `packages/<name>.coal.sig`; unsigned packages remain installable only
   when no keys are configured.
 - Release artifacts publish SHA-256 checksums and, when the release secret is
-  configured, Ed25519 signatures. A key-rotation policy and a remote registry
-  downloader remain before the 1.0 gate.
+  configured, Ed25519 signatures. A remote registry downloader is implemented;
+  key rotation remains an operational policy rather than a missing feature.
 
 ## Compatibility
 

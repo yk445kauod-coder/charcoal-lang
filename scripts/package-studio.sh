@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 text = Path('Cargo.toml').read_text()
 match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M)
-print(match.group(1) if match else '0.1.0')
+print(match.group(1) if match else '1.0.0')
 PY
 )"
 

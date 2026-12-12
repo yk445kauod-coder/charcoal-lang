@@ -6,8 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-charcoal-runtime = { path = "../charcoal-runtime", version = "0.1.0" }
-charcoal-syntax = { path = "../charcoal-syntax", version = "0.1.0" }
+charcoal-runtime = { path = "../charcoal-runtime", version = "1.0.0" }
+charcoal-syntax = { path = "../charcoal-syntax", version = "1.0.0" }
 serde_json.workspace = true
 
 [dev-dependencies]

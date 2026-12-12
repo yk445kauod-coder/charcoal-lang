@@ -196,7 +196,15 @@ enum PkgCommand {
         json: bool,
     },
     /// Install a package into the current project.
-    Install { name: String },
+    Install {
+        name: String,
+        /// Registry index URL (defaults to CHARCOAL_REGISTRY).
+        #[arg(long)]
+        registry: Option<String>,
+        /// Exact version to install from a registry.
+        #[arg(long)]
+        version: Option<String>,
+    },
     /// Remove a package from the current project.
     Remove { name: String },
     /// Recompute charcoal.lock from the manifest.
@@ -670,21 +678,36 @@ fn package_command(command: PkgCommand) -> i32 {
                 1
             }
         },
-        PkgCommand::Install { name } => match manager.install(&name) {
-            Ok(result) => {
-                println!(
-                    "installed {} {} -> {}",
-                    result.name,
-                    result.version,
-                    result.path.display()
-                );
-                0
+        PkgCommand::Install {
+            name,
+            registry,
+            version,
+        } => {
+            let registry = registry.or_else(|| std::env::var("CHARCOAL_REGISTRY").ok());
+            if registry.is_none() && version.is_some() {
+                eprintln!("charcoal: --version requires --registry or CHARCOAL_REGISTRY");
+                return 1;
             }
-            Err(error) => {
-                eprintln!("charcoal: {error}");
-                1
+            let installed = match registry {
+                Some(url) => manager.install_from_registry(&name, version.as_deref(), &url),
+                None => manager.install(&name),
+            };
+            match installed {
+                Ok(result) => {
+                    println!(
+                        "installed {} {} -> {}",
+                        result.name,
+                        result.version,
+                        result.path.display()
+                    );
+                    0
+                }
+                Err(error) => {
+                    eprintln!("charcoal: {error}");
+                    1
+                }
             }
-        },
+        }
         PkgCommand::Remove { name } => match manager.remove(&name) {
             Ok(true) => {
                 println!("removed {name}");
