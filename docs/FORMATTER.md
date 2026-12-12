@@ -53,6 +53,7 @@ objects with `file`, `line`, `column`, `code` and `message`. The command exits
 - `format_source` normalizes line endings, trailing whitespace and the final
   newline.
 - Formatting is idempotent.
+- Formatting preserves the AST (compared without source spans).
 - `lint_source` accepts formatted source and reports the style codes above.
 - CLI tests run `fmt --check`, `fmt`, and `lint` against real files.
 

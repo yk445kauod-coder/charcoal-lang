@@ -89,6 +89,20 @@ pub fn lint_source(source: &str) -> Vec<LintIssue> {
 #[cfg(test)]
 mod tests {
     use super::{format_source, lint_source};
+    use charcoal_syntax::lexer::lex;
+    use charcoal_syntax::parser::parse;
+
+    fn without_spans(text: &str) -> String {
+        let mut output = String::new();
+        let mut rest = text;
+        while let Some(index) = rest.find("span: Span {") {
+            output.push_str(&rest[..index]);
+            let after = &rest[index..];
+            rest = after.find('}').map(|end| &after[end + 1..]).unwrap_or("");
+        }
+        output.push_str(rest);
+        output
+    }
 
     #[test]
     fn formatter_normalizes_line_endings_and_final_newline() {
@@ -105,6 +119,26 @@ mod tests {
         let source = "show 1  \r\n\nset x to 2\t\r\n";
         let once = format_source(source);
         assert_eq!(format_source(&once), once);
+    }
+
+    #[test]
+    fn formatter_preserves_the_ast() {
+        let samples = [
+            "show 1  \r\n",
+            "set x to 2\nif x > 1 {\n  show x  \n}\n",
+            "func add a b {\n  return a + b\n}\nshow add(1, 2)",
+            "# comment  \nshow \"text\"\n",
+        ];
+        for source in samples {
+            let before = parse(lex(source, 0).tokens, 0);
+            let formatted = format_source(source);
+            let after = parse(lex(&formatted, 0).tokens, 0);
+            assert_eq!(
+                without_spans(&format!("{:?}", before.program)),
+                without_spans(&format!("{:?}", after.program)),
+                "source: {source:?}"
+            );
+        }
     }
 
     #[test]

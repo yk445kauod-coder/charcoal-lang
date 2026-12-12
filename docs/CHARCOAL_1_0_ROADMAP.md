@@ -40,8 +40,8 @@ Exit criterion: a regression test exists for every fixed bug; fuzzing covers
 every untrusted input boundary; package installation is deterministic.
 
 - [x] Add fuzz targets for `deserialize`, `verify`, and VM execution.
-- [~] Arithmetic property tests are in place; lexer/parser round-trip
-      properties still need a pretty-printer or token formatter.
+- [~] Arithmetic property tests and formatter AST-preservation tests are in
+      place; a token-level lexer/parser round-trip still needs a pretty-printer.
 - [x] Add corrupted-bytecode smoke corpus and checksum-tamper tests.
 - [~] CLI end-to-end tests cover projects, packages and plugins; module and
       framework matrix coverage can expand.

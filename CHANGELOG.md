@@ -99,7 +99,8 @@ versions.
   failures instead of panicking; `CHARCOAL_IDE_CORS=1` restores permissive
   CORS for local frontend development.
 - `charcoal fmt [--check]` normalizes line endings, trailing whitespace and the
-  final newline; `charcoal lint [--json]` reports compiler and style issues.
+  final newline without changing the AST; `charcoal lint [--json]` reports
+  compiler and style issues.
 - `charcoal debug` breakpoint debugger with line stepping, backtrace and
   global/local/stack inspection; the VM exposes a debug hook and snapshots.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
