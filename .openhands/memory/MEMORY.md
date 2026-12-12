@@ -24,6 +24,10 @@
   `runner_id: 0`, suspect the account's Actions spending limit, not the YAML.
 - Manual fallback used for v1.0.0: download artifacts from a successful build
   run, `gh release create v1.0.0 artifacts/* --verify-tag --title ... --generate-notes`.
+- Private release assets 404 on the browser download URL even with a bearer
+  token. Use the API asset URL with `Accept: application/octet-stream`, or
+  `gh release download`. `scripts/install.sh` does this when `GH_TOKEN`/
+  `GITHUB_TOKEN` is set; otherwise it uses the public browser URL.
 
 ## Architecture
 - Crates: `charcoal-syntax` (lexer/parser/AST/shared formatter and lint), `charcoal-semantic`,
