@@ -339,6 +339,7 @@ name = "charcoal-pkg"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "charcoal-syntax",
  "serde",
  "tempfile",
  "toml",

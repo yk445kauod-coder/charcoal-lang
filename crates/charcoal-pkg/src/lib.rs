@@ -5,6 +5,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use charcoal_syntax::{SourceId, Stmt, lex, parse};
 use serde::{Deserialize, Serialize};
 
 pub mod catalog;
@@ -189,6 +190,21 @@ impl Manifest {
         }
         Ok(())
     }
+}
+
+/// Top-level names a package exports (`func` and `class` declarations).
+pub fn exports(source: &str) -> std::collections::BTreeSet<String> {
+    let lexed = lex(source, 0 as SourceId);
+    let parsed = parse(lexed.tokens, 0 as SourceId);
+    parsed
+        .program
+        .statements
+        .iter()
+        .filter_map(|statement| match statement {
+            Stmt::Func { name, .. } | Stmt::Class { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 pub fn find_root(start: &Path) -> Option<PathBuf> {

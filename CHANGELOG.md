@@ -110,6 +110,8 @@ versions.
   checksum-verifying install/uninstall scripts.
 - Added `charcoal keygen`, `charcoal sign` and `charcoal verify` for Ed25519
   signatures with BLAKE3 checksums and optional public-key pinning.
+- Package installation rejects top-level function/class collisions, and the
+  bundled catalog is tested for duplicate exports.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

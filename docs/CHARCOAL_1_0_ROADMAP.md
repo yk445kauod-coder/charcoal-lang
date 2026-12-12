@@ -104,7 +104,9 @@ release on Windows, Linux and macOS, and can publish/consume packages.
       versions are validated as SemVer (`docs/VERSIONING.md`).
 - [~] Define a package registry protocol, publishing flow and namespace rules.
       `docs/PACKAGE_REGISTRY.md` documents the index, checksums, namespaces and
-      signing policy; a remote downloader and Ed25519 verification remain.
+      signing policy. Install now rejects top-level export collisions and the
+      catalog is tested for duplicates; a remote downloader and a trusted key
+      ring remain.
 - [x] Add release automation that produces artifacts from a tag
       (`.github/workflows/release.yml`; first tagged run pending).
 

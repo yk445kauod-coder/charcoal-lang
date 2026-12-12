@@ -81,6 +81,7 @@ impl PackageManager {
         let mut prospective = self.manifest.clone();
         prospective.install(record.name, record.version);
         self.validate_dependencies(&prospective.dependencies)?;
+        self.validate_namespaces(record.name, text, &prospective.dependencies)?;
         let packages = self.packages_dir()?;
         let path = packages.join(format!("{name}.coal"));
         self.ensure_target_inside(&path, name)?;
@@ -163,6 +164,33 @@ impl PackageManager {
         Ok(verified)
     }
 
+    fn validate_namespaces(
+        &self,
+        new_package: &str,
+        new_source: &str,
+        dependencies: &BTreeMap<String, String>,
+    ) -> Result<(), PackageError> {
+        let new_exports = crate::exports(new_source);
+        for dependency in dependencies.keys() {
+            if dependency == new_package {
+                continue;
+            }
+            let Some(text) = source(dependency) else {
+                continue;
+            };
+            for symbol in crate::exports(text) {
+                if new_exports.contains(&symbol) {
+                    return Err(PackageError::NamespaceConflict {
+                        symbol,
+                        package: dependency.clone(),
+                        new_package: new_package.into(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn validate_dependencies(
         &self,
         dependencies: &BTreeMap<String, String>,
@@ -225,6 +253,7 @@ impl PackageManager {
         let mut resolved = Vec::with_capacity(self.manifest.dependencies.len());
         for (name, version) in &self.manifest.dependencies {
             let text = source(name).ok_or_else(|| PackageError::SourceMissing(name.clone()))?;
+            self.validate_namespaces(name, text, &self.manifest.dependencies)?;
             self.require_catalog_version(name, version)?;
             resolved.push((name, version, text));
         }
@@ -276,6 +305,11 @@ pub enum PackageError {
         name: String,
         requested: String,
         available: String,
+    },
+    NamespaceConflict {
+        symbol: String,
+        package: String,
+        new_package: String,
     },
     UnsafePath(String),
 }
@@ -331,6 +365,14 @@ impl fmt::Display for PackageError {
                 formatter,
                 "package '{name}' version {requested} is not available; catalog has {available}"
             ),
+            Self::NamespaceConflict {
+                symbol,
+                package,
+                new_package,
+            } => write!(
+                formatter,
+                "'{symbol}' is exported by both '{package}' and '{new_package}'"
+            ),
             Self::UnsafePath(name) => {
                 write!(formatter, "package path for '{name}' escapes the project")
             }
@@ -361,5 +403,24 @@ impl From<toml::ser::Error> for PackageError {
 impl From<toml::de::Error> for PackageError {
     fn from(error: toml::de::Error) -> Self {
         Self::TomlParse(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn namespace_conflicts_are_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manifest = Manifest::new("demo");
+        manifest.install("text_basic", "0.1.0");
+        manifest.save(dir.path()).unwrap();
+        let manager = PackageManager::open(dir.path()).unwrap();
+        let conflict = "func text_basic_upper s {\n  return s\n}\n";
+        let error = manager
+            .validate_namespaces("other", conflict, &manager.manifest.dependencies)
+            .unwrap_err();
+        assert!(matches!(error, PackageError::NamespaceConflict { .. }));
     }
 }

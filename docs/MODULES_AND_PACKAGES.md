@@ -93,6 +93,10 @@ charcoal pkg remove text_basic
 - `pkg update` resolves and validates all dependencies before writing anything.
 - `pkg verify` requires a lock entry for every manifest dependency, re-hashes
   every installed package and rejects a stale lock or version mismatch.
+- Installing a package parses its top-level `func` and `class` names and
+  rejects a name already exported by another installed package. Nested
+  declarations are private to their block. The bundled catalog is tested for
+  duplicate exports.
 
 ### Lockfile
 
@@ -102,6 +106,8 @@ against `packages/`.
 
 The lockfile is an integrity record, not a signature. A checksum detects
 tampering or accidental drift; it does not prove who published a package.
+Use `charcoal sign` / `charcoal verify` for detached Ed25519 signatures over
+package or release bytes.
 
 ### Path containment
 

@@ -286,3 +286,28 @@ fn manifest_versions_must_be_semver() {
     assert!(Manifest::parse("name = \"demo\"\nversion = \"1.2.3\"\n").is_ok());
     assert!(Manifest::parse("name = \"demo\"\nversion = \"1.2\"\n").is_err());
 }
+
+#[test]
+fn exports_only_top_level_functions_and_classes() {
+    let source = "func alpha x {\n  return x\n}\nclass Beta {\n  property value\n}\nif true {\n  func nested {\n    return 1\n  }\n}\n";
+    let names = charcoal_pkg::exports(source);
+    assert!(names.contains("alpha"));
+    assert!(names.contains("Beta"));
+    assert!(!names.contains("nested"));
+}
+
+#[test]
+fn bundled_packages_have_disjoint_top_level_exports() {
+    let mut seen = std::collections::BTreeMap::new();
+    for record in charcoal_pkg::catalog() {
+        let source = charcoal_pkg::source(record.name).unwrap();
+        for name in charcoal_pkg::exports(source) {
+            if let Some(previous) = seen.insert(name.clone(), record.name) {
+                panic!(
+                    "'{name}' is exported by both {previous} and {}",
+                    record.name
+                );
+            }
+        }
+    }
+}
