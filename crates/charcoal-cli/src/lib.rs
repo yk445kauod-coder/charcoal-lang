@@ -783,8 +783,12 @@ fn run_tests(path: Option<PathBuf>) -> i32 {
 fn collect_coal_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
+        if file_type.is_dir() {
             collect_coal_files(&path, files)?;
         } else if path.extension().and_then(|extension| extension.to_str()) == Some("coal") {
             files.push(path);

@@ -405,8 +405,12 @@ fn locate(expanded: &ExpandedSource, diagnostic: &Diagnostic) -> LocatedDiagnost
 fn collect_coal_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), ProjectError> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
+        if file_type.is_dir() {
             collect_coal_files(&path, files)?;
         } else if path.extension().and_then(|value| value.to_str()) == Some("coal") {
             files.push(path);
@@ -658,6 +662,27 @@ mod containment_tests {
         symlink(&outside, dir.path().join(MANIFEST_FILE)).unwrap();
         let error = Project::open(dir.path()).unwrap_err();
         assert!(error.to_string().contains("escapes the project"));
+        let _ = fs::remove_file(outside);
+    }
+}
+
+#[cfg(test)]
+mod test_discovery_tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[cfg(unix)]
+    #[test]
+    fn test_discovery_skips_symlinked_files() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        fs::write(dir.path().join(MANIFEST_FILE), "name = \"demo\"\n").unwrap();
+        fs::create_dir_all(dir.path().join("tests")).unwrap();
+        let outside = dir.path().parent().unwrap().join("outside-test.coal");
+        fs::write(&outside, "show 1\n").unwrap();
+        symlink(&outside, dir.path().join("tests/link.coal")).unwrap();
+        let project = Project::open(dir.path()).unwrap();
+        assert!(project.tests().unwrap().is_empty());
         let _ = fs::remove_file(outside);
     }
 }

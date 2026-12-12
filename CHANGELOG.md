@@ -61,6 +61,8 @@ versions.
 - `use` imports reject parent-directory, absolute and symlink-escaping paths.
 - Project entry files and `charcoal.toml` must canonicalize inside the project
   root; symlinked manifests or entries that escape are rejected.
+- `charcoal test` and `Project::tests` skip symlinked test files, so discovery
+  cannot execute code outside the project.
 - Studio's file API rejects absolute paths and symlinks that leave the project.
 - `await` in a synchronous function is rejected; top-level and async-function
   `await` remain valid.
@@ -73,7 +75,7 @@ versions.
 - `docs/CHARCOAL_1_0_AUDIT.md`, `docs/CHARCOAL_1_0_ROADMAP.md` and
   `docs/LANGUAGE_SPECIFICATION.md`.
 - Regression, GC-cycle, conformance and bytecode fuzz smoke tests; workspace
-  total is 163 passing tests.
+  total is 164 passing tests.
 - `cargo-fuzz` targets for deserialization, verification and VM execution, plus
   Windows/macOS CI jobs.
 - Deterministic arithmetic property tests, manifest traversal tests and CLI
