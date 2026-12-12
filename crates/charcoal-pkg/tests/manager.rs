@@ -200,3 +200,46 @@ fn manifest_rejects_unsafe_dependency_and_plugin_names() {
         .is_err()
     );
 }
+
+#[test]
+fn scaffold_escapes_the_project_name_in_the_greeting() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("app");
+    charcoal_pkg::scaffold(&root, "bad\"\nshow 2", "blank").unwrap();
+    let source = fs::read_to_string(root.join("main.coal")).unwrap();
+    assert!(source.contains("bad\\\"\\nshow 2"));
+    assert_eq!(source.matches('\n').count(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn install_rejects_a_symlinked_packages_directory() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let outside = dir.path().parent().unwrap().join("outside-packages");
+    fs::create_dir_all(&outside).unwrap();
+    symlink(&outside, dir.path().join("packages")).unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    let error = manager.install("text_basic").unwrap_err();
+    assert!(error.to_string().contains("escapes the project"));
+    assert!(!outside.join("text_basic.coal").exists());
+    let _ = fs::remove_dir_all(outside);
+}
+
+#[cfg(unix)]
+#[test]
+fn verify_lock_rejects_a_package_file_symlinked_outside() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    manager.install("text_basic").unwrap();
+    let path = dir.path().join("packages/text_basic.coal");
+    let outside = dir.path().parent().unwrap().join("outside-text-basic.coal");
+    fs::rename(&path, &outside).unwrap();
+    symlink(&outside, &path).unwrap();
+    let error = manager.verify_lock().unwrap_err();
+    assert!(error.to_string().contains("escapes the project"));
+    let _ = fs::remove_file(outside);
+}

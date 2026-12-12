@@ -125,6 +125,21 @@ pub fn framework(name: &str) -> Option<&'static FrameworkTemplate> {
     frameworks().iter().find(|framework| framework.name == name)
 }
 
+fn escape_coal_string(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}
+
 pub fn scaffold(root: &Path, project_name: &str, framework_name: &str) -> Result<(), PackageError> {
     let template = framework(framework_name)
         .ok_or_else(|| PackageError::FrameworkMissing(framework_name.into()))?;
@@ -138,7 +153,7 @@ pub fn scaffold(root: &Path, project_name: &str, framework_name: &str) -> Result
     }
 
     if template.name == "blank" {
-        let greeting = project_name.replace('"', "\\\"");
+        let greeting = escape_coal_string(project_name);
         fs::write(
             root.join("main.coal"),
             format!("show \"Hello from {greeting}!\"\n"),

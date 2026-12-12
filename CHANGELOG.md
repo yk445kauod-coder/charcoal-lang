@@ -52,6 +52,10 @@ versions.
   the catalog, and `update` validates every dependency before writing any file.
 - Manifests reject dependency/plugin names with path separators or `..`, and
   plugin paths must stay inside the project.
+- Package install/update/verify/remove reject a `packages/` directory or package
+  file that canonicalizes outside the project.
+- `charcoal new` escapes the project name in the generated greeting, so a name
+  containing quotes or newlines cannot inject source lines.
 - `use` imports reject parent-directory, absolute and symlink-escaping paths.
 - Studio's file API rejects absolute paths and symlinks that leave the project.
 - `await` in a synchronous function is rejected; top-level and async-function
@@ -65,7 +69,7 @@ versions.
 - `docs/CHARCOAL_1_0_AUDIT.md`, `docs/CHARCOAL_1_0_ROADMAP.md` and
   `docs/LANGUAGE_SPECIFICATION.md`.
 - Regression, GC-cycle, conformance and bytecode fuzz smoke tests; workspace
-  total is 156 passing tests.
+  total is 159 passing tests.
 - `cargo-fuzz` targets for deserialization, verification and VM execution, plus
   Windows/macOS CI jobs.
 - Deterministic arithmetic property tests, manifest traversal tests and CLI

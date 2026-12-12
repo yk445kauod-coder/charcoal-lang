@@ -78,9 +78,9 @@ impl PackageManager {
             .info(name)
             .ok_or_else(|| PackageError::NotFound(name.into()))?;
         let text = source(name).ok_or_else(|| PackageError::SourceMissing(name.into()))?;
-        let packages = self.root.join("packages");
-        fs::create_dir_all(&packages)?;
+        let packages = self.packages_dir()?;
         let path = packages.join(format!("{name}.coal"));
+        self.ensure_target_inside(&path, name)?;
         fs::write(&path, text)?;
         self.manifest.install(record.name, record.version);
         self.manifest.save(&self.root)?;
@@ -97,6 +97,7 @@ impl PackageManager {
         if removed {
             self.manifest.save(&self.root)?;
             let path = self.root.join("packages").join(format!("{name}.coal"));
+            self.ensure_target_inside(&path, name)?;
             if path.is_file() {
                 fs::remove_file(path)?;
             }
@@ -141,6 +142,7 @@ impl PackageManager {
         let mut verified = Vec::with_capacity(lockfile.packages.len());
         for (name, entry) in &lockfile.packages {
             let path = packages.join(format!("{name}.coal"));
+            self.ensure_target_inside(&path, name)?;
             let text = fs::read_to_string(&path)?;
             let actual = checksum(&text);
             if actual != entry.checksum {
@@ -153,6 +155,38 @@ impl PackageManager {
             verified.push(name.clone());
         }
         Ok(verified)
+    }
+
+    fn packages_dir(&self) -> Result<PathBuf, PackageError> {
+        let packages = self.root.join("packages");
+        fs::create_dir_all(&packages)?;
+        if !self.inside_root(&packages) {
+            return Err(PackageError::UnsafePath("packages".into()));
+        }
+        Ok(packages)
+    }
+
+    fn ensure_target_inside(&self, path: &Path, name: &str) -> Result<(), PackageError> {
+        let candidate = if fs::symlink_metadata(path).is_ok() {
+            path
+        } else {
+            path.parent()
+                .ok_or_else(|| PackageError::UnsafePath(name.into()))?
+        };
+        if !self.inside_root(candidate) {
+            return Err(PackageError::UnsafePath(name.into()));
+        }
+        Ok(())
+    }
+
+    fn inside_root(&self, path: &Path) -> bool {
+        let Ok(root) = fs::canonicalize(&self.root) else {
+            return false;
+        };
+        let Ok(path) = fs::canonicalize(path) else {
+            return false;
+        };
+        path.starts_with(root)
     }
 
     fn require_catalog_version(&self, name: &str, version: &str) -> Result<(), PackageError> {
@@ -171,16 +205,17 @@ impl PackageManager {
 
     pub fn update_lock(&self) -> Result<Lockfile, PackageError> {
         let mut lockfile = Lockfile::default();
-        let packages = self.root.join("packages");
         let mut resolved = Vec::with_capacity(self.manifest.dependencies.len());
         for (name, version) in &self.manifest.dependencies {
             let text = source(name).ok_or_else(|| PackageError::SourceMissing(name.clone()))?;
             self.require_catalog_version(name, version)?;
             resolved.push((name, version, text));
         }
-        fs::create_dir_all(&packages)?;
+        let packages = self.packages_dir()?;
         for (name, version, text) in resolved {
-            fs::write(packages.join(format!("{name}.coal")), text)?;
+            let path = packages.join(format!("{name}.coal"));
+            self.ensure_target_inside(&path, name)?;
+            fs::write(path, text)?;
             lockfile.packages.insert(
                 name.clone(),
                 LockEntry {
@@ -225,6 +260,7 @@ pub enum PackageError {
         requested: String,
         available: String,
     },
+    UnsafePath(String),
 }
 
 impl fmt::Display for PackageError {
@@ -278,6 +314,9 @@ impl fmt::Display for PackageError {
                 formatter,
                 "package '{name}' version {requested} is not available; catalog has {available}"
             ),
+            Self::UnsafePath(name) => {
+                write!(formatter, "package path for '{name}' escapes the project")
+            }
         }
     }
 }
