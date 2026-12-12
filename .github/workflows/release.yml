@@ -21,8 +21,10 @@ jobs:
             target: linux-x86_64
           - os: windows-latest
             target: windows-x86_64
-          - os: macos-14
+          - os: macos-15-intel
             target: macos-arm64
+            cross: true
+            cargo_target: aarch64-apple-darwin
           - os: macos-15-intel
             target: macos-x86_64
     steps:
@@ -33,16 +35,29 @@ jobs:
           node-version: "20"
           cache: npm
           cache-dependency-path: ide/package-lock.json
+      - name: Add cross target
+        if: matrix.cross
+        shell: bash
+        run: rustup target add ${{ matrix.cargo_target }}
       - name: Package Studio
         shell: bash
+        env:
+          CHARCOAL_TARGET: ${{ matrix.cargo_target }}
         run: bash scripts/package-studio.sh
       - name: Smoke test
+        if: ${{ !matrix.cross }}
         shell: bash
         run: |
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           EXE=""
           case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
           "dist/charcoal-studio-$VERSION/bin/charcoal$EXE" version --json
+      - name: Verify cross-compiled architecture
+        if: matrix.cross
+        shell: bash
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          file "dist/charcoal-studio-$VERSION/bin/charcoal" | grep -q 'arm64'
       - name: Name release asset
         shell: bash
         run: |
@@ -60,6 +75,9 @@ jobs:
         shell: bash
         run: |
           trap 'rm -f signing.key' EXIT
+          if [[ "${{ matrix.cross }}" == "true" ]]; then
+            cargo build --release -p charcoal-cli --bin charcoal
+          fi
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           TARGET="${{ matrix.target }}"
           ASSET="charcoal-studio-$VERSION-$TARGET.tar.gz"

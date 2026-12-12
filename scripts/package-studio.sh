@@ -19,19 +19,25 @@ case "$(uname -s)" in
 esac
 
 if [[ "$PROFILE" == "release" ]]; then
-  TARGET_DIR="target/release"
   CARGO_FLAGS=(--release)
 else
-  TARGET_DIR="target/debug"
   CARGO_FLAGS=()
+fi
+TARGET="${CHARCOAL_TARGET:-${CARGO_BUILD_TARGET:-}}"
+TARGET_FLAGS=()
+if [[ -n "$TARGET" ]]; then
+  TARGET_FLAGS=(--target "$TARGET")
+  TARGET_DIR="target/$TARGET/$PROFILE"
+else
+  TARGET_DIR="target/$PROFILE"
 fi
 
 if [[ "${SKIP_NPM_INSTALL:-0}" != "1" ]]; then
   npm --prefix ide ci --no-audit --no-fund
 fi
 npm --prefix ide run build
-cargo build "${CARGO_FLAGS[@]}" -p charcoal-cli --bin charcoal
-cargo build "${CARGO_FLAGS[@]}" -p charcoal-ide -p charcoal-lsp
+cargo build "${CARGO_FLAGS[@]}" "${TARGET_FLAGS[@]}" -p charcoal-cli --bin charcoal
+cargo build "${CARGO_FLAGS[@]}" "${TARGET_FLAGS[@]}" -p charcoal-ide -p charcoal-lsp
 
 OUT="dist/charcoal-studio-$VERSION"
 rm -rf "$OUT"
