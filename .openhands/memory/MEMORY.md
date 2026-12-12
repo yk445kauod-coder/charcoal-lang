@@ -3,7 +3,7 @@
 - Rust workspace at `/workspace/project/charcoal-v3`; primary private repo
   `github.com/yk445kauod-coder/charcoal-v3`, branch `main`. Token is in
   `~/.charcoal-github-token` (0600, outside the repo); never commit it.
-- Current gate: `cargo test --workspace` (215 passed), `cargo fmt --all --check`,
+- Current gate: `cargo test --workspace` (220 passed), `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `bash scripts/m1a-acceptance.sh`, `python3 scripts/bench.py --check`.
 - Source cargo with `. /workspace/.cargo/env`. Debug binaries:
@@ -42,8 +42,10 @@
   become strings, thrown values keep type. `return`/`break`/`continue` clean handlers.
 - `charcoal test` runs `tests/**/*.coal`, supports `--filter TEXT` and `--json`
   (`{"passed":N,"failed":N,"tests":[{"name":"tests/a.coal","status":"ok"}]}`).
-- `charcoal doctor [--json]` checks version, manifest, entry, lockfile, tests
-  and packages. `charcoal pkg list/search/info --json` expose catalog metadata.
+- `charcoal doctor [--json]` checks version, manifest, entry, lockfile, tests,
+  packages and signatures. `charcoal pkg list/search/info/verify --json` expose
+  catalog metadata and verification counts; `charcoal lint --fix` applies the
+  whitespace-only formatter before reporting.
 - `charcoal fmt` only normalizes CRLF/trailing whitespace/final newline; shared
   `charcoal_syntax::format_source`. Tests prove AST and significant-token
   preservation. `charcoal lint` reports CHC900–CHC903.
@@ -59,14 +61,19 @@
 - Namespace rule: install parses top-level `func`/`class` exports with the real
   parser and rejects collisions with another installed package; nested names are
   private. Catalog-wide uniqueness is tested.
+- `charcoal.toml` `trusted_keys` holds 64-hex Ed25519 public keys. `pkg sign`
+  writes `packages/<name>.coal.sig`; `pkg trust/untrust/keys` manage the ring.
+  With keys configured, `pkg verify`/`doctor` require a valid signature for every
+  dependency; no keys means signatures are ignored.
 - Framework templates: `blank`, `cli`, `web`, `ai`, `robotics`, `game`.
   Plugins: `format`, `lint`, `trace`, hooks `on_start`, `on_run`, `on_build`.
 
 ## LSP and Studio
 - `charcoal lsp`: hand-written framing, full sync, diagnostics, completion,
   definition, hover, references (skip strings/comments), rename, document
-  formatting, semantic tokens (UTF-16 lengths) and a `source.fixAll` formatting
-  code action. Import organization and diagnostic quick fixes remain future work.
+  formatting, semantic tokens (UTF-16 lengths), `source.fixAll` formatting and
+  `source.organizeImports` for leading `use` blocks. Diagnostic quick fixes
+  remain future work.
 - Studio: Rust API `:12001`, Vite `:12000`, `server.allowedHosts: true`.
   `crates/charcoal-ide/build.rs` embeds `ide/dist`; run `npm --prefix ide run build`
   before `cargo build -p charcoal-ide`. Never commit `ide/dist` or `dist/`.
@@ -85,7 +92,8 @@
   public key is required for trust.
 - Release workflow signs when repo secret `CHARCOAL_SIGNING_KEY` is set; uploads
   `*.tar.gz.sig`. Publish `charcoal-signing.pub` for users to pin. Local
-  end-to-end check: package, keygen, sign, verify, tamper -> exit 1.
+  end-to-end check: package, keygen, sign, verify, tamper -> exit 1. Package
+  signatures use the manifest key ring and are checked by `pkg verify`/`doctor`.
 - `scripts/install.sh` / `uninstall.sh` verify SHA-256; `docs/RELEASING.md` and
   `docs/PACKAGE_REGISTRY.md` cover the flow. A trusted registry key ring and
   automatic package-signature verification remain future work.
