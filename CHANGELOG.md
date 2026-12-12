@@ -46,6 +46,8 @@ versions.
 - `split`, `chars`, `lines`, `words`, `join`, `concat`, `flatten` and `chunk`
   enforce collection/text limits before allocating; `for` over a huge string is
   rejected before allocating per-character objects.
+- `upper`, `lower`, `capitalize`, `title`, `camel`, `snake`, `kebab`, `slug`,
+  `format`, `replace` and `str` enforce the 64 MiB text limit.
 - Package lockfile checksums use BLAKE3 instead of FNV-1a.
 - `charcoal pkg verify` re-hashes installed packages and rejects tampering or a
   stale lockfile.

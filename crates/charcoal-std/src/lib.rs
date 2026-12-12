@@ -148,6 +148,19 @@ impl Stdlib {
     }
 }
 
+pub(crate) const MAX_TEXT_BYTES: usize = 64 * 1024 * 1024;
+
+pub(crate) fn check_text_size(vm: &Vm, text: &str, name: &str) -> Result<(), RuntimeError> {
+    if text.len() > MAX_TEXT_BYTES {
+        return Err(vm.runtime_error(
+            "CHC301",
+            format!("{name} result is too large"),
+            "النتيجة كبيرة جدًا",
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn type_error(vm: &Vm, message: &str) -> RuntimeError {
     vm.runtime_error("CHC302", message, "خطأ في نوع القيمة")
 }
@@ -171,6 +184,7 @@ fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 fn native_str(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = vm.value_to_string(*one(vm, args)?);
+    check_text_size(vm, &text, "str")?;
     Ok(vm.alloc_string(text))
 }
 
@@ -324,6 +338,7 @@ fn native_replace(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let pattern = regex_arg(vm, args, 1)?;
     let replacement = text_arg(vm, args, 2, "replace")?;
     let result = pattern.replace_all(&text, replacement.as_str()).to_string();
+    check_text_size(vm, &result, "replace")?;
     Ok(vm.alloc_string(result))
 }
 

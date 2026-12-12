@@ -1,8 +1,30 @@
 use charcoal_vm::{Object, RuntimeError, Value, Vm};
 
-use crate::{text_arg, type_error};
+use crate::{check_text_size, text_arg, type_error};
 
 const MAX_COLLECTION_ITEMS: usize = 1_000_000;
+
+fn text_result(vm: &mut Vm, text: String, name: &str) -> Result<Value, RuntimeError> {
+    check_text_size(vm, &text, name)?;
+    Ok(vm.alloc_string(text))
+}
+
+fn push_checked(vm: &Vm, result: &mut String, text: &str, name: &str) -> Result<(), RuntimeError> {
+    let total = result
+        .len()
+        .checked_add(text.len())
+        .filter(|length| *length <= crate::MAX_TEXT_BYTES)
+        .ok_or_else(|| {
+            vm.runtime_error(
+                "CHC301",
+                format!("{name} result is too large"),
+                "النتيجة كبيرة جدًا",
+            )
+        })?;
+    result.reserve(total - result.len());
+    result.push_str(text);
+    Ok(())
+}
 
 fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
     match args.get(index) {
@@ -12,11 +34,13 @@ fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, Run
 }
 
 pub fn upper(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    Ok(vm.alloc_string(text_arg(vm, args, 0, "upper")?.to_uppercase()))
+    let text = text_arg(vm, args, 0, "upper")?.to_uppercase();
+    text_result(vm, text, "upper")
 }
 
 pub fn lower(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    Ok(vm.alloc_string(text_arg(vm, args, 0, "lower")?.to_lowercase()))
+    let text = text_arg(vm, args, 0, "lower")?.to_lowercase();
+    text_result(vm, text, "lower")
 }
 
 pub fn trim(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -76,7 +100,7 @@ pub fn capitalize(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Some(first) => first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase(),
         None => String::new(),
     };
-    Ok(vm.alloc_string(result))
+    text_result(vm, result, "capitalize")
 }
 
 pub fn title(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -92,7 +116,7 @@ pub fn title(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         })
         .collect::<Vec<_>>()
         .join(" ");
-    Ok(vm.alloc_string(result))
+    text_result(vm, result, "title")
 }
 
 pub fn is_digit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -232,16 +256,16 @@ pub fn format(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let mut result = String::new();
     let mut rest = template.as_str();
     while let Some(position) = rest.find("{}") {
-        result.push_str(&rest[..position]);
+        push_checked(vm, &mut result, &rest[..position], "format")?;
         if let Some(value) = values.get(index) {
-            result.push_str(&vm.value_to_string(*value));
+            push_checked(vm, &mut result, &vm.value_to_string(*value), "format")?;
         } else {
-            result.push_str("{}");
+            push_checked(vm, &mut result, "{}", "format")?;
         }
         index += 1;
         rest = &rest[position + 2..];
     }
-    result.push_str(rest);
+    push_checked(vm, &mut result, rest, "format")?;
     Ok(vm.alloc_string(result))
 }
 
@@ -270,23 +294,23 @@ pub fn camel(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             }
         })
         .collect::<String>();
-    Ok(vm.alloc_string(result))
+    text_result(vm, result, "camel")
 }
 
 pub fn snake(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "snake")?;
-    Ok(vm.alloc_string(words_of(&text).join("_")))
+    text_result(vm, words_of(&text).join("_"), "snake")
 }
 
 pub fn kebab(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "kebab")?;
-    Ok(vm.alloc_string(words_of(&text).join("-")))
+    text_result(vm, words_of(&text).join("-"), "kebab")
 }
 
 pub fn slug(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "slug")?;
     let slug = words_of(&text).join("-");
-    Ok(vm.alloc_string(slug.trim_matches('-').to_string()))
+    text_result(vm, slug.trim_matches('-').to_string(), "slug")
 }
 
 pub fn char_code_at(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
