@@ -168,11 +168,22 @@ enum Command {
 #[derive(Subcommand)]
 enum PkgCommand {
     /// List available packages and mark installed ones.
-    List,
+    List {
+        #[arg(long)]
+        json: bool,
+    },
     /// Search packages by name, category, or description.
-    Search { query: String },
+    Search {
+        query: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// Show package metadata.
-    Info { name: String },
+    Info {
+        name: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// Install a package into the current project.
     Install { name: String },
     /// Remove a package from the current project.
@@ -526,6 +537,17 @@ fn project_root() -> Result<PathBuf, i32> {
     })
 }
 
+fn package_json(record: &charcoal_pkg::PackageRecord, installed: bool) -> serde_json::Value {
+    serde_json::json!({
+        "name": record.name,
+        "version": record.version,
+        "category": record.category,
+        "description_ar": record.description_ar,
+        "description_en": record.description_en,
+        "installed": installed
+    })
+}
+
 fn package_command(command: PkgCommand) -> i32 {
     let root = match project_root() {
         Ok(root) => root,
@@ -539,24 +561,44 @@ fn package_command(command: PkgCommand) -> i32 {
         }
     };
     match command {
-        PkgCommand::List => {
+        PkgCommand::List { json } => {
             let installed = manager.installed();
-            for record in manager.available() {
-                let marker = if installed.contains_key(record.name) {
-                    "*"
-                } else {
-                    " "
-                };
-                println!(
-                    "{marker} {:<22} {:<8} {:<12} {}",
-                    record.name, record.version, record.category, record.description_ar
-                );
+            let records = manager.available();
+            if json {
+                let packages: Vec<_> = records
+                    .iter()
+                    .map(|record| package_json(record, installed.contains_key(record.name)))
+                    .collect();
+                println!("{}", serde_json::json!({ "packages": packages }));
+            } else {
+                for record in records {
+                    let marker = if installed.contains_key(record.name) {
+                        "*"
+                    } else {
+                        " "
+                    };
+                    println!(
+                        "{marker} {:<22} {:<8} {:<12} {}",
+                        record.name, record.version, record.category, record.description_ar
+                    );
+                }
             }
             0
         }
-        PkgCommand::Search { query } => {
+        PkgCommand::Search { query, json } => {
             let results = manager.search(&query);
-            if results.is_empty() {
+            if json {
+                let packages: Vec<_> = results
+                    .iter()
+                    .map(|record| {
+                        package_json(record, manager.installed().contains_key(record.name))
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::json!({ "query": query, "packages": packages })
+                );
+            } else if results.is_empty() {
                 println!("no packages matched '{query}'");
             } else {
                 for record in results {
@@ -568,17 +610,24 @@ fn package_command(command: PkgCommand) -> i32 {
             }
             0
         }
-        PkgCommand::Info { name } => match manager.info(&name) {
+        PkgCommand::Info { name, json } => match manager.info(&name) {
             Some(record) => {
-                println!("name: {}", record.name);
-                println!("version: {}", record.version);
-                println!("category: {}", record.category);
-                println!("description (ar): {}", record.description_ar);
-                println!("description (en): {}", record.description_en);
-                println!(
-                    "installed: {}",
-                    manager.installed().contains_key(record.name)
-                );
+                if json {
+                    println!(
+                        "{}",
+                        package_json(&record, manager.installed().contains_key(record.name))
+                    );
+                } else {
+                    println!("name: {}", record.name);
+                    println!("version: {}", record.version);
+                    println!("category: {}", record.category);
+                    println!("description (ar): {}", record.description_ar);
+                    println!("description (en): {}", record.description_en);
+                    println!(
+                        "installed: {}",
+                        manager.installed().contains_key(record.name)
+                    );
+                }
                 0
             }
             None => {

@@ -576,3 +576,46 @@ fn doctor_reports_project_health_as_json() {
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["ok"], false);
 }
+
+#[test]
+fn package_inspection_supports_json() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"demo\"\nversion = \"0.1.0\"\nentry = \"main.coal\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("main.coal"), "show 1\n").unwrap();
+
+    let mut info = Command::cargo_bin("charcoal").unwrap();
+    let output = info
+        .current_dir(dir.path())
+        .args(["pkg", "info", "text_basic", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let record: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(record["name"], "text_basic");
+    assert_eq!(record["installed"], false);
+
+    let mut list = Command::cargo_bin("charcoal").unwrap();
+    let output = list
+        .current_dir(dir.path())
+        .args(["pkg", "list", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let catalog: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(catalog["packages"].as_array().unwrap().len() >= 100);
+
+    let mut search = Command::cargo_bin("charcoal").unwrap();
+    let output = search
+        .current_dir(dir.path())
+        .args(["pkg", "search", "text", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let results: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(results["query"], "text");
+    assert!(!results["packages"].as_array().unwrap().is_empty());
+}

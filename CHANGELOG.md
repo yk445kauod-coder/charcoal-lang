@@ -121,6 +121,7 @@ versions.
   literals and operators, with UTF-16 lengths.
 - The language server offers a `source.fixAll` formatting code action.
 - Added `charcoal doctor [--json]` for project and installation diagnostics.
+- `charcoal pkg list/search/info` accept `--json` for tooling and Studio.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

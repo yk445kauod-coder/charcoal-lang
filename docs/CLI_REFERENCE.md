@@ -218,9 +218,9 @@ project's `charcoal.toml`, `packages/` and `charcoal.lock`.
 
 | Command | Purpose |
 | --- | --- |
-| `list` | List catalog packages and mark installed ones |
-| `search QUERY` | Search name, category and description |
-| `info NAME` | Show metadata and exported functions |
+| `list [--json]` | List catalog packages and mark installed ones |
+| `search QUERY [--json]` | Search name, category and description |
+| `info NAME [--json]` | Show metadata |
 | `install NAME` | Install the catalog version and update the lockfile |
 | `remove NAME` | Remove a dependency and its package file |
 | `update` | Recompute `charcoal.lock` from the manifest |
@@ -232,9 +232,14 @@ version that is not in the catalog is rejected. Package paths and the
 
 ```bash
 charcoal pkg search text
+charcoal pkg info text_basic --json
 charcoal pkg install text_basic
 charcoal pkg verify
 ```
+
+`--json` returns `{"packages":[...]}` for `list`, `{"query":"...","packages":[...]}`
+for `search`, and one package object for `info`. Each object contains `name`,
+`version`, `category`, both descriptions and `installed`.
 
 ## `charcoal plugin <command>`
 
