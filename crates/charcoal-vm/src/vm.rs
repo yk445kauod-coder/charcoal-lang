@@ -38,6 +38,7 @@ pub struct Vm {
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
+const MAX_COLLECTION_ITEMS: usize = 1_000_000;
 
 #[derive(Clone, Copy)]
 struct Handler {
@@ -754,6 +755,13 @@ impl Vm {
             _ => None,
         };
         if let Some(chars) = chars {
+            if chars.len() > MAX_COLLECTION_ITEMS {
+                return Err(self.error(
+                    "CHC301",
+                    "string iteration limit exceeded",
+                    "تم تجاوز حد تكرار النص",
+                ));
+            }
             let values = chars
                 .into_iter()
                 .map(|ch| self.alloc_string(ch.to_string()))

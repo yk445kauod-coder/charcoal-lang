@@ -134,6 +134,9 @@ impl PackageManager {
                 Some(_) => {}
             }
         }
+        for (name, version) in &self.manifest.dependencies {
+            self.require_catalog_version(name, version)?;
+        }
         let packages = self.root.join("packages");
         let mut verified = Vec::with_capacity(lockfile.packages.len());
         for (name, entry) in &lockfile.packages {
@@ -152,12 +155,31 @@ impl PackageManager {
         Ok(verified)
     }
 
+    fn require_catalog_version(&self, name: &str, version: &str) -> Result<(), PackageError> {
+        let record = self
+            .info(name)
+            .ok_or_else(|| PackageError::NotFound(name.into()))?;
+        if record.version != version {
+            return Err(PackageError::VersionUnavailable {
+                name: name.into(),
+                requested: version.into(),
+                available: record.version.into(),
+            });
+        }
+        Ok(())
+    }
+
     pub fn update_lock(&self) -> Result<Lockfile, PackageError> {
         let mut lockfile = Lockfile::default();
         let packages = self.root.join("packages");
-        fs::create_dir_all(&packages)?;
+        let mut resolved = Vec::with_capacity(self.manifest.dependencies.len());
         for (name, version) in &self.manifest.dependencies {
             let text = source(name).ok_or_else(|| PackageError::SourceMissing(name.clone()))?;
+            self.require_catalog_version(name, version)?;
+            resolved.push((name, version, text));
+        }
+        fs::create_dir_all(&packages)?;
+        for (name, version, text) in resolved {
             fs::write(packages.join(format!("{name}.coal")), text)?;
             lockfile.packages.insert(
                 name.clone(),
@@ -197,6 +219,11 @@ pub enum PackageError {
         name: String,
         expected: String,
         actual: String,
+    },
+    VersionUnavailable {
+        name: String,
+        requested: String,
+        available: String,
     },
 }
 
@@ -242,6 +269,14 @@ impl fmt::Display for PackageError {
             } => write!(
                 formatter,
                 "checksum mismatch for '{name}': expected {expected}, found {actual}"
+            ),
+            Self::VersionUnavailable {
+                name,
+                requested,
+                available,
+            } => write!(
+                formatter,
+                "package '{name}' version {requested} is not available; catalog has {available}"
             ),
         }
     }

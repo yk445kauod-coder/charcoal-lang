@@ -130,6 +130,36 @@ impl Manifest {
         if self.entry.trim().is_empty() {
             return Err(ManifestError::Invalid("entry cannot be empty".into()));
         }
+        for name in self.dependencies.keys() {
+            if !safe_name(name) {
+                return Err(ManifestError::Invalid(format!(
+                    "dependency name '{name}' must contain only letters, digits, '_' or '-'"
+                )));
+            }
+        }
+        for plugin in &self.plugins {
+            if !safe_name(&plugin.name) {
+                return Err(ManifestError::Invalid(format!(
+                    "plugin name '{}' must contain only letters, digits, '_' or '-'",
+                    plugin.name
+                )));
+            }
+            if let Some(path) = &plugin.path {
+                let path = Path::new(path);
+                if path.is_absolute()
+                    || path.components().any(|component| {
+                        matches!(
+                            component,
+                            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                        )
+                    })
+                {
+                    return Err(ManifestError::Invalid(
+                        "plugin path must stay inside the project".into(),
+                    ));
+                }
+            }
+        }
         let entry = Path::new(&self.entry);
         if entry.is_absolute()
             || entry.components().any(|component| {
@@ -195,6 +225,14 @@ impl From<toml::ser::Error> for ManifestError {
     fn from(error: toml::ser::Error) -> Self {
         Self::Serialize(error)
     }
+}
+
+fn safe_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
 }
 
 fn default_version() -> String {

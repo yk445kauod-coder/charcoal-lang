@@ -20,3 +20,6 @@ charcoal-engine = { path = "../charcoal-engine" }
 charcoal-pkg = { path = "../charcoal-pkg" }
 charcoal-runtime = { path = "../charcoal-runtime" }
 charcoal-syntax = { path = "../charcoal-syntax" }
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -66,7 +66,7 @@ fn build_tree(root: &Path, dir: &Path, depth: usize) -> std::io::Result<Vec<Node
 }
 
 pub fn safe_path(root: &Path, relative: &str) -> ApiResult<PathBuf> {
-    let relative = relative.trim().trim_start_matches('/');
+    let relative = relative.trim();
     if relative.is_empty() {
         return Err(ApiError::bad("path is required"));
     }
@@ -81,7 +81,68 @@ pub fn safe_path(root: &Path, relative: &str) -> ApiResult<PathBuf> {
     {
         return Err(ApiError::bad("path must stay inside the project"));
     }
-    Ok(root.join(path))
+    let root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let path = root.join(path);
+    let mut ancestor = path.as_path();
+    while !ancestor.exists() {
+        ancestor = ancestor
+            .parent()
+            .ok_or_else(|| ApiError::bad("path must stay inside the project"))?;
+    }
+    let canonical = fs::canonicalize(ancestor)
+        .map_err(|error| ApiError::bad(format!("cannot resolve path: {error}")))?;
+    if !canonical.starts_with(&root) {
+        return Err(ApiError::bad("path must stay inside the project"));
+    }
+    if fs::symlink_metadata(&path).is_ok() {
+        let canonical = fs::canonicalize(&path)
+            .map_err(|error| ApiError::bad(format!("cannot resolve path: {error}")))?;
+        if !canonical.starts_with(&root) {
+            return Err(ApiError::bad("path must stay inside the project"));
+        }
+    }
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn safe_path_rejects_parent_components() {
+        let dir = TempDir::new().unwrap();
+        assert!(safe_path(dir.path(), "../escape.coal").is_err());
+        assert!(safe_path(dir.path(), "/etc/passwd").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn safe_path_rejects_symlinks_outside_the_project() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let outside = dir.path().parent().unwrap().join("outside-ide.coal");
+        fs::write(
+            &outside, "secret
+",
+        )
+        .unwrap();
+        symlink(&outside, dir.path().join("link.coal")).unwrap();
+        assert!(safe_path(dir.path(), "link.coal").is_err());
+        let _ = fs::remove_file(outside);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn safe_path_rejects_new_files_under_symlinked_directories() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let outside = dir.path().parent().unwrap().join("outside-dir-ide");
+        fs::create_dir_all(&outside).unwrap();
+        symlink(&outside, dir.path().join("linked")).unwrap();
+        assert!(safe_path(dir.path(), "linked/new.coal").is_err());
+        let _ = fs::remove_dir_all(outside);
+    }
 }
 
 #[derive(Deserialize)]

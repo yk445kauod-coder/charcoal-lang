@@ -137,3 +137,66 @@ fn verify_lock_detects_manifest_version_drift() {
     let error = manager.verify_lock().unwrap_err();
     assert!(error.to_string().contains("lockfile version mismatch"));
 }
+
+#[test]
+fn update_lock_rejects_a_manifest_version_not_in_the_catalog() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"demo\"\n[dependencies]\ntext_basic = \"9.9.9\"\n",
+    )
+    .unwrap();
+    let manager = PackageManager::open(dir.path()).unwrap();
+    let error = manager.update_lock().unwrap_err();
+    assert!(error.to_string().contains("catalog has 0.1.0"));
+}
+
+#[test]
+fn verify_lock_rejects_a_forged_catalog_version() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    manager.install("text_basic").unwrap();
+    let mut manifest = Manifest::load(dir.path()).unwrap();
+    manifest
+        .dependencies
+        .insert("text_basic".into(), "9.9.9".into());
+    manifest.save(dir.path()).unwrap();
+    let mut lock = manager.lockfile().unwrap();
+    lock.packages.get_mut("text_basic").unwrap().version = "9.9.9".into();
+    fs::write(
+        dir.path().join("charcoal.lock"),
+        toml::to_string(&lock).unwrap(),
+    )
+    .unwrap();
+    let manager = PackageManager::open(dir.path()).unwrap();
+    let error = manager.verify_lock().unwrap_err();
+    assert!(error.to_string().contains("catalog has 0.1.0"));
+}
+
+#[test]
+fn update_lock_validates_all_dependencies_before_writing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"demo\"\n[dependencies]\ntext_basic = \"0.1.0\"\nai_knn = \"9.9.9\"\n",
+    )
+    .unwrap();
+    let manager = PackageManager::open(dir.path()).unwrap();
+    assert!(manager.update_lock().is_err());
+    assert!(!dir.path().join("packages/text_basic.coal").exists());
+}
+
+#[test]
+fn manifest_rejects_unsafe_dependency_and_plugin_names() {
+    assert!(
+        Manifest::parse("name = \"demo\"\n[dependencies]\n\"../../escape\" = \"0.1.0\"\n").is_err()
+    );
+    assert!(Manifest::parse("name = \"demo\"\n[[plugins]]\nname = \"../escape\"\n").is_err());
+    assert!(
+        Manifest::parse(
+            "name = \"demo\"\n[[plugins]]\nname = \"trace\"\npath = \"../escape.coal\"\n"
+        )
+        .is_err()
+    );
+}

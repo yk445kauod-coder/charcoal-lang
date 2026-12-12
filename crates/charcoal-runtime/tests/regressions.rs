@@ -171,3 +171,10 @@ fn split_rejects_more_than_one_million_parts_before_allocating() {
     let errors = run_source(source, "split-too-large").unwrap_err();
     assert_eq!(errors[0].code, "CHC301");
 }
+
+#[test]
+fn for_over_a_huge_string_is_rejected_before_allocating_characters() {
+    let source = "s = repeat_text(\"a\", 500001)\nt = concat(s, s)\nfor ch in t:\n  show ch\n";
+    let errors = run_source(source, "for-huge-string").unwrap_err();
+    assert_eq!(errors[0].code, "CHC301");
+}

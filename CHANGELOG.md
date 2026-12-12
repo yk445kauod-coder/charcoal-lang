@@ -42,11 +42,18 @@ versions.
   full integer range; shifts reject counts outside `0..=63`.
 - `base64_decode` rejects a lone trailing character instead of emitting a
   bogus NUL byte.
-- `split`, `chars`, `lines`, `words`, `join` and `concat` enforce the
-  collection/text limits before allocating.
+- `split`, `chars`, `lines`, `words`, `join`, `concat`, `flatten` and `chunk`
+  enforce collection/text limits before allocating; `for` over a huge string is
+  rejected before allocating per-character objects.
 - Package lockfile checksums use BLAKE3 instead of FNV-1a.
 - `charcoal pkg verify` re-hashes installed packages and rejects tampering or a
   stale lockfile.
+- `charcoal pkg update` and `verify` reject a manifest version that is not in
+  the catalog, and `update` validates every dependency before writing any file.
+- Manifests reject dependency/plugin names with path separators or `..`, and
+  plugin paths must stay inside the project.
+- `use` imports reject parent-directory, absolute and symlink-escaping paths.
+- Studio's file API rejects absolute paths and symlinks that leave the project.
 - `await` in a synchronous function is rejected; top-level and async-function
   `await` remain valid.
 - The VM enforces heap-object and string-size budgets; padding and repeat
@@ -58,7 +65,7 @@ versions.
 - `docs/CHARCOAL_1_0_AUDIT.md`, `docs/CHARCOAL_1_0_ROADMAP.md` and
   `docs/LANGUAGE_SPECIFICATION.md`.
 - Regression, GC-cycle, conformance and bytecode fuzz smoke tests; workspace
-  total is 145 passing tests.
+  total is 156 passing tests.
 - `cargo-fuzz` targets for deserialization, verification and VM execution, plus
   Windows/macOS CI jobs.
 - Deterministic arithmetic property tests, manifest traversal tests and CLI

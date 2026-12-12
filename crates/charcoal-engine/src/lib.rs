@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use charcoal_pkg::{MANIFEST_FILE, Manifest, ManifestError, find_root};
 use charcoal_runtime::{RunResult, check_source, run_source_capture};
@@ -269,6 +269,17 @@ impl ExpandContext<'_> {
             return None;
         }
         let relative = name.replace('.', "/");
+        let relative_path = Path::new(&relative);
+        if relative_path.is_absolute()
+            || relative_path.components().any(|component| {
+                matches!(
+                    component,
+                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                )
+            })
+        {
+            return None;
+        }
         let mut candidates = vec![
             base.join(format!("{relative}.coal")),
             self.root.join("packages").join(format!("{relative}.coal")),
@@ -279,7 +290,19 @@ impl ExpandContext<'_> {
             self.root.join(format!("{relative}.coal")),
         ];
         candidates.dedup();
-        candidates.into_iter().find(|path| path.is_file())
+        candidates
+            .into_iter()
+            .find(|path| path.is_file() && self.inside_root(path))
+    }
+
+    fn inside_root(&self, path: &Path) -> bool {
+        let Ok(root) = fs::canonicalize(self.root) else {
+            return false;
+        };
+        let Ok(path) = fs::canonicalize(path) else {
+            return false;
+        };
+        path.starts_with(root)
     }
 }
 
@@ -530,5 +553,57 @@ mod tests {
             .unwrap();
         assert_eq!(diagnostics[0].file, "main.coal");
         assert_eq!(diagnostics[0].line, 2);
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    fn project(dir: &TempDir) -> Project {
+        fs::write(dir.path().join(MANIFEST_FILE), "name = \"demo\"\n").unwrap();
+        fs::write(dir.path().join("main.coal"), "show 1\n").unwrap();
+        Project::open(dir.path()).unwrap()
+    }
+
+    #[test]
+    fn rejects_parent_directory_imports() {
+        let dir = TempDir::new().unwrap();
+        let project = project(&dir);
+        let outside = dir.path().parent().unwrap().join("outside-charcoal.coal");
+        fs::write(&outside, "show 2\n").unwrap();
+        let error = project
+            .run_source("use ../outside-charcoal\nshow 1\n", "main.coal")
+            .unwrap_err();
+        assert!(error.to_string().contains("not installed"));
+        let _ = fs::remove_file(outside);
+    }
+
+    #[test]
+    fn rejects_absolute_import_paths() {
+        let dir = TempDir::new().unwrap();
+        let project = project(&dir);
+        let error = project
+            .run_source("use /etc/passwd\nshow 1\n", "main.coal")
+            .unwrap_err();
+        assert!(error.to_string().contains("not installed"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_imports_that_escape_the_project() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let project = project(&dir);
+        let outside = dir.path().parent().unwrap().join("outside-link.coal");
+        fs::write(&outside, "show 2\n").unwrap();
+        fs::create_dir_all(dir.path().join("packages")).unwrap();
+        symlink(&outside, dir.path().join("packages/link.coal")).unwrap();
+        let error = project
+            .run_source("use link\nshow 1\n", "main.coal")
+            .unwrap_err();
+        assert!(error.to_string().contains("not installed"));
+        let _ = fs::remove_file(outside);
     }
 }

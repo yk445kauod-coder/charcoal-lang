@@ -29,7 +29,7 @@ bash scripts/m1a-acceptance.sh
 
 Result after the audit fixes:
 
-- `cargo test --workspace`: **145 passed, 0 failed** (current)
+- `cargo test --workspace`: **156 passed, 0 failed** (current)
 - `scripts/m1a-acceptance.sh`: **exit 0**
 - clippy: clean under `-D warnings`
 - conformance cases: **31**
@@ -74,7 +74,7 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 | Parser / AST | PARTIAL | Core statements, classes, async, natural-language aliases. Missing `}` is silently accepted; invalid `set` targets are discarded; `not` binds tighter than comparison; comparisons do not chain. |
 | Resolver | PARTIAL | Duplicate functions/methods, `break`/`continue`/`return` placement, nested functions. No undefined-variable pass, no async-context validation, no duplicate class/parameter coverage. |
 | Bytecode compiler | PARTIAL | Functions, classes, inheritance, try/catch, loops, async/await. Duplicate-name proto indices can shift if `compile` is called without `resolve`; this is a library/fuzz path, not the normal CLI path. |
-| Bytecode verifier | PARTIAL | Stack effects, constant/local/jump/global/property/arity/final-Return checks. The stack simulation is linear, not control-flow-sensitive; `TryBegin`/`TryEnd` pairing is not checked. |
+| Bytecode verifier | PARTIAL | Control-flow worklist with consistent stack/handler states, constant/local/jump/global/property/arity/final-Return checks, and `TryBegin`/`TryEnd` pairing. Exceptional edges do not yet model handler stack depth. |
 | VM | PARTIAL | Correct calls/returns, frames, exception handlers, fuel and 1,000-frame limit. Native work is not charged against fuel; memory is not capped. |
 | GC | PARTIAL | Iterative mark-sweep, cycles handled, exception root fixed. No allocation ceiling; no class/instance/Future cycle stress tests yet. |
 | Classes / inheritance | VERIFIED | `me`, `init`, single inheritance, method override; conformance cases pass. |
@@ -86,8 +86,8 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 | CLI | VERIFIED | `new`, `run`, `check`, `build`, `test`, `repl`, `pkg` (including `verify`), `framework`, `plugin`, `studio`; exit codes 0/1/2; acceptance script passes. |
 | REPL/TUI | VERIFIED | Full-screen ratatui UI, four tabs, plain fallback, pty tests; preview page in `preview/`. |
 | Studio | PARTIAL | React/Monaco UI and Axum API; build requires `npm --prefix ide run build` before embedding. Not release-packaged for all platforms. |
-| Fuzzing | PARTIAL | Lexer, parser, compiler targets only. No bytecode decoder/verifier/VM target. |
-| CI | PARTIAL | Ubuntu only; fmt, clippy, tests, acceptance, cargo-deny. No Windows/macOS matrix, no release artifacts. |
+| Fuzzing | PARTIAL | Lexer, parser, compiler, deserialize, verifier and VM targets exist; no continuous corpus or scheduled fuzzing. |
+| CI | PARTIAL | Linux, Windows and macOS jobs run fmt, clippy, tests, acceptance and cargo-deny. No release artifacts. |
 | Distribution | MISSING | No signed installers, no prebuilt Windows/macOS/Linux binaries, no version manager, no package registry. |
 | Debugger / LSP | MISSING | No breakpoint debugger, DAP or LSP. Studio has editor diagnostics only. |
 | Language spec | PARTIAL | `spec/` exists and is useful; this audit adds a consolidated `docs/LANGUAGE_SPECIFICATION.md`. Async and equality rules needed correction. |
@@ -96,19 +96,16 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 
 ### P0 — correctness and safety
 
-1. **Verifier is not control-flow-sensitive.** It walks instructions linearly.
-   A branch can reach an instruction with a different stack depth than the
-   linear simulation assumes. A proper worklist over basic blocks is required.
-2. **`TryBegin`/`TryEnd` are not structurally verified.** A malformed module can
-   pop an outer handler. The VM should also guard `TryEnd` by frame index.
-3. **Unbounded memory and native work.** Fuel counts instructions, not bytes or
-   native comparisons. `s = s + s` and repeated large strings can exhaust memory;
-   linear scans in natives can run far longer than the fuel budget suggests.
+1. **Closed:** the verifier uses a control-flow worklist over reachable states
+   and rejects inconsistent stack/handler states.
+2. **Closed:** `TryBegin` must target `CatchValue`; `TryEnd` pops a handler and
+   the VM guards it by frame index.
+3. **Partially closed:** heap, string, collection and text budgets are enforced;
+   fuel exhaustion is fatal and documented. Native regex and long scans still
+   have no wall-clock cap.
 4. **Closed:** `input` reads real stdin in CLI file runs and standalone builds;
    REPL/TUI evaluation stays capture-based because the UI owns the terminal.
-5. **Compile-without-resolve path.** `compile()` accepts duplicate function
-   names and can misalign prototype indices. The public API should either run
-   the resolver or reject duplicates itself.
+5. **Closed:** `compile()` rejects duplicate function and method prototypes.
 
 ### P1 — reliability and ecosystem
 

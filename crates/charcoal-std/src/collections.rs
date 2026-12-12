@@ -483,6 +483,8 @@ pub fn chunk(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         return Err(type_error(vm, "chunk size must be positive"));
     }
     let size = size as usize;
+    let chunk_count = items.len().div_ceil(size);
+    check_items(vm, chunk_count, "chunk")?;
     let chunks = items
         .chunks(size)
         .map(|chunk| vm.alloc_object_value(Object::List(chunk.to_vec())))

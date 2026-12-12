@@ -50,7 +50,8 @@ every untrusted input boundary; package installation is deterministic.
       recursion, strings, collections, object creation and module loading.
 - [~] Package integrity: lockfile checksums now use BLAKE3. Registry
       signatures remain future work.
-- [ ] Add dependency conflict detection and deterministic resolution rules.
+- [x] Add dependency conflict detection and deterministic resolution rules
+      (exact catalog versions; unsafe names rejected; atomic lock updates).
 - [~] Manifest entry traversal is tested; symlink installation tests remain.
 
 ## P2 — Developer experience
