@@ -81,14 +81,17 @@ charcoal fmt main.coal
 charcoal fmt --check .
 ```
 
-## `charcoal lint [PATH] [--json]`
+## `charcoal lint [PATH] [--json] [--fix]`
 
 Runs the compiler front end and style checks. Reports `file:line:column: code
-message` or a JSON array. Exits `1` when issues are found.
+message` or a JSON array. Exits `1` when issues remain. `--fix` applies the
+same whitespace-only normalization as `charcoal fmt`, then reports remaining
+issues.
 
 ```bash
 charcoal lint .
 charcoal lint --json main.coal
+charcoal lint --fix .
 ```
 
 ## `charcoal lsp`

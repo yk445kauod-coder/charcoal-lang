@@ -119,11 +119,13 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
-    /// Report style issues without modifying files.
+    /// Report style issues; --fix applies whitespace-only formatting.
     Lint {
         path: Option<PathBuf>,
         #[arg(long)]
         json: bool,
+        #[arg(long)]
+        fix: bool,
     },
     /// Run the language server on stdin/stdout.
     Lsp,
@@ -272,7 +274,7 @@ pub fn run_cli() -> i32 {
             fuel,
         } => debug::run(file, breakpoints, fuel),
         Command::Fmt { path, check } => format_command(path, check),
-        Command::Lint { path, json } => lint_command(path, json),
+        Command::Lint { path, json, fix } => lint_command(path, json, fix),
         Command::Lsp => charcoal_lsp::run_stdio(),
         Command::Keygen { out, force } => match sign::keygen(&out, force) {
             Ok(()) => 0,
@@ -1318,7 +1320,7 @@ fn format_command(path: Option<PathBuf>, check: bool) -> i32 {
     0
 }
 
-fn lint_command(path: Option<PathBuf>, json: bool) -> i32 {
+fn lint_command(path: Option<PathBuf>, json: bool, fix: bool) -> i32 {
     let files = match source_files(path) {
         Ok(files) => files,
         Err(code) => return code,
@@ -1326,10 +1328,20 @@ fn lint_command(path: Option<PathBuf>, json: bool) -> i32 {
     let mut reported = Vec::new();
     let mut count = 0;
     for file in files {
-        let source = match read_source(&file) {
+        let mut source = match read_source(&file) {
             Ok(source) => source,
             Err(code) => return code,
         };
+        if fix {
+            let formatted = format::format_source(&source);
+            if formatted != source {
+                if let Err(error) = fs::write(&file, &formatted) {
+                    eprintln!("charcoal: {}: {error}", file.display());
+                    return 1;
+                }
+                source = formatted;
+            }
+        }
         let name = file.display().to_string();
         let checked = check_source(&source, &name);
         for diagnostic in checked.diagnostics {

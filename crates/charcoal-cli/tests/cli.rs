@@ -763,3 +763,23 @@ fn package_signatures_are_verified_against_trusted_keys() {
         .failure()
         .stderr(predicate::str::contains("not trusted"));
 }
+
+#[test]
+fn lint_fix_normalizes_whitespace_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.coal");
+    std::fs::write(&file, "show 1  \r\n").unwrap();
+
+    let mut report = Command::cargo_bin("charcoal").unwrap();
+    report
+        .args(["lint", file.to_str().unwrap()])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("CHC900"));
+
+    let mut fix = Command::cargo_bin("charcoal").unwrap();
+    fix.args(["lint", file.to_str().unwrap(), "--fix"])
+        .assert()
+        .success();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "show 1\n");
+}
