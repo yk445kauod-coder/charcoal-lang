@@ -99,7 +99,12 @@
   even-byte/odd-char input, JSON recursion, silent drop of functions/classes inside
   top-level blocks. Verifier now checks arity<=locals, main arity 0, global/property
   indices, final Return.
-- Remaining P0: verifier is linear/CFG-insensitive; TryBegin/TryEnd unpaired; no memory
+- **Post-audit hardening (commit `167d418`, 145 tests):** list/dict equality is now
+  structural and cycle-safe; dict index assignment accepts non-integer keys; `pkg verify`
+  re-hashes installed packages and detects stale lockfiles; `await` in a sync function is
+  `CHC204`; heap (1M objects), string (64 MiB), collection (1M items) and text (64 MiB)
+  caps are enforced; `gcd`/`lcm` reject `i64::MIN`; `random_int` handles the full range;
+  shifts reject counts outside 0..=63; `base64_decode` rejects a lone trailing char.
+- Remaining P0: verifier is linear/CFG-insensitive; TryBegin/TryEnd unpaired; no wall-clock
   or native-work cap; `input` has no CLI host; compile-without-resolve duplicate proto
-  misalignment; dict `for` desugars to integer indexing; list/dict equality is identity;
-  async futures eager. Full list in roadmap.
+  misalignment; eager async futures. Full list in roadmap.
