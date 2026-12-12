@@ -25,8 +25,8 @@ Releases are produced from annotated tags by `.github/workflows/release.yml`.
 ## Tag and publish
 
 ```bash
-git tag -a v0.1.0 -m "CharCoal 0.1.0"
-git push origin v0.1.0
+git tag -a v1.0.0 -m "CharCoal 1.0.0"
+git push origin v1.0.0
 ```
 
 The workflow builds four assets:
@@ -39,13 +39,24 @@ charcoal-studio-<version>-macos-x86_64.tar.gz
 ```
 
 Each archive has a matching `.sha256` file. The release job attaches all assets
-and generates release notes from commits.
+and generates release notes from commits. The macOS arm64 build is
+cross-compiled on `macos-15-intel`; the workflow checks the Mach-O CPU type and
+skips the native smoke test for that target.
+
+If GitHub-hosted runners are unavailable (for example, an exhausted Actions
+spending limit), the four build artifacts can be downloaded from a successful
+build run and published with the GitHub CLI:
+
+```bash
+gh release create v1.0.0 artifacts/* \
+  --verify-tag --title "CharCoal v1.0.0" --generate-notes
+```
 
 ## Verification
 
 ```bash
-curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v0.1.0/charcoal-studio-1.0.0-linux-x86_64.tar.gz
-curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v0.1.0/charcoal-studio-1.0.0-linux-x86_64.tar.gz.sha256
+curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v1.0.0/charcoal-studio-1.0.0-linux-x86_64.tar.gz
+curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v1.0.0/charcoal-studio-1.0.0-linux-x86_64.tar.gz.sha256
 sha256sum -c charcoal-studio-1.0.0-linux-x86_64.tar.gz.sha256
 ```
 

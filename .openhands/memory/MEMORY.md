@@ -3,11 +3,27 @@
 - Rust workspace at `/workspace/project/charcoal-v3`; primary private repo
   `github.com/yk445kauod-coder/charcoal-v3`, branch `main`. Token is in
   `~/.charcoal-github-token` (0600, outside the repo); never commit it.
-- Current gate: `cargo test --workspace` (222 passed), `cargo fmt --all --check`,
+- Current gate: `cargo test --workspace` (230 passed), `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `bash scripts/m1a-acceptance.sh`, `python3 scripts/bench.py --check`.
 - Source cargo with `. /workspace/.cargo/env`. Debug binaries:
   `target/debug/charcoal`, `target/debug/charcoal-ide`.
+
+## 1.0.0 release (2026-12-11)
+- Tag `v1.0.0` and GitHub release:
+  https://github.com/yk445kauod-coder/charcoal-v3/releases/tag/v1.0.0
+  Assets: linux-x86_64, windows-x86_64, macos-arm64, macos-x86_64 (`.tar.gz` +
+  `.sha256`), verified.
+- The release workflow cross-compiles `aarch64-apple-darwin` on
+  `macos-15-intel`; the arm64 runner (`macos-14`) was cancelled before starting
+  on this private repo. `scripts/package-studio.sh` honours `CHARCOAL_TARGET`.
+- macOS ships bash 3.2: an empty array expanded under `set -u` aborts
+  (`TARGET_FLAGS[@]: unbound variable`). Use a plain string for optional args.
+- Publishing uses `gh release` (not `softprops/action-gh-release`); the latter
+  job failed before a runner was assigned. If Actions jobs fail in ~1–4s with
+  `runner_id: 0`, suspect the account's Actions spending limit, not the YAML.
+- Manual fallback used for v1.0.0: download artifacts from a successful build
+  run, `gh release create v1.0.0 artifacts/* --verify-tag --title ... --generate-notes`.
 
 ## Architecture
 - Crates: `charcoal-syntax` (lexer/parser/AST/shared formatter and lint), `charcoal-semantic`,
