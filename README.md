@@ -72,8 +72,17 @@ Inside the UI:
 | `Ctrl+L` | Clear output |
 | `Ctrl+C` | Quit (or clear the current input) |
 
-Commands start with `:`: `:help`, `:clear`, `:project`, `:packages`, `:load <file>` and
-`:quit`. If stdin/stdout is not a terminal, CharCoal automatically falls back to the plain
+The UI has four tabs: **REPL**, **Packages**, **Frameworks** and **Plugins**. Press `F2` /
+`F3` to move between them, `Ctrl+1` … `Ctrl+4` to jump directly, or `Tab` / `Shift+Tab`
+outside the REPL.
+
+In **Packages**, press `/` to filter the 106-package catalog, `↑` / `↓` to select a package,
+`i` to install it and `r` to remove it. **Frameworks** shows the six built-in scaffolds and
+the command to create one. **Plugins** shows `format`, `lint` and `trace`; `a` adds one,
+`r` removes it and `t` toggles it.
+
+Commands start with `:`: `:help`, `:clear`, `:project`, `:packages`, `:frameworks`,
+`:plugins`, `:load <file>` and `:quit`. If stdin/stdout is not a terminal, CharCoal automatically falls back to the plain
 REPL.
 
 

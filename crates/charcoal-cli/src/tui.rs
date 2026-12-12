@@ -1,7 +1,11 @@
 use std::io::{self, Stdout};
+use std::path::PathBuf;
 use std::time::Duration;
 
-use charcoal_pkg::{Manifest, find_root};
+use charcoal_pkg::{
+    FrameworkTemplate, Manifest, PackageManager, PackageRecord, PluginTemplate, catalog, find_root,
+    frameworks, plugins,
+};
 use charcoal_runtime::run_source_capture;
 use charcoal_vm::Value;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -15,7 +19,9 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
+use ratatui::widgets::{
+    Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
+};
 use unicode_width::UnicodeWidthStr;
 
 const BG: Color = Color::Rgb(17, 15, 14);
@@ -74,11 +80,50 @@ struct OutputLine {
     text: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tab {
+    Repl,
+    Packages,
+    Frameworks,
+    Plugins,
+}
+
+impl Tab {
+    const ALL: [Tab; 4] = [Tab::Repl, Tab::Packages, Tab::Frameworks, Tab::Plugins];
+
+    fn title(self) -> &'static str {
+        match self {
+            Tab::Repl => "REPL",
+            Tab::Packages => "Packages",
+            Tab::Frameworks => "Frameworks",
+            Tab::Plugins => "Plugins",
+        }
+    }
+
+    fn index(self) -> usize {
+        match self {
+            Tab::Repl => 0,
+            Tab::Packages => 1,
+            Tab::Frameworks => 2,
+            Tab::Plugins => 3,
+        }
+    }
+
+    fn next(self) -> Self {
+        Self::ALL[(self.index() + 1) % Self::ALL.len()]
+    }
+
+    fn previous(self) -> Self {
+        Self::ALL[(self.index() + Self::ALL.len() - 1) % Self::ALL.len()]
+    }
+}
+
 struct ProjectInfo {
     name: String,
     version: String,
     entry: String,
     root: String,
+    root_path: Option<PathBuf>,
     dependencies: Vec<String>,
     found: bool,
 }
@@ -113,8 +158,10 @@ impl ProjectInfo {
             version,
             entry,
             root: root
+                .as_ref()
                 .map(|path| path.display().to_string())
                 .unwrap_or_else(|| cwd.display().to_string()),
+            root_path: root,
             dependencies,
             found,
         }
@@ -133,6 +180,12 @@ struct App {
     status: String,
     help: bool,
     quit: bool,
+    tab: Tab,
+    package_filter: String,
+    package_selected: usize,
+    package_searching: bool,
+    framework_selected: usize,
+    plugin_selected: usize,
 }
 
 impl App {
@@ -150,6 +203,12 @@ impl App {
             status: "ready".into(),
             help: false,
             quit: false,
+            tab: Tab::Repl,
+            package_filter: String::new(),
+            package_selected: 0,
+            package_searching: false,
+            framework_selected: 0,
+            plugin_selected: 0,
         };
         app.push_info(format!(
             "CharCoal {} · native REPL · type :help for commands",
@@ -270,18 +329,16 @@ impl App {
                 self.push_info(format!("packages: {}", self.project.dependencies.len()));
             }
             "packages" | "pkgs" => {
-                if self.project.dependencies.is_empty() {
-                    self.push_info("no packages installed in this project");
-                } else {
-                    self.push_info(format!(
-                        "installed packages ({}):",
-                        self.project.dependencies.len()
-                    ));
-                    let dependencies = self.project.dependencies.clone();
-                    for dependency in dependencies {
-                        self.push_info(format!("  {dependency}"));
-                    }
-                }
+                self.tab = Tab::Packages;
+                self.status = "packages".into();
+            }
+            "frameworks" | "fw" => {
+                self.tab = Tab::Frameworks;
+                self.status = "frameworks".into();
+            }
+            "plugins" | "pl" => {
+                self.tab = Tab::Plugins;
+                self.status = "plugins".into();
             }
             "load" | "open" if !argument.is_empty() => match std::fs::read_to_string(argument) {
                 Ok(source) => {
@@ -299,14 +356,208 @@ impl App {
             "" => {}
             other => {
                 self.push(OutputKind::Error, format!("unknown command :{other}"));
-                self.push_info("commands: :help :clear :project :packages :load <file> :quit");
+                self.push_info(
+                    "commands: :help :clear :project :packages :frameworks :plugins :load <file> :quit",
+                );
                 self.status = "error".into();
             }
         }
     }
 
+    fn refresh_project(&mut self) {
+        self.project = ProjectInfo::detect();
+    }
+
+    fn visible_packages(&self) -> Vec<PackageRecord> {
+        let query = self.package_filter.to_lowercase();
+        catalog()
+            .into_iter()
+            .filter(|record| {
+                query.is_empty()
+                    || record.name.to_lowercase().contains(&query)
+                    || record.category.to_lowercase().contains(&query)
+                    || record.description_en.to_lowercase().contains(&query)
+                    || record.description_ar.contains(query.as_str())
+            })
+            .collect()
+    }
+
+    fn selected_package(&self) -> Option<PackageRecord> {
+        self.visible_packages().get(self.package_selected).copied()
+    }
+
+    fn install_selected_package(&mut self) {
+        let Some(record) = self.selected_package() else {
+            self.status = "no package selected".into();
+            return;
+        };
+        let Some(root) = self.project.root_path.clone() else {
+            self.status = "open a project to install packages".into();
+            return;
+        };
+        match PackageManager::open(&root).and_then(|mut manager| manager.install(record.name)) {
+            Ok(result) => {
+                self.refresh_project();
+                self.status = format!("installed {} {}", result.name, result.version);
+            }
+            Err(error) => self.status = error.to_string(),
+        }
+    }
+
+    fn remove_selected_package(&mut self) {
+        let Some(record) = self.selected_package() else {
+            self.status = "no package selected".into();
+            return;
+        };
+        let Some(root) = self.project.root_path.clone() else {
+            self.status = "open a project to remove packages".into();
+            return;
+        };
+        match PackageManager::open(&root).and_then(|mut manager| manager.remove(record.name)) {
+            Ok(true) => {
+                self.refresh_project();
+                self.status = format!("removed {}", record.name);
+            }
+            Ok(false) => self.status = format!("{} is not installed", record.name),
+            Err(error) => self.status = error.to_string(),
+        }
+    }
+
+    fn selected_framework(&self) -> Option<&'static FrameworkTemplate> {
+        frameworks().get(self.framework_selected)
+    }
+
+    fn selected_plugin(&self) -> Option<&'static PluginTemplate> {
+        plugins().get(self.plugin_selected)
+    }
+
+    fn plugin_state(&self, name: &str) -> Option<(bool, usize)> {
+        let root = self.project.root_path.as_ref()?;
+        let manifest = Manifest::load(root).ok()?;
+        manifest
+            .plugins
+            .iter()
+            .find(|plugin| plugin.name == name)
+            .map(|plugin| (plugin.enabled, plugin.hooks.len()))
+    }
+
+    fn add_selected_plugin(&mut self) {
+        let Some(template) = self.selected_plugin() else {
+            self.status = "no plugin selected".into();
+            return;
+        };
+        let Some(root) = self.project.root_path.clone() else {
+            self.status = "open a project to add plugins".into();
+            return;
+        };
+        match charcoal_pkg::plugins::add_to_project(&root, template.name) {
+            Ok(_) => {
+                self.refresh_project();
+                self.status = format!("added plugin {}", template.name);
+            }
+            Err(error) => self.status = error.to_string(),
+        }
+    }
+
+    fn remove_selected_plugin(&mut self) {
+        let Some(template) = self.selected_plugin() else {
+            self.status = "no plugin selected".into();
+            return;
+        };
+        let Some(root) = self.project.root_path.clone() else {
+            self.status = "open a project to remove plugins".into();
+            return;
+        };
+        match charcoal_pkg::plugins::remove_from_project(&root, template.name) {
+            Ok(true) => {
+                self.refresh_project();
+                self.status = format!("removed plugin {}", template.name);
+            }
+            Ok(false) => self.status = format!("{} is not configured", template.name),
+            Err(error) => self.status = error.to_string(),
+        }
+    }
+
+    fn toggle_selected_plugin(&mut self) {
+        let Some(template) = self.selected_plugin() else {
+            self.status = "no plugin selected".into();
+            return;
+        };
+        let Some(root) = self.project.root_path.clone() else {
+            self.status = "open a project to toggle plugins".into();
+            return;
+        };
+        let mut manifest = match Manifest::load(&root) {
+            Ok(manifest) => manifest,
+            Err(error) => {
+                self.status = error.to_string();
+                return;
+            }
+        };
+        let Some(plugin) = manifest
+            .plugins
+            .iter_mut()
+            .find(|plugin| plugin.name == template.name)
+        else {
+            self.status = format!("{} is not configured", template.name);
+            return;
+        };
+        plugin.enabled = !plugin.enabled;
+        let enabled = plugin.enabled;
+        match manifest.save(&root) {
+            Ok(()) => {
+                self.refresh_project();
+                self.status = format!(
+                    "{} plugin {}",
+                    if enabled { "enabled" } else { "disabled" },
+                    template.name
+                );
+            }
+            Err(error) => self.status = error.to_string(),
+        }
+    }
+
     fn handle_key(&mut self, key: KeyEvent) -> bool {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        if key.code == KeyCode::F(1) {
+            self.help = !self.help;
+            return true;
+        }
+        if self.help {
+            if key.code == KeyCode::Esc {
+                self.help = false;
+            }
+            return true;
+        }
+        if ctrl {
+            let target = match key.code {
+                KeyCode::Char('1') | KeyCode::Char('r') => Some(Tab::Repl),
+                KeyCode::Char('2') | KeyCode::Char('p') | KeyCode::Char('@') => Some(Tab::Packages),
+                KeyCode::Char('3') | KeyCode::Char('f') => Some(Tab::Frameworks),
+                KeyCode::Char('4') | KeyCode::Char('g') => Some(Tab::Plugins),
+                KeyCode::Tab => Some(self.tab.next()),
+                KeyCode::BackTab => Some(self.tab.previous()),
+                _ => None,
+            };
+            if let Some(tab) = target {
+                self.tab = tab;
+                return true;
+            }
+        }
+        match key.code {
+            KeyCode::F(2) => {
+                self.tab = self.tab.next();
+                return true;
+            }
+            KeyCode::F(3) => {
+                self.tab = self.tab.previous();
+                return true;
+            }
+            _ => {}
+        }
+        if self.tab != Tab::Repl {
+            return self.handle_tab_key(key);
+        }
         match (key.code, ctrl) {
             (KeyCode::Char('c'), true) => {
                 if self.input.is_empty() {
@@ -330,11 +581,8 @@ impl App {
                 self.cursor = 0;
                 self.status = "input cleared".into();
             }
-            (KeyCode::F(1), _) => self.help = !self.help,
             (KeyCode::Esc, _) => {
-                if self.help {
-                    self.help = false;
-                } else if !self.input.is_empty() {
+                if !self.input.is_empty() {
                     self.input.clear();
                     self.cursor = 0;
                     self.status = "input cleared".into();
@@ -375,6 +623,97 @@ impl App {
             _ => {}
         }
         true
+    }
+
+    fn handle_tab_key(&mut self, key: KeyEvent) -> bool {
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        if ctrl {
+            match key.code {
+                KeyCode::Char('c') | KeyCode::Char('d') => return false,
+                _ => {}
+            }
+        }
+        match key.code {
+            KeyCode::Tab => {
+                self.tab = self.tab.next();
+                return true;
+            }
+            KeyCode::BackTab => {
+                self.tab = self.tab.previous();
+                return true;
+            }
+            _ => {}
+        }
+        match self.tab {
+            Tab::Repl => {}
+            Tab::Packages => {
+                if self.package_searching {
+                    match key.code {
+                        KeyCode::Esc | KeyCode::Enter => self.package_searching = false,
+                        KeyCode::Backspace => {
+                            self.package_filter.pop();
+                            self.clamp_package_selection();
+                        }
+                        KeyCode::Char(character) if !ctrl => {
+                            self.package_filter.push(character);
+                            self.clamp_package_selection();
+                        }
+                        KeyCode::Up => {
+                            self.package_selected = self.package_selected.saturating_sub(1)
+                        }
+                        KeyCode::Down => self.package_selected += 1,
+                        _ => {}
+                    }
+                    self.clamp_package_selection();
+                    return true;
+                }
+                match key.code {
+                    KeyCode::Esc => self.tab = Tab::Repl,
+                    KeyCode::Char('/') => self.package_searching = true,
+                    KeyCode::Up => self.package_selected = self.package_selected.saturating_sub(1),
+                    KeyCode::Down => self.package_selected += 1,
+                    KeyCode::PageUp => {
+                        self.package_selected = self.package_selected.saturating_sub(8)
+                    }
+                    KeyCode::PageDown => self.package_selected += 8,
+                    KeyCode::Home => self.package_selected = 0,
+                    KeyCode::End => {
+                        self.package_selected = self.visible_packages().len().saturating_sub(1)
+                    }
+                    KeyCode::Char('i') | KeyCode::Enter => self.install_selected_package(),
+                    KeyCode::Char('r') => self.remove_selected_package(),
+                    _ => {}
+                }
+                self.clamp_package_selection();
+            }
+            Tab::Frameworks => match key.code {
+                KeyCode::Esc => self.tab = Tab::Repl,
+                KeyCode::Up => self.framework_selected = self.framework_selected.saturating_sub(1),
+                KeyCode::Down => {
+                    self.framework_selected =
+                        (self.framework_selected + 1).min(frameworks().len().saturating_sub(1))
+                }
+                _ => {}
+            },
+            Tab::Plugins => match key.code {
+                KeyCode::Esc => self.tab = Tab::Repl,
+                KeyCode::Up => self.plugin_selected = self.plugin_selected.saturating_sub(1),
+                KeyCode::Down => {
+                    self.plugin_selected =
+                        (self.plugin_selected + 1).min(plugins().len().saturating_sub(1))
+                }
+                KeyCode::Char('a') | KeyCode::Enter => self.add_selected_plugin(),
+                KeyCode::Char('r') => self.remove_selected_plugin(),
+                KeyCode::Char('t') => self.toggle_selected_plugin(),
+                _ => {}
+            },
+        }
+        true
+    }
+
+    fn clamp_package_selection(&mut self) {
+        let count = self.visible_packages().len();
+        self.package_selected = self.package_selected.min(count.saturating_sub(1));
     }
 
     fn insert_char(&mut self, character: char) {
@@ -425,24 +764,31 @@ fn ui(frame: &mut Frame, app: &mut App) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3),
+            Constraint::Length(4),
             Constraint::Min(0),
             Constraint::Length(1),
         ])
         .split(area);
     render_header(frame, chunks[0], app);
-    let body = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(73), Constraint::Percentage(27)])
-        .split(chunks[1]);
-    let input_height = (app.input_text().lines().count().max(1) + 2).clamp(5, 11) as u16;
-    let main = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Min(5), Constraint::Length(input_height)])
-        .split(body[0]);
-    render_output(frame, main[0], app);
-    render_input(frame, main[1], app);
-    render_sidebar(frame, body[1], app);
+    match app.tab {
+        Tab::Repl => {
+            let body = Layout::default()
+                .direction(Direction::Horizontal)
+                .constraints([Constraint::Percentage(73), Constraint::Percentage(27)])
+                .split(chunks[1]);
+            let input_height = (app.input_text().lines().count().max(1) + 2).clamp(5, 11) as u16;
+            let main = Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([Constraint::Min(5), Constraint::Length(input_height)])
+                .split(body[0]);
+            render_output(frame, main[0], app);
+            render_input(frame, main[1], app);
+            render_sidebar(frame, body[1], app);
+        }
+        Tab::Packages => render_packages(frame, chunks[1], app),
+        Tab::Frameworks => render_frameworks(frame, chunks[1], app),
+        Tab::Plugins => render_plugins(frame, chunks[1], app),
+    }
     render_footer(frame, chunks[2], app);
     if app.help {
         render_help(frame, area);
@@ -461,16 +807,33 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App) {
     } else {
         "scratch session".into()
     };
+    let mut tabs = vec![Span::raw("  ")];
+    for (index, tab) in Tab::ALL.iter().enumerate() {
+        let active = *tab == app.tab;
+        tabs.push(Span::styled(
+            format!(" {} {} ", index + 1, tab.title()),
+            if active {
+                Style::default()
+                    .fg(BG)
+                    .bg(EMBER)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(MUTED).bg(PANEL)
+            },
+        ));
+        tabs.push(Span::raw(" "));
+    }
     let lines = Text::from(vec![
         Line::from(vec![
             Span::styled(
                 "  CharCoal",
                 Style::default().fg(EMBER).add_modifier(Modifier::BOLD),
             ),
-            Span::styled("  native REPL", Style::default().fg(MUTED)),
+            Span::styled("  native tools", Style::default().fg(MUTED)),
             Span::raw("    "),
             Span::styled(project, Style::default().fg(TEXT)),
         ]),
+        Line::from(tabs),
         Line::from(vec![
             Span::styled("  ", Style::default()),
             Span::styled("◇", Style::default().fg(EMBER)),
@@ -551,6 +914,8 @@ fn render_sidebar(frame: &mut Frame, area: Rect, app: &App) {
         command_line("Up/Down", "history"),
         command_line("PgUp/PgDn", "scroll"),
         command_line("F1", "help"),
+        command_line("F2/F3", "next/previous tab"),
+        command_line("Ctrl+1..4", "jump to tab"),
         command_line("Ctrl+C", "quit"),
     ];
     if !app.project.dependencies.is_empty() {
@@ -572,15 +937,373 @@ fn render_sidebar(frame: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+fn render_packages(frame: &mut Frame, area: Rect, app: &App) {
+    let chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(64), Constraint::Percentage(36)])
+        .split(area);
+    let packages = app.visible_packages();
+    let selected = if packages.is_empty() {
+        None
+    } else {
+        Some(app.package_selected.min(packages.len() - 1))
+    };
+    let items: Vec<ListItem<'static>> = packages
+        .iter()
+        .map(|record| {
+            let installed = app
+                .project
+                .dependencies
+                .iter()
+                .any(|dependency| dependency == record.name);
+            ListItem::new(vec![
+                Line::from(vec![
+                    Span::styled(
+                        if installed { "● " } else { "○ " },
+                        Style::default().fg(if installed { GREEN } else { BORDER }),
+                    ),
+                    Span::styled(
+                        record.name.to_string(),
+                        Style::default()
+                            .fg(if installed { GREEN } else { TEXT })
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(format!("  {}", record.version), Style::default().fg(MUTED)),
+                    Span::styled(
+                        format!("  {}", record.category),
+                        Style::default().fg(YELLOW),
+                    ),
+                ]),
+                Line::from(Span::styled(
+                    format!("   {}", record.description_en),
+                    Style::default().fg(MUTED),
+                )),
+            ])
+        })
+        .collect();
+    let title = if app.package_filter.is_empty() {
+        " Catalog ".to_string()
+    } else {
+        format!(" Catalog · /{} ", app.package_filter)
+    };
+    let hint = if app.package_searching {
+        " type to filter · Esc close "
+    } else {
+        " / search · ↑↓ select · i install · r remove "
+    };
+    let list = List::new(items)
+        .block(
+            panel(&title).title_bottom(Line::from(Span::styled(hint, Style::default().fg(MUTED)))),
+        )
+        .highlight_style(
+            Style::default()
+                .bg(Color::Rgb(52, 42, 35))
+                .fg(TEXT)
+                .add_modifier(Modifier::BOLD),
+        )
+        .highlight_symbol("▌ ");
+    let mut state = ListState::default();
+    state.select(selected);
+    frame.render_stateful_widget(list, chunks[0], &mut state);
+
+    let detail = match selected.and_then(|index| packages.get(index)) {
+        Some(record) => {
+            let installed = app
+                .project
+                .dependencies
+                .iter()
+                .any(|dependency| dependency == record.name);
+            Text::from(vec![
+                Line::from(Span::styled(
+                    record.name.to_string(),
+                    Style::default().fg(EMBER).add_modifier(Modifier::BOLD),
+                )),
+                Line::from(Span::styled(
+                    format!("version {} · {}", record.version, record.category),
+                    Style::default().fg(MUTED),
+                )),
+                Line::from(""),
+                Line::from(Span::styled(
+                    record.description_en,
+                    Style::default().fg(TEXT),
+                )),
+                Line::from(Span::styled(
+                    record.description_ar,
+                    Style::default().fg(MUTED),
+                )),
+                Line::from(""),
+                kv("installed", if installed { "yes" } else { "no" }),
+                Line::from(Span::styled(
+                    format!("source: packages/{}.coal", record.name),
+                    Style::default().fg(MUTED),
+                )),
+                Line::from(""),
+                Line::from(Span::styled(
+                    if installed {
+                        "r removes it from this project"
+                    } else {
+                        "i installs it into this project"
+                    },
+                    Style::default().fg(CYAN),
+                )),
+            ])
+        }
+        None => Text::from(vec![
+            Line::from(Span::styled(
+                "No packages match the filter.",
+                Style::default().fg(MUTED),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                "Press / and type another name or category.",
+                Style::default().fg(CYAN),
+            )),
+        ]),
+    };
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(panel(" Package "))
+            .wrap(Wrap { trim: false }),
+        chunks[1],
+    );
+}
+
+fn render_frameworks(frame: &mut Frame, area: Rect, app: &App) {
+    let chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(42), Constraint::Percentage(58)])
+        .split(area);
+    let templates = frameworks();
+    let selected = app
+        .framework_selected
+        .min(templates.len().saturating_sub(1));
+    let items: Vec<ListItem<'static>> = templates
+        .iter()
+        .map(|template| {
+            ListItem::new(vec![
+                Line::from(vec![
+                    Span::styled(
+                        template.name.to_string(),
+                        Style::default().fg(EMBER).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        format!("  {}", template.version),
+                        Style::default().fg(MUTED),
+                    ),
+                ]),
+                Line::from(Span::styled(
+                    format!("   {}", template.description_en),
+                    Style::default().fg(MUTED),
+                )),
+            ])
+        })
+        .collect();
+    let list = List::new(items)
+        .block(panel(" Frameworks ").title_bottom(Line::from(Span::styled(
+            " ↑↓ select · Esc back to REPL ",
+            Style::default().fg(MUTED),
+        ))))
+        .highlight_style(
+            Style::default()
+                .bg(Color::Rgb(52, 42, 35))
+                .fg(TEXT)
+                .add_modifier(Modifier::BOLD),
+        )
+        .highlight_symbol("▌ ");
+    let mut state = ListState::default();
+    state.select(Some(selected));
+    frame.render_stateful_widget(list, chunks[0], &mut state);
+
+    let detail = if let Some(template) = app.selected_framework() {
+        let mut lines = vec![
+            Line::from(Span::styled(
+                template.name.to_string(),
+                Style::default().fg(EMBER).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                format!("version {}", template.version),
+                Style::default().fg(MUTED),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                template.description_en,
+                Style::default().fg(TEXT),
+            )),
+            Line::from(Span::styled(
+                template.description_ar,
+                Style::default().fg(MUTED),
+            )),
+            Line::from(""),
+            section("DEPENDENCIES"),
+        ];
+        if template.dependencies.is_empty() {
+            lines.push(Line::from(Span::styled(
+                "  none",
+                Style::default().fg(MUTED),
+            )));
+        } else {
+            for dependency in template.dependencies {
+                lines.push(Line::from(vec![
+                    Span::styled("  • ", Style::default().fg(EMBER)),
+                    Span::styled(*dependency, Style::default().fg(TEXT)),
+                ]));
+            }
+        }
+        lines.push(Line::from(""));
+        lines.push(section("FILES"));
+        for (path, _) in template.files {
+            lines.push(Line::from(vec![
+                Span::styled("  • ", Style::default().fg(EMBER)),
+                Span::styled(*path, Style::default().fg(MUTED)),
+            ]));
+        }
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            format!("charcoal new my-app --framework {}", template.name),
+            Style::default().fg(CYAN),
+        )));
+        Text::from(lines)
+    } else {
+        Text::from("No framework selected.")
+    };
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(panel(" Framework "))
+            .wrap(Wrap { trim: false }),
+        chunks[1],
+    );
+}
+
+fn render_plugins(frame: &mut Frame, area: Rect, app: &App) {
+    let chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(48), Constraint::Percentage(52)])
+        .split(area);
+    let templates = plugins();
+    let selected = app.plugin_selected.min(templates.len().saturating_sub(1));
+    let items: Vec<ListItem<'static>> = templates
+        .iter()
+        .map(|template| {
+            let state = app.plugin_state(template.name);
+            let (marker, color) = match state {
+                Some((true, _)) => ("● ", GREEN),
+                Some((false, _)) => ("○ ", YELLOW),
+                None => ("· ", BORDER),
+            };
+            ListItem::new(vec![
+                Line::from(vec![
+                    Span::styled(marker, Style::default().fg(color)),
+                    Span::styled(
+                        template.name.to_string(),
+                        Style::default().fg(color).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        format!("  {}", template.version),
+                        Style::default().fg(MUTED),
+                    ),
+                ]),
+                Line::from(Span::styled(
+                    format!("   {}", template.description_en),
+                    Style::default().fg(MUTED),
+                )),
+            ])
+        })
+        .collect();
+    let list = List::new(items)
+        .block(panel(" Plugins ").title_bottom(Line::from(Span::styled(
+            " ↑↓ select · a add · r remove · t toggle ",
+            Style::default().fg(MUTED),
+        ))))
+        .highlight_style(
+            Style::default()
+                .bg(Color::Rgb(52, 42, 35))
+                .fg(TEXT)
+                .add_modifier(Modifier::BOLD),
+        )
+        .highlight_symbol("▌ ");
+    let mut state = ListState::default();
+    state.select(Some(selected));
+    frame.render_stateful_widget(list, chunks[0], &mut state);
+
+    let detail = if let Some(template) = app.selected_plugin() {
+        let configured = app.plugin_state(template.name);
+        let mut lines = vec![
+            Line::from(Span::styled(
+                template.name.to_string(),
+                Style::default().fg(EMBER).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                format!("version {}", template.version),
+                Style::default().fg(MUTED),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                template.description_en,
+                Style::default().fg(TEXT),
+            )),
+            Line::from(Span::styled(
+                template.description_ar,
+                Style::default().fg(MUTED),
+            )),
+            Line::from(""),
+            section("HOOKS"),
+        ];
+        for hook in template.hooks {
+            lines.push(Line::from(vec![
+                Span::styled("  • ", Style::default().fg(EMBER)),
+                Span::styled(*hook, Style::default().fg(TEXT)),
+            ]));
+        }
+        lines.push(Line::from(""));
+        lines.push(section("STATUS"));
+        match configured {
+            Some((true, count)) => lines.push(Line::from(Span::styled(
+                format!("  enabled · {count} hooks"),
+                Style::default().fg(GREEN),
+            ))),
+            Some((false, count)) => lines.push(Line::from(Span::styled(
+                format!("  disabled · {count} hooks"),
+                Style::default().fg(YELLOW),
+            ))),
+            None => lines.push(Line::from(Span::styled(
+                "  not configured in this project",
+                Style::default().fg(MUTED),
+            ))),
+        }
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "a add · r remove · t toggle",
+            Style::default().fg(CYAN),
+        )));
+        Text::from(lines)
+    } else {
+        Text::from("No plugin selected.")
+    };
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(panel(" Plugin "))
+            .wrap(Wrap { trim: false }),
+        chunks[1],
+    );
+}
+
 fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
+    let hint = match app.tab {
+        Tab::Repl => "Ctrl+L clear",
+        Tab::Packages if app.package_searching => "typing filter · Esc close",
+        Tab::Packages => "i install · r remove · / search",
+        Tab::Frameworks => "↑↓ select · F2/F3 tabs",
+        Tab::Plugins => "a add · r remove · t toggle",
+    };
     let line = Line::from(vec![
         Span::styled(" Ctrl+C ", key_style()),
         Span::styled("quit  ", Style::default().fg(MUTED)),
         Span::styled(" F1 ", key_style()),
         Span::styled("help  ", Style::default().fg(MUTED)),
-        Span::styled(" Ctrl+L ", key_style()),
-        Span::styled("clear  ", Style::default().fg(MUTED)),
-        Span::styled(" status: ", Style::default().fg(MUTED)),
+        Span::styled(" F2/F3 ", key_style()),
+        Span::styled("tabs  ", Style::default().fg(MUTED)),
+        Span::styled(format!(" {hint} "), Style::default().fg(CYAN)),
+        Span::styled("  status: ", Style::default().fg(MUTED)),
         Span::styled(
             app.status.clone(),
             Style::default().fg(if app.status == "error" { RED } else { GREEN }),
@@ -612,11 +1335,20 @@ fn render_help(frame: &mut Frame, area: Rect) {
         command_line("Up/Down", "walk through submitted history"),
         command_line("F1 / Esc", "close this panel"),
         Line::from(""),
+        section("TABS"),
+        command_line("F2 / F3", "next / previous tab"),
+        command_line("Ctrl+1..4", "jump to a tab"),
+        command_line("Ctrl+R/P/F/G", "REPL / packages / frameworks / plugins"),
+        command_line("Tab / Shift+Tab", "cycle tabs outside the REPL"),
+        command_line("Esc", "return to the REPL"),
+        Line::from(""),
         section("COMMANDS"),
         command_line(":help", "show this panel"),
         command_line(":clear", "clear the output pane"),
         command_line(":project", "show project metadata"),
-        command_line(":packages", "list installed packages"),
+        command_line(":packages", "open the package catalog"),
+        command_line(":frameworks", "open the framework catalog"),
+        command_line(":plugins", "open the plugin catalog"),
         command_line(":load <file>", "load a .coal file into the editor"),
         command_line(":quit", "leave the REPL"),
         Line::from(""),
@@ -923,7 +1655,8 @@ fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
-    use super::{App, needs_more_input, ui};
+    use super::{App, Tab, needs_more_input, ui};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
@@ -933,6 +1666,19 @@ mod tests {
         let mut terminal = Terminal::new(backend).unwrap();
         let mut app = App::new();
         terminal.draw(|frame| ui(frame, &mut app)).unwrap();
+    }
+
+    #[test]
+    fn switches_tabs_with_f2_and_ctrl_digits() {
+        let mut app = App::new();
+        app.handle_key(KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE));
+        assert_eq!(app.tab, Tab::Packages);
+        app.handle_key(KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE));
+        assert_eq!(app.tab, Tab::Frameworks);
+        app.handle_key(KeyEvent::new(KeyCode::Char('4'), KeyModifiers::CONTROL));
+        assert_eq!(app.tab, Tab::Plugins);
+        app.handle_key(KeyEvent::new(KeyCode::F(3), KeyModifiers::NONE));
+        assert_eq!(app.tab, Tab::Frameworks);
     }
 
     #[test]
