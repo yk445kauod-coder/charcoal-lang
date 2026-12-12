@@ -37,6 +37,10 @@ versions.
 - `repeat` requires a non-negative integer count.
 - Chained comparisons evaluate each operand once and short-circuit.
 - Duplicate dictionary-literal keys keep the first position and last value.
+- Dictionary index assignment accepts non-integer keys (`d["x"] = value`).
+- Package lockfile checksums use BLAKE3 instead of FNV-1a.
+- `charcoal pkg verify` re-hashes installed packages and rejects tampering or a
+  stale lockfile.
 - `await` in a synchronous function is rejected; top-level and async-function
   `await` remain valid.
 - The VM enforces heap-object and string-size budgets; padding and repeat
@@ -48,7 +52,11 @@ versions.
 - `docs/CHARCOAL_1_0_AUDIT.md`, `docs/CHARCOAL_1_0_ROADMAP.md` and
   `docs/LANGUAGE_SPECIFICATION.md`.
 - Regression, GC-cycle, conformance and bytecode fuzz smoke tests; workspace
-  total is 130 passing tests.
+  total is 140 passing tests.
+- `cargo-fuzz` targets for deserialization, verification and VM execution, plus
+  Windows/macOS CI jobs.
+- Deterministic arithmetic property tests, manifest traversal tests and CLI
+  package/plugin round-trip tests.
 
 ## 0.1.0 — M1b development snapshot
 

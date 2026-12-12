@@ -11,6 +11,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 charcoal-syntax = { path = "../crates/charcoal-syntax", version = "0.1.0" }
 charcoal-bytecode = { path = "../crates/charcoal-bytecode", version = "0.1.0" }
+charcoal-vm = { path = "../crates/charcoal-vm", version = "0.1.0" }
 
 [[bin]]
 name = "lexer"
@@ -27,6 +28,24 @@ doc = false
 [[bin]]
 name = "compiler"
 path = "fuzz_targets/compiler.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "deserialize"
+path = "fuzz_targets/deserialize.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "verify"
+path = "fuzz_targets/verify.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "vm"
+path = "fuzz_targets/vm.rs"
 test = false
 doc = false
 

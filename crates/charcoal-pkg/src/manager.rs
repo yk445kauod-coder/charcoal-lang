@@ -114,21 +114,58 @@ impl PackageManager {
         Ok(toml::from_str(&text)?)
     }
 
+    pub fn verify_lock(&self) -> Result<Vec<String>, PackageError> {
+        let lockfile = self.lockfile()?;
+        for name in self.manifest.dependencies.keys() {
+            if !lockfile.packages.contains_key(name) {
+                return Err(PackageError::Unlocked(name.clone()));
+            }
+        }
+        for (name, entry) in &lockfile.packages {
+            match self.manifest.dependencies.get(name) {
+                None => return Err(PackageError::StaleLock(name.clone())),
+                Some(version) if version != &entry.version => {
+                    return Err(PackageError::VersionMismatch {
+                        name: name.clone(),
+                        expected: version.clone(),
+                        locked: entry.version.clone(),
+                    });
+                }
+                Some(_) => {}
+            }
+        }
+        let packages = self.root.join("packages");
+        let mut verified = Vec::with_capacity(lockfile.packages.len());
+        for (name, entry) in &lockfile.packages {
+            let path = packages.join(format!("{name}.coal"));
+            let text = fs::read_to_string(&path)?;
+            let actual = checksum(&text);
+            if actual != entry.checksum {
+                return Err(PackageError::ChecksumMismatch {
+                    name: name.clone(),
+                    expected: entry.checksum.clone(),
+                    actual,
+                });
+            }
+            verified.push(name.clone());
+        }
+        Ok(verified)
+    }
+
     pub fn update_lock(&self) -> Result<Lockfile, PackageError> {
         let mut lockfile = Lockfile::default();
         let packages = self.root.join("packages");
         fs::create_dir_all(&packages)?;
         for (name, version) in &self.manifest.dependencies {
-            if let Some(text) = source(name) {
-                fs::write(packages.join(format!("{name}.coal")), text)?;
-                lockfile.packages.insert(
-                    name.clone(),
-                    LockEntry {
-                        version: version.clone(),
-                        checksum: checksum(text),
-                    },
-                );
-            }
+            let text = source(name).ok_or_else(|| PackageError::SourceMissing(name.clone()))?;
+            fs::write(packages.join(format!("{name}.coal")), text)?;
+            lockfile.packages.insert(
+                name.clone(),
+                LockEntry {
+                    version: version.clone(),
+                    checksum: checksum(text),
+                },
+            );
         }
         fs::write(self.root.join(LOCK_FILE), toml::to_string(&lockfile)?)?;
         Ok(lockfile)
@@ -136,12 +173,7 @@ impl PackageManager {
 }
 
 pub fn checksum(text: &str) -> String {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in text.as_bytes() {
-        hash ^= *byte as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    format!("{hash:016x}")
+    blake3::hash(text.as_bytes()).to_hex().to_string()
 }
 
 #[derive(Debug)]
@@ -154,6 +186,18 @@ pub enum PackageError {
     SourceMissing(String),
     FrameworkMissing(String),
     PluginMissing(String),
+    Unlocked(String),
+    StaleLock(String),
+    VersionMismatch {
+        name: String,
+        expected: String,
+        locked: String,
+    },
+    ChecksumMismatch {
+        name: String,
+        expected: String,
+        actual: String,
+    },
 }
 
 impl fmt::Display for PackageError {
@@ -171,6 +215,34 @@ impl fmt::Display for PackageError {
                 write!(formatter, "framework '{name}' is not available")
             }
             Self::PluginMissing(name) => write!(formatter, "plugin '{name}' is not available"),
+            Self::Unlocked(name) => {
+                write!(
+                    formatter,
+                    "dependency '{name}' has no lockfile entry; run 'charcoal pkg update'"
+                )
+            }
+            Self::StaleLock(name) => {
+                write!(
+                    formatter,
+                    "lockfile entry '{name}' is not a dependency; run 'charcoal pkg update'"
+                )
+            }
+            Self::VersionMismatch {
+                name,
+                expected,
+                locked,
+            } => write!(
+                formatter,
+                "lockfile version mismatch for '{name}': manifest has {expected}, lock has {locked}; run 'charcoal pkg update'"
+            ),
+            Self::ChecksumMismatch {
+                name,
+                expected,
+                actual,
+            } => write!(
+                formatter,
+                "checksum mismatch for '{name}': expected {expected}, found {actual}"
+            ),
         }
     }
 }

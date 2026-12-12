@@ -125,3 +125,11 @@ fn await_is_rejected_in_sync_functions_but_allowed_at_top_level() {
     let result = run_source("show await 1\n", "top-await").unwrap();
     assert_eq!(result.output, "1\n");
 }
+
+#[test]
+fn dictionary_assignment_accepts_string_keys() {
+    let source =
+        "d = {\"a\": 1}\nd[\"a\"] = 3\nd[\"b\"] = 2\nshow d[\"a\"]\nshow d[\"b\"]\nshow len(d)\n";
+    let result = run_source(source, "dict-assignment").unwrap();
+    assert_eq!(result.output, "3\n2\n2\n");
+}

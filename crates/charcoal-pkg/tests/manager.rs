@@ -66,3 +66,74 @@ fn adds_and_removes_plugins() {
             .any(|plugin| plugin.name == "trace")
     );
 }
+
+#[test]
+fn package_checksums_use_blake3() {
+    assert_eq!(
+        charcoal_pkg::manager::checksum(""),
+        "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+    );
+    assert_eq!(charcoal_pkg::manager::checksum("abc").len(), 64);
+}
+
+#[test]
+fn manifest_rejects_escaping_entries() {
+    assert!(Manifest::parse("name = \"demo\"\nentry = \"../escape.coal\"\n").is_err());
+    assert!(Manifest::parse("name = \"demo\"\nentry = \"/etc/passwd\"\n").is_err());
+    assert!(Manifest::parse("name = \"demo\"\nentry = \"main.coal\"\n").is_ok());
+}
+
+#[test]
+fn verifies_installed_packages_against_the_lockfile() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    manager.install("text_basic").unwrap();
+    assert_eq!(
+        manager.verify_lock().unwrap(),
+        vec!["text_basic".to_string()]
+    );
+}
+
+#[test]
+fn verify_lock_detects_tampered_package_files() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    manager.install("text_basic").unwrap();
+    let path = dir.path().join("packages/text_basic.coal");
+    let mut text = fs::read_to_string(&path).unwrap();
+    text.push_str("\nshow \"tampered\"\n");
+    fs::write(&path, text).unwrap();
+    let error = manager.verify_lock().unwrap_err();
+    assert!(error.to_string().contains("checksum mismatch"));
+}
+
+#[test]
+fn update_lock_rejects_dependencies_without_bundled_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"demo\"\n[dependencies]\nmissing = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let manager = PackageManager::open(dir.path()).unwrap();
+    let error = manager.update_lock().unwrap_err();
+    assert!(error.to_string().contains("no bundled source"));
+}
+
+#[test]
+fn verify_lock_detects_manifest_version_drift() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    let mut manager = PackageManager::open(dir.path()).unwrap();
+    manager.install("text_basic").unwrap();
+    let mut manifest = Manifest::load(dir.path()).unwrap();
+    manifest
+        .dependencies
+        .insert("text_basic".into(), "9.9.9".into());
+    manifest.save(dir.path()).unwrap();
+    let manager = PackageManager::open(dir.path()).unwrap();
+    let error = manager.verify_lock().unwrap_err();
+    assert!(error.to_string().contains("lockfile version mismatch"));
+}

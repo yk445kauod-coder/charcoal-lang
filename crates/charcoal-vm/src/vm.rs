@@ -1111,10 +1111,9 @@ impl Vm {
         let Value::Obj(id) = object else {
             return Err(self.type_error("value is not indexable"));
         };
-        let index_value = index;
-        let index = self.integer(index)?;
         match self.heap.get(id).clone() {
             Object::List(mut items) => {
+                let index = self.integer(index)?;
                 let position = normalize_index(index, items.len());
                 let Some(slot) = items.get_mut(position) else {
                     return Err(self.index_error());
@@ -1126,11 +1125,11 @@ impl Vm {
             Object::Dict(mut entries) => {
                 if let Some((_, slot)) = entries
                     .iter_mut()
-                    .find(|(key, _)| self.values_equal(*key, index_value))
+                    .find(|(key, _)| self.values_equal(*key, index))
                 {
                     *slot = value;
                 } else {
-                    entries.push((index_value, value));
+                    entries.push((index, value));
                 }
                 *self.heap.get_mut(id) = Object::Dict(entries);
                 Ok(())

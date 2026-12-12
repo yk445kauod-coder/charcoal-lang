@@ -110,6 +110,8 @@ enum PkgCommand {
     Remove { name: String },
     /// Recompute charcoal.lock from the manifest.
     Update,
+    /// Verify installed package files against charcoal.lock.
+    Verify,
 }
 
 #[derive(Subcommand)]
@@ -502,6 +504,16 @@ fn package_command(command: PkgCommand) -> i32 {
                     "updated {LOCK_FILE} with {} packages",
                     lockfile.packages.len()
                 );
+                0
+            }
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+        },
+        PkgCommand::Verify => match manager.verify_lock() {
+            Ok(verified) => {
+                println!("verified {} packages", verified.len());
                 0
             }
             Err(error) => {

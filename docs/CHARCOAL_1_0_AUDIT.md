@@ -29,7 +29,7 @@ bash scripts/m1a-acceptance.sh
 
 Result after the audit fixes:
 
-- `cargo test --workspace`: **130 passed, 0 failed** (current)
+- `cargo test --workspace`: **140 passed, 0 failed** (current)
 - `scripts/m1a-acceptance.sh`: **exit 0**
 - clippy: clean under `-D warnings`
 - conformance cases: **31**
@@ -82,8 +82,8 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 | Exceptions | VERIFIED | `try`/`catch`/`throw`, nested handlers, return/break/continue through `try`; conformance covers these. Fuel exhaustion is not catchable. |
 | Standard library | PARTIAL | 124 native registrations plus 106 package modules / 1,012 functions. Not every function has a documented contract or edge-case test. Mixed-type `sort` is now rejected. |
 | Modules | PARTIAL | `use` is a project-loader textual expansion (`charcoal-engine`), not an AST/module system. Depth 16, duplicate imports skipped, caller line numbers preserved. |
-| Package manager | PARTIAL | 106 packages install, manifest/lockfile written, FNV-1a checksum. FNV is integrity-against-accident, not authenticity; no registry, signatures, or conflict solver. |
-| CLI | VERIFIED | `new`, `run`, `check`, `build`, `test`, `repl`, `pkg`, `framework`, `plugin`, `studio`; exit codes 0/1/2; acceptance script passes. |
+| Package manager | PARTIAL | 106 packages install, manifest/lockfile written, BLAKE3 checksum. A checksum is integrity-against-accident, not authenticity; no registry, signatures, or conflict solver. |
+| CLI | VERIFIED | `new`, `run`, `check`, `build`, `test`, `repl`, `pkg` (including `verify`), `framework`, `plugin`, `studio`; exit codes 0/1/2; acceptance script passes. |
 | REPL/TUI | VERIFIED | Full-screen ratatui UI, four tabs, plain fallback, pty tests; preview page in `preview/`. |
 | Studio | PARTIAL | React/Monaco UI and Axum API; build requires `npm --prefix ide run build` before embedding. Not release-packaged for all platforms. |
 | Fuzzing | PARTIAL | Lexer, parser, compiler targets only. No bytecode decoder/verifier/VM target. |
@@ -115,10 +115,10 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 - Add fuzz targets for `deserialize`, `verify`, and VM execution with a
   bounded fuel/instruction budget.
 - Add GC stress tests for dict/class/instance/Future cycles.
-- Define and test equality for lists/dicts/instances; currently objects compare
-  by identity except int/float coercion.
-- Replace FNV-1a with a cryptographic digest if packages are treated as
-  tamper-evident; document that a checksum is not a signature.
+- **Closed:** lists and dictionaries compare structurally with a cycle guard;
+  classes and instances remain identity values.
+- **Closed:** package lockfiles now use BLAKE3 instead of FNV-1a. Signatures and
+  a registry remain future work; a checksum is not a signature.
 - Add Windows/macOS CI and reproducible release artifacts.
 - Add a real debugger/LSP or explicitly defer them from 1.0.
 

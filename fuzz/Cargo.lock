@@ -46,6 +46,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "charcoal-bytecode"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "charcoal-syntax",
+]
+
+[[package]]
+name = "charcoal-fuzz"
+version = "0.0.0"
+dependencies = [
+ "charcoal-bytecode",
+ "charcoal-syntax",
+ "charcoal-vm",
+ "libfuzzer-sys",
+]
+
+[[package]]
+name = "charcoal-syntax"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "charcoal-vm"
+version = "0.1.0"
+dependencies = [
+ "charcoal-bytecode",
+ "charcoal-syntax",
+]
+
+[[package]]
 name = "constant_time_eq"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -61,30 +94,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "charcoal-bytecode"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "charcoal-syntax",
-]
-
-[[package]]
-name = "charcoal-fuzz"
-version = "0.0.0"
-dependencies = [
- "charcoal-bytecode",
- "charcoal-syntax",
- "libfuzzer-sys",
-]
-
-[[package]]
-name = "charcoal-syntax"
-version = "0.1.0"
-dependencies = [
- "serde",
 ]
 
 [[package]]

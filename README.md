@@ -97,7 +97,7 @@ specification are in:
 - `spec/` — grammar, bytecode, diagnostics and decision records
 
 The workspace currently passes `cargo fmt`, clippy with `-D warnings`,
-`cargo test --workspace` (130 tests) and `scripts/m1a-acceptance.sh`.
+`cargo test --workspace` (140 tests) and `scripts/m1a-acceptance.sh`.
 
 A static, interactive preview of the four tabs with real terminal captures is in
 `preview/index.html`; the PNG captures are `preview/repl.png`, `preview/packages.png`,
@@ -144,10 +144,13 @@ charcoal pkg info text_basic
 charcoal pkg install text_basic
 charcoal pkg remove text_basic
 charcoal pkg update
+charcoal pkg verify
 ```
 
 `charcoal pkg install` writes `packages/<name>.coal`, adds a `[dependencies]` entry, and
-regenerates `charcoal.lock` with a version and FNV-1a checksum for every dependency.
+regenerates `charcoal.lock` with a version and BLAKE3 checksum for every dependency.
+`charcoal pkg verify` re-hashes installed package files and fails on tampering or a
+stale lockfile.
 The catalog covers text, lists, math, statistics, algorithms, data, validation, encoding,
 time, web, AI, robotics, games, finance, geometry, matrices, probability, IO, crypto and
 system helpers.

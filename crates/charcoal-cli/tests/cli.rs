@@ -202,3 +202,79 @@ fn run_reads_input_from_stdin() {
         .success()
         .stdout("Hello Youssef\n");
 }
+
+#[test]
+fn package_install_verify_and_remove_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut new = Command::cargo_bin("charcoal").unwrap();
+    new.current_dir(dir.path()).args(["new", "app"]);
+    new.assert().success();
+    let project = dir.path().join("app");
+
+    let mut install = Command::cargo_bin("charcoal").unwrap();
+    install
+        .current_dir(&project)
+        .args(["pkg", "install", "text_basic"]);
+    install
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("installed text_basic"));
+
+    let mut verify = Command::cargo_bin("charcoal").unwrap();
+    verify.current_dir(&project).args(["pkg", "verify"]);
+    verify
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("verified 1 packages"));
+
+    std::fs::write(
+        project.join("packages/text_basic.coal"),
+        "show \"tampered\"\n",
+    )
+    .unwrap();
+    let mut tampered = Command::cargo_bin("charcoal").unwrap();
+    tampered.current_dir(&project).args(["pkg", "verify"]);
+    tampered
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("checksum mismatch"));
+
+    let mut remove = Command::cargo_bin("charcoal").unwrap();
+    remove
+        .current_dir(&project)
+        .args(["pkg", "remove", "text_basic"]);
+    remove
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("removed text_basic"));
+}
+
+#[test]
+fn plugin_add_run_and_remove_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut new = Command::cargo_bin("charcoal").unwrap();
+    new.current_dir(dir.path()).args(["new", "app"]);
+    new.assert().success();
+    let project = dir.path().join("app");
+
+    let mut add = Command::cargo_bin("charcoal").unwrap();
+    add.current_dir(&project).args(["plugin", "add", "trace"]);
+    add.assert().success();
+    assert!(project.join("plugins/trace.coal").is_file());
+
+    let mut run = Command::cargo_bin("charcoal").unwrap();
+    run.current_dir(&project)
+        .args(["plugin", "run", "on_start"]);
+    run.assert()
+        .success()
+        .stdout(predicate::str::contains("[trace] tracing enabled"));
+
+    let mut remove = Command::cargo_bin("charcoal").unwrap();
+    remove
+        .current_dir(&project)
+        .args(["plugin", "remove", "trace"]);
+    remove
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("removed plugin trace"));
+}

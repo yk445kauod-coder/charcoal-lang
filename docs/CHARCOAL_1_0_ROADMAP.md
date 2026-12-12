@@ -39,17 +39,19 @@ any accepted program, and the specification matches observed behavior.
 Exit criterion: a regression test exists for every fixed bug; fuzzing covers
 every untrusted input boundary; package installation is deterministic.
 
-- [ ] Add fuzz targets for `deserialize`, `verify`, and VM execution.
-- [ ] Add property tests for lexer/parser round-trips and arithmetic.
-- [ ] Add corrupted-bytecode corpus and checksum-tamper tests.
-- [ ] Add end-to-end project tests (modules, packages, frameworks, plugins).
-- [ ] Add Windows and macOS CI jobs.
+- [x] Add fuzz targets for `deserialize`, `verify`, and VM execution.
+- [~] Arithmetic property tests are in place; lexer/parser round-trip
+      properties still need a pretty-printer or token formatter.
+- [x] Add corrupted-bytecode smoke corpus and checksum-tamper tests.
+- [~] CLI end-to-end tests cover projects, packages and plugins; module and
+      framework matrix coverage can expand.
+- [x] Add Windows and macOS CI jobs.
 - [ ] Add benchmark suite and regression tracking for arithmetic, loops, calls,
       recursion, strings, collections, object creation and module loading.
-- [ ] Decide package integrity: keep FNV-1a as a checksum and document the
-      limit, or move to BLAKE3/SHA-256 plus signatures.
+- [~] Package integrity: lockfile checksums now use BLAKE3. Registry
+      signatures remain future work.
 - [ ] Add dependency conflict detection and deterministic resolution rules.
-- [ ] Add path-traversal and symlink tests for package/framework installation.
+- [~] Manifest entry traversal is tested; symlink installation tests remain.
 
 ## P2 — Developer experience
 
