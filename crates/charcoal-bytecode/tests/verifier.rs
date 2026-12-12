@@ -155,3 +155,28 @@ fn rejects_try_target_that_is_not_a_catch_value() {
     };
     assert_eq!(verify(&module).unwrap_err()[0].code, "CHC204");
 }
+
+#[test]
+fn rejects_a_try_body_that_drops_below_the_handler_depth() {
+    let module = Module {
+        name: "t".into(),
+        globals: vec![],
+        main: 0,
+        functions: vec![FunctionProto {
+            name: "main".into(),
+            arity: 0,
+            locals: 0,
+            constants: vec![Constant::Int(0)],
+            code: vec![
+                Op::Const(0),
+                Op::TryBegin(3),
+                Op::Pop,
+                Op::CatchValue,
+                Op::Pop,
+                Op::Return,
+            ],
+            lines: vec![1, 1, 1, 1, 1, 1],
+        }],
+    };
+    assert_eq!(verify(&module).unwrap_err()[0].code, "CHC204");
+}

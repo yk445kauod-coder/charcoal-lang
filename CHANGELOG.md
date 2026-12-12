@@ -21,7 +21,8 @@ versions.
 - `parse([])` no longer panics.
 - The verifier now uses a control-flow worklist, checks every reachable edge,
   rejects inconsistent stack/handler states, validates `TryBegin`/`TryEnd`
-  pairing, and guards `TryEnd` in the VM by frame index.
+  pairing, tracks each handler's stack depth, and guards `TryEnd` in the VM by
+  frame index.
 - `compile()` rejects duplicate function and method prototypes without relying
   on the resolver.
 - Dictionary `for` loops now iterate keys; list and string loops still iterate
@@ -75,7 +76,7 @@ versions.
 - `docs/CHARCOAL_1_0_AUDIT.md`, `docs/CHARCOAL_1_0_ROADMAP.md` and
   `docs/LANGUAGE_SPECIFICATION.md`.
 - Regression, GC-cycle, conformance and bytecode fuzz smoke tests; workspace
-  total is 164 passing tests.
+  total is 165 passing tests.
 - `cargo-fuzz` targets for deserialization, verification and VM execution, plus
   Windows/macOS CI jobs.
 - Deterministic arithmetic property tests, manifest traversal tests and CLI

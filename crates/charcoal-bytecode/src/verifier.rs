@@ -92,7 +92,13 @@ fn verify_function(module: &Module, function: &FunctionProto) -> Result<(), Vec<
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct State {
     stack: usize,
-    handlers: Vec<u32>,
+    handlers: Vec<Handler>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Handler {
+    target: u32,
+    stack: usize,
 }
 
 fn check_operands(
@@ -172,6 +178,13 @@ fn step(
     };
     let mut successors = Vec::new();
     let fallthrough = pc + 1;
+    if !matches!(function.code[pc], Op::Return) {
+        if let Some(handler) = state.handlers.last() {
+            if state.stack < handler.stack {
+                return fail("stack drops below the active handler depth");
+            }
+        }
+    }
     match function.code[pc] {
         Op::Const(_)
         | Op::Null
@@ -241,7 +254,10 @@ fn step(
         Op::TryBegin(target) => {
             successors.push((fallthrough, {
                 let mut normal = state.clone();
-                normal.handlers.push(target);
+                normal.handlers.push(Handler {
+                    target,
+                    stack: state.stack,
+                });
                 normal
             }));
             successors.push((target as usize, state.clone()));

@@ -29,7 +29,7 @@ bash scripts/m1a-acceptance.sh
 
 Result after the audit fixes:
 
-- `cargo test --workspace`: **164 passed, 0 failed** (current)
+- `cargo test --workspace`: **165 passed, 0 failed** (current)
 - `scripts/m1a-acceptance.sh`: **exit 0**
 - clippy: clean under `-D warnings`
 - conformance cases: **31**
@@ -74,7 +74,7 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 | Parser / AST | PARTIAL | Core statements, classes, async, natural-language aliases. Missing `}` is silently accepted; invalid `set` targets are discarded; `not` binds tighter than comparison; comparisons do not chain. |
 | Resolver | PARTIAL | Duplicate functions/methods, `break`/`continue`/`return` placement, nested functions. No undefined-variable pass, no async-context validation, no duplicate class/parameter coverage. |
 | Bytecode compiler | PARTIAL | Functions, classes, inheritance, try/catch, loops, async/await. Duplicate-name proto indices can shift if `compile` is called without `resolve`; this is a library/fuzz path, not the normal CLI path. |
-| Bytecode verifier | PARTIAL | Control-flow worklist with consistent stack/handler states, constant/local/jump/global/property/arity/final-Return checks, and `TryBegin`/`TryEnd` pairing. Exceptional edges do not yet model handler stack depth. |
+| Bytecode verifier | PARTIAL | Control-flow worklist with consistent stack/handler states, handler stack depths, constant/local/jump/global/property/arity/final-Return checks, and `TryBegin`/`TryEnd` pairing. |
 | VM | PARTIAL | Correct calls/returns, frames, exception handlers, fuel and 1,000-frame limit. Native work is not charged against fuel; memory is not capped. |
 | GC | PARTIAL | Iterative mark-sweep, cycles handled, exception root fixed. No allocation ceiling; no class/instance/Future cycle stress tests yet. |
 | Classes / inheritance | VERIFIED | `me`, `init`, single inheritance, method override; conformance cases pass. |
