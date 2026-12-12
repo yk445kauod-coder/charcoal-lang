@@ -131,6 +131,8 @@ versions.
 - The language server publishes style warnings (CHC900–CHC903) and offers a
   quick fix for fixable style diagnostics.
 - `charcoal test` supports `--list` and `--fail-fast`.
+- Added `charcoal dap`, a Debug Adapter Protocol server with launch,
+  breakpoints, stepping, stack traces, scopes and variables.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

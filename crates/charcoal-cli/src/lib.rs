@@ -2,7 +2,8 @@
 
 pub mod build;
 pub mod bundle;
-pub mod debug;
+pub mod dap;
+mod debug;
 pub mod diagnostics;
 pub mod format;
 pub mod repl;
@@ -111,6 +112,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Run a Debug Adapter Protocol server on stdin/stdout.
+    Dap,
     /// Run a program under the breakpoint debugger.
     Debug {
         file: Option<PathBuf>,
@@ -280,6 +283,7 @@ pub fn run_cli() -> i32 {
             list,
         } => run_tests(path, filter.as_deref(), json, fail_fast, list),
         Command::Doctor { path, json } => doctor(path, json),
+        Command::Dap => dap::run_stdio(),
         Command::Debug {
             file,
             breakpoints,

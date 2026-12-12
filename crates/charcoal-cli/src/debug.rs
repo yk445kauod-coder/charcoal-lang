@@ -30,7 +30,7 @@ impl Host for ConsoleHost {
     }
 }
 
-enum LineMap {
+pub(crate) enum LineMap {
     Identity {
         file: String,
         source: String,
@@ -42,14 +42,14 @@ enum LineMap {
 }
 
 impl LineMap {
-    fn locate(&self, line: u32) -> (String, u32) {
+    pub(crate) fn locate(&self, line: u32) -> (String, u32) {
         match self {
             Self::Identity { file, .. } => (file.clone(), line),
             Self::Project { expanded, .. } => expanded.map_line(line),
         }
     }
 
-    fn text(&self, file: &str, line: u32) -> String {
+    pub(crate) fn text(&self, file: &str, line: u32) -> String {
         let source = match self {
             Self::Identity {
                 file: identity,

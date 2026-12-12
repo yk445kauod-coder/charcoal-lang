@@ -1,5 +1,9 @@
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{ChildStdin, ChildStdout, Stdio};
+
 use assert_cmd::Command;
 use predicates::prelude::*;
+use serde_json::{Value, json};
 
 #[test]
 fn run_hello_prints_and_exits_zero() {
@@ -812,4 +816,105 @@ fn test_command_can_list_and_fail_fast() {
     let summary: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(summary["failed"], 1);
     assert_eq!(summary["tests"].as_array().unwrap().len(), 1);
+}
+
+fn dap_send(stdin: &mut ChildStdin, message: &Value) {
+    let body = serde_json::to_vec(message).unwrap();
+    write!(stdin, "Content-Length: {}\r\n\r\n", body.len()).unwrap();
+    stdin.write_all(&body).unwrap();
+    stdin.flush().unwrap();
+}
+
+fn dap_recv(stdout: &mut BufReader<ChildStdout>) -> Value {
+    let mut length = None;
+    loop {
+        let mut line = String::new();
+        assert!(stdout.read_line(&mut line).unwrap() > 0, "DAP closed");
+        let line = line.trim_end_matches(['\r', '\n']);
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            if name.eq_ignore_ascii_case("content-length") {
+                length = Some(value.trim().parse::<usize>().unwrap());
+            }
+        }
+    }
+    let mut body = vec![0; length.unwrap()];
+    stdout.read_exact(&mut body).unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+#[test]
+fn dap_stops_at_breakpoints_and_continues() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.coal");
+    std::fs::write(&file, "show 1\nshow 2\n").unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_charcoal"))
+        .arg("dap")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 1, "type": "request", "command": "initialize", "arguments": { "adapterID": "charcoal" } }),
+    );
+    assert_eq!(dap_recv(&mut stdout)["command"], "initialize");
+    assert_eq!(dap_recv(&mut stdout)["event"], "initialized");
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 2, "type": "request", "command": "launch", "arguments": { "program": file, "stopOnEntry": false } }),
+    );
+    assert_eq!(dap_recv(&mut stdout)["command"], "launch");
+    dap_send(
+        &mut stdin,
+        &json!({
+            "seq": 3,
+            "type": "request",
+            "command": "setBreakpoints",
+            "arguments": {
+                "source": { "path": file },
+                "breakpoints": [{ "line": 2 }]
+            }
+        }),
+    );
+    assert_eq!(dap_recv(&mut stdout)["command"], "setBreakpoints");
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 4, "type": "request", "command": "configurationDone", "arguments": {} }),
+    );
+
+    let stopped = loop {
+        let message = dap_recv(&mut stdout);
+        if message["event"] == "stopped" {
+            break message;
+        }
+    };
+    assert_eq!(stopped["body"]["reason"], "breakpoint");
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 5, "type": "request", "command": "stackTrace", "arguments": { "threadId": 1 } }),
+    );
+    let trace = dap_recv(&mut stdout);
+    assert_eq!(trace["body"]["stackFrames"][0]["line"], 2);
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 6, "type": "request", "command": "continue", "arguments": { "threadId": 1 } }),
+    );
+    assert_eq!(dap_recv(&mut stdout)["command"], "continue");
+
+    loop {
+        let message = dap_recv(&mut stdout);
+        if message["event"] == "exited" {
+            assert_eq!(message["body"]["exitCode"], 0);
+            break;
+        }
+    }
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
 }

@@ -68,8 +68,9 @@ without reading the Rust source.
       `RUNTIME_ARCHITECTURE.md`, `BYTECODE_FORMAT.md`, `SECURITY.md`,
       `CONTRIBUTING.md` and `CHANGELOG.md`.
 - [x] Add a debugger (DAP or a simple breakpoint/inspection protocol).
-      `charcoal debug` provides breakpoints, line stepping, backtrace and
-      global/local/stack inspection; DAP remains future work.
+      `charcoal debug` provides an interactive breakpoint REPL; `charcoal dap`
+      provides a standard Debug Adapter Protocol server with launch,
+      breakpoints, line stepping, stack traces, scopes and variables.
 - [x] Add an LSP server with diagnostics, completion, go-to-definition,
       hover, references, rename, document formatting, semantic tokens and a
       `source.fixAll` formatting, `source.organizeImports` and style-diagnostic
