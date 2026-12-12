@@ -98,6 +98,13 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Diagnose the project and local CharCoal installation.
+    Doctor {
+        path: Option<PathBuf>,
+        /// Print a machine-readable report.
+        #[arg(long)]
+        json: bool,
+    },
     /// Run a program under the breakpoint debugger.
     Debug {
         file: Option<PathBuf>,
@@ -230,6 +237,7 @@ pub fn run_cli() -> i32 {
             no_open,
         } => launch_studio(project, port, no_open),
         Command::Test { path, filter, json } => run_tests(path, filter.as_deref(), json),
+        Command::Doctor { path, json } => doctor(path, json),
         Command::Debug {
             file,
             breakpoints,
@@ -934,6 +942,107 @@ fn run_tests(path: Option<PathBuf>, filter: Option<&str>, json: bool) -> i32 {
         println!("\n{passed} passed; {failed} failed");
     }
     i32::from(failed > 0)
+}
+
+fn doctor(path: Option<PathBuf>, json: bool) -> i32 {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let target = path.unwrap_or_else(|| cwd.clone());
+    let start = if target.is_dir() {
+        target
+    } else {
+        target
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| cwd.clone())
+    };
+    let root = find_root(&start).unwrap_or(start);
+    let mut checks: Vec<(&str, &str, String)> = Vec::new();
+    checks.push(("version", "ok", env!("CARGO_PKG_VERSION").into()));
+
+    let manifest = match Manifest::load(&root) {
+        Ok(manifest) => {
+            checks.push((
+                "manifest",
+                "ok",
+                format!("{MANIFEST_FILE} ({})", manifest.name),
+            ));
+            let entry = manifest.entry_path(&root);
+            if entry.is_file() {
+                checks.push(("entry", "ok", entry.display().to_string()));
+            } else {
+                checks.push(("entry", "error", format!("missing {}", entry.display())));
+            }
+            Some(manifest)
+        }
+        Err(error) => {
+            checks.push(("manifest", "error", error.to_string()));
+            None
+        }
+    };
+
+    let lock = root.join(LOCK_FILE);
+    if lock.is_file() {
+        match PackageManager::open(&root) {
+            Ok(manager) => match manager.verify_lock() {
+                Ok(verified) => checks.push((
+                    "lockfile",
+                    "ok",
+                    format!("{} package(s) verified", verified.len()),
+                )),
+                Err(error) => checks.push(("lockfile", "error", error.to_string())),
+            },
+            Err(error) => checks.push(("lockfile", "error", error.to_string())),
+        }
+    } else {
+        checks.push((
+            "lockfile",
+            "warn",
+            "no lockfile; run `charcoal pkg update`".into(),
+        ));
+    }
+
+    if manifest.is_some() {
+        let tests = root.join("tests");
+        if tests.is_dir() {
+            checks.push(("tests", "ok", tests.display().to_string()));
+        } else {
+            checks.push(("tests", "warn", "no tests directory".into()));
+        }
+        let packages = root.join("packages");
+        if packages.is_dir() {
+            checks.push(("packages", "ok", packages.display().to_string()));
+        } else {
+            checks.push(("packages", "warn", "no packages directory".into()));
+        }
+    }
+
+    let ok = checks.iter().all(|(_, status, _)| *status != "error");
+    if json {
+        let checks: Vec<_> = checks
+            .into_iter()
+            .map(|(name, status, detail)| {
+                serde_json::json!({ "name": name, "status": status, "detail": detail })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({ "root": root.display().to_string(), "ok": ok, "checks": checks })
+        );
+    } else {
+        println!("CharCoal doctor\nroot: {}", root.display());
+        for (name, status, detail) in checks {
+            println!("[{status}] {name}: {detail}");
+        }
+        println!(
+            "\n{}",
+            if ok {
+                "all checks passed"
+            } else {
+                "fix the errors above"
+            }
+        );
+    }
+    i32::from(!ok)
 }
 
 fn source_files(path: Option<PathBuf>) -> Result<Vec<PathBuf>, i32> {

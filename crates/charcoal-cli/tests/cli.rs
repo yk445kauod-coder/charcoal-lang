@@ -533,3 +533,46 @@ fn test_command_supports_json_and_filters() {
     assert_eq!(summary["passed"], 1);
     assert_eq!(summary["tests"][0]["name"], "tests/alpha.coal");
 }
+
+#[test]
+fn doctor_reports_project_health_as_json() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"demo\"\nversion = \"0.1.0\"\nentry = \"main.coal\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("main.coal"), "show 1\n").unwrap();
+
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    let output = cmd
+        .current_dir(dir.path())
+        .args(["doctor", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    let checks = report["checks"].as_array().unwrap();
+    assert!(
+        checks
+            .iter()
+            .any(|check| check["name"] == "entry" && check["status"] == "ok")
+    );
+    assert!(
+        checks
+            .iter()
+            .any(|check| check["name"] == "lockfile" && check["status"] == "warn")
+    );
+
+    let empty = tempfile::tempdir().unwrap();
+    let mut broken = Command::cargo_bin("charcoal").unwrap();
+    let output = broken
+        .current_dir(empty.path())
+        .args(["doctor", "--json"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ok"], false);
+}

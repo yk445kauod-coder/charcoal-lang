@@ -177,6 +177,18 @@ charcoal test my-project --filter math
 charcoal test --json
 ```
 
+## `charcoal doctor [PATH] [--json]`
+
+Checks the binary version, `charcoal.toml`, the entry file, lockfile integrity,
+`tests/` and `packages/`. `warn` checks do not fail the command; `error` checks
+return `1`. `--json` prints
+`{"root":"...","ok":true,"checks":[{"name":"manifest","status":"ok","detail":"..."}]}`.
+
+```bash
+charcoal doctor
+charcoal doctor my-project --json
+```
+
 ## `charcoal repl [--plain]` / `charcoal tui`
 
 Opens the full-screen terminal UI. `--plain` selects the line-oriented REPL,

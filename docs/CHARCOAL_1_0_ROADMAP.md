@@ -83,6 +83,8 @@ without reading the Rust source.
       (`scripts/package-studio.sh`, `docs/STUDIO_PACKAGING.md`).
 - [x] Add a stable version command and upgrade instructions
       (`charcoal version [--json]`).
+- [x] Add `charcoal doctor [--json]` to check the manifest, entry, lockfile,
+      tests and packages before filing an installation problem.
 
 ## P3 — Distribution and ecosystem
 
