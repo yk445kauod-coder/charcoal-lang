@@ -113,3 +113,31 @@
 - Remaining P0: verifier is linear/CFG-insensitive; TryBegin/TryEnd unpaired; no wall-clock
   or native-work cap; `input` has no CLI host; compile-without-resolve duplicate proto
   misalignment; eager async futures. Full list in roadmap.
+
+## 1.0 quality pass (2026-12-12, latest `4636abf`)
+- **Validation baseline:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace` (**191 passed**), `bash scripts/m1a-acceptance.sh`, and
+  `python3 scripts/bench.py --check` all pass.
+- **Docs shipped:** installation, getting-started, language/stdlib/CLI/modules/runtime/bytecode/
+  security/contributing, LSP, debugger, formatter, Studio packaging. README links them; roadmap
+  P2 is complete except future hover/rename/references.
+- **LSP:** `crates/charcoal-lsp` is dependency-free JSON-RPC over stdio (`charcoal lsp` or
+  `charcoal-lsp`). Full sync; compiler diagnostics; completion (keywords, builtins, document
+  identifiers); go-to-definition in the current file and through leading `use` imports
+  (nested, packages/plugins, depth 16, cycle/escape rejection). UTF-16 positions.
+- **Debugger:** `charcoal debug [--break N] [--fuel N]`. VM hook (`set_debug_hook`) runs before
+  each instruction; snapshots expose function/global/local/stack/backtrace. Pauses on line
+  change, supports c/n/bt/l/g/p/b/h/q. Stop returns `CHC303`; CLI exits 0.
+- **Formatter/linter:** `charcoal fmt [--check]` normalizes CRLF, trailing whitespace and final
+  newline; AST-preservation and idempotence tests. `charcoal lint [--json]` reports compiler
+  diagnostics plus CHC900-903. Directory walks skip packages/plugins/target/.git/node_modules.
+- **CLI:** `charcoal version [--json]` prints `bytecode_format`; `charcoal debug`; `fmt`; `lint`;
+  `lsp`. Studio rejects cross-origin requests unless `CHARCOAL_IDE_CORS=1`, and reports bind
+  failures instead of panicking.
+- **Editors:** `editors/vscode` (TextMate + language config), `editors/nvim` (coal syntax +
+  ftdetect), `editors/sublime/CharCoal.sublime-syntax`.
+- **Benchmarks:** `scripts/bench.py` now covers arithmetic, recursion, strings, collections,
+  dictionaries, classes and module loading; baseline in `benchmarks/baseline.json`.
+- **Studio packaging:** `scripts/package-studio.sh` uses `npm ci`, builds `charcoal`, `charcoal-ide`
+  and `charcoal-lsp`, includes docs/examples, writes a deterministic tar.gz (`--sort=name`,
+  fixed mtime, `gzip -n`) and SHA-256. Repeated runs produced the same checksum.
