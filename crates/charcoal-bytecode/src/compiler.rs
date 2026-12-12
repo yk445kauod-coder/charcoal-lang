@@ -309,6 +309,13 @@ impl<'a> Compiler<'a> {
                         }
                         let global = self.ensure_global(name);
                         ctx.emit(Op::SetGlobal(global));
+                    } else {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CHC204",
+                            "functions must be declared at the top level",
+                            "يجب تعريف الدوال في المستوى الأعلى",
+                            *span,
+                        ));
                     }
                 } else {
                     self.diagnostics.push(Diagnostic::error(
@@ -325,7 +332,10 @@ impl<'a> Compiler<'a> {
                 body,
                 span,
             } => {
-                if !top {
+                let declared_at_top = self.program.statements.iter().any(|statement| {
+                    matches!(statement, Stmt::Class { name: declared, .. } if declared == name)
+                });
+                if !top || !declared_at_top {
                     self.diagnostics.push(Diagnostic::error(
                         "CHC204",
                         "classes must be declared at the top level",
@@ -360,6 +370,12 @@ impl<'a> Compiler<'a> {
                         .get(&(name.clone(), method.clone()))
                         .copied()
                     else {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CHC204",
+                            "classes must be declared at the top level",
+                            "يجب تعريف الفئات في المستوى الأعلى",
+                            *span,
+                        ));
                         continue;
                     };
                     let method_name = ctx.constant(Constant::Str(method.clone()));

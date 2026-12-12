@@ -16,14 +16,14 @@ pub fn hex_encode(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 pub fn hex_decode(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "hex_decode")?;
     let text = text.trim();
-    if text.len() % 2 != 0 {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() % 2 != 0 {
         return Err(type_error(
             vm,
             "hex_decode expects an even number of hex digits",
         ));
     }
-    let mut bytes = Vec::with_capacity(text.len() / 2);
-    let chars: Vec<char> = text.chars().collect();
+    let mut bytes = Vec::with_capacity(chars.len() / 2);
     for pair in chars.chunks(2) {
         let high = pair[0].to_digit(16);
         let low = pair[1].to_digit(16);
@@ -223,6 +223,13 @@ pub fn json_parse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 fn to_json(vm: &Vm, value: Value) -> Result<serde_json::Value, RuntimeError> {
+    to_json_depth(vm, value, 0)
+}
+
+fn to_json_depth(vm: &Vm, value: Value, depth: usize) -> Result<serde_json::Value, RuntimeError> {
+    if depth > 64 {
+        return Err(type_error(vm, "json_stringify nesting is too deep"));
+    }
     Ok(match value {
         Value::Null => serde_json::Value::Null,
         Value::Bool(value) => serde_json::Value::Bool(value),
@@ -235,14 +242,17 @@ fn to_json(vm: &Vm, value: Value) -> Result<serde_json::Value, RuntimeError> {
             Object::List(items) => {
                 let mut values = Vec::with_capacity(items.len());
                 for item in items {
-                    values.push(to_json(vm, *item)?);
+                    values.push(to_json_depth(vm, *item, depth + 1)?);
                 }
                 serde_json::Value::Array(values)
             }
             Object::Dict(entries) => {
                 let mut object = serde_json::Map::new();
                 for (key, value) in entries {
-                    object.insert(vm.value_to_string(*key), to_json(vm, *value)?);
+                    object.insert(
+                        vm.value_to_string(*key),
+                        to_json_depth(vm, *value, depth + 1)?,
+                    );
                 }
                 serde_json::Value::Object(object)
             }

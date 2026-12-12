@@ -69,6 +69,14 @@ a function create locals. A name read inside a function resolves to a local if
 one exists, otherwise to a global. Unknown names are `CHC003` at runtime. CharCoal
 has no closures; a nested function declaration is `CHC204`.
 
+## Async functions
+
+`async func` compiles to `MakeAsyncFunction`. M1b uses eager futures: the body
+runs immediately at call time and its result is wrapped in a `Future`; `await`
+unwraps one future level and is the identity for non-futures. There is no
+scheduler or rejection state yet. The syntax is stable; the execution model is
+not 1.0-final.
+
 ## Functions
 
 A function value captures its prototype and arity. Calling with the wrong number

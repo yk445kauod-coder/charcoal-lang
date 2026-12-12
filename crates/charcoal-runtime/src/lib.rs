@@ -85,6 +85,12 @@ fn run_module_with_source(
     module: charcoal_bytecode::Module,
     source: Option<&str>,
 ) -> Result<RunResult, RunFailure> {
+    if let Err(diagnostics) = charcoal_bytecode::verify(&module) {
+        return Err(RunFailure {
+            output: String::new(),
+            diagnostics,
+        });
+    }
     let host = CaptureHost::default();
     let capture = host.clone();
     let mut vm = Vm::new(module, Box::new(host));

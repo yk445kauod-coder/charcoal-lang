@@ -523,7 +523,7 @@ pub fn repeat_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         )
     })?;
     let count = int_arg(vm, args, 1, "repeat_list")?;
-    if count < 0 || count > 1_000_000 {
+    if !(0..=1_000_000).contains(&count) {
         return Err(type_error(vm, "repeat_list count is out of range"));
     }
     Ok(list_value(vm, vec![value; count as usize]))

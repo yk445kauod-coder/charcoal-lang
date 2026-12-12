@@ -86,6 +86,19 @@ Commands start with `:`: `:help`, `:clear`, `:project`, `:packages`, `:framework
 `:plugins`, `:load <file>` and `:quit`. If stdin/stdout is not a terminal, CharCoal automatically falls back to the plain
 REPL.
 
+## Engineering status
+
+CharCoal is **not 1.0 yet**. The current audit, release gate and language
+specification are in:
+
+- `docs/CHARCOAL_1_0_AUDIT.md` — evidence-based feature status and fixed defects
+- `docs/CHARCOAL_1_0_ROADMAP.md` — P0–P3 plan and 1.0 acceptance gate
+- `docs/LANGUAGE_SPECIFICATION.md` — normative behavior, including limitations
+- `spec/` — grammar, bytecode, diagnostics and decision records
+
+The workspace currently passes `cargo fmt`, clippy with `-D warnings`,
+`cargo test --workspace` (107 tests) and `scripts/m1a-acceptance.sh`.
+
 A static, interactive preview of the four tabs with real terminal captures is in
 `preview/index.html`; the PNG captures are `preview/repl.png`, `preview/packages.png`,
 `preview/frameworks.png` and `preview/plugins.png`.

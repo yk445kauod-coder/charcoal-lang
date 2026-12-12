@@ -10,6 +10,9 @@ pub fn verify(module: &Module) -> Result<(), Vec<Diagnostic>> {
             "main index is outside the function table",
         )]);
     }
+    if module.functions[module.main].arity != 0 {
+        return Err(vec![bad(module, "main function must take no arguments")]);
+    }
     for function in &module.functions {
         verify_function(module, function)?;
     }
@@ -21,6 +24,21 @@ fn verify_function(module: &Module, function: &FunctionProto) -> Result<(), Vec<
         return Err(vec![bad(
             module,
             &format!("function '{}' line table length mismatch", function.name),
+        )]);
+    }
+    if function.arity as u16 > function.locals {
+        return Err(vec![bad(
+            module,
+            &format!(
+                "function '{}' arity {} exceeds local count {}",
+                function.name, function.arity, function.locals
+            ),
+        )]);
+    }
+    if !matches!(function.code.last(), Some(Op::Return)) {
+        return Err(vec![bad(
+            module,
+            &format!("function '{}' does not end with Return", function.name),
         )]);
     }
     let mut stack = 0usize;
@@ -57,8 +75,16 @@ fn verify_function(module: &Module, function: &FunctionProto) -> Result<(), Vec<
                 }
                 stack -= 1;
             }
-            Op::GetGlobal(_) => stack += 1,
-            Op::SetGlobal(_) => {
+            Op::GetGlobal(index) => {
+                if index as usize >= module.globals.len() {
+                    return fail("global index out of range");
+                }
+                stack += 1;
+            }
+            Op::SetGlobal(index) => {
+                if index as usize >= module.globals.len() {
+                    return fail("global index out of range");
+                }
                 if stack == 0 {
                     return fail("stack underflow");
                 }
@@ -193,16 +219,24 @@ fn verify_function(module: &Module, function: &FunctionProto) -> Result<(), Vec<
                 }
                 stack -= 3;
             }
-            Op::GetProp(_) => {
-                if stack == 0 {
+            Op::GetProp(name) | Op::SetProp(name) => {
+                if name as usize >= function.constants.len() {
+                    return fail("property name constant out of range");
+                }
+                if !matches!(
+                    function.constants.get(name as usize),
+                    Some(crate::Constant::Str(_))
+                ) {
+                    return fail("property name constant must be a string");
+                }
+                if matches!(op, Op::SetProp(_)) {
+                    if stack < 2 {
+                        return fail("stack underflow");
+                    }
+                    stack -= 2;
+                } else if stack == 0 {
                     return fail("stack underflow");
                 }
-            }
-            Op::SetProp(_) => {
-                if stack < 2 {
-                    return fail("stack underflow");
-                }
-                stack -= 2;
             }
             Op::Show => {
                 if stack == 0 {

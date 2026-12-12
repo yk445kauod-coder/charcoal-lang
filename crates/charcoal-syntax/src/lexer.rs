@@ -40,18 +40,23 @@ impl Lexer<'_> {
         let bytes = self.source.as_bytes();
         while self.pos < bytes.len() {
             let line_start = self.pos;
-            let line_end = self.source[self.pos..]
+            let raw_end = self.source[self.pos..]
                 .find('\n')
                 .map(|offset| self.pos + offset)
                 .unwrap_or(bytes.len());
+            let line_end = if raw_end > line_start && bytes[raw_end - 1] == b'\r' {
+                raw_end - 1
+            } else {
+                raw_end
+            };
             let line = &self.source[line_start..line_end];
             let (width, content_start, mixed) = measure_indent(line);
             let content = &line[content_start..];
             if content.is_empty() || content.starts_with('#') {
-                self.pos = if line_end < bytes.len() {
-                    line_end + 1
+                self.pos = if raw_end < bytes.len() {
+                    raw_end + 1
                 } else {
-                    line_end
+                    raw_end
                 };
                 continue;
             }
@@ -86,14 +91,14 @@ impl Lexer<'_> {
                 TokenKind::Newline,
                 Span {
                     source: self.source_id,
-                    start: line_end as u32,
-                    end: (line_end + usize::from(line_end < bytes.len())) as u32,
+                    start: raw_end as u32,
+                    end: (raw_end + usize::from(raw_end < bytes.len())) as u32,
                 },
             ));
-            self.pos = if line_end < bytes.len() {
-                line_end + 1
+            self.pos = if raw_end < bytes.len() {
+                raw_end + 1
             } else {
-                line_end
+                raw_end
             };
         }
         while self.indents.len() > 1 {

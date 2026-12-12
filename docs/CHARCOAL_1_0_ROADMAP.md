@@ -1,0 +1,98 @@
+# CharCoal 1.0 Roadmap
+
+This roadmap turns the audit into an ordered engineering plan. Do not skip P0
+to add visible features. Every item needs a test and a command result recorded
+in the final report.
+
+## P0 — Language and runtime correctness
+
+Exit criterion: the verifier rejects malformed bytecode, the VM cannot panic on
+any accepted program, and the specification matches observed behavior.
+
+- [x] Add exception payload to the GC root set.
+- [x] Reject unverified `.coalc` modules before VM execution.
+- [x] Fix CRLF lexing.
+- [x] Fix `hex_decode` multibyte panic.
+- [x] Reject functions/classes silently dropped inside top-level blocks.
+- [x] Guard `json_stringify` recursion.
+- [x] Verify `arity <= locals`, `main.arity == 0`, global/property indices and
+      final `Return`.
+- [ ] Replace the linear verifier with a control-flow worklist over basic
+      blocks; verify every reachable path has the same stack depth.
+- [ ] Verify `TryBegin`/`TryEnd` pairing and frame ownership; guard `TryEnd` in
+      the VM by frame index.
+- [ ] Make `compile()` run the resolver or reject duplicate prototypes itself.
+- [ ] Add allocation and native-work budgets to the VM; make fuel exhaustion
+      catchable or explicitly document that it is fatal.
+- [ ] Implement a real stdin `Host` for the CLI and test interactive input.
+- [ ] Fix parser gaps: missing `}`, invalid `set` targets, multi-line
+      `()`/`[]`, `not`/comparison precedence, comparison chaining, `is at`
+      fall-through.
+- [ ] Define and test equality/comparison for lists, dicts, classes and
+      instances; remove the non-total mixed-type `sort` comparator.
+- [ ] Add GC stress tests for dict/class/instance/Future cycles.
+
+## P1 — Testing, fuzzing and package integrity
+
+Exit criterion: a regression test exists for every fixed bug; fuzzing covers
+every untrusted input boundary; package installation is deterministic.
+
+- [ ] Add fuzz targets for `deserialize`, `verify`, and VM execution.
+- [ ] Add property tests for lexer/parser round-trips and arithmetic.
+- [ ] Add corrupted-bytecode corpus and checksum-tamper tests.
+- [ ] Add end-to-end project tests (modules, packages, frameworks, plugins).
+- [ ] Add Windows and macOS CI jobs.
+- [ ] Add benchmark suite and regression tracking for arithmetic, loops, calls,
+      recursion, strings, collections, object creation and module loading.
+- [ ] Decide package integrity: keep FNV-1a as a checksum and document the
+      limit, or move to BLAKE3/SHA-256 plus signatures.
+- [ ] Add dependency conflict detection and deterministic resolution rules.
+- [ ] Add path-traversal and symlink tests for package/framework installation.
+
+## P2 — Developer experience
+
+Exit criterion: a new user can install, run, debug and document CharCoal
+without reading the Rust source.
+
+- [ ] Ship `INSTALLATION.md`, `GETTING_STARTED.md`, `LANGUAGE_REFERENCE.md`,
+      `STANDARD_LIBRARY.md`, `CLI_REFERENCE.md`, `MODULES_AND_PACKAGES.md`,
+      `RUNTIME_ARCHITECTURE.md`, `BYTECODE_FORMAT.md`, `SECURITY.md`,
+      `CONTRIBUTING.md` and `CHANGELOG.md`.
+- [ ] Add a debugger (DAP or a simple breakpoint/inspection protocol).
+- [ ] Add an LSP server with diagnostics, completion and go-to-definition.
+- [ ] Add syntax highlighting files for VS Code, Neovim and Sublime.
+- [ ] Add formatter and linter contracts and tests.
+- [ ] Make Studio packaging reproducible and documented.
+- [ ] Add a stable version command and upgrade instructions.
+
+## P3 — Distribution and ecosystem
+
+Exit criterion: a user without Rust or Node can install a signed, reproducible
+release on Windows, Linux and macOS, and can publish/consume packages.
+
+- [ ] Build and publish CLI binaries for Windows x86_64, Linux x86_64, macOS
+      Apple Silicon and macOS Intel.
+- [ ] Build and publish Studio artifacts per platform.
+- [ ] Add release checksums and a signing policy.
+- [ ] Add installer/uninstaller scripts and smoke tests.
+- [ ] Define Semantic Versioning: `0.x` development, `1.0.0` compatibility
+      contract, `1.x` compatible changes, `2.0.0` breaking changes.
+- [ ] Define a package registry protocol, publishing flow and namespace rules.
+- [ ] Add release automation that produces artifacts from a tag.
+
+## 1.0 acceptance gate
+
+CharCoal 1.0 may be tagged only when all of these are true:
+
+1. `docs/LANGUAGE_SPECIFICATION.md` matches the implementation, including
+   edge cases and error behavior.
+2. The verifier is control-flow-sensitive and rejects malformed modules.
+3. No accepted program can panic the VM; GC and stress tests pass.
+4. Every documented standard-library function has a contract and a test.
+5. Package installation is deterministic and integrity-checked.
+6. CLI, REPL and Studio pass end-to-end tests on supported platforms.
+7. Windows, Linux and macOS artifacts install and run without Rust/Node.
+8. `cargo fmt`, clippy `-D warnings`, all tests and the acceptance script pass.
+9. No known critical or high-severity defect remains open.
+10. The final engineering report lists verified, partial and missing features
+    separately; a green test run alone is not sufficient.

@@ -1182,6 +1182,7 @@ impl Vm {
     fn collect_gc(&mut self) {
         let mut roots = self.stack.clone();
         roots.extend(self.globals.iter().flatten().copied());
+        roots.extend(self.exception.iter().copied());
         for frame in &self.frames {
             roots.extend(frame.locals.iter().copied());
         }

@@ -23,7 +23,7 @@ if_stmt    := "if" expr ["then"] block
 repeat_stmt:= "repeat" expr ("time" | "times")? block
 while_stmt := "while" expr ["then"] block | "loop" block
 for_stmt   := "for" "each"? IDENT ("in" expr | "from" expr "to" expr) block
-func_decl  := ("func" | "fn" | "function" | "method") IDENT IDENT* block
+func_decl  := ["async"] ("func" | "fn" | "function" | "method") IDENT IDENT* block
 class_decl := "class" IDENT ("inherit" IDENT)? block
 return_stmt:= ("return" | "ret") expr?
 block      := [":"] NEWLINE INDENT statement+ DEDENT
@@ -40,12 +40,10 @@ comparison_op := "==" | "!=" | "<" | "<=" | ">" | ">=" | "equals" ["to"]
             | "is" ["equal" "to"]
 sum        := product (("+" | "-") product)*
 product    := unary (("*" | "/" | "//" | "%") unary)*
-unary      := ("-" | "not" | "!") unary | power
+unary      := ("-" | "not" | "!") unary | "await" unary | power
 power      := postfix ("**" unary)?
 postfix    := atom ("." IDENT | "[" expr "]" | "(" expr* ")")*
 atom       := INT | FLOAT | STRING | IDENT | "true" | "false" | "null"
             | "(" expr ")" | "[" (expr ("," expr)*)? "]"
             | "{" (expr ":" expr ("," expr ":" expr)*)? "}"
 
-(* Reserved for later milestones. *)
-async_func := "async" func_decl

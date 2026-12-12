@@ -9,7 +9,17 @@ pub struct ParseOutput {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-pub fn parse(tokens: Vec<Token>, source_id: SourceId) -> ParseOutput {
+pub fn parse(mut tokens: Vec<Token>, source_id: SourceId) -> ParseOutput {
+    if tokens.is_empty() {
+        tokens.push(Token::new(
+            TokenKind::Eof,
+            Span {
+                source: source_id,
+                start: 0,
+                end: 0,
+            },
+        ));
+    }
     let mut parser = Parser {
         tokens,
         pos: 0,

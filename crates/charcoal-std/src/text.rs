@@ -36,7 +36,7 @@ pub fn ends_with(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 pub fn repeat_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "repeat_text")?;
     let count = int_arg(vm, args, 1, "repeat_text")?;
-    if count < 0 || count > 1_000_000 {
+    if !(0..=1_000_000).contains(&count) {
         return Err(type_error(vm, "repeat_text count is out of range"));
     }
     Ok(vm.alloc_string(text.repeat(count as usize)))

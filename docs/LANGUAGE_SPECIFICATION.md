@@ -1,0 +1,309 @@
+# CharCoal Language Specification
+
+Status: working specification for the M1b implementation, including the async
+basics added in this audit. It describes the behavior that the current source
+and tests implement. Where the implementation is known to be incomplete, the
+gap is marked **LIMITATION** rather than presented as a stable guarantee.
+
+Normative keywords are **MUST**, **MUST NOT**, **SHOULD** and **MAY**.
+
+## 1. Source text
+
+- Source is UTF-8.
+- Keywords are English and case-sensitive.
+- Identifiers and string contents may contain Arabic and any other Unicode
+  scalar value. Arabic is data, not syntax.
+- `#` starts a comment that runs to the end of the line.
+- Lines end with `\n` or `\r\n`. A lone `\r` is not a line terminator.
+- Indentation uses spaces or tabs. Mixing tabs and spaces in one indentation
+  prefix is `CHC001`.
+- A file may use indentation blocks, brace blocks, or both.
+
+## 2. Lexical grammar
+
+```ebnf
+program     := (statement | ";")*
+block       := [":"] NEWLINE INDENT statement+ DEDENT
+             | [":"] statement
+             | "{" statement* "}"
+statement   := use_stmt | assignment | show_stmt | input_stmt
+             | if_stmt | repeat_stmt | while_stmt | for_stmt
+             | func_decl | class_decl | return_stmt | break_stmt
+             | continue_stmt | try_stmt | throw_stmt | expr_stmt
+```
+
+`use NAME` is handled by the project loader before the parser sees the file. It
+is a textual module expansion, not an AST import. `use` MUST appear at the start
+of a line and is resolved by `charcoal-engine`.
+
+## 3. Values and types
+
+The runtime value kinds are:
+
+| Kind | Representation |
+|---|---|
+| null | absence of a value |
+| boolean | `true`, `false` |
+| integer | signed 64-bit |
+| float | IEEE-754 binary64 |
+| string | UTF-8 text |
+| list | ordered, mutable |
+| dictionary | insertion-ordered, mutable |
+| function | first-class callable |
+| class | first-class class object |
+| instance | object with fields and a class |
+| bound method | method plus receiver |
+| future | eager async result |
+
+Functions, classes, instances, bound methods and futures are not printed as
+source data. `show` prints `<function>`, `<class>`, `<X instance>`,
+`<bound method>` and `<future>` respectively.
+
+### 3.1 Integers
+
+- Integers are checked signed 64-bit values. Overflow is `CHC301`.
+- `+`, `-`, `*`, `//` and `%` preserve integers when both operands are integers.
+- `/` always produces a float. `4 / 2` prints `2` but `type 4 / 2` is `float`.
+- `//` is floor division: `-5 // 2` is `-3`.
+- `%` uses the same sign convention as floor division: `-5 % 2` is `1`.
+- Division or modulo by zero is `CHC301`.
+- An integer literal outside the `i64` range is `CHC002`; the lexer currently
+  stores `0` as a recovery value and reports the diagnostic.
+
+### 3.2 Floats
+
+- Floats are binary64.
+- Float overflow follows IEEE-754; it is not a language error.
+- `0.0 / 0.0` is `CHC301` because division by zero is checked before IEEE
+  propagation.
+- Float formatting uses the shortest round-tripping representation.
+- **LIMITATION:** exponent literals such as `1.5e3` are not lexed as one number.
+
+### 3.3 Strings
+
+- Strings are UTF-8.
+- `len(s)` and indexing count Unicode scalar values, not bytes.
+- `s[i]` returns a one-scalar string. Negative indexes count from the end.
+- An out-of-range index is `CHC304`.
+- `+` concatenates two strings. `"a" + 1` is `CHC302`.
+- `==` and `!=` compare string contents.
+- `<`, `<=`, `>`, `>=` compare strings lexicographically.
+- Strings are immutable.
+
+### 3.4 Lists and dictionaries
+
+- Lists are ordered and mutable; dictionaries preserve insertion order and are
+  mutable.
+- `xs[i] = value` mutates the list. `d[key] = value` mutates the dictionary.
+- Negative list indexes count from the end.
+- Missing list indexes, missing dictionary keys and missing instance fields are
+  `CHC304`.
+- **LIMITATION:** list, dictionary, class and instance equality is identity
+  equality. `[1] == [1]` is `false`; two separate dictionaries with the same
+  contents are not equal. This is the current implementation and must be
+  settled before 1.0.
+
+### 3.5 Equality and comparison
+
+- `null` equals only `null`.
+- Booleans compare by value; `true == 1` is `false`.
+- Integers and floats compare numerically; `1 == 1.0` is `true`.
+- Strings compare by contents.
+- Other objects compare by identity.
+- Ordering (`<`, `<=`, `>`, `>=`) is defined for two numbers or two strings.
+  Cross-type ordering and ordering of lists/objects are `CHC302`.
+- **LIMITATION:** comparisons are left-associative, so `1 < 2 < 3` parses as
+  `(1 < 2) < 3` and fails with `CHC302`. Chained comparison is not supported.
+
+## 4. Truthiness
+
+`false`, `null`, `0`, `0.0`, `""`, `[]` and `{}` are false. Everything else is
+true, including functions, classes, instances and non-empty collections.
+`and`/`or` short-circuit and return one of their operands.
+
+## 5. Expressions and precedence
+
+From lowest to highest binding:
+
+1. `or`, `||`
+2. `and`, `&&`
+3. comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=`, natural-language forms
+4. `+`, `-`
+5. `*`, `/`, `//`, `%`
+6. unary `-`, `not`, `!`
+7. power `**` (right-associative)
+8. postfix call `f(...)`, index `xs[...]`, member `obj.name`
+9. atoms: literals, identifiers, `(...)`, `[...]`, `{...}`
+
+Consequences of the current implementation:
+
+- `-2 ** 2` is `-(2 ** 2) = -4`.
+- `2 ** 3 ** 2` is `2 ** (3 ** 2) = 512`.
+- `not a == b` parses as `(not a) == b`. This is a known surprise and is a
+  candidate for a documented breaking change before 1.0.
+
+## 6. Statements and control flow
+
+- `if COND:` / `elif COND:` / `else:`; `then` and `otherwise` are aliases.
+- `while COND:` and `loop:`; `break` and `continue` are legal only inside a
+  loop (`CHC202` otherwise).
+- `repeat N times:` evaluates `N` once and runs the body `N` times. `N` must be
+  a non-negative number. **LIMITATION:** a float count is accepted and compared
+  numerically; integer-only counts should be enforced before 1.0.
+- `for x in iterable:` iterates a list, string (scalars) or dictionary (keys).
+  **LIMITATION:** the compiler currently desugars every `for ... in` through
+  `len` and integer indexing, so dictionary iteration is not correct yet.
+- `for i from A to B:` iterates inclusive `A..=B`.
+
+## 7. Variables and scope
+
+- Top-level assignment creates a global.
+- Assignment inside a function creates or updates a local.
+- Reads inside a function resolve to a local if one exists, otherwise a global.
+- Unknown names are `CHC003` at runtime.
+- There are no closures. Nested function declarations are `CHC204`.
+- Functions and classes MUST be declared at the top level. A declaration inside
+  a top-level `if`/loop is rejected with `CHC204`; it is not silently dropped.
+- **LIMITATION:** there is no compile-time undefined-variable pass; unknown
+  names are runtime errors.
+
+## 8. Functions
+
+```text
+func name a b:
+  return a + b
+```
+
+- `fn`, `function` and `method` are aliases for `func`.
+- Parameters are positional. Wrong arity is `CHC302`.
+- A function without `return` returns `null`.
+- Calls are limited to 1,000 active frames; exceeding it is `CHC303`.
+- Functions are first-class values.
+
+### 8.1 Async functions
+
+```text
+async func add a b:
+  return a + b
+
+f = add(2, 3)
+show await f
+```
+
+- `async func` returns a future value.
+- **Current semantics are eager:** the body runs immediately at call time and
+  the result is wrapped in a future. `await` unwraps one future level; `await`
+  on a non-future is the identity.
+- A future is GC-traced.
+- **LIMITATION:** there is no scheduler, suspension, rejection state, or
+  validation that `await` appears only inside an async function. Nested async
+  calls can produce a future inside a future. This syntax is the stable surface;
+  the execution model is not 1.0-final.
+
+## 9. Classes and inheritance
+
+```text
+class Person:
+  func init name:
+    me.name = name
+
+  func greet:
+    show "Hi " + me.name
+
+p = Person("Ali")
+p.greet()
+```
+
+- A class body contains only method declarations.
+- `me` is the receiver and is local slot 0 in every method.
+- `init` runs on construction and always returns the instance.
+- A class without `init` takes no constructor arguments.
+- Method lookup walks the class and its base chain.
+- A subclass overrides a method with the same name.
+- Single inheritance: `class Dog inherit Animal:`.
+- There is no `super` keyword.
+- Classes MUST be declared at the top level.
+
+## 10. Exceptions
+
+```text
+try:
+  throw "problem"
+catch err:
+  show err
+```
+
+- `try` requires a `catch` block; there is no `finally`.
+- `throw` and `raise` are aliases.
+- A caught runtime error is bound as a string such as
+  `CHC301: division by zero`.
+- A thrown value keeps its original type.
+- An uncaught throw is `CHC307`.
+- Leaving a `try` through `return`, `break` or `continue` removes its handler.
+- **LIMITATION:** fuel exhaustion is not catchable because fuel is not
+  replenished when entering a handler.
+
+## 11. Modules and packages
+
+- `use mathx` is expanded by the project loader, not parsed as a core statement.
+- Resolution order: importing file's directory, `packages/<name>.coal`,
+  `packages/<name>/main.coal`, `src/<name>.coal`, project root.
+- Dotted names map to directories.
+- Duplicate imports are skipped; recursion depth is 16.
+- Diagnostics from expanded modules map back to the imported file and line.
+- **LIMITATION:** this is textual expansion, not a separate compilation unit or
+  namespace system.
+
+## 12. Standard library
+
+The core registers 124 native functions, including `len`, `str`, `int`, `float`,
+`bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`,
+`replace`, `assert` and `assert_eq`. Collections, math, text and encoding
+helpers are registered from `charcoal-std`.
+
+The package catalog contains 106 packages with 1,012 exported functions. A
+package is a normal `.coal` module installed into `packages/`.
+
+**LIMITATION:** not every function has a written contract and edge-case test.
+`docs/STANDARD_LIBRARY.md` is a 1.0 deliverable.
+
+## 13. Errors and limits
+
+Stable diagnostic families:
+
+- `CHC001` lexer
+- `CHC002` parser
+- `CHC003` unknown name
+- `CHC004` malformed bytecode container
+- `CHC005` verifier
+- `CHC201`–`CHC204` resolver/compiler
+- `CHC301` arithmetic, overflow, division by zero, fuel
+- `CHC302` type mismatch or wrong arity
+- `CHC303` call depth
+- `CHC304` index/key/field error
+- `CHC305` invalid regular expression
+- `CHC306` assertion failure
+- `CHC307` uncaught throw
+
+Runtime limits:
+
+- fuel: 10,000,000 instructions by default; exhaustion is `CHC301`
+- call depth: 1,000 frames
+- **LIMITATION:** no memory cap and no wall-clock cap; native calls are not
+  charged proportionally to their work.
+
+## 14. Determinism and compatibility
+
+- Same source and host input SHOULD produce the same output on every host.
+- Dictionary iteration is insertion order.
+- Float formatting is shortest round-trip.
+- Bytecode has a magic string, version `1`, a BLAKE3 checksum, and a verifier.
+  **LIMITATION:** the format has no published compatibility policy yet; that is
+  a 1.0 deliverable.
+
+## 15. Known gaps that MUST be closed before 1.0
+
+See `docs/CHARCOAL_1_0_AUDIT.md` and `docs/CHARCOAL_1_0_ROADMAP.md`. The largest
+language-level gaps are control-flow-sensitive verification, collection
+equality, dictionary `for` iteration, multi-line collection literals, async
+scheduling/validation, and real stdin support.
