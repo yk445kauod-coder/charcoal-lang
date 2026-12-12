@@ -9,6 +9,15 @@ fn run_hello_prints_and_exits_zero() {
 }
 
 #[test]
+fn version_reports_cli_and_bytecode_format() {
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.args(["version", "--json"]);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("\"bytecode_format\":1"));
+}
+
+#[test]
 fn check_reports_json_diagnostic_and_exit_one() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("bad.coal");

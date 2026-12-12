@@ -69,7 +69,8 @@ without reading the Rust source.
 - [ ] Add syntax highlighting files for VS Code, Neovim and Sublime.
 - [ ] Add formatter and linter contracts and tests.
 - [ ] Make Studio packaging reproducible and documented.
-- [ ] Add a stable version command and upgrade instructions.
+- [x] Add a stable version command and upgrade instructions
+      (`charcoal version [--json]`).
 
 ## P3 — Distribution and ecosystem
 

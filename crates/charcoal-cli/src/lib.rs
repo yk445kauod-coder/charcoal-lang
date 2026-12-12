@@ -87,6 +87,11 @@ enum Command {
     },
     /// Run every `.coal` file under `tests/`.
     Test { path: Option<PathBuf> },
+    /// Print the CLI and bytecode format versions.
+    Version {
+        #[arg(long)]
+        json: bool,
+    },
     /// Open the interactive terminal UI.
     #[command(alias = "tui")]
     Repl {
@@ -168,11 +173,25 @@ pub fn run_cli() -> i32 {
             no_open,
         } => launch_studio(project, port, no_open),
         Command::Test { path } => run_tests(path),
+        Command::Version { json } => print_version(json),
         Command::Repl { plain } => {
             repl::start(plain);
             0
         }
     }
+}
+
+fn print_version(json: bool) -> i32 {
+    let version = env!("CARGO_PKG_VERSION");
+    let format = charcoal_bytecode::module::VERSION;
+    if json {
+        println!(
+            "{{\"name\":\"charcoal\",\"version\":\"{version}\",\"bytecode_format\":{format}}}"
+        );
+    } else {
+        println!("charcoal {version} (bytecode format {format})");
+    }
+    0
 }
 
 fn resolve_source(path: Option<PathBuf>) -> Result<PathBuf, i32> {

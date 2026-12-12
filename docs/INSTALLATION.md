@@ -66,6 +66,19 @@ The acceptance script runs formatting, clippy, workspace tests, conformance
 cases and the hello-world example. The benchmark check compares against the
 checked-in baseline.
 
+## Upgrading
+
+```bash
+git pull --ff-only
+cargo build --release -p charcoal-cli --bins
+charcoal version
+```
+
+The project is pre-1.0: bytecode format 1 is stable within the current line,
+but `.coalc` files are not guaranteed across minor releases. Rebuild them after
+an upgrade with `charcoal build --emit bytecode`. Re-run
+`bash scripts/m1a-acceptance.sh` after changing toolchains or dependencies.
+
 ## Platform notes
 
 - **Linux:** the default target; no extra system packages are required beyond

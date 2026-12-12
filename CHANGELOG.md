@@ -89,6 +89,8 @@ versions.
   bytecode, security and contribution guides under `docs/`.
 - Studio binds to `127.0.0.1` by default; `CHARCOAL_IDE_HOST` opts into another
   interface.
+- `charcoal version [--json]` reports the CLI and bytecode format versions;
+  installation docs include an upgrade procedure.
 
 ## 0.1.0 — M1b development snapshot
 

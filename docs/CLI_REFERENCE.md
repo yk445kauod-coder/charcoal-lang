@@ -60,6 +60,21 @@ charcoal build main.coal -o build/app
 charcoal build main.coal --emit bytecode
 ```
 
+## `charcoal version [--json]`
+
+Prints the CLI version and the bytecode format version.
+
+```bash
+charcoal version
+charcoal version --json
+```
+
+`--json` is intended for installers and upgrade checks:
+
+```json
+{"name":"charcoal","version":"0.1.0","bytecode_format":1}
+```
+
 ## `charcoal new NAME [--framework NAME]`
 
 Creates a project directory containing `charcoal.toml`, `main.coal` and, for
