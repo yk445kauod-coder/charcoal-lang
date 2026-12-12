@@ -76,6 +76,12 @@ pub fn base64_decode(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
         .collect();
     let mut bytes = Vec::new();
     for chunk in clean.chunks(4) {
+        if chunk.len() == 1 {
+            return Err(type_error(
+                vm,
+                "base64_decode expects complete groups of characters",
+            ));
+        }
         let mut values = [0u8; 4];
         for (index, ch) in chunk.iter().enumerate() {
             values[index] = base64_value(*ch)

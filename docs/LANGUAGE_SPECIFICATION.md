@@ -198,10 +198,11 @@ show await f
 - `async func` returns a future value.
 - **Current semantics are eager:** the body runs immediately at call time and
   the result is wrapped in a future. `await` unwraps one future level; `await`
-  on a non-future is the identity.
+  on a non-future is the identity. `await` is validated before execution: an
+  `await` inside a synchronous function is `CHC204`; calling an async function
+  without `await` is allowed and returns the future.
 - A future is GC-traced.
-- `await` is allowed at top level and inside async functions; using it in a
-  synchronous function is `CHC204`.
+- `await` is allowed at top level and inside async functions.
 - **LIMITATION:** there is no scheduler, suspension, rejection state, or
   automatic flattening of nested futures. Nested async calls can produce a
   future inside a future. This syntax is the stable surface; the execution
@@ -247,8 +248,8 @@ catch err:
 - A thrown value keeps its original type.
 - An uncaught throw is `CHC307`.
 - Leaving a `try` through `return`, `break` or `continue` removes its handler.
-- **LIMITATION:** fuel exhaustion is not catchable because fuel is not
-  replenished when entering a handler.
+- Fuel exhaustion and the heap/string limits are fatal and are not catchable;
+  fuel is not replenished when entering a handler.
 
 ## 11. Modules and packages
 
@@ -294,10 +295,15 @@ Stable diagnostic families:
 
 Runtime limits:
 
-- fuel: 10,000,000 instructions by default; exhaustion is `CHC301`
+- fuel: 10,000,000 instructions by default; exhaustion is `CHC301` and, as of
+  this audit, is fatal even when a `try` handler exists
 - call depth: 1,000 frames
-- **LIMITATION:** no memory cap and no wall-clock cap; native calls are not
-  charged proportionally to their work.
+- heap: 1,000,000 live objects
+- one string: 64 MiB
+- range and collection helpers: 1,000,000 elements
+- text helpers that build strings: 64 MiB
+- **LIMITATION:** there is no wall-clock cap; native calls are not charged
+  proportionally to their work.
 
 ## 14. Determinism and compatibility
 
@@ -311,7 +317,7 @@ Runtime limits:
 ## 15. Known gaps that MUST be closed before 1.0
 
 See `docs/CHARCOAL_1_0_AUDIT.md` and `docs/CHARCOAL_1_0_ROADMAP.md`. The largest
-remaining language-level gaps are async scheduling/rejection/validation and
+remaining language-level gaps are async scheduling/rejection and
 classes/instances as ordered values. Control-flow
 verification, structural collection equality, dictionary `for` iteration,
 multi-line collection/call/parenthesized expressions, and stdin-backed `input`

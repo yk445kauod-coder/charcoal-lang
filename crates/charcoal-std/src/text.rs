@@ -2,6 +2,8 @@ use charcoal_vm::{Object, RuntimeError, Value, Vm};
 
 use crate::{text_arg, type_error};
 
+const MAX_COLLECTION_ITEMS: usize = 1_000_000;
+
 fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
     match args.get(index) {
         Some(Value::Int(value)) => Ok(*value),
@@ -195,6 +197,9 @@ pub fn reverse_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> 
 
 pub fn lines(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "lines")?;
+    if text.lines().count() > MAX_COLLECTION_ITEMS {
+        return Err(vm.runtime_error("CHC301", "lines result is too large", "النتيجة كبيرة جدًا"));
+    }
     let items = text
         .lines()
         .map(|line| vm.alloc_string(line.to_string()))
@@ -204,6 +209,9 @@ pub fn lines(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn words(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "words")?;
+    if text.split_whitespace().count() > MAX_COLLECTION_ITEMS {
+        return Err(vm.runtime_error("CHC301", "words result is too large", "النتيجة كبيرة جدًا"));
+    }
     let items = text
         .split_whitespace()
         .map(|word| vm.alloc_string(word.to_string()))

@@ -38,6 +38,12 @@ versions.
 - Chained comparisons evaluate each operand once and short-circuit.
 - Duplicate dictionary-literal keys keep the first position and last value.
 - Dictionary index assignment accepts non-integer keys (`d["x"] = value`).
+- `gcd`/`lcm` reject `i64::MIN` instead of panicking; `random_int` handles the
+  full integer range; shifts reject counts outside `0..=63`.
+- `base64_decode` rejects a lone trailing character instead of emitting a
+  bogus NUL byte.
+- `split`, `chars`, `lines`, `words`, `join` and `concat` enforce the
+  collection/text limits before allocating.
 - Package lockfile checksums use BLAKE3 instead of FNV-1a.
 - `charcoal pkg verify` re-hashes installed packages and rejects tampering or a
   stale lockfile.
@@ -52,7 +58,7 @@ versions.
 - `docs/CHARCOAL_1_0_AUDIT.md`, `docs/CHARCOAL_1_0_ROADMAP.md` and
   `docs/LANGUAGE_SPECIFICATION.md`.
 - Regression, GC-cycle, conformance and bytecode fuzz smoke tests; workspace
-  total is 140 passing tests.
+  total is 145 passing tests.
 - `cargo-fuzz` targets for deserialization, verification and VM execution, plus
   Windows/macOS CI jobs.
 - Deterministic arithmetic property tests, manifest traversal tests and CLI

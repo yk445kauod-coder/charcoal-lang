@@ -4,8 +4,22 @@ use charcoal_vm::{Object, RuntimeError, Value, Vm};
 
 use crate::{one, text_arg, type_error};
 
+const MAX_COLLECTION_ITEMS: usize = 1_000_000;
+const MAX_TEXT_BYTES: usize = 64 * 1024 * 1024;
+
 fn list_value(vm: &mut Vm, items: Vec<Value>) -> Value {
     vm.alloc_object_value(Object::List(items))
+}
+
+fn check_items(vm: &Vm, count: usize, name: &str) -> Result<(), RuntimeError> {
+    if count > MAX_COLLECTION_ITEMS {
+        return Err(vm.runtime_error(
+            "CHC301",
+            format!("{name} result is too large"),
+            "النتيجة كبيرة جدًا",
+        ));
+    }
+    Ok(())
 }
 
 fn list_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<Vec<Value>, RuntimeError> {
@@ -83,10 +97,24 @@ pub fn concat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         vm.runtime_error("CHC302", "concat expects two arguments", "متوقع وسيطان")
     })?;
     if let (Some(a), Some(b)) = (text_value(vm, left), text_value(vm, right)) {
-        return Ok(vm.alloc_string(a + &b));
+        let total = a
+            .len()
+            .checked_add(b.len())
+            .filter(|length| *length <= MAX_TEXT_BYTES)
+            .ok_or_else(|| {
+                vm.runtime_error("CHC301", "concat result is too large", "النتيجة كبيرة جدًا")
+            })?;
+        let mut text = String::with_capacity(total);
+        text.push_str(&a);
+        text.push_str(&b);
+        return Ok(vm.alloc_string(text));
     }
     let mut a = list_arg(vm, args, 0, "concat")?;
     let b = list_arg(vm, args, 1, "concat")?;
+    let total = a.len().checked_add(b.len()).ok_or_else(|| {
+        vm.runtime_error("CHC301", "concat result is too large", "النتيجة كبيرة جدًا")
+    })?;
+    check_items(vm, total, "concat")?;
     a.extend(b);
     Ok(list_value(vm, a))
 }
@@ -244,17 +272,42 @@ pub fn index_of(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 pub fn join(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let items = list_arg(vm, args, 0, "join")?;
     let separator = text_arg(vm, args, 1, "join")?;
-    let text = items
+    let parts = items
         .iter()
         .map(|item| vm.value_to_string(*item))
-        .collect::<Vec<_>>()
-        .join(&separator);
+        .collect::<Vec<_>>();
+    let total = parts
+        .iter()
+        .try_fold(0usize, |total, part| total.checked_add(part.len()))
+        .and_then(|length| {
+            length.checked_add(
+                separator
+                    .len()
+                    .saturating_mul(parts.len().saturating_sub(1)),
+            )
+        })
+        .filter(|length| *length <= MAX_TEXT_BYTES)
+        .ok_or_else(|| {
+            vm.runtime_error("CHC301", "join result is too large", "النتيجة كبيرة جدًا")
+        })?;
+    let mut text = String::with_capacity(total);
+    for (index, part) in parts.iter().enumerate() {
+        if index > 0 {
+            text.push_str(&separator);
+        }
+        text.push_str(part);
+    }
     Ok(vm.alloc_string(text))
 }
 
 pub fn split(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "split")?;
     let separator = text_arg(vm, args, 1, "split")?;
+    if separator.is_empty() {
+        check_items(vm, text.chars().count(), "split")?;
+    } else {
+        check_items(vm, text.matches(&separator).count() + 1, "split")?;
+    }
     let parts: Vec<Value> = if separator.is_empty() {
         text.chars()
             .map(|ch| vm.alloc_string(ch.to_string()))
@@ -269,6 +322,7 @@ pub fn split(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn chars(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "chars")?;
+    check_items(vm, text.chars().count(), "chars")?;
     let items = text
         .chars()
         .map(|ch| vm.alloc_string(ch.to_string()))
@@ -406,6 +460,7 @@ pub fn flatten(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         }
         result.push(item);
     }
+    check_items(vm, result.len(), "flatten")?;
     Ok(list_value(vm, result))
 }
 

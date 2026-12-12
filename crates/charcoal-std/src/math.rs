@@ -122,8 +122,9 @@ pub fn random_int(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     if high < low {
         return Err(type_error(vm, "random_int expects low <= high"));
     }
-    let span = (high - low + 1) as u64;
-    Ok(Value::Int(low + (next_random() % span) as i64))
+    let span = (high as i128 - low as i128 + 1) as u128;
+    let offset = (next_random() as u128) % span;
+    Ok(Value::Int((low as i128 + offset as i128) as i64))
 }
 
 pub fn hypot(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -144,8 +145,13 @@ pub fn sign(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 pub fn gcd(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let mut a = integer(vm, args, 0, "gcd")?.abs();
-    let mut b = integer(vm, args, 1, "gcd")?.abs();
+    let mut a = integer(vm, args, 0, "gcd")?;
+    let mut b = integer(vm, args, 1, "gcd")?;
+    if a == i64::MIN || b == i64::MIN {
+        return Err(vm.runtime_error("CHC301", "integer overflow", "تجاوز سعة العدد الصحيح"));
+    }
+    a = a.abs();
+    b = b.abs();
     while b != 0 {
         let next = a % b;
         a = b;
@@ -155,8 +161,13 @@ pub fn gcd(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 pub fn lcm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let a = integer(vm, args, 0, "lcm")?.abs();
-    let b = integer(vm, args, 1, "lcm")?.abs();
+    let a = integer(vm, args, 0, "lcm")?;
+    let b = integer(vm, args, 1, "lcm")?;
+    if a == i64::MIN || b == i64::MIN {
+        return Err(vm.runtime_error("CHC301", "integer overflow", "تجاوز سعة العدد الصحيح"));
+    }
+    let a = a.abs();
+    let b = b.abs();
     if a == 0 || b == 0 {
         return Ok(Value::Int(0));
     }
@@ -271,12 +282,20 @@ pub fn bit_not(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn shift_left(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let value = integer(vm, args, 0, "shift_left")?;
-    let count = integer(vm, args, 1, "shift_left")?;
-    Ok(Value::Int(value.checked_shl(count as u32).unwrap_or(0)))
+    let count = shift_count(vm, args, 1, "shift_left")?;
+    Ok(Value::Int(value.checked_shl(count).unwrap_or(0)))
 }
 
 pub fn shift_right(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let value = integer(vm, args, 0, "shift_right")?;
-    let count = integer(vm, args, 1, "shift_right")?;
-    Ok(Value::Int(value.checked_shr(count as u32).unwrap_or(0)))
+    let count = shift_count(vm, args, 1, "shift_right")?;
+    Ok(Value::Int(value.checked_shr(count).unwrap_or(0)))
+}
+
+fn shift_count(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<u32, RuntimeError> {
+    let count = integer(vm, args, index, name)?;
+    u32::try_from(count)
+        .ok()
+        .filter(|count| *count < 64)
+        .ok_or_else(|| type_error(vm, &format!("{name} count must be between 0 and 63")))
 }

@@ -75,11 +75,11 @@ fn for_iterates_dict_keys_lists_and_strings() {
 #[test]
 fn lists_and_dicts_compare_structurally() {
     let result = run_source(
-        "show [1, [2]] == [1, [2]]\nshow {\"a\": 1} == {\"a\": 1}\nshow {\"a\": 1} == {\"a\": 2}\na = []\npush(a, a)\nb = []\npush(b, b)\nshow a == b\n",
+        "show [1, [2]] == [1, [2]]\nshow {\"a\": 1} == {\"a\": 1}\nshow {\"a\": 1} == {\"a\": 2}\na = [0]\na[0] = a\nb = [0]\nb[0] = b\nshow a == b\nshow a == [0]\n",
         "equality",
     )
     .unwrap();
-    assert_eq!(result.output, "true\ntrue\nfalse\ntrue\n");
+    assert_eq!(result.output, "true\ntrue\nfalse\ntrue\nfalse\n");
 }
 
 #[test]
@@ -132,4 +132,42 @@ fn dictionary_assignment_accepts_string_keys() {
         "d = {\"a\": 1}\nd[\"a\"] = 3\nd[\"b\"] = 2\nshow d[\"a\"]\nshow d[\"b\"]\nshow len(d)\n";
     let result = run_source(source, "dict-assignment").unwrap();
     assert_eq!(result.output, "3\n2\n2\n");
+}
+
+#[test]
+fn gcd_and_lcm_reject_the_minimum_integer_instead_of_panicking() {
+    let source = "i = -9223372036854775807 - 1\ngcd(i, 0)\n";
+    let errors = run_source(source, "gcd-min").unwrap_err();
+    assert_eq!(errors[0].code, "CHC301");
+    let source = "i = -9223372036854775807 - 1\nlcm(i, 1)\n";
+    let errors = run_source(source, "lcm-min").unwrap_err();
+    assert_eq!(errors[0].code, "CHC301");
+}
+
+#[test]
+fn base64_decode_rejects_a_single_trailing_character() {
+    let errors = run_source("base64_decode(\"A\")\n", "base64-short").unwrap_err();
+    assert_eq!(errors[0].code, "CHC302");
+}
+
+#[test]
+fn random_int_handles_the_full_integer_range() {
+    let source = "i = -9223372036854775807 - 1\nj = 9223372036854775807\nx = random_int(i, j)\nshow type x\n";
+    let result = run_source(source, "random-full-range").unwrap();
+    assert_eq!(result.output, "int\n");
+}
+
+#[test]
+fn shifts_reject_counts_outside_zero_to_sixty_three() {
+    let errors = run_source("shift_left(1, 64)\n", "shift-64").unwrap_err();
+    assert_eq!(errors[0].code, "CHC302");
+    let errors = run_source("shift_right(1, -1)\n", "shift-negative").unwrap_err();
+    assert_eq!(errors[0].code, "CHC302");
+}
+
+#[test]
+fn split_rejects_more_than_one_million_parts_before_allocating() {
+    let source = "s = repeat_text(\"a\", 500001)\nt = concat(s, s)\nsplit(t, \"\")\n";
+    let errors = run_source(source, "split-too-large").unwrap_err();
+    assert_eq!(errors[0].code, "CHC301");
 }

@@ -228,6 +228,17 @@ fn package_install_verify_and_remove_round_trip() {
         .stdout(predicate::str::contains("verified 1 packages"));
 
     std::fs::write(
+        project.join("main.coal"),
+        "use text_basic\nshow text_basic_upper(\"abc\")\n",
+    )
+    .unwrap();
+    let mut run = Command::cargo_bin("charcoal").unwrap();
+    run.current_dir(&project).arg("run");
+    run.assert()
+        .success()
+        .stdout(predicate::str::contains("ABC"));
+
+    std::fs::write(
         project.join("packages/text_basic.coal"),
         "show \"tampered\"\n",
     )
