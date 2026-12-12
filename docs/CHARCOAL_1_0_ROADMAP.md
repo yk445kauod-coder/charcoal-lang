@@ -46,8 +46,9 @@ every untrusted input boundary; package installation is deterministic.
 - [~] CLI end-to-end tests cover projects, packages and plugins; module and
       framework matrix coverage can expand.
 - [x] Add Windows and macOS CI jobs.
-- [ ] Add benchmark suite and regression tracking for arithmetic, loops, calls,
+- [~] Add benchmark suite and regression tracking for arithmetic, loops, calls,
       recursion, strings, collections, object creation and module loading.
+      `scripts/bench.py` covers all but module loading.
 - [~] Package integrity: lockfile checksums now use BLAKE3. Registry
       signatures remain future work.
 - [x] Add dependency conflict detection and deterministic resolution rules
