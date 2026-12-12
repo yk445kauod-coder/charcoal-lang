@@ -318,6 +318,7 @@ name = "charcoal-ide"
 version = "1.0.0"
 dependencies = [
  "axum",
+ "charcoal-bytecode",
  "charcoal-engine",
  "charcoal-pkg",
  "charcoal-runtime",
@@ -403,6 +404,12 @@ dependencies = [
 [[package]]
 name = "charcoal-wasm"
 version = "1.0.0"
+dependencies = [
+ "charcoal-bytecode",
+ "charcoal-runtime",
+ "charcoal-std",
+ "charcoal-vm",
+]
 
 [[package]]
 name = "clap"

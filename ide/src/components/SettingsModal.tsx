@@ -14,7 +14,7 @@ export function SettingsModal({ open, health, onClose }: Props) {
       <div className="modal" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <strong>إعدادات CharCoal Studio</strong>
+            <strong>إعدادات CharCoal IDE</strong>
             <span>الران تايم، المشروع، والموديلات</span>
           </div>
           <button className="icon-btn" onClick={onClose}>

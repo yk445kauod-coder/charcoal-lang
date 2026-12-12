@@ -10,7 +10,7 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/install.sh [--prefix DIR] [--version VERSION] [--archive FILE]
 
-Installs a prebuilt CharCoal Studio archive. Without --archive, the script
+Installs a prebuilt CharCoal toolchain archive. Without --archive, the script
 downloads the release asset for this platform from GitHub.
 USAGE
 }
@@ -57,21 +57,29 @@ if [[ -z "$ARCHIVE" ]]; then
     fi
     VERSION="$LATEST"
   fi
-  ASSET="charcoal-studio-$VERSION-$TARGET.tar.gz"
+  ASSET="charcoal-$VERSION-$TARGET.tar.gz"
+  LEGACY="charcoal-studio-$VERSION-$TARGET.tar.gz"
   BASE="https://github.com/$REPO/releases/download/v$VERSION"
   echo "Downloading $ASSET"
   if [[ -n "$AUTH_TOKEN" ]] && command -v gh >/dev/null 2>&1; then
-    GH_TOKEN="$AUTH_TOKEN" gh release download "v$VERSION" --repo "$REPO" \
-      --pattern "$ASSET*" --dir "$TMP" --clobber
+    if ! GH_TOKEN="$AUTH_TOKEN" gh release download "v$VERSION" --repo "$REPO" \
+      --pattern "$ASSET*" --dir "$TMP" --clobber 2>/dev/null; then
+      ASSET="$LEGACY"
+      GH_TOKEN="$AUTH_TOKEN" gh release download "v$VERSION" --repo "$REPO" \
+        --pattern "$ASSET*" --dir "$TMP" --clobber
+    fi
   else
-    curl -fL --retry 3 -o "$TMP/$ASSET" "$BASE/$ASSET"
+    if ! curl -fL --retry 3 -o "$TMP/$ASSET" "$BASE/$ASSET"; then
+      ASSET="$LEGACY"
+      curl -fL --retry 3 -o "$TMP/$ASSET" "$BASE/$ASSET"
+    fi
     curl -fL --retry 3 -o "$TMP/$ASSET.sha256" "$BASE/$ASSET.sha256"
   fi
   ARCHIVE="$TMP/$ASSET"
 else
   ARCHIVE="$(cd "$(dirname "$ARCHIVE")" && pwd)/$(basename "$ARCHIVE")"
   if [[ -z "$VERSION" ]]; then
-    VERSION="$(basename "$ARCHIVE" | sed -n 's/^charcoal-studio-\(.*\)\.tar\.gz$/\1/p')"
+    VERSION="$(basename "$ARCHIVE" | sed -n -e 's/^charcoal-studio-\(.*\)\.tar\.gz$/\1/p' -e 's/^charcoal-\(.*\)\.tar\.gz$/\1/p')"
     VERSION="${VERSION%%-linux-*}"
     VERSION="${VERSION%%-macos-*}"
     VERSION="${VERSION%%-windows-*}"
@@ -99,18 +107,21 @@ if [[ -z "$VERSION" ]]; then
 fi
 
 tar -xzf "$ARCHIVE" -C "$TMP"
-SRC="$TMP/charcoal-studio-$VERSION"
-if [[ ! -d "$SRC" ]]; then
-  echo "archive does not contain charcoal-studio-$VERSION" >&2
+if [[ -d "$TMP/charcoal-$VERSION" ]]; then
+  SRC="$TMP/charcoal-$VERSION"
+elif [[ -d "$TMP/charcoal-studio-$VERSION" ]]; then
+  SRC="$TMP/charcoal-studio-$VERSION"
+else
+  echo "archive does not contain charcoal-$VERSION" >&2
   exit 1
 fi
 
-DEST="$PREFIX/lib/charcoal-studio-$VERSION"
+DEST="$PREFIX/lib/charcoal-$VERSION"
 rm -rf "$DEST"
 mkdir -p "$DEST" "$PREFIX/bin"
 cp -R "$SRC/." "$DEST/"
 
-for bin in charcoal charcoal-ide charcoal-lsp charcoal-studio; do
+for bin in charcoal charcoal-ide charcoal-lsp; do
   if [[ -f "$DEST/bin/$bin$EXE" ]]; then
     ln -sfn "$DEST/bin/$bin$EXE" "$PREFIX/bin/$bin$EXE"
   fi

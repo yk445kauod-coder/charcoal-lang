@@ -22,7 +22,7 @@ source
 - maps combined lines back to their original file,
 - runs or checks the result.
 
-`charcoal-runtime` is the host facade used by the CLI, Studio and tests. It
+`charcoal-runtime` is the host facade used by the CLI, IDE and tests. It
 exposes `compile_source`, `run_source` and `run_module`.
 
 ## Crates
@@ -38,7 +38,7 @@ exposes `compile_source`, `run_source` and `run_module`.
 | `charcoal-engine` | Projects, manifests, imports and located diagnostics |
 | `charcoal-pkg` | Catalog, packages, lockfile, plugins and frameworks |
 | `charcoal-cli` | `charcoal` and `charcoalc` binaries |
-| `charcoal-ide` | Axum server plus embedded Studio frontend |
+| `charcoal-ide` | Axum server plus embedded IDE frontend |
 | `charcoal-conformance` | Case loader and runner |
 | `charcoal-lsp` | Dependency-free language server over stdio |
 
@@ -73,7 +73,7 @@ cancellation or rejection propagation yet; see the roadmap.
 ## Diagnostics
 
 Diagnostics carry a code (`CHC...`), an English message, an Arabic message and
-a span. The CLI and Studio render the source line, a caret and a stack trace.
+a span. The CLI and IDE render the source line, a caret and a stack trace.
 Import expansion records line segments so an error in an imported file points
 at that file, not at the concatenated unit.
 

@@ -20,16 +20,16 @@ export function TitleBar({
   return (
     <header className="titlebar">
       <div className="brand">
-        <img src="/logo.svg" alt="CharCoal" className="brand-logo" />
+        <img src="/logo-light.svg" alt="CharCoal" className="brand-logo" />
         <div className="brand-text">
-          <strong>CharCoal Studio</strong>
-          <span>لغة برمجة عربية بروح عالمية</span>
+          <strong>CharCoal</strong>
+          <span>لغة برمجة كاملة، وأدواتها أصلية</span>
         </div>
       </div>
 
       <div className="titlebar-project">
         <span className="project-dot" />
-        <span>{project || 'charcoal-studio-demo'}</span>
+        <span>{project || 'charcoal-demo'}</span>
         {dirty && <span className="dirty-pill">غير محفوظ</span>}
       </div>
 

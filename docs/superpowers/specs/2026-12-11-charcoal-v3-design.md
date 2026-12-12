@@ -1,4 +1,4 @@
-# CharCoal 3.0 — Design Document
+# CharCoal — Design Document
 
 **Status:** Draft for approval
 **Date:** 2026-12-11
@@ -9,7 +9,7 @@
 
 ## الملخص التنفيذي
 
-CharCoal 3.0 إعادة بناء كاملة للغة، وليس تحسينًا للمفسّر الحالي المكتوب بـ Python.
+CharCoal إعادة بناء كاملة للغة، وليس تحسينًا للمفسّر الحالي المكتوب بـ Python.
 الهدف: لغة برمجة حقيقية بمواصفة مكتوبة، tokenizer/lexer/parser/compiler خاص،
 bytecode وVM خاصين، stdlib، مدير حزم، engine، وثلاث بيئات تشغيل من نفس النواة:
 
@@ -31,7 +31,7 @@ the language surface and the teaching model, but it is a Python tree-walking
 interpreter plus a numeric LLVM backend. It does not have its own runtime, it
 cannot ship as a standalone toolchain, and its libraries are Python modules.
 
-CharCoal 3.0 must be credible as a language in its own right:
+CharCoal must be credible as a language in its own right:
 
 - a normative language specification;
 - an independent lexer, parser, compiler, bytecode format, verifier, and VM;
@@ -77,7 +77,7 @@ implementation happened to run.
 - Make the advanced path real: native compilation, packages, embedding, and
   hardware access.
 
-### 2.3 Non-goals for 3.0
+### 2.3 Non-goals for CharCoal
 
 - A Python superset or a transpiler to Python/JavaScript.
 - A GUI toolkit or a game engine.
@@ -85,7 +85,7 @@ implementation happened to run.
   `charcoal-embedded` profile after the Linux robotics profile is stable.
 - A hosted public registry in the first milestone; a local/static registry is
   enough until the package format and signing are proven.
-- Self-hosting the compiler in CharCoal in 3.0; it is a later credibility milestone.
+- Self-hosting the compiler in CharCoal in CharCoal; it is a later credibility milestone.
 - Formal verification of the whole VM; targeted invariants and fuzzing instead.
 
 ### 2.4 Anti-goals
@@ -108,7 +108,7 @@ implementation happened to run.
   documented and covered by Miri and ABI tests.
 - **Dependencies:** permissive licences only (MIT/Apache-2.0/BSD/ISC/Zlib).
   `cargo deny` and `cargo audit` run in CI. No GPL-only runtime dependency.
-- **Platforms for 3.0 native:** Linux x86_64/aarch64, macOS x86_64/aarch64,
+- **Platforms for CharCoal native:** Linux x86_64/aarch64, macOS x86_64/aarch64,
   Windows x86_64. Android/iOS are reachable through the C ABI but are not
   release blockers.
 - **Web:** `wasm32-unknown-unknown` via `wasm-bindgen`; no WASI requirement for
@@ -167,7 +167,7 @@ embedding.
 The owner chose **B, Rust core**, after reviewing the trade-offs. Rust gives the
 project the safety and WASM story it needs, while the C ABI keeps native and
 robotics embedding possible. The C11 option remains the fallback if a future
-microcontroller profile becomes a hard requirement; it is not the 3.0 core.
+microcontroller profile becomes a hard requirement; it is not the CharCoal core.
 
 ---
 
@@ -395,12 +395,12 @@ The normative spec lives in `spec/` and is versioned with the language edition.
 6. **Packages:** manifest schema, lockfile schema, registry protocol, signing.
 7. **Diagnostics:** code ranges, message structure, bilingual requirements.
 
-Compatibility rule: CharCoal 3.0 preserves the 2.0 beginner surface. Where 2.0 is
+Compatibility rule: CharCoal preserves the 2.0 beginner surface. Where 2.0 is
 ambiguous, the spec and conformance suite define the behaviour. Removed 2.0
 keywords (`build`, `train`, `talk`, `unlock`, `save`, `share`) are not part of
-3.0; `charcoal migrate` rewrites them to library calls or reports a precise error.
+CharCoal; `charcoal migrate` rewrites them to library calls or reports a precise error.
 
-**Compatibility target for 3.0:** every one of the 8 existing examples and every
+**Compatibility target for CharCoal:** every one of the 8 existing examples and every
 one of the 81 Python tests must have an equivalent conformance test that passes.
 The 62 libraries are ported tier by tier; 2.0 functions that are placeholders or
 cannot meet the spec are not copied blindly. They are either implemented
@@ -422,7 +422,7 @@ story intact without putting the whole ML stack in the parser.
 
 ## 7. Standard library plan
 
-All modules below are **3.0 targets**; they are delivered in tiers, not all in
+All modules below are **CharCoal targets**; they are delivered in tiers, not all in
 M1. Tier 1 is the M1 core; Tier 2 lands across M2–M3; Tier 3 lands in M4–M5.
 
 **Tier 1 (M1):** `core`, `math`, `text`, `list`, `dict`, `json`, `time`,
@@ -439,7 +439,7 @@ modules are used for OS, codecs, ONNX, and device access. Every public function
 has English and Arabic documentation generated into the docs site and LSP hover.
 
 **Bilingual policy:** every public diagnostic and every public stdlib doc string
-has both English and Arabic in 3.0. Machine translation may produce a first
+has both English and Arabic in CharCoal. Machine translation may produce a first
 draft, but Arabic text is reviewed before release; a missing Arabic string is a
 release blocker for public APIs. Internal crate docs may be English-only.
 
@@ -503,10 +503,10 @@ without pretending the engine already exists.
 ### 5.11 Static checking policy
 
 - Name resolution and arity errors are hard errors.
-- Type mismatches are **advisory warnings** in 3.0, surfaced by `charcoal check` and
+- Type mismatches are **advisory warnings** in CharCoal, surfaced by `charcoal check` and
   the LSP; they do not reject a program. `--strict` can turn them into failures
   for CI, but that is opt-in.
-- There is no user-facing type-annotation syntax in 3.0. The checker infers what
+- There is no user-facing type-annotation syntax in CharCoal. The checker infers what
   it can and treats the rest as `unknown`. A real gradual type system is a later
   edition, not a hidden M1 workstream.
 - This preserves the beginner experience and keeps the 2.0 examples runnable
@@ -548,7 +548,7 @@ without pretending the engine already exists.
 
 ## 10. Milestones and acceptance criteria
 
-**3.0 definition:** all five milestones are release-blocking. The sequence is
+**CharCoal definition:** all five milestones are release-blocking. The sequence is
 strict because M2–M5 depend on M1. The plan is sized for a small team (one to
 two engineers) and sequential delivery; no calendar date is promised until M0
 and M1 produce measured estimates. If more engineers join, M3 and M4 can run in
@@ -624,7 +624,7 @@ parallel only after M1 freezes the bytecode and runtime API.
 - Registry hosting technology and index format details.
 - CI provider, release signing infrastructure, and documentation theme.
 - Benchmark corpus and performance budgets.
-- The exact CharCoal 3.0 grammar after the spec review; this document fixes the
+- The exact CharCoal grammar after the spec review; this document fixes the
   architecture, not every production.
 
 ---

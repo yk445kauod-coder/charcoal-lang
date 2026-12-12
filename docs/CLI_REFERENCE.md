@@ -123,7 +123,7 @@ Signs the exact bytes of `FILE` and writes a JSON signature (default
 The default private key is `charcoal-signing.key`.
 
 ```bash
-charcoal sign dist/charcoal-studio-0.1.0-linux-x86_64.tar.gz --key .keys/charcoal-signing.key
+charcoal sign dist/charcoal-<version>-linux-x86_64.tar.gz --key .keys/charcoal-signing.key
 ```
 
 ## `charcoal verify FILE [--signature FILE] [--public-key FILE]`
@@ -133,8 +133,8 @@ Verifies the Ed25519 signature and recomputes the BLAKE3 checksum. Pass
 the signature file is used, which only proves the signature is self-consistent.
 
 ```bash
-charcoal verify dist/charcoal-studio-0.1.0-linux-x86_64.tar.gz \
-  --signature dist/charcoal-studio-0.1.0-linux-x86_64.tar.gz.sig \
+charcoal verify dist/charcoal-<version>-linux-x86_64.tar.gz \
+  --signature dist/charcoal-<version>-linux-x86_64.tar.gz.sig \
   --public-key .keys/charcoal-signing.pub
 ```
 
@@ -206,17 +206,17 @@ charcoal repl
 charcoal repl --plain
 ```
 
-## `charcoal studio [--project DIR] [--port PORT] [--no-open]`
+## `charcoal ide [--project DIR] [--port PORT] [--no-open]`
 
-Launches the standalone Studio server and opens a browser. The default port is
+Launches the standalone IDE server and opens a browser. The default port is
 `12001`. `CHARCOAL_IDE_BIN` can point at a specific `charcoal-ide` binary.
 
 ```bash
-charcoal studio
-charcoal studio --project . --port 12002 --no-open
+charcoal ide
+charcoal ide --project . --port 12002 --no-open
 ```
 
-See [STUDIO_PACKAGING.md](STUDIO_PACKAGING.md) for reproducible artifacts.
+See [IDE_PACKAGING.md](IDE_PACKAGING.md) for reproducible artifacts.
 
 ## `charcoal pkg <command>`
 
@@ -296,7 +296,7 @@ charcoal framework info web
 
 | Variable | Effect |
 | --- | --- |
-| `CHARCOAL_IDE_BIN` | Path to the `charcoal-ide` binary used by `charcoal studio` |
+| `CHARCOAL_IDE_BIN` | Path to the `charcoal-ide` binary used by `charcoal ide` |
 | `CHARCOAL_IDE_PORT` | Port used when launching `charcoal-ide` directly |
 | `CHARCOAL_IDE_HOST` | Bind address for `charcoal-ide`; defaults to `127.0.0.1` |
 | `CHARCOAL_IDE_CORS` | Set to `1` to enable permissive CORS for a Vite dev server |

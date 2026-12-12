@@ -66,7 +66,7 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   root; symlinked manifests or entries that escape are rejected.
 - `charcoal test` and `Project::tests` skip symlinked test files, so discovery
   cannot execute code outside the project.
-- Studio's file API rejects absolute paths and symlinks that leave the project.
+- IDE's file API rejects absolute paths and symlinks that leave the project.
 - `await` in a synchronous function is rejected; top-level and async-function
   `await` remain valid.
 - The VM enforces heap-object and string-size budgets; padding and repeat
@@ -87,7 +87,7 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   1.5x regression gate, including a module-loading case.
 - Installation, getting-started, language, stdlib, CLI, packaging, runtime,
   bytecode, security and contribution guides under `docs/`.
-- Studio binds to `127.0.0.1` by default; `CHARCOAL_IDE_HOST` opts into another
+- IDE binds to `127.0.0.1` by default; `CHARCOAL_IDE_HOST` opts into another
   interface.
 - `charcoal version [--json]` reports the CLI and bytecode format versions;
   installation docs include an upgrade procedure.
@@ -96,7 +96,7 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 - `charcoal lsp` language server: compiler diagnostics, completion, go to
   definition, hover, references and rename over stdio, including imported
   modules; references skip strings and comments.
-- Studio rejects cross-origin API requests by default and reports bind/serve
+- IDE rejects cross-origin API requests by default and reports bind/serve
   failures instead of panicking; `CHARCOAL_IDE_CORS=1` restores permissive
   CORS for local frontend development.
 - `charcoal fmt [--check]` normalizes line endings, trailing whitespace and the
@@ -121,7 +121,7 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   literals and operators, with UTF-16 lengths.
 - The language server offers a `source.fixAll` formatting code action.
 - Added `charcoal doctor [--json]` for project and installation diagnostics.
-- `charcoal pkg list/search/info` accept `--json` for tooling and Studio.
+- `charcoal pkg list/search/info` accept `--json` for tooling and IDE.
 - Added package signing and a trusted key ring: `pkg sign`, `pkg trust`,
   `pkg untrust`, `pkg keys`, and signature enforcement in `pkg verify`/`doctor`.
 - The language server now offers `source.organizeImports` for leading `use`
@@ -137,11 +137,11 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 - Added remote package registry installs: `pkg install --registry URL
   [--version X]` or `CHARCOAL_REGISTRY`, with index format validation, BLAKE3
   checksum verification and the existing namespace/path checks.
-- Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
+- IDE packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 
 ## 0.1.0 — M1b development snapshot
 
 - Native lexer, parser, resolver, bytecode compiler, verifier and stack VM.
 - Classes, inheritance, `me`, `init`, exceptions and eager async/await basics.
-- Core standard library, 106 packages, CLI, REPL/TUI and Studio.
+- Core standard library, 106 packages, CLI, REPL/TUI and IDE.

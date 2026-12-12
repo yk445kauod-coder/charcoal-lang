@@ -1,4 +1,4 @@
-# CharCoal 3.0 Decisions
+# CharCoal Decisions
 
 ## D-001: Rust core
 

@@ -24,7 +24,7 @@ with an `invalid charcoal.toml` error.
 | CLI commands and flags | yes |
 | Bytecode format (`charcoal version --json`) | yes, with a format version |
 | Rust crate APIs | no; internal unless documented |
-| Studio HTTP API | documented routes only |
+| IDE HTTP API | documented routes only |
 
 ## Upgrades
 

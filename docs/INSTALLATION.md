@@ -1,14 +1,14 @@
 # Installation
 
 CharCoal is built from source with Rust. The compiler, VM, CLI and terminal UI
-are native binaries. Studio additionally embeds a React + Monaco frontend, so
-building Studio requires Node.js; running a prebuilt Studio does not.
+are native binaries. IDE additionally embeds a React + Monaco frontend, so
+building IDE requires Node.js; running a prebuilt IDE does not.
 
 ## Requirements
 
 - Rust **1.85** or newer (the workspace uses edition 2024).
 - A C linker/toolchain for your platform.
-- Node.js 20+ and npm, only when rebuilding Studio.
+- Node.js 20+ and npm, only when rebuilding IDE.
 - Git, only when installing from a repository clone.
 
 ## Prebuilt release
@@ -30,8 +30,8 @@ archive. Uninstall with:
 bash scripts/uninstall.sh --prefix "$HOME/.local"
 ```
 
-Windows users can run the same scripts from Git Bash; the package includes a
-`charcoal-studio.cmd` launcher for `cmd.exe`.
+Windows users can run the same scripts from Git Bash; the package includes
+`charcoal.exe` for the CLI and `charcoal-ide.exe` for the IDE.
 
 ## Build the CLI
 
@@ -56,9 +56,9 @@ charcoal --version
 For development, `cargo build -p charcoal-cli --bins` writes to
 `target/debug/`.
 
-## Build Studio
+## Build IDE
 
-Studio is a native binary with an embedded web UI.
+IDE is a native binary with an embedded web UI.
 
 ```bash
 npm --prefix ide ci
@@ -69,13 +69,13 @@ cargo build --release -p charcoal-ide -p charcoal-cli
 Launch it with:
 
 ```bash
-./target/release/charcoal studio
-./target/release/charcoal studio --project examples/ide-project
+./target/release/charcoal ide
+./target/release/charcoal ide --project examples/ide-project
 ```
 
 The UI is served on `http://127.0.0.1:12001` by default. Use `--port` to change
 the port and `--no-open` in headless environments. `CHARCOAL_IDE_BIN` can point
-`charcoal studio` at a specific `charcoal-ide` binary.
+`charcoal ide` at a specific `charcoal-ide` binary.
 
 ## Verify the installation
 
@@ -121,6 +121,6 @@ an upgrade with `charcoal build --emit bytecode`. Re-run
 ## Offline builds
 
 Dependencies are resolved by Cargo. After the first successful build, Cargo's
-local registry cache is enough for incremental builds. Studio's npm
+local registry cache is enough for incremental builds. IDE's npm
 dependencies are stored in `ide/node_modules`; `npm --prefix ide ci` requires
 network access unless a local cache or lockfile mirror is configured.

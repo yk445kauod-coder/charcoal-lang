@@ -1,4 +1,4 @@
-# CharCoal 3.0 Semantics (M1b)
+# CharCoal Semantics (M1b)
 
 This document is normative for M1b. The design document is the authority for
 anything not fixed here; `spec/decisions.md` records resolved choices.

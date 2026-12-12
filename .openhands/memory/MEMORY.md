@@ -134,3 +134,24 @@
   `crates/charcoal-cli/examples/hello.coal` mirrors root `examples/hello.coal`.
 - Python heredoc output in the terminal tool may show stray leading letters;
   verify files with `sed`/`cat -A` before assuming corruption.
+
+## IDE build targets (2026-12-12)
+- IDE activity bar "بناء التطبيق" calls `GET /api/build/targets` and
+  `POST /api/build` (`crates/charcoal-ide/src/build.rs`). Targets: `exe`,
+  `linux`, `macapp`, `wasm`, `web`, `apk`; native targets are marked unavailable
+  off their host OS instead of mislabelling a binary.
+- Native outputs append bytecode + length + `CHARCOALBUNDLE` to a sibling
+  `charcoal` launcher; web writes `index.html` + `charcoal.wasm` + `app.coalc`;
+  wasm writes runtime + `<name>.coalc`; APK writes a WebView Gradle project and
+  auto-runs `gradle assembleDebug` only when Gradle exists.
+- `crates/charcoal-ide/assets/charcoal_wasm.wasm` is embedded with
+  `include_bytes!`; refresh via `scripts/build-wasm-runtime.sh` after VM/std
+  changes, then rebuild `charcoal-ide`.
+- Android package ids must not contain `-`: `android_identifier()` replaces
+  non-alphanumerics with `_` and prefixes a digit-leading name.
+- WASM exports `charcoal_run`/`charcoal_dealloc` are now `unsafe extern "C"`
+  (clippy `not_unsafe_ptr_arg_deref`); JS callers are unaffected.
+- Release package is `dist/charcoal-<version>.tar.gz` with `bin/charcoal`,
+  `charcoal-ide`, `charcoal-lsp`; installer still accepts legacy
+  `charcoal-studio-*` archives. Final gate: 236 tests, clippy clean,
+  acceptance + bench pass.

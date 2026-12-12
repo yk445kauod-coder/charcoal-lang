@@ -65,7 +65,7 @@ pub async fn chat(
     let url = format!("{}/chat/completions", base.trim_end_matches('/'));
     let mut messages = vec![ChatMessage {
         role: "system".into(),
-        content: "You are the CharCoal Studio assistant. Help the user write CharCoal code. CharCoal uses English keywords, braces or indentation, and bilingual English/Arabic diagnostics. Be concise and return code in fenced blocks.".into(),
+        content: "You are the CharCoal assistant. Help the user write CharCoal code. CharCoal uses English keywords, braces or indentation, and bilingual English/Arabic diagnostics. Be concise and return code in fenced blocks.".into(),
     }];
     messages.extend(request.messages);
     let response = state

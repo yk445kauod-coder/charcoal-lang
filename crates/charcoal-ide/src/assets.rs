@@ -24,7 +24,7 @@ pub async fn serve(uri: Uri) -> Response {
         Some(asset) => ([(header::CONTENT_TYPE, asset.content_type)], asset.bytes).into_response(),
         None => (
             StatusCode::SERVICE_UNAVAILABLE,
-            "CharCoal Studio assets were not built. Run `npm --prefix ide run build`.",
+            "CharCoal IDE assets were not built. Run `npm --prefix ide run build`.",
         )
             .into_response(),
     }

@@ -2,7 +2,7 @@
 
 **Goal:** grow the CharCoal library surface from 6 seed packages to 100 installable
 packages containing at least 1000 documented functions, all runnable through
-`use <package>` in the CLI and CharCoal Studio.
+`use <package>` in the CLI and CharCoal IDE.
 
 **Architecture:** native primitives in `charcoal-std` (lists, text, math, encoding,
 JSON) are the foundation. Pure CharCoal packages are generated from a reviewed

@@ -14,7 +14,7 @@ Tag: `v1.0.0` (2026-12-11)
   lockfile verification.
 - Ed25519 release and package signing, trusted key rings, SHA-256 release
   checksums and signed release assets when the signing secret is configured.
-- CLI, REPL, Studio, LSP (diagnostics, completion, navigation, rename,
+- CLI, REPL, IDE, LSP (diagnostics, completion, navigation, rename,
   formatting, semantic tokens, style quick fixes, import organization) and DAP
   (launch, per-file breakpoints, stepping, stack traces, scopes, variables,
   global evaluation).

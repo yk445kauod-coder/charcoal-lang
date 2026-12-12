@@ -1,4 +1,4 @@
-# CharCoal 3.0 Diagnostics (M1a)
+# CharCoal Diagnostics (M1a)
 
 Every diagnostic has a stable code, severity, English text, Arabic text, a
 source span, and an optional hint. Codes do not change meaning after release.

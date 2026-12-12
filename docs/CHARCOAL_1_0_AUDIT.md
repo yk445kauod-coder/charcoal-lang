@@ -39,7 +39,7 @@ Result after the audit fixes:
 
 CharCoal is a real, working native language implementation, not a mock. The
 lexer, parser, resolver, bytecode compiler, verifier, VM, GC, CLI, package
-manager, Studio and conformance harness all exist and run. The repository is
+manager, IDE and conformance harness all exist and run. The repository is
 well above a toy interpreter.
 
 It is **not** CharCoal 1.0 yet. The core has correctness and hardening gaps, and
@@ -83,13 +83,13 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 | Standard library | PARTIAL | 124 native registrations plus 106 package modules / 1,012 functions. Not every function has a documented contract or edge-case test. Mixed-type `sort` is now rejected. |
 | Modules | PARTIAL | `use` is a project-loader textual expansion (`charcoal-engine`), not an AST/module system. Depth 16, duplicate imports skipped, caller line numbers preserved. |
 | Package manager | PARTIAL | 106 packages install, manifest/lockfile written, BLAKE3 checksum. A checksum is integrity-against-accident, not authenticity; no registry, signatures, or conflict solver. |
-| CLI | VERIFIED | `new`, `run`, `check`, `build`, `test`, `repl`, `pkg` (including `verify`), `framework`, `plugin`, `studio`; exit codes 0/1/2; acceptance script passes. |
+| CLI | VERIFIED | `new`, `run`, `check`, `build`, `test`, `repl`, `pkg` (including `verify`), `framework`, `plugin`, `ide`; exit codes 0/1/2; acceptance script passes. |
 | REPL/TUI | VERIFIED | Full-screen ratatui UI, four tabs, plain fallback, pty tests; preview page in `preview/`. |
-| Studio | PARTIAL | React/Monaco UI and Axum API; build requires `npm --prefix ide run build` before embedding. Not release-packaged for all platforms. |
+| IDE | PARTIAL | React/Monaco UI and Axum API; build requires `npm --prefix ide run build` before embedding. Not release-packaged for all platforms. |
 | Fuzzing | PARTIAL | Lexer, parser, compiler, deserialize, verifier and VM targets exist; no continuous corpus or scheduled fuzzing. |
 | CI | PARTIAL | Linux, Windows and macOS jobs run fmt, clippy, tests, acceptance and cargo-deny. No release artifacts. |
 | Distribution | MISSING | No signed installers, no prebuilt Windows/macOS/Linux binaries, no version manager, no package registry. |
-| Debugger / LSP | MISSING | No breakpoint debugger, DAP or LSP. Studio has editor diagnostics only. |
+| Debugger / LSP | MISSING | No breakpoint debugger, DAP or LSP. IDE has editor diagnostics only. |
 | Language spec | PARTIAL | `spec/` exists and is useful; this audit adds a consolidated `docs/LANGUAGE_SPECIFICATION.md`. Async and equality rules needed correction. |
 
 ## 4. Remaining high-priority findings

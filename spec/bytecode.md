@@ -1,4 +1,4 @@
-# CharCoal 3.0 Bytecode (M1a)
+# CharCoal Bytecode (M1a)
 
 The VM is a stack machine. A module contains a global-name table and a list of
 function prototypes. `main` is one of those prototypes. Each prototype has its

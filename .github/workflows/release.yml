@@ -39,11 +39,11 @@ jobs:
         if: matrix.cross
         shell: bash
         run: rustup target add ${{ matrix.cargo_target }}
-      - name: Package Studio
+      - name: Package CharCoal
         shell: bash
         env:
           CHARCOAL_TARGET: ${{ matrix.cargo_target }}
-        run: bash scripts/package-studio.sh
+        run: bash scripts/package-ide.sh
       - name: Smoke test
         if: ${{ !matrix.cross }}
         shell: bash
@@ -51,20 +51,20 @@ jobs:
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           EXE=""
           case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
-          "dist/charcoal-studio-$VERSION/bin/charcoal$EXE" version --json
+          "dist/charcoal-$VERSION/bin/charcoal$EXE" version --json
       - name: Verify cross-compiled architecture
         if: matrix.cross
         shell: bash
         run: |
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          file "dist/charcoal-studio-$VERSION/bin/charcoal" | grep -q 'arm64'
+          file "dist/charcoal-$VERSION/bin/charcoal" | grep -q 'arm64'
       - name: Name release asset
         shell: bash
         run: |
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           TARGET="${{ matrix.target }}"
-          ASSET="charcoal-studio-$VERSION-$TARGET.tar.gz"
-          mv "dist/charcoal-studio-$VERSION.tar.gz" "dist/$ASSET"
+          ASSET="charcoal-$VERSION-$TARGET.tar.gz"
+          mv "dist/charcoal-$VERSION.tar.gz" "dist/$ASSET"
           if command -v sha256sum >/dev/null 2>&1; then
             (cd dist && sha256sum "$ASSET" > "$ASSET.sha256")
           else
@@ -80,15 +80,15 @@ jobs:
           fi
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           TARGET="${{ matrix.target }}"
-          ASSET="charcoal-studio-$VERSION-$TARGET.tar.gz"
+          ASSET="charcoal-$VERSION-$TARGET.tar.gz"
           EXE=""
           case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
           printf '%s' "$CHARCOAL_SIGNING_KEY" > signing.key
           "target/release/charcoal$EXE" sign "dist/$ASSET" --key signing.key --output "dist/$ASSET.sig"
       - uses: actions/upload-artifact@v4
         with:
-          name: charcoal-studio-${{ matrix.target }}
-          path: dist/charcoal-studio-*-${{ matrix.target }}.tar.gz*
+          name: charcoal-${{ matrix.target }}
+          path: dist/charcoal-*-${{ matrix.target }}.tar.gz*
           if-no-files-found: error
 
   release:

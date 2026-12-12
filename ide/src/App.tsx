@@ -1,11 +1,12 @@
 import Editor, { type OnMount } from '@monaco-editor/react'
 import type { Monaco } from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
-import { Bot, Files, Layers, Package, Sparkles, X } from 'lucide-react'
+import { Bot, Files, Hammer, Layers, Package, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, problemSummary } from './api'
 import { AssistantPanel } from './components/AssistantPanel'
 import { BottomPanel } from './components/BottomPanel'
+import { BuildPanel } from './components/BuildPanel'
 import { EcosystemPanel } from './components/EcosystemPanel'
 import { FileTree } from './components/FileTree'
 import { PackagesPanel } from './components/PackagesPanel'
@@ -14,6 +15,8 @@ import { StatusBar } from './components/StatusBar'
 import { TitleBar } from './components/TitleBar'
 import { registerCharcoal } from './lib/charcoalLanguage'
 import type {
+  BuildResult,
+  BuildTarget,
   ChatMessage,
   Diagnostic,
   FrameworkInfo,
@@ -25,7 +28,7 @@ import type {
   TreeNode,
 } from './types'
 
-type Sidebar = 'files' | 'packages' | 'ecosystem' | 'assistant'
+type Sidebar = 'files' | 'packages' | 'ecosystem' | 'build' | 'assistant'
 type BottomTab = 'output' | 'problems'
 
 function languageFor(path: string) {
@@ -63,6 +66,10 @@ export default function App() {
   const [frameworks, setFrameworks] = useState<FrameworkInfo[]>([])
   const [pluginList, setPluginList] = useState<PluginInfo[]>([])
   const [pluginBusy, setPluginBusy] = useState<string | null>(null)
+  const [buildTargets, setBuildTargets] = useState<BuildTarget[]>([])
+  const [buildTarget, setBuildTarget] = useState('web')
+  const [buildBusy, setBuildBusy] = useState(false)
+  const [buildResult, setBuildResult] = useState<BuildResult>()
   const [models, setModels] = useState<ModelInfo[]>([])
   const [model, setModel] = useState('local')
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -139,8 +146,9 @@ export default function App() {
       api.models(),
       api.frameworks(),
       api.plugins(),
+      api.buildTargets().catch(() => []),
     ])
-      .then(([nextHealth, nextTree, nextPackages, nextModels, nextFrameworks, nextPlugins]) => {
+      .then(([nextHealth, nextTree, nextPackages, nextModels, nextFrameworks, nextPlugins, nextBuildTargets]) => {
         if (!alive) return
         setHealth(nextHealth)
         setTree(nextTree)
@@ -148,6 +156,11 @@ export default function App() {
         setModels(nextModels.models)
         setFrameworks(nextFrameworks)
         setPluginList(nextPlugins)
+        setBuildTargets(nextBuildTargets)
+        const preferredTarget =
+          nextBuildTargets.find((target) => target.id === 'web' && target.available) ??
+          nextBuildTargets.find((target) => target.available)
+        if (preferredTarget) setBuildTarget(preferredTarget.id)
         setModel(nextModels.models[0]?.id ?? 'local')
         const entry = nextHealth.entry ?? 'main.coal'
         const path = findFile(nextTree, entry)
@@ -259,6 +272,34 @@ export default function App() {
       setRunning(false)
     }
   }, [activePath, notify, openFiles])
+
+  const runBuild = useCallback(async () => {
+    const target = buildTargets.find((item) => item.id === buildTarget)
+    if (!target?.available) {
+      notify(target?.requirement ?? 'هدف البناء غير متاح')
+      return
+    }
+    const file = activeFile?.path.endsWith('.coal') ? activeFile : undefined
+    setBuildBusy(true)
+    setBottomTab('output')
+    setOutput(`بيبني ${target.label_ar}…\n`)
+    try {
+      const result = await api.build(buildTarget, file?.content, file?.path)
+      setBuildResult(result)
+      setOutput(
+        `${result.message}\n\n${result.files.map((item) => `• ${item}`).join('\n')}\n${result.log ? `\n${result.log}` : ''}`,
+      )
+      await refreshTree()
+      notify(result.message)
+    } catch (error) {
+      setBuildResult(undefined)
+      setOutput(String(error))
+      setBottomTab('problems')
+      notify(String(error))
+    } finally {
+      setBuildBusy(false)
+    }
+  }, [activeFile, buildTarget, buildTargets, notify, refreshTree])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -436,7 +477,7 @@ export default function App() {
   }
 
   const installedCount = packages.filter((item) => item.installed).length
-  const projectName = health?.project ?? 'charcoal-studio-demo'
+  const projectName = health?.project ?? 'charcoal-demo'
 
   return (
     <div className="app">
@@ -488,6 +529,16 @@ export default function App() {
             <Layers size={20} />
           </button>
           <button
+            className={`activity ${sidebar === 'build' ? 'active' : ''}`}
+            onClick={() => {
+              setSidebar('build')
+              setAssistantOpen(false)
+            }}
+            title="بناء التطبيق"
+          >
+            <Hammer size={20} />
+          </button>
+          <button
             className={`activity ${assistantOpen ? 'active' : ''}`}
             onClick={() => setAssistantOpen((value) => !value)}
             title="المساعد"
@@ -529,6 +580,16 @@ export default function App() {
               busy={pluginBusy}
               onAddPlugin={(name) => void addPlugin(name)}
               onRemovePlugin={(name) => void removePlugin(name)}
+            />
+          )}
+          {sidebar === 'build' && (
+            <BuildPanel
+              targets={buildTargets}
+              selected={buildTarget}
+              busy={buildBusy}
+              result={buildResult}
+              onSelect={setBuildTarget}
+              onBuild={() => void runBuild()}
             />
           )}
           {sidebar === 'assistant' && (
@@ -600,10 +661,11 @@ export default function App() {
               />
             ) : (
               <div className="welcome">
-                <img src="/logo.svg" alt="" className="welcome-logo" />
-                <h1>CharCoal Studio</h1>
+                <img src="/logo-light.svg" alt="" className="welcome-logo" />
+                <h1>CharCoal</h1>
                 <p>
-                  IDE كامل للغة CharCoal: محرر، ران تايم، حزم، ومساعد موديلات.
+                  لغة برمجة كاملة بأدوات أصلية: محرر، رانتايم، حزم، بناء، ومساعد
+                  موديلات.
                 </p>
                 <div className="welcome-actions">
                   <button
@@ -622,8 +684,8 @@ export default function App() {
                 <div className="welcome-grid">
                   <span>Monaco + CharCoal syntax</span>
                   <span>Runtime diagnostics</span>
-                  <span>Packages in charcoal.toml</span>
-                  <span>AI model assistant</span>
+                  <span>Native builds</span>
+                  <span>Web + WASM + APK</span>
                 </div>
               </div>
             )}

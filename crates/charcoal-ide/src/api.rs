@@ -48,7 +48,7 @@ impl IntoResponse for ApiError {
 pub async fn health(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
     let project = Project::open(&state.root).ok();
     Json(json!({
-        "name": "CharCoal Studio",
+        "name": "CharCoal IDE",
         "version": env!("CARGO_PKG_VERSION"),
         "root": state.root.display().to_string(),
         "entry": project.as_ref().map(|project| project.manifest().entry.clone()),

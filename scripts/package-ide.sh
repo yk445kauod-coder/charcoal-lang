@@ -39,42 +39,30 @@ npm --prefix ide run build
 cargo build "${CARGO_FLAGS[@]}" $TARGET_ARGS -p charcoal-cli --bin charcoal
 cargo build "${CARGO_FLAGS[@]}" $TARGET_ARGS -p charcoal-ide -p charcoal-lsp
 
-OUT="dist/charcoal-studio-$VERSION"
+OUT="dist/charcoal-$VERSION"
 rm -rf "$OUT"
 mkdir -p "$OUT/bin"
 cp "$TARGET_DIR/charcoal$EXE" "$OUT/bin/charcoal$EXE"
 cp "$TARGET_DIR/charcoal-ide$EXE" "$OUT/bin/charcoal-ide$EXE"
 cp "$TARGET_DIR/charcoal-lsp$EXE" "$OUT/bin/charcoal-lsp$EXE"
-cat > "$OUT/bin/charcoal-studio" <<'LAUNCHER'
-#!/usr/bin/env sh
-DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-if [ -x "$DIR/charcoal.exe" ]; then
-  exec "$DIR/charcoal.exe" studio "$@"
-fi
-exec "$DIR/charcoal" studio "$@"
-LAUNCHER
-chmod +x "$OUT/bin/charcoal-studio"
-cat > "$OUT/bin/charcoal-studio.cmd" <<'LAUNCHER'
-@echo off
-"%~dp0charcoal.exe" studio %*
-LAUNCHER
 cp README.md "$OUT/README.md"
-mkdir -p "$OUT/docs" "$OUT/examples"
+mkdir -p "$OUT/docs" "$OUT/examples" "$OUT/ide/public"
 cp docs/*.md "$OUT/docs/"
+cp ide/public/logo*.svg "$OUT/ide/public/"
 cp -R examples/ide-project "$OUT/examples/" 2>/dev/null || true
 
-ARCHIVE="dist/charcoal-studio-$VERSION.tar.gz"
+ARCHIVE="dist/charcoal-$VERSION.tar.gz"
 if tar --version 2>/dev/null | grep -q 'GNU tar'; then
   tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
-    -C dist -cf - "charcoal-studio-$VERSION" | gzip -n > "$ARCHIVE"
+    -C dist -cf - "charcoal-$VERSION" | gzip -n > "$ARCHIVE"
 else
-  tar -C dist -cf - "charcoal-studio-$VERSION" | gzip -n > "$ARCHIVE"
+  tar -C dist -cf - "charcoal-$VERSION" | gzip -n > "$ARCHIVE"
 fi
 
 if command -v sha256sum >/dev/null 2>&1; then
-  (cd dist && sha256sum "charcoal-studio-$VERSION.tar.gz" > "charcoal-studio-$VERSION.tar.gz.sha256")
+  (cd dist && sha256sum "charcoal-$VERSION.tar.gz" > "charcoal-$VERSION.tar.gz.sha256")
 elif command -v shasum >/dev/null 2>&1; then
-  (cd dist && shasum -a 256 "charcoal-studio-$VERSION.tar.gz" > "charcoal-studio-$VERSION.tar.gz.sha256")
+  (cd dist && shasum -a 256 "charcoal-$VERSION.tar.gz" > "charcoal-$VERSION.tar.gz.sha256")
 fi
 
 echo "Packaged $OUT"

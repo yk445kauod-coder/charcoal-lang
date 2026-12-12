@@ -1,10 +1,22 @@
 # CharCoal
 
-**CharCoal** is a beginner-friendly programming language with a native Rust core, a portable stack-based bytecode VM, and bilingual (English + Arabic) diagnostics.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="ide/public/logo-wordmark-dark.svg">
+    <img src="ide/public/logo-wordmark.svg" alt="CharCoal" width="360">
+  </picture>
+</p>
+
+**CharCoal** is a complete, beginner-friendly programming language with a native Rust core, a portable stack-based bytecode VM, a tracing garbage collector, and bilingual (English + Arabic) diagnostics.
+
+CharCoal is the language. The **tools** are separate: the `charcoal` command-line
+compiler and runtime, the `charcoal-ide` editor, the language server, the debugger
+and the package manager. A program built with CharCoal embeds its own runtime; it
+does not need CharCoal, Rust, Python, Node or any other language installed to run.
 
 ## Status
 
-The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and **CharCoal Studio** are complete:
+The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and **CharCoal IDE** are complete:
 
 - UTF-8 lexer, parser, resolver, bytecode compiler and verifier
 - GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
@@ -18,7 +30,8 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and 
 - Standalone executables and portable `.coalc` bytecode files
 - Project-local modules with `use mathx`; installed packages are copied to `packages/<name>.coal`
 - Code-frame diagnostics with line/column, Arabic text, hints and runtime stack traces
-- CharCoal Studio: Monaco editor, file tree, run/check, problems, packages, AI assistant
+- CharCoal IDE: Monaco editor, file tree, run/check, problems, packages, AI assistant
+- IDE build targets: standalone Windows/Linux/macOS apps, Web dist, WASM and Android APK scaffolding
 - 31 conformance cases, bilingual diagnostics and fuzz targets
 
 ## Install a release
@@ -97,7 +110,7 @@ REPL.
 
 ## Engineering status
 
-CharCoal **1.0.0** is tagged and released. Prebuilt Studio archives for Linux,
+CharCoal **1.0.0** is tagged and released. Prebuilt IDE archives for Linux,
 Windows, macOS Intel and macOS Apple Silicon are on the
 [releases page](https://github.com/yk445kauod-coder/charcoal-v3/releases/tag/v1.0.0).
 
@@ -134,7 +147,7 @@ The loader searches, in order: the importing file's directory, `packages/<name>.
 `packages/<name>/main.coal`, `src/<name>.coal`, and the project root. Dotted names map to
 directories: `use robot.kinematics` loads `packages/robot/kinematics.coal`.
 
-CharCoal Studio's package panel writes the module into `packages/<name>.coal` and records
+CharCoal IDE's package panel writes the module into `packages/<name>.coal` and records
 the version in `charcoal.toml`:
 
 ```toml
@@ -232,16 +245,16 @@ Built-in plugins are `format`, `lint` and `trace`. Hooks are `on_start`, `on_run
 `on_build`; a plugin only runs hooks it declares. New projects start with `format` and
 `lint` enabled.
 
-## CharCoal Studio
+## CharCoal IDE
 
-CharCoal Studio is a native application: the React + Monaco UI is embedded in the
+CharCoal IDE is a native application: the React + Monaco UI is embedded in the
 `charcoal-ide` binary, so users do not need Node, Vite or a separate web server.
 
 ```bash
 # Development: rebuild the UI, then launch the native app
 npm --prefix ide run build
 cargo build -p charcoal-ide -p charcoal-cli
-./target/debug/charcoal studio --project examples/ide-project
+./target/debug/charcoal ide --project examples/ide-project
 
 # Or launch the IDE binary directly
 ./target/debug/charcoal-ide examples/ide-project
@@ -250,18 +263,33 @@ cargo build -p charcoal-ide -p charcoal-cli
 The app opens `http://127.0.0.1:12001` and keeps the project on disk. Use
 `--port` to change the port and `--no-open` for headless environments.
 
-Build a redistributable Studio package:
+Build a redistributable IDE package:
 
 ```bash
-./scripts/package-studio.sh
-# dist/charcoal-studio-1.0.0.tar.gz
+./scripts/package-ide.sh
+# dist/charcoal-1.0.0.tar.gz
 ```
 
-The archive contains `bin/charcoal`, `bin/charcoal-ide`, the `charcoal-studio`
-launcher and an example project. The frontend assets are compiled into the
+The archive contains `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`
+and an example project. The frontend assets are compiled into the
 binary, so the archive runs from any directory. The AI assistant uses an OpenAI-compatible endpoint when
 `CHARCOAL_AI_API_KEY` (or `OPENAI_API_KEY`) is set, and falls back to a local explainer
 when no key is configured.
+
+## Build targets in the IDE
+
+The IDE builds complete applications for several platforms. Choose the hammer
+icon, select a target and press **ابنِ**:
+
+- **Windows EXE** and **Linux** — standalone native executables.
+- **macOS app** — a `.app` bundle with `Info.plist`.
+- **Web Dist** — HTML + WASM + bytecode for any static host.
+- **WASM** — the CharCoal runtime and bytecode for embedding.
+- **Android / APK** — a WebView project; builds the APK when Android SDK and
+  Gradle are installed, otherwise leaves a ready-to-build project.
+
+See [Build targets](docs/BUILD_TARGETS.md) for outputs, host requirements and
+verification commands.
 
 ## Build commands
 
@@ -506,7 +534,9 @@ for user errors, and `2` when the tool itself cannot continue.
 - [Editor support](editors/README.md) for VS Code, Neovim/Vim and Sublime Text
 - [Language server](docs/LSP.md)
 - [Debugger](docs/DEBUGGER.md)
-- [Studio packaging](docs/STUDIO_PACKAGING.md)
+- [Brand and logo prompt](docs/BRAND.md)
+- [Build targets](docs/BUILD_TARGETS.md)
+- [IDE packaging](docs/IDE_PACKAGING.md)
 - [Releasing](docs/RELEASING.md)
 - [Versioning](docs/VERSIONING.md)
 - [Package registry protocol](docs/PACKAGE_REGISTRY.md)

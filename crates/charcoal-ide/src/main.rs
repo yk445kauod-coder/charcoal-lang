@@ -1,6 +1,7 @@
 mod ai;
 mod api;
 mod assets;
+mod build;
 mod ecosystem;
 mod files;
 mod packages;
@@ -50,6 +51,8 @@ async fn main() {
             "/api/manifest",
             get(files::read_manifest).put(files::write_manifest),
         )
+        .route("/api/build/targets", get(build::list_targets))
+        .route("/api/build", post(build::build))
         .route("/api/run", post(api::run))
         .route("/api/check", post(api::check))
         .route("/api/packages", get(packages::list))
@@ -87,7 +90,7 @@ async fn main() {
         }
     };
     println!(
-        "CharCoal Studio API on http://{address} (project {})",
+        "CharCoal IDE API on http://{address} (project {})",
         root.display()
     );
     if let Err(error) = axum::serve(listener, app).await {
@@ -100,11 +103,11 @@ fn ensure_project(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if root.join("charcoal.toml").is_file() {
         return Ok(());
     }
-    Project::create(root, "charcoal-studio-demo")?;
+    Project::create(root, "charcoal-demo")?;
     fs::create_dir_all(root.join("tests"))?;
     fs::write(
         root.join("main.coal"),
-        "show \"Hello from CharCoal Studio!\"\n\nfunc greet name {\n  show \"Welcome, \" + name\n}\n\ngreet(\"Youssef\")\n",
+        "show \"Hello from CharCoal!\"\n\nfunc greet name {\n  show \"Welcome, \" + name\n}\n\ngreet(\"Youssef\")\n",
     )?;
     fs::write(
         root.join("tests/demo_test.coal"),

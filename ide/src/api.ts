@@ -1,4 +1,6 @@
 import type {
+  BuildResult,
+  BuildTarget,
   ChatMessage,
   ChatResponse,
   Diagnostic,
@@ -102,6 +104,12 @@ export const api = {
     request<{ ok: boolean }>('/api/plugins/remove', {
       method: 'POST',
       body: JSON.stringify({ name }),
+    }),
+  buildTargets: () => request<BuildTarget[]>('/api/build/targets'),
+  build: (target: string, source?: string, name?: string) =>
+    request<BuildResult>('/api/build', {
+      method: 'POST',
+      body: JSON.stringify({ target, source, name }),
     }),
   models: () =>
     request<{ configured: boolean; models: ModelInfo[] }>('/api/ai/models'),

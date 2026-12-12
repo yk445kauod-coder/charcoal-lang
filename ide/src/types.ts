@@ -67,6 +67,24 @@ export type Health = {
   model: string
 }
 
+export type BuildTarget = {
+  id: string
+  label_ar: string
+  label_en: string
+  description_ar: string
+  available: boolean
+  requirement?: string | null
+}
+
+export type BuildResult = {
+  ok: boolean
+  target: string
+  output_dir: string
+  files: string[]
+  message: string
+  log: string
+}
+
 export type ModelInfo = {
   id: string
   label: string

@@ -19,7 +19,7 @@ Releases are produced from annotated tags by `.github/workflows/release.yml`.
 4. Build and smoke-test the package locally:
 
    ```bash
-   SKIP_NPM_INSTALL=1 bash scripts/package-studio.sh
+   SKIP_NPM_INSTALL=1 bash scripts/package-ide.sh
    ```
 
 ## Tag and publish
@@ -32,10 +32,10 @@ git push origin v1.0.0
 The workflow builds four assets:
 
 ```
-charcoal-studio-<version>-linux-x86_64.tar.gz
-charcoal-studio-<version>-windows-x86_64.tar.gz
-charcoal-studio-<version>-macos-arm64.tar.gz
-charcoal-studio-<version>-macos-x86_64.tar.gz
+charcoal-<version>-linux-x86_64.tar.gz
+charcoal-<version>-windows-x86_64.tar.gz
+charcoal-<version>-macos-arm64.tar.gz
+charcoal-<version>-macos-x86_64.tar.gz
 ```
 
 Each archive has a matching `.sha256` file. The release job attaches all assets
@@ -55,9 +55,9 @@ gh release create v1.0.0 artifacts/* \
 ## Verification
 
 ```bash
-curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v1.0.0/charcoal-studio-1.0.0-linux-x86_64.tar.gz
-curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v1.0.0/charcoal-studio-1.0.0-linux-x86_64.tar.gz.sha256
-sha256sum -c charcoal-studio-1.0.0-linux-x86_64.tar.gz.sha256
+curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz
+curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz.sha256
+sha256sum -c charcoal-<version>-linux-x86_64.tar.gz.sha256
 ```
 
 Install with checksum verification:
@@ -89,8 +89,8 @@ uploads a matching `.sig` file.
 Verify a downloaded asset against the published public key:
 
 ```bash
-charcoal verify charcoal-studio-1.0.0-linux-x86_64.tar.gz \
-  --signature charcoal-studio-1.0.0-linux-x86_64.tar.gz.sig \
+charcoal verify charcoal-<version>-linux-x86_64.tar.gz \
+  --signature charcoal-<version>-linux-x86_64.tar.gz.sig \
   --public-key charcoal-signing.pub
 ```
 

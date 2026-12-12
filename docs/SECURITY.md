@@ -12,7 +12,7 @@ Treat these as untrusted:
 - `.coal` source files and projects from other people,
 - `.coalc` bytecode files,
 - package and plugin files in a project,
-- HTTP requests to Studio,
+- HTTP requests to IDE,
 - data read from stdin or the network by a program.
 
 The bundled package catalog is compiled into the binary. There is no network
@@ -26,7 +26,7 @@ does not start with it. This covers:
 - the manifest entry file and `charcoal.toml`,
 - `use` imports (absolute paths, `..`, and symlinks that escape),
 - package files, the `packages/` directory and lockfile paths,
-- Studio file reads, writes, creates and deletes,
+- IDE file reads, writes, creates and deletes,
 - test discovery (symlinked test files are skipped).
 
 A symlinked directory inside the project that points outside is rejected after
@@ -67,9 +67,9 @@ the program. Run untrusted programs with an external CPU and memory limit.
 - JSON, base64 and URL helpers return errors instead of panicking on malformed
   input.
 
-## Studio
+## IDE
 
-Studio is a local development server. It binds to `127.0.0.1` by default.
+IDE is a local development server. It binds to `127.0.0.1` by default.
 `CHARCOAL_IDE_HOST` can change the bind address; setting it to `0.0.0.0`
 exposes an unauthenticated file and execution API to the network. Only do that
 on a trusted network or behind an authenticating proxy.

@@ -77,12 +77,13 @@ enum Command {
         #[command(subcommand)]
         command: PluginCommand,
     },
-    /// Launch the standalone CharCoal Studio application.
-    Studio {
+    /// Launch the CharCoal IDE.
+    #[command(alias = "studio")]
+    Ide {
         /// Project directory to open.
         #[arg(long)]
         project: Option<PathBuf>,
-        /// Local port for the Studio server.
+        /// Local port for the IDE server.
         #[arg(long, default_value_t = 12001)]
         port: u16,
         /// Do not open the default browser.
@@ -278,11 +279,11 @@ pub fn run_cli() -> i32 {
         Command::Pkg { command } => package_command(command),
         Command::Framework { command } => framework_command(command),
         Command::Plugin { command } => plugin_command(command),
-        Command::Studio {
+        Command::Ide {
             project,
             port,
             no_open,
-        } => launch_studio(project, port, no_open),
+        } => launch_ide(project, port, no_open),
         Command::Test {
             path,
             filter,
@@ -518,7 +519,7 @@ fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
     }
 }
 
-fn launch_studio(project: Option<PathBuf>, port: u16, no_open: bool) -> i32 {
+fn launch_ide(project: Option<PathBuf>, port: u16, no_open: bool) -> i32 {
     let root =
         project.unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let root = root.canonicalize().unwrap_or(root);
@@ -553,7 +554,7 @@ fn launch_studio(project: Option<PathBuf>, port: u16, no_open: bool) -> i32 {
         Ok(status) if status.success() => 0,
         Ok(status) => status.code().unwrap_or(1),
         Err(error) => {
-            eprintln!("charcoal: cannot launch Studio: {error}");
+            eprintln!("charcoal: cannot launch the IDE: {error}");
             1
         }
     }

@@ -1,6 +1,6 @@
-# Studio packaging
+# IDE packaging
 
-`scripts/package-studio.sh` builds the Studio frontend, the `charcoal` CLI,
+`scripts/package-ide.sh` builds the IDE frontend, the `charcoal` CLI,
 `charcoal-ide` and `charcoal-lsp`, then writes a versioned archive with a
 SHA-256 checksum.
 
@@ -13,7 +13,7 @@ SHA-256 checksum.
 ## Build
 
 ```bash
-bash scripts/package-studio.sh
+bash scripts/package-ide.sh
 ```
 
 The script runs `npm --prefix ide ci` (lockfile install), builds the frontend,
@@ -22,39 +22,39 @@ builds the release binaries, and packages them under `dist/`.
 Options:
 
 ```bash
-PROFILE=debug bash scripts/package-studio.sh   # debug binaries
-SKIP_NPM_INSTALL=1 bash scripts/package-studio.sh  # reuse node_modules
+PROFILE=debug bash scripts/package-ide.sh   # debug binaries
+SKIP_NPM_INSTALL=1 bash scripts/package-ide.sh  # reuse node_modules
 ```
 
 ## Output
 
 ```
-dist/charcoal-studio-<version>/
+dist/charcoal-<version>/
   README.md
   bin/charcoal
   bin/charcoal-ide
   bin/charcoal-lsp
-  bin/charcoal-studio
-  bin/charcoal-studio.cmd
   docs/*.md
   examples/ide-project/
-dist/charcoal-studio-<version>.tar.gz
-dist/charcoal-studio-<version>.tar.gz.sha256
+dist/charcoal-<version>.tar.gz
+dist/charcoal-<version>.tar.gz.sha256
 ```
 
 The local archive keeps the generic name. The release workflow renames it to
-`charcoal-studio-<version>-<target>.tar.gz` so assets from different platforms
+`charcoal-<version>-<target>.tar.gz` so assets from different platforms
 do not collide.
 
-`bin/charcoal-studio` is a launcher for `charcoal studio`.
+Run `bin/charcoal` for the CLI, `bin/charcoal-ide` for the IDE, or
+`bin/charcoal ide` to launch the IDE from the CLI.
 
 ## Verify
 
 ```bash
 cd dist
-sha256sum -c charcoal-studio-<version>.tar.gz.sha256
-tar -xzf charcoal-studio-<version>.tar.gz
-./charcoal-studio-<version>/bin/charcoal-studio --no-open
+sha256sum -c charcoal-<version>.tar.gz.sha256
+tar -xzf charcoal-<version>.tar.gz
+./charcoal-<version>/bin/charcoal version --json
+./charcoal-<version>/bin/charcoal ide --no-open
 ```
 
 ## Reproducibility
@@ -65,6 +65,6 @@ tar -xzf charcoal-studio-<version>.tar.gz
   packaging of the same binaries produces the same SHA-256.
 - Compiler and Node versions still affect the binaries themselves. Build each
   platform artifact on that platform with the pinned toolchain; cross-compiling
-  Studio is not supported by this script.
+  IDE is not supported by this script.
 
-Signing, installers and per-platform release automation are future work.
+Installers and per-platform release automation live in `scripts/install.sh` and `.github/workflows/release.yml`.

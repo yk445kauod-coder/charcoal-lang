@@ -1,6 +1,6 @@
 use mathx
-# CharCoal Studio demo
-show "Hello from CharCoal Studio!"
+# CharCoal demo
+show "Hello from CharCoal!"
 
 func greet name {
   show "Welcome, " + name

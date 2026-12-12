@@ -155,4 +155,4 @@ Dots map to directories (`use text.case` loads `text/case.coal`). See
 - Text values are capped at 64 MiB.
 - The VM has heap-object and string budgets.
 - `input` reads real stdin in CLI file runs and standalone builds; REPL and
-  Studio capture input instead.
+  IDE capture input instead.

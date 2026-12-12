@@ -10,7 +10,7 @@ cargo build --workspace
 cargo test --workspace
 ```
 
-Studio's frontend is optional for compiler work:
+IDE's frontend is optional for compiler work:
 
 ```bash
 npm --prefix ide ci

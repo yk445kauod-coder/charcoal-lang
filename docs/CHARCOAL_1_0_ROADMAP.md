@@ -81,8 +81,8 @@ without reading the Rust source.
       (`editors/`).
 - [x] Add formatter and linter contracts and tests (`charcoal fmt`,
       `charcoal lint`; AST-aware layout remains).
-- [x] Make Studio packaging reproducible and documented
-      (`scripts/package-studio.sh`, `docs/STUDIO_PACKAGING.md`).
+- [x] Make IDE packaging reproducible and documented
+      (`scripts/package-ide.sh`, `docs/IDE_PACKAGING.md`).
 - [x] Add a stable version command and upgrade instructions
       (`charcoal version [--json]`).
 - [x] Add `charcoal doctor [--json]` to check the manifest, entry, lockfile,
@@ -95,8 +95,8 @@ release on Windows, Linux and macOS, and can publish/consume packages.
 
 - [x] Build and publish CLI binaries for Windows x86_64, Linux x86_64, macOS
       Apple Silicon and macOS Intel. The `v1.0.0` tag workflow builds all four.
-- [x] Build and publish Studio artifacts per platform. The same workflow
-      uploads one Studio archive per target.
+- [x] Build and publish IDE artifacts per platform. The same workflow
+      uploads one IDE archive per target.
 - [x] Add release checksums and a signing policy. SHA-256 checksums are
       published; `charcoal keygen/sign/verify` implements Ed25519 with optional
       key pinning, the release workflow signs when `CHARCOAL_SIGNING_KEY` is
@@ -126,7 +126,7 @@ CharCoal 1.0 may be tagged only when all of these are true:
 3. No accepted program can panic the VM; GC and stress tests pass.
 4. Every documented standard-library function has a contract and a test.
 5. Package installation is deterministic and integrity-checked.
-6. CLI, REPL and Studio pass end-to-end tests on supported platforms.
+6. CLI, REPL and IDE pass end-to-end tests on supported platforms.
 7. Windows, Linux and macOS artifacts install and run without Rust/Node.
 8. `cargo fmt`, clippy `-D warnings`, all tests and the acceptance script pass.
 9. No known critical or high-severity defect remains open.

@@ -16,7 +16,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 shopt -s nullglob
-DIRS=("$PREFIX"/lib/charcoal-studio-*)
+DIRS=("$PREFIX"/lib/charcoal-* "$PREFIX"/lib/charcoal-studio-*)
 if [[ ${#DIRS[@]} -eq 0 ]]; then
   echo "No CharCoal installation found under $PREFIX/lib"
   exit 0

@@ -17,6 +17,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 serde.workspace = true
 serde_json.workspace = true
 charcoal-engine = { path = "../charcoal-engine" }
+charcoal-bytecode = { path = "../charcoal-bytecode" }
 charcoal-pkg = { path = "../charcoal-pkg" }
 charcoal-runtime = { path = "../charcoal-runtime" }
 charcoal-syntax = { path = "../charcoal-syntax" }

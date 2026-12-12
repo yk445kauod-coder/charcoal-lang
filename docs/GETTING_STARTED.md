@@ -193,14 +193,14 @@ charcoal test
 Each `.coal` file under `tests/` runs as an independent program. The command
 returns a non-zero status if any file fails.
 
-## Studio
+## IDE
 
 ```bash
-charcoal studio
-charcoal studio --project . --port 12002
+charcoal ide
+charcoal ide --project . --port 12002
 ```
 
-Studio is a native binary with an embedded editor, file tree, problems panel
+IDE is a native binary with an embedded editor, file tree, problems panel
 and package browser. `--no-open` is useful on a remote machine.
 
 ## Next steps

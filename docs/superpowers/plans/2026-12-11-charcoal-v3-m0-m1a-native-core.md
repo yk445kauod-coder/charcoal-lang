@@ -1,8 +1,8 @@
-# CharCoal 3.0 M0–M1a Native Core Implementation Plan
+# CharCoal M0–M1a Native Core Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Bootstrap the Rust workspace and ship a real native vertical slice of CharCoal 3.0: source maps, lexer, parser, resolver, bytecode compiler, verifier, GC-backed VM, core stdlib, CLI, standalone bytecode bundle, and a conformance harness.
+**Goal:** Bootstrap the Rust workspace and ship a real native vertical slice of CharCoal: source maps, lexer, parser, resolver, bytecode compiler, verifier, GC-backed VM, core stdlib, CLI, standalone bytecode bundle, and a conformance harness.
 
 **Architecture:** One Rust workspace with focused crates. Source flows `charcoal-syntax` → `charcoal-semantic` → `charcoal-bytecode` → `charcoal-vm`; `charcoal-std` registers native functions, `charcoal-runtime` is the host facade, and `charcoal-cli` exposes `charcoal` and `charcoalc`. Bytecode is stack-based, verified before execution, and portable. M1a deliberately excludes classes, async, and package imports; the M1b plan adds them and completes the 300-test M1 gate.
 
@@ -93,7 +93,7 @@ Expected: PASS.
 
 ```bash
 git add Cargo.toml rust-toolchain.toml rustfmt.toml deny.toml .gitignore .github crates
-git commit -m "chore: bootstrap CharCoal 3.0 Rust workspace"
+git commit -m "chore: bootstrap CharCoal Rust workspace"
 ```
 
 ---
@@ -193,7 +193,7 @@ Expected: PASS.
 
 ```bash
 git add spec crates/charcoal-conformance
-git commit -m "docs: add CharCoal 3.0 spec skeleton and conformance case format"
+git commit -m "docs: add CharCoal spec skeleton and conformance case format"
 ```
 
 ---

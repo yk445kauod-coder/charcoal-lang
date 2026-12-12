@@ -1,6 +1,6 @@
-# CharCoal Studio demo project
+# CharCoal demo project
 
-Open this folder in CharCoal Studio. `main.coal` is the entry point and
+Open this folder in CharCoal. `main.coal` is the entry point and
 `tests/demo_test.coal` contains runnable assertions.
 
 `main.coal` starts with `use mathx`; the installed module lives in
