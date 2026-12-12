@@ -191,7 +191,10 @@ enum PkgCommand {
     /// Recompute charcoal.lock from the manifest.
     Update,
     /// Verify installed package files against charcoal.lock.
-    Verify,
+    Verify {
+        #[arg(long)]
+        json: bool,
+    },
     /// Sign an installed package file with an Ed25519 private key.
     Sign {
         name: String,
@@ -691,22 +694,35 @@ fn package_command(command: PkgCommand) -> i32 {
                 1
             }
         },
-        PkgCommand::Verify => match manager.verify_lock() {
-            Ok(verified) => match verify_package_signatures(&manager) {
-                Ok(signed) => {
-                    println!("verified {} packages ({signed} signed)", verified.len());
+        PkgCommand::Verify { json } => {
+            let result = manager
+                .verify_lock()
+                .map_err(|error| error.to_string())
+                .and_then(|verified| {
+                    verify_package_signatures(&manager).map(|signed| (verified.len(), signed))
+                });
+            match result {
+                Ok((packages, signed)) => {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::json!({ "ok": true, "packages": packages, "signed": signed })
+                        );
+                    } else {
+                        println!("verified {packages} packages ({signed} signed)");
+                    }
                     0
                 }
                 Err(error) => {
-                    eprintln!("charcoal: {error}");
+                    if json {
+                        println!("{}", serde_json::json!({ "ok": false, "error": error }));
+                    } else {
+                        eprintln!("charcoal: {error}");
+                    }
                     1
                 }
-            },
-            Err(error) => {
-                eprintln!("charcoal: {error}");
-                1
             }
-        },
+        }
         PkgCommand::Sign { name, key, output } => {
             if !manager.installed().contains_key(&name) {
                 eprintln!("charcoal: package '{name}' is not installed");

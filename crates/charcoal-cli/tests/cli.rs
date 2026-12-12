@@ -664,6 +664,21 @@ fn package_signatures_are_verified_against_trusted_keys() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("has no signature"));
+    let mut unsigned_json = Command::cargo_bin("charcoal").unwrap();
+    let output = unsigned_json
+        .current_dir(dir.path())
+        .args(["pkg", "verify", "--json"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ok"], false);
+    assert!(
+        report["error"]
+            .as_str()
+            .unwrap()
+            .contains("has no signature")
+    );
 
     let mut sign = Command::cargo_bin("charcoal").unwrap();
     sign.current_dir(dir.path())
@@ -685,6 +700,16 @@ fn package_signatures_are_verified_against_trusted_keys() {
         .assert()
         .success()
         .stdout(predicate::str::contains("(1 signed)"));
+    let mut verify_json = Command::cargo_bin("charcoal").unwrap();
+    let output = verify_json
+        .current_dir(dir.path())
+        .args(["pkg", "verify", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["signed"], 1);
 
     let mut doctor = Command::cargo_bin("charcoal").unwrap();
     let output = doctor

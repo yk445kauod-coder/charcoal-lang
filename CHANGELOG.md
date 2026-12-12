@@ -126,6 +126,7 @@ versions.
   `pkg untrust`, `pkg keys`, and signature enforcement in `pkg verify`/`doctor`.
 - The language server now offers `source.organizeImports` for leading `use`
   blocks.
+- `charcoal pkg verify --json` reports package and signature counts for CI.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

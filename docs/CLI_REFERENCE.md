@@ -224,7 +224,7 @@ project's `charcoal.toml`, `packages/` and `charcoal.lock`.
 | `install NAME` | Install the catalog version and update the lockfile |
 | `remove NAME` | Remove a dependency and its package file |
 | `update` | Recompute `charcoal.lock` from the manifest |
-| `verify` | Re-hash installed files, check the lockfile and verify package signatures |
+| `verify [--json]` | Re-hash installed files, check the lockfile and verify package signatures |
 | `sign NAME --key FILE [--output FILE]` | Sign an installed package file |
 | `trust KEY_FILE` | Add an Ed25519 public key to the manifest key ring |
 | `untrust KEY_FILE` | Remove a trusted key |
@@ -237,7 +237,8 @@ version that is not in the catalog is rejected. Package paths and the
 When `charcoal.toml` has a non-empty `trusted_keys` list, `pkg verify` requires
 a valid `packages/<name>.coal.sig` for every dependency. With no trusted keys,
 signatures are not enforced. `pkg sign` writes `<package>.coal.sig`; `pkg trust`
-adds a public key to the manifest.
+adds a public key to the manifest. `pkg verify --json` returns
+`{"ok":true,"packages":N,"signed":M}` or `{"ok":false,"error":"..."}`.
 
 ```bash
 charcoal pkg search text
