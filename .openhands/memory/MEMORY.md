@@ -99,7 +99,7 @@
   even-byte/odd-char input, JSON recursion, silent drop of functions/classes inside
   top-level blocks. Verifier now checks arity<=locals, main arity 0, global/property
   indices, final Return.
-- **Post-audit hardening (commits `167d418`, `4f96687`; 156 tests):** list/dict equality is now
+- **Post-audit hardening (commits `167d418`, `4f96687`, `ae6429c`, `89a97f0`, `5519496`, `b995fd4`; 164 tests):** list/dict equality is now
   structural and cycle-safe; dict index assignment accepts non-integer keys; `pkg verify`
   re-hashes installed packages and detects stale lockfiles; `await` in a sync function is
   `CHC204`; heap (1M objects), string (64 MiB), collection (1M items) and text (64 MiB)
@@ -107,7 +107,9 @@
   shifts reject counts outside 0..=63; `base64_decode` rejects a lone trailing char.
   Package versions must match the catalog; `pkg update` validates every
   dependency before writing; manifest names/plugin paths are path-safe; `use`
-  imports and Studio file paths reject absolute/parent/symlink escapes.
+  imports and Studio file paths reject absolute/parent/symlink escapes; project
+  entries/manifests must stay inside the canonical root; package files and test
+  discovery are contained too.
 - Remaining P0: verifier is linear/CFG-insensitive; TryBegin/TryEnd unpaired; no wall-clock
   or native-work cap; `input` has no CLI host; compile-without-resolve duplicate proto
   misalignment; eager async futures. Full list in roadmap.
