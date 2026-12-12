@@ -65,7 +65,9 @@ without reading the Rust source.
       `RUNTIME_ARCHITECTURE.md`, `BYTECODE_FORMAT.md`, `SECURITY.md`,
       `CONTRIBUTING.md` and `CHANGELOG.md`.
 - [ ] Add a debugger (DAP or a simple breakpoint/inspection protocol).
-- [ ] Add an LSP server with diagnostics, completion and go-to-definition.
+- [~] Add an LSP server with diagnostics, completion and go-to-definition.
+      `charcoal lsp` covers diagnostics, completion and same-document
+      definitions; cross-file definitions and hover remain.
 - [x] Add syntax highlighting files for VS Code, Neovim and Sublime
       (`editors/`).
 - [ ] Add formatter and linter contracts and tests.

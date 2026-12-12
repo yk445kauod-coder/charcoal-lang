@@ -93,6 +93,8 @@ versions.
   installation docs include an upgrade procedure.
 - Syntax highlighting for `.coal` files in VS Code, Neovim/Vim and Sublime
   Text under `editors/`.
+- `charcoal lsp` language server: compiler diagnostics, completion and
+  same-document go to definition over stdio.
 
 ## 0.1.0 — M1b development snapshot
 

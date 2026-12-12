@@ -1,0 +1,67 @@
+# Language server
+
+`charcoal lsp` (or the `charcoal-lsp` binary) speaks the Language Server
+Protocol over stdin/stdout. It is dependency-free and uses full-document
+synchronization.
+
+## Capabilities
+
+- **Diagnostics** on open and change, produced by the real compiler pipeline
+  (lexer, parser, resolver, bytecode verifier). Messages include the English
+  and Arabic text and the `CHC` code.
+- **Completion** for keywords, core built-ins and identifiers already present
+  in the document. The current word prefix filters the list.
+- **Go to definition** for functions, classes, properties, `set`/`let`
+  bindings and simple `name = value` assignments in the same document.
+- UTF-16 positions, including Arabic and other non-ASCII text.
+
+Not implemented yet: cross-file definitions, hover, rename, references,
+formatting, semantic tokens and code actions.
+
+## Neovim
+
+Neovim 0.8+ has a built-in LSP client:
+
+```lua
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "coal",
+  callback = function()
+    vim.lsp.start({
+      name = "charcoal",
+      cmd = { "charcoal", "lsp" },
+      root_dir = vim.fn.getcwd(),
+    })
+  end,
+})
+```
+
+Install the syntax files from `editors/nvim` first.
+
+## VS Code
+
+Use any generic LSP client extension and register `charcoal lsp` for the
+`charcoal` language. The bundled extension in `editors/vscode` provides syntax
+highlighting only; it does not start a language client.
+
+## Sublime Text
+
+With the LSP package installed, add to `LSP.sublime-settings`:
+
+```json
+{
+  "clients": {
+    "charcoal": {
+      "command": ["charcoal", "lsp"],
+      "selector": "source.charcoal"
+    }
+  }
+}
+```
+
+## Protocol notes
+
+- `initialize` advertises `textDocumentSync: 1` (full), completion and
+  definition.
+- Messages are framed with `Content-Length`; the server rejects frames larger
+  than 16 MiB.
+- `shutdown` then `exit` terminates the process with status `0`.

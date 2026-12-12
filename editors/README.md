@@ -1,7 +1,8 @@
 # Editor support
 
-Syntax highlighting for `.coal` files. These packages are highlighting-only;
-diagnostics and completion come from `charcoal check` and Studio.
+Syntax highlighting for `.coal` files. Diagnostics, completion and go to
+definition are available from the language server (`charcoal lsp`); see
+[LSP.md](../docs/LSP.md).
 
 ## VS Code
 

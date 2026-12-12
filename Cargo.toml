@@ -14,6 +14,7 @@ members = [
     "crates/charcoal-robotics",
     "crates/charcoal-ffi",
     "crates/charcoal-conformance",
+    "crates/charcoal-lsp",
     "crates/charcoal-ide",
 ]
 

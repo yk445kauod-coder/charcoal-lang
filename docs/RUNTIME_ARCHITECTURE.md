@@ -40,6 +40,7 @@ exposes `compile_source`, `run_source` and `run_module`.
 | `charcoal-cli` | `charcoal` and `charcoalc` binaries |
 | `charcoal-ide` | Axum server plus embedded Studio frontend |
 | `charcoal-conformance` | Case loader and runner |
+| `charcoal-lsp` | Dependency-free language server over stdio |
 
 ## Values and heap
 

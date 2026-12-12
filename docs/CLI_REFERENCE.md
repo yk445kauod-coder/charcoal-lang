@@ -60,6 +60,17 @@ charcoal build main.coal -o build/app
 charcoal build main.coal --emit bytecode
 ```
 
+## `charcoal lsp`
+
+Runs the language server on stdin/stdout. See [LSP.md](LSP.md) for editor
+configuration, capabilities and limitations.
+
+```bash
+charcoal lsp
+```
+
+The standalone `charcoal-lsp` binary behaves identically.
+
 ## `charcoal version [--json]`
 
 Prints the CLI version and the bytecode format version.

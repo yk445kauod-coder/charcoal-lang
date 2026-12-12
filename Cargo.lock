@@ -269,6 +269,7 @@ dependencies = [
  "assert_cmd",
  "charcoal-bytecode",
  "charcoal-engine",
+ "charcoal-lsp",
  "charcoal-pkg",
  "charcoal-runtime",
  "charcoal-syntax",
@@ -319,6 +320,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "tower-http",
+]
+
+[[package]]
+name = "charcoal-lsp"
+version = "0.1.0"
+dependencies = [
+ "charcoal-runtime",
+ "charcoal-syntax",
+ "serde_json",
 ]
 
 [[package]]

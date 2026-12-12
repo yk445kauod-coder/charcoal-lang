@@ -486,6 +486,7 @@ for user errors, and `2` when the tool itself cannot continue.
 - [Security](docs/SECURITY.md)
 - [Contributing](docs/CONTRIBUTING.md)
 - [Editor support](editors/README.md) for VS Code, Neovim/Vim and Sublime Text
+- [Language server](docs/LSP.md)
 
 ## Verification
 

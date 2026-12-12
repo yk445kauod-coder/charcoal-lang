@@ -9,6 +9,22 @@ fn run_hello_prints_and_exits_zero() {
 }
 
 #[test]
+fn lsp_initializes_over_stdio() {
+    let initialize = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
+    let exit = r#"{"jsonrpc":"2.0","method":"exit"}"#;
+    let input = format!(
+        "Content-Length: {}\r\n\r\n{initialize}Content-Length: {}\r\n\r\n{exit}",
+        initialize.len(),
+        exit.len()
+    );
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.args(["lsp"]).write_stdin(input);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("textDocumentSync"));
+}
+
+#[test]
 fn version_reports_cli_and_bytecode_format() {
     let mut cmd = Command::cargo_bin("charcoal").unwrap();
     cmd.args(["version", "--json"]);

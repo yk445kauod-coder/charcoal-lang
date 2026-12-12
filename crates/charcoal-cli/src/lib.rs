@@ -87,6 +87,8 @@ enum Command {
     },
     /// Run every `.coal` file under `tests/`.
     Test { path: Option<PathBuf> },
+    /// Run the language server on stdin/stdout.
+    Lsp,
     /// Print the CLI and bytecode format versions.
     Version {
         #[arg(long)]
@@ -173,6 +175,7 @@ pub fn run_cli() -> i32 {
             no_open,
         } => launch_studio(project, port, no_open),
         Command::Test { path } => run_tests(path),
+        Command::Lsp => charcoal_lsp::run_stdio(),
         Command::Version { json } => print_version(json),
         Command::Repl { plain } => {
             repl::start(plain);
