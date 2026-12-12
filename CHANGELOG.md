@@ -124,6 +124,8 @@ versions.
 - `charcoal pkg list/search/info` accept `--json` for tooling and Studio.
 - Added package signing and a trusted key ring: `pkg sign`, `pkg trust`,
   `pkg untrust`, `pkg keys`, and signature enforcement in `pkg verify`/`doctor`.
+- The language server now offers `source.organizeImports` for leading `use`
+  blocks.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

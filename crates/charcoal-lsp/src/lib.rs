@@ -223,7 +223,9 @@ impl Server {
                         "referencesProvider": true,
                         "renameProvider": true,
                         "documentFormattingProvider": true,
-                        "codeActionProvider": true,
+                        "codeActionProvider": {
+                            "codeActionKinds": ["source.fixAll", "source.organizeImports"]
+                        },
                         "semanticTokensProvider": {
                             "legend": {
                                 "tokenTypes": ["keyword", "function", "class", "property", "variable", "string", "number", "operator"],
@@ -518,16 +520,59 @@ impl Server {
         let Some(uri) = pointer_str(params, "/textDocument/uri") else {
             return json!([]);
         };
-        let Some(edit) = self.format_edit(uri) else {
-            return json!([]);
-        };
-        let mut changes = serde_json::Map::new();
-        changes.insert(uri.to_string(), json!([edit]));
-        json!([{
-            "title": "Format document",
-            "kind": "source.fixAll",
-            "edit": { "changes": changes }
-        }])
+        let mut actions = Vec::new();
+        if let Some(edit) = self.format_edit(uri) {
+            actions.push(code_action(uri, "Format document", "source.fixAll", edit));
+        }
+        if let Some(edit) = self.organize_imports_edit(uri) {
+            actions.push(code_action(
+                uri,
+                "Organize imports",
+                "source.organizeImports",
+                edit,
+            ));
+        }
+        json!(actions)
+    }
+
+    fn organize_imports_edit(&self, uri: &str) -> Option<Value> {
+        let text = self.documents.get(uri)?;
+        let lines: Vec<&str> = text.split('\n').collect();
+        let first = lines.iter().position(|line| !line.trim().is_empty())?;
+        if !lines[first].trim_start().starts_with("use ") {
+            return None;
+        }
+        let mut last = first;
+        let mut imports = Vec::new();
+        for (index, line) in lines.iter().enumerate().skip(first) {
+            let trimmed = line.trim();
+            if trimmed.starts_with("use ") {
+                imports.push(trimmed.to_string());
+                last = index;
+            } else if !trimmed.is_empty() {
+                break;
+            }
+        }
+        let mut organized = imports.clone();
+        organized.sort();
+        organized.dedup();
+        if organized == imports {
+            return None;
+        }
+        let mut end = line_bounds(text, last as u32)?.1;
+        let mut new_text = organized.join("\n");
+        if end < text.len() && text.as_bytes()[end] == b'\n' {
+            end += 1;
+            new_text.push('\n');
+        }
+        let end_position = offset_to_position(text, end);
+        Some(json!({
+            "range": {
+                "start": { "line": first as u32, "character": 0 },
+                "end": { "line": end_position.line, "character": end_position.character }
+            },
+            "newText": new_text
+        }))
     }
 
     fn rename(&self, params: &Value) -> Value {
@@ -849,6 +894,15 @@ fn pointer_str<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
     value.pointer(pointer).and_then(Value::as_str)
 }
 
+fn code_action(uri: &str, title: &str, kind: &str, edit: Value) -> Value {
+    let mut changes = serde_json::Map::new();
+    changes.insert(uri.to_string(), json!([edit]));
+    json!({
+        "title": title,
+        "kind": kind,
+        "edit": { "changes": changes }
+    })
+}
 fn position_from(params: &Value) -> Position {
     Position {
         line: params
@@ -1216,7 +1270,10 @@ mod tests {
         assert_eq!(capabilities["referencesProvider"], true);
         assert_eq!(capabilities["renameProvider"], true);
         assert_eq!(capabilities["documentFormattingProvider"], true);
-        assert_eq!(capabilities["codeActionProvider"], true);
+        assert_eq!(
+            capabilities["codeActionProvider"]["codeActionKinds"][0],
+            "source.fixAll"
+        );
         assert_eq!(
             capabilities["semanticTokensProvider"]["legend"]["tokenTypes"][0],
             "keyword"
@@ -1393,6 +1450,46 @@ mod tests {
         let response = server.handle(&json!({
             "jsonrpc": "2.0",
             "id": 18,
+            "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                "context": { "diagnostics": [] }
+            }
+        }));
+        assert_eq!(response[0]["result"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn code_actions_organize_leading_imports() {
+        let mut server = Server::new();
+        open(&mut server, "use zeta\nuse alpha\nuse zeta\nshow 1\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 19,
+            "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                "context": { "diagnostics": [] }
+            }
+        }));
+        let actions = response[0]["result"].as_array().unwrap();
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0]["kind"], "source.organizeImports");
+        assert_eq!(
+            actions[0]["edit"]["changes"]["file:///test.coal"][0]["newText"],
+            "use alpha\nuse zeta\n"
+        );
+    }
+
+    #[test]
+    fn organize_imports_is_a_noop_when_already_sorted() {
+        let mut server = Server::new();
+        open(&mut server, "use alpha\nuse zeta\nshow 1\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 20,
             "method": "textDocument/codeAction",
             "params": {
                 "textDocument": { "uri": "file:///test.coal" },
