@@ -114,6 +114,8 @@ versions.
   bundled catalog is tested for duplicate exports.
 - Added a token-level formatter round-trip test, closing the P1 lexer/parser
   round-trip item.
+- The language server now serves document formatting from the shared
+  whitespace-only formatter.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

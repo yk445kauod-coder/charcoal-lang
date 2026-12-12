@@ -21,11 +21,13 @@ synchronization.
   modules. Strings and comments are ignored.
 - **Rename** returns a `WorkspaceEdit` across the current file and imports;
   keywords and invalid identifiers are rejected.
+- **Formatting** returns a full-document edit using the same whitespace-only
+  formatter as `charcoal fmt`; already-clean documents return no edits.
 - UTF-16 positions, including Arabic and other non-ASCII text.
 
 Imports that escape the project root (`..`, absolute paths) are ignored, and
 import resolution is capped at 16 levels with cycle detection. Not implemented
-yet: formatting, semantic tokens and code actions.
+yet: semantic tokens and code actions.
 
 ## Neovim
 
@@ -70,7 +72,7 @@ With the LSP package installed, add to `LSP.sublime-settings`:
 ## Protocol notes
 
 - `initialize` advertises `textDocumentSync: 1` (full), completion,
-  definition, hover, references and rename.
+  definition, hover, references, rename and document formatting.
 - Messages are framed with `Content-Length`; the server rejects frames larger
   than 16 MiB.
 - `shutdown` then `exit` terminates the process with status `0`.

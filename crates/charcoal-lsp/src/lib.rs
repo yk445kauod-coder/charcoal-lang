@@ -221,7 +221,8 @@ impl Server {
                         "definitionProvider": true,
                         "hoverProvider": true,
                         "referencesProvider": true,
-                        "renameProvider": true
+                        "renameProvider": true,
+                        "documentFormattingProvider": true
                     },
                     "serverInfo": {
                         "name": "charcoal-lsp",
@@ -288,6 +289,10 @@ impl Server {
             }
             "textDocument/rename" => {
                 let result = self.rename(&params);
+                respond(id, result)
+            }
+            "textDocument/formatting" => {
+                let result = self.formatting(&params);
                 respond(id, result)
             }
             _ => match id {
@@ -390,6 +395,28 @@ impl Server {
             return json!([]);
         };
         Value::Array(all_references(uri, text, &word))
+    }
+
+    fn formatting(&self, params: &Value) -> Value {
+        let Some(uri) = pointer_str(params, "/textDocument/uri") else {
+            return json!([]);
+        };
+        let Some(text) = self.documents.get(uri) else {
+            return json!([]);
+        };
+        let formatted = charcoal_syntax::format_source(text);
+        if formatted == *text {
+            return json!([]);
+        }
+        let line = text.matches('\n').count() as u64;
+        let character = text.rsplit('\n').next().unwrap_or_default().chars().count() as u64;
+        json!([{
+            "range": {
+                "start": { "line": 0, "character": 0 },
+                "end": { "line": line, "character": character }
+            },
+            "newText": formatted
+        }])
     }
 
     fn rename(&self, params: &Value) -> Value {
@@ -1077,6 +1104,7 @@ mod tests {
         assert_eq!(capabilities["hoverProvider"], true);
         assert_eq!(capabilities["referencesProvider"], true);
         assert_eq!(capabilities["renameProvider"], true);
+        assert_eq!(capabilities["documentFormattingProvider"], true);
         assert_eq!(
             capabilities["completionProvider"]["triggerCharacters"][0],
             "."
@@ -1177,6 +1205,41 @@ mod tests {
             .map(|location| location["range"]["start"]["line"].as_u64().unwrap())
             .collect();
         assert_eq!(lines, vec![0, 1, 2, 2]);
+    }
+
+    #[test]
+    fn formatting_returns_a_full_document_edit() {
+        let mut server = Server::new();
+        open(&mut server, "show 1  \r\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 13,
+            "method": "textDocument/formatting",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "options": { "tabSize": 2, "insertSpaces": true }
+            }
+        }));
+        let edits = response[0]["result"].as_array().unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0]["newText"], "show 1\n");
+        assert_eq!(edits[0]["range"]["start"]["line"], 0);
+    }
+
+    #[test]
+    fn formatting_returns_no_edits_when_already_clean() {
+        let mut server = Server::new();
+        open(&mut server, "show 1\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 14,
+            "method": "textDocument/formatting",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "options": {}
+            }
+        }));
+        assert_eq!(response[0]["result"].as_array().unwrap().len(), 0);
     }
 
     #[test]

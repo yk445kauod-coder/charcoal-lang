@@ -12,20 +12,7 @@ pub struct LintIssue {
     pub message: String,
 }
 
-pub fn format_source(source: &str) -> String {
-    let normalized = source.replace("\r\n", "\n");
-    let mut output = String::with_capacity(normalized.len() + 1);
-    for (index, line) in normalized.split('\n').enumerate() {
-        if index > 0 {
-            output.push('\n');
-        }
-        output.push_str(line.trim_end());
-    }
-    if !output.is_empty() && !output.ends_with('\n') {
-        output.push('\n');
-    }
-    output
-}
+pub use charcoal_syntax::format_source;
 
 pub fn line_column(source: &str, offset: usize) -> (u32, u32) {
     let offset = offset.min(source.len());
