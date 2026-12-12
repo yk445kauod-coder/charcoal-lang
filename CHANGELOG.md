@@ -83,6 +83,8 @@ versions.
   Windows/macOS CI jobs.
 - Deterministic arithmetic property tests, manifest traversal tests and CLI
   package/plugin round-trip tests.
+- `scripts/bench.py` microbenchmark suite with a checked-in baseline and a
+  1.5x regression gate.
 
 ## 0.1.0 — M1b development snapshot
 

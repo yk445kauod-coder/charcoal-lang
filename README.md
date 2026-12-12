@@ -480,6 +480,18 @@ bash scripts/m1a-acceptance.sh
 
 This runs formatting checks, clippy, all workspace tests, the conformance suite and the hello-world example.
 
+## Benchmarks
+
+```bash
+python3 scripts/bench.py            # compare with benchmarks/baseline.json
+python3 scripts/bench.py --check    # exit 1 on a >1.5x regression
+python3 scripts/bench.py --update   # rewrite the baseline
+```
+
+The suite covers arithmetic loops, recursion, string building, list pushes,
+dictionary writes and class allocation. It builds the release CLI and reports
+the median of five runs per case.
+
 ## License
 
 MIT OR Apache-2.0.
