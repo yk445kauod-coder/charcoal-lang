@@ -35,11 +35,16 @@ dist/charcoal-studio-<version>/
   bin/charcoal-ide
   bin/charcoal-lsp
   bin/charcoal-studio
+  bin/charcoal-studio.cmd
   docs/*.md
   examples/ide-project/
 dist/charcoal-studio-<version>.tar.gz
 dist/charcoal-studio-<version>.tar.gz.sha256
 ```
+
+The local archive keeps the generic name. The release workflow renames it to
+`charcoal-studio-<version>-<target>.tar.gz` so assets from different platforms
+do not collide.
 
 `bin/charcoal-studio` is a launcher for `charcoal studio`.
 

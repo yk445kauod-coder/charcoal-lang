@@ -130,6 +130,20 @@ impl Manifest {
         if self.entry.trim().is_empty() {
             return Err(ManifestError::Invalid("entry cannot be empty".into()));
         }
+        if !is_semver(&self.version) {
+            return Err(ManifestError::Invalid(format!(
+                "version '{}' must be Semantic Versioning (for example 1.2.3)",
+                self.version
+            )));
+        }
+        if let Some(framework) = &self.framework {
+            if !is_semver(&framework.version) {
+                return Err(ManifestError::Invalid(format!(
+                    "framework version '{}' must be Semantic Versioning",
+                    framework.version
+                )));
+            }
+        }
         for name in self.dependencies.keys() {
             if !safe_name(name) {
                 return Err(ManifestError::Invalid(format!(
@@ -233,6 +247,54 @@ fn safe_name(name: &str) -> bool {
         && name
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
+}
+
+/// Accepts SemVer 2.0.0 versions: `MAJOR.MINOR.PATCH`, optional
+/// `-prerelease` and optional `+build` metadata.
+pub fn is_semver(version: &str) -> bool {
+    let (version, build) = match version.split_once('+') {
+        Some((version, build)) => (version, Some(build)),
+        None => (version, None),
+    };
+    if let Some(build) = build {
+        if build.is_empty()
+            || !build.split('.').all(|part| {
+                !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            })
+        {
+            return false;
+        }
+    }
+    let (core, prerelease) = match version.split_once('-') {
+        Some((core, prerelease)) => (core, Some(prerelease)),
+        None => (version, None),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    if parts.len() != 3
+        || parts.iter().any(|part| {
+            part.is_empty()
+                || !part.chars().all(|c| c.is_ascii_digit())
+                || (part.len() > 1 && part.starts_with('0'))
+        })
+    {
+        return false;
+    }
+    if let Some(prerelease) = prerelease {
+        if prerelease.is_empty() {
+            return false;
+        }
+        for part in prerelease.split('.') {
+            if part.is_empty()
+                || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                || (part.chars().all(|c| c.is_ascii_digit())
+                    && part.len() > 1
+                    && part.starts_with('0'))
+            {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn default_version() -> String {

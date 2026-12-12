@@ -43,8 +43,9 @@ every untrusted input boundary; package installation is deterministic.
 - [~] Arithmetic property tests and formatter AST-preservation tests are in
       place; a token-level lexer/parser round-trip still needs a pretty-printer.
 - [x] Add corrupted-bytecode smoke corpus and checksum-tamper tests.
-- [~] CLI end-to-end tests cover projects, packages and plugins; module and
-      framework matrix coverage can expand.
+- [x] CLI end-to-end tests cover projects, packages, plugins, all six
+      frameworks and module lookup through base, `packages/`, `plugins/` and
+      dotted paths.
 - [x] Add Windows and macOS CI jobs.
 - [x] Add benchmark suite and regression tracking for arithmetic, loops, calls,
       recursion, strings, collections, object creation and module loading
@@ -84,15 +85,24 @@ without reading the Rust source.
 Exit criterion: a user without Rust or Node can install a signed, reproducible
 release on Windows, Linux and macOS, and can publish/consume packages.
 
-- [ ] Build and publish CLI binaries for Windows x86_64, Linux x86_64, macOS
-      Apple Silicon and macOS Intel.
-- [ ] Build and publish Studio artifacts per platform.
-- [ ] Add release checksums and a signing policy.
-- [ ] Add installer/uninstaller scripts and smoke tests.
-- [ ] Define Semantic Versioning: `0.x` development, `1.0.0` compatibility
-      contract, `1.x` compatible changes, `2.0.0` breaking changes.
-- [ ] Define a package registry protocol, publishing flow and namespace rules.
-- [ ] Add release automation that produces artifacts from a tag.
+- [~] Build and publish CLI binaries for Windows x86_64, Linux x86_64, macOS
+      Apple Silicon and macOS Intel. The tag workflow builds all four; the
+      first published release is pending.
+- [~] Build and publish Studio artifacts per platform. The same workflow
+      uploads one Studio archive per target; first release pending.
+- [~] Add release checksums and a signing policy. SHA-256 checksums and the
+      Ed25519 policy are documented; signatures are not implemented yet.
+- [x] Add installer/uninstaller scripts and smoke tests
+      (`scripts/install.sh`, `scripts/uninstall.sh`; local archive install,
+      version check and removal verified).
+- [x] Define Semantic Versioning: `0.x` development, `1.0.0` compatibility
+      contract, `1.x` compatible changes, `2.0.0` breaking changes. Manifest
+      versions are validated as SemVer (`docs/VERSIONING.md`).
+- [~] Define a package registry protocol, publishing flow and namespace rules.
+      `docs/PACKAGE_REGISTRY.md` documents the index, checksums, namespaces and
+      signing policy; a remote downloader and Ed25519 verification remain.
+- [x] Add release automation that produces artifacts from a tag
+      (`.github/workflows/release.yml`; first tagged run pending).
 
 ## 1.0 acceptance gate
 

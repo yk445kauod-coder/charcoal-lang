@@ -145,6 +145,63 @@ fn new_project_creates_runnable_main() {
 }
 
 #[test]
+fn every_framework_scaffolds_and_runs() {
+    let frameworks = [
+        ("blank", "Hello from {project}!"),
+        ("cli", "CharCoal CLI framework"),
+        ("web", "Web framework ready"),
+        ("ai", "AI framework ready"),
+        ("robotics", "Robotics framework ready"),
+        ("game", "Game framework ready"),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    for (framework, banner) in frameworks {
+        let project = format!("app-{framework}");
+        let mut new = Command::cargo_bin("charcoal").unwrap();
+        new.current_dir(dir.path())
+            .args(["new", &project, "--framework", framework]);
+        new.assert().success();
+        let mut run = Command::cargo_bin("charcoal").unwrap();
+        run.current_dir(dir.path()).args(["run", &project]);
+        run.assert().success().stdout(predicate::str::contains(
+            banner.replace("{project}", &project),
+        ));
+    }
+}
+
+#[test]
+fn modules_resolve_from_base_packages_plugins_and_dotted_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("lib")).unwrap();
+    std::fs::create_dir_all(dir.path().join("packages")).unwrap();
+    std::fs::create_dir_all(dir.path().join("plugins")).unwrap();
+    std::fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+    std::fs::write(
+        dir.path().join("lib/util.coal"),
+        "func util_value {\n  return 3\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("packages/helpers.coal"),
+        "func helpers_value {\n  return 4\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("plugins/tools.coal"),
+        "func tools_value {\n  return 5\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "use lib.util\nuse helpers\nuse tools\nshow util_value() + helpers_value() + tools_value()\n",
+    )
+    .unwrap();
+    let mut run = Command::cargo_bin("charcoal").unwrap();
+    run.current_dir(dir.path()).arg("run");
+    run.assert().success().stdout("12\n");
+}
+
+#[test]
 fn compile_error_renders_code_frame() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("bad.coal");

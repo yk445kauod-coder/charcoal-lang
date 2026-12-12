@@ -274,3 +274,15 @@ fn remove_does_not_mutate_when_a_remaining_dependency_is_invalid() {
     assert!(manager.manifest().dependencies.contains_key("text_basic"));
     assert!(dir.path().join("packages/text_basic.coal").is_file());
 }
+
+#[test]
+fn manifest_versions_must_be_semver() {
+    assert!(charcoal_pkg::is_semver("0.1.0"));
+    assert!(charcoal_pkg::is_semver("1.2.3-alpha.1+build.5"));
+    assert!(!charcoal_pkg::is_semver("1.2"));
+    assert!(!charcoal_pkg::is_semver("01.2.3"));
+    assert!(!charcoal_pkg::is_semver("1.2.3-"));
+    assert!(!charcoal_pkg::is_semver("1.2.3+"));
+    assert!(Manifest::parse("name = \"demo\"\nversion = \"1.2.3\"\n").is_ok());
+    assert!(Manifest::parse("name = \"demo\"\nversion = \"1.2\"\n").is_err());
+}

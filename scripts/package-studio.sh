@@ -13,6 +13,11 @@ print(match.group(1) if match else '0.1.0')
 PY
 )"
 
+EXE=""
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;;
+esac
+
 if [[ "$PROFILE" == "release" ]]; then
   TARGET_DIR="target/release"
   CARGO_FLAGS=(--release)
@@ -31,13 +36,22 @@ cargo build "${CARGO_FLAGS[@]}" -p charcoal-ide -p charcoal-lsp
 OUT="dist/charcoal-studio-$VERSION"
 rm -rf "$OUT"
 mkdir -p "$OUT/bin"
-cp "$TARGET_DIR/charcoal" "$TARGET_DIR/charcoal-ide" "$TARGET_DIR/charcoal-lsp" "$OUT/bin/"
+cp "$TARGET_DIR/charcoal$EXE" "$OUT/bin/charcoal$EXE"
+cp "$TARGET_DIR/charcoal-ide$EXE" "$OUT/bin/charcoal-ide$EXE"
+cp "$TARGET_DIR/charcoal-lsp$EXE" "$OUT/bin/charcoal-lsp$EXE"
 cat > "$OUT/bin/charcoal-studio" <<'LAUNCHER'
 #!/usr/bin/env sh
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -x "$DIR/charcoal.exe" ]; then
+  exec "$DIR/charcoal.exe" studio "$@"
+fi
 exec "$DIR/charcoal" studio "$@"
 LAUNCHER
 chmod +x "$OUT/bin/charcoal-studio"
+cat > "$OUT/bin/charcoal-studio.cmd" <<'LAUNCHER'
+@echo off
+"%~dp0charcoal.exe" studio %*
+LAUNCHER
 cp README.md "$OUT/README.md"
 mkdir -p "$OUT/docs" "$OUT/examples"
 cp docs/*.md "$OUT/docs/"

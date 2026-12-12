@@ -489,6 +489,9 @@ for user errors, and `2` when the tool itself cannot continue.
 - [Language server](docs/LSP.md)
 - [Debugger](docs/DEBUGGER.md)
 - [Studio packaging](docs/STUDIO_PACKAGING.md)
+- [Releasing](docs/RELEASING.md)
+- [Versioning](docs/VERSIONING.md)
+- [Package registry protocol](docs/PACKAGE_REGISTRY.md)
 - [Formatter and linter](docs/FORMATTER.md)
 
 ## Verification

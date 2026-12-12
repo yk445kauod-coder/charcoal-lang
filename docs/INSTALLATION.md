@@ -11,6 +11,28 @@ building Studio requires Node.js; running a prebuilt Studio does not.
 - Node.js 20+ and npm, only when rebuilding Studio.
 - Git, only when installing from a repository clone.
 
+## Prebuilt release
+
+Download the installer script, inspect it, then run it. The script downloads the
+asset for this platform, verifies its SHA-256 checksum and installs into
+`~/.local` by default.
+
+```bash
+curl -fLO https://raw.githubusercontent.com/yk445kauod-coder/charcoal-v3/main/scripts/install.sh
+less install.sh
+bash install.sh --version 0.1.0
+```
+
+Use `--prefix DIR` for another location and `--archive FILE` for an offline
+archive. Uninstall with:
+
+```bash
+bash scripts/uninstall.sh --prefix "$HOME/.local"
+```
+
+Windows users can run the same scripts from Git Bash; the package includes a
+`charcoal-studio.cmd` launcher for `cmd.exe`.
+
 ## Build the CLI
 
 ```bash
@@ -66,7 +88,15 @@ The acceptance script runs formatting, clippy, workspace tests, conformance
 cases and the hello-world example. The benchmark check compares against the
 checked-in baseline.
 
-## Upgrading
+## Upgrading a prebuilt install
+
+```bash
+bash scripts/install.sh --version 0.2.0
+```
+
+The installer replaces the versioned directory and updates the launcher links.
+
+## Upgrading from source
 
 ```bash
 git pull --ff-only
