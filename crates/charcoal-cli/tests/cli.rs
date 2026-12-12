@@ -500,3 +500,36 @@ fn keygen_refuses_to_overwrite_without_force() {
         .assert()
         .success();
 }
+
+#[test]
+fn test_command_supports_json_and_filters() {
+    let dir = tempfile::tempdir().unwrap();
+    let tests = dir.path().join("tests");
+    std::fs::create_dir(&tests).unwrap();
+    std::fs::write(tests.join("alpha.coal"), "show 1\n").unwrap();
+    std::fs::write(tests.join("beta.coal"), "show 2\n").unwrap();
+
+    let mut all = Command::cargo_bin("charcoal").unwrap();
+    let output = all
+        .current_dir(dir.path())
+        .args(["test", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let summary: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("test summary is JSON");
+    assert_eq!(summary["passed"], 2);
+    assert_eq!(summary["failed"], 0);
+    assert_eq!(summary["tests"].as_array().unwrap().len(), 2);
+
+    let mut filtered = Command::cargo_bin("charcoal").unwrap();
+    let output = filtered
+        .current_dir(dir.path())
+        .args(["test", "--json", "--filter", "alpha"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let summary: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(summary["passed"], 1);
+    assert_eq!(summary["tests"][0]["name"], "tests/alpha.coal");
+}

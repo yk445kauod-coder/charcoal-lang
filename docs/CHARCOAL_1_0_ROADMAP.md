@@ -29,7 +29,7 @@ any accepted program, and the specification matches observed behavior.
 - [x] Fix parser gaps: missing `}`, invalid `set` targets, multi-line
       `()`/`[]`/`{}`, `not`/comparison precedence, comparison chaining and
       `is at` fall-through.
-- [~] Define and test equality/comparison for lists and dicts (structural,
+- [x] Define and test equality/comparison for lists and dicts (structural,
       cycle-safe); mixed-type `sort` is rejected. Classes/instances remain
       identity values and are not orderable.
 - [x] Add GC stress tests for dict/class/instance/Future cycles.

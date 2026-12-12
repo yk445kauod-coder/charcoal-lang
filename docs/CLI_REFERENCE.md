@@ -163,15 +163,18 @@ charcoal new hello
 charcoal new api --framework web
 ```
 
-## `charcoal test [PATH]`
+## `charcoal test [PATH] [--filter TEXT] [--json]`
 
 Runs every `.coal` file under `tests/` as an independent program. Symlinked
 test files are skipped. Each file is reported as `ok` or `FAILED`; the command
-returns `1` if any test fails.
+returns `1` if any test fails. `--filter` keeps paths containing `TEXT`.
+`--json` suppresses program output and prints
+`{"passed":N,"failed":N,"tests":[{"name":"tests/a.coal","status":"ok"}]}`.
 
 ```bash
 charcoal test
-charcoal test my-project
+charcoal test my-project --filter math
+charcoal test --json
 ```
 
 ## `charcoal repl [--plain]` / `charcoal tui`

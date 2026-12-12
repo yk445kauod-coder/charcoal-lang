@@ -89,7 +89,15 @@ enum Command {
         no_open: bool,
     },
     /// Run every `.coal` file under `tests/`.
-    Test { path: Option<PathBuf> },
+    Test {
+        path: Option<PathBuf>,
+        /// Only run tests whose path contains this text.
+        #[arg(long)]
+        filter: Option<String>,
+        /// Print a machine-readable summary.
+        #[arg(long)]
+        json: bool,
+    },
     /// Run a program under the breakpoint debugger.
     Debug {
         file: Option<PathBuf>,
@@ -221,7 +229,7 @@ pub fn run_cli() -> i32 {
             port,
             no_open,
         } => launch_studio(project, port, no_open),
-        Command::Test { path } => run_tests(path),
+        Command::Test { path, filter, json } => run_tests(path, filter.as_deref(), json),
         Command::Debug {
             file,
             breakpoints,
@@ -794,7 +802,7 @@ fn new_project(name: &str, framework_name: &str) -> i32 {
     0
 }
 
-fn run_tests(path: Option<PathBuf>) -> i32 {
+fn run_tests(path: Option<PathBuf>, filter: Option<&str>, json: bool) -> i32 {
     let root = match path {
         Some(path) if path.is_dir() => path,
         Some(path) => path
@@ -808,7 +816,11 @@ fn run_tests(path: Option<PathBuf>) -> i32 {
     };
     let tests_dir = root.join("tests");
     if !tests_dir.is_dir() {
-        println!("no tests found in {}", tests_dir.display());
+        if json {
+            println!("{{\"passed\":0,\"failed\":0,\"tests\":[]}}");
+        } else {
+            println!("no tests found in {}", tests_dir.display());
+        }
         return 0;
     }
     let mut files = Vec::new();
@@ -818,18 +830,35 @@ fn run_tests(path: Option<PathBuf>) -> i32 {
     }
     files.sort();
     if files.is_empty() {
-        println!("no tests found in {}", tests_dir.display());
+        if json {
+            println!("{{\"passed\":0,\"failed\":0,\"tests\":[]}}");
+        } else {
+            println!("no tests found in {}", tests_dir.display());
+        }
         return 0;
     }
 
     let mut passed = 0;
     let mut failed = 0;
+    let mut results = Vec::new();
     for file in &files {
-        let relative = file.strip_prefix(&root).unwrap_or(file).display();
+        let relative = file
+            .strip_prefix(&root)
+            .unwrap_or(file)
+            .display()
+            .to_string();
+        if let Some(filter) = filter {
+            if !relative.contains(filter) {
+                continue;
+            }
+        }
         let source = match read_source(file) {
             Ok(source) => source,
             Err(_) => {
-                println!("test {relative} ... FAILED");
+                if !json {
+                    println!("test {relative} ... FAILED");
+                }
+                results.push((relative, false));
                 failed += 1;
                 continue;
             }
@@ -843,41 +872,67 @@ fn run_tests(path: Option<PathBuf>) -> i32 {
         });
         match run {
             Ok(Ok(result)) => {
-                if !result.output.is_empty() {
+                if !json && !result.output.is_empty() {
                     print!("{}", result.output);
                 }
-                println!("test {relative} ... ok");
+                if !json {
+                    println!("test {relative} ... ok");
+                }
+                results.push((relative, true));
                 passed += 1;
             }
             Ok(Err((RunFailureOrProjectError::Run(failure), root))) => {
-                print!("{}", failure.output);
-                println!("test {relative} ... FAILED");
-                diagnostics::print_located(&failure.diagnostics, &root);
+                if !json {
+                    print!("{}", failure.output);
+                    println!("test {relative} ... FAILED");
+                    diagnostics::print_located(&failure.diagnostics, &root);
+                }
+                results.push((relative, false));
                 failed += 1;
             }
             Ok(Err((RunFailureOrProjectError::Project(error), _))) => {
-                println!("test {relative} ... FAILED");
-                eprintln!("charcoal: {error}");
+                if !json {
+                    println!("test {relative} ... FAILED");
+                    eprintln!("charcoal: {error}");
+                }
+                results.push((relative, false));
                 failed += 1;
             }
             Err(_) => match run_source_capture(&source, &name) {
                 Ok(result) => {
-                    if !result.output.is_empty() {
+                    if !json && !result.output.is_empty() {
                         print!("{}", result.output);
                     }
-                    println!("test {relative} ... ok");
+                    if !json {
+                        println!("test {relative} ... ok");
+                    }
+                    results.push((relative, true));
                     passed += 1;
                 }
                 Err(failure) => {
-                    print!("{}", failure.output);
-                    println!("test {relative} ... FAILED");
-                    diagnostics::print(&failure.diagnostics, Some(&source), &name);
+                    if !json {
+                        print!("{}", failure.output);
+                        println!("test {relative} ... FAILED");
+                        diagnostics::print(&failure.diagnostics, Some(&source), &name);
+                    }
+                    results.push((relative, false));
                     failed += 1;
                 }
             },
         }
     }
-    println!("\n{passed} passed; {failed} failed");
+    if json {
+        let tests: Vec<_> = results
+            .into_iter()
+            .map(|(name, ok)| serde_json::json!({ "name": name, "status": if ok { "ok" } else { "failed" } }))
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({ "passed": passed, "failed": failed, "tests": tests })
+        );
+    } else {
+        println!("\n{passed} passed; {failed} failed");
+    }
     i32::from(failed > 0)
 }
 
