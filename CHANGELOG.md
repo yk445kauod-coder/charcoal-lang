@@ -102,6 +102,8 @@ versions.
   final newline; `charcoal lint [--json]` reports compiler and style issues.
 - `charcoal debug` breakpoint debugger with line stepping, backtrace and
   global/local/stack inspection; the VM exposes a debug hook and snapshots.
+- Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
+  a deterministic archive and a SHA-256 checksum.
 
 ## 0.1.0 — M1b development snapshot
 

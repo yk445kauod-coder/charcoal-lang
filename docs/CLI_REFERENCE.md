@@ -161,6 +161,8 @@ charcoal studio
 charcoal studio --project . --port 12002 --no-open
 ```
 
+See [STUDIO_PACKAGING.md](STUDIO_PACKAGING.md) for reproducible artifacts.
+
 ## `charcoal pkg <command>`
 
 Manages packages from the bundled catalog. Commands operate on the current

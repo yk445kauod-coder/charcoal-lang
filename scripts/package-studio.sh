@@ -21,13 +21,17 @@ else
   CARGO_FLAGS=()
 fi
 
+if [[ "${SKIP_NPM_INSTALL:-0}" != "1" ]]; then
+  npm --prefix ide ci --no-audit --no-fund
+fi
 npm --prefix ide run build
-cargo build "${CARGO_FLAGS[@]}" -p charcoal-cli --bin charcoal -p charcoal-ide
+cargo build "${CARGO_FLAGS[@]}" -p charcoal-cli --bin charcoal
+cargo build "${CARGO_FLAGS[@]}" -p charcoal-ide -p charcoal-lsp
 
 OUT="dist/charcoal-studio-$VERSION"
 rm -rf "$OUT"
 mkdir -p "$OUT/bin"
-cp "$TARGET_DIR/charcoal" "$TARGET_DIR/charcoal-ide" "$OUT/bin/"
+cp "$TARGET_DIR/charcoal" "$TARGET_DIR/charcoal-ide" "$TARGET_DIR/charcoal-lsp" "$OUT/bin/"
 cat > "$OUT/bin/charcoal-studio" <<'LAUNCHER'
 #!/usr/bin/env sh
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -35,8 +39,26 @@ exec "$DIR/charcoal" studio "$@"
 LAUNCHER
 chmod +x "$OUT/bin/charcoal-studio"
 cp README.md "$OUT/README.md"
-mkdir -p "$OUT/examples"
+mkdir -p "$OUT/docs" "$OUT/examples"
+cp docs/*.md "$OUT/docs/"
 cp -R examples/ide-project "$OUT/examples/" 2>/dev/null || true
-tar -C dist -czf "dist/charcoal-studio-$VERSION.tar.gz" "charcoal-studio-$VERSION"
+
+ARCHIVE="dist/charcoal-studio-$VERSION.tar.gz"
+if tar --version 2>/dev/null | grep -q 'GNU tar'; then
+  tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner \
+    -C dist -cf - "charcoal-studio-$VERSION" | gzip -n > "$ARCHIVE"
+else
+  tar -C dist -cf - "charcoal-studio-$VERSION" | gzip -n > "$ARCHIVE"
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd dist && sha256sum "charcoal-studio-$VERSION.tar.gz" > "charcoal-studio-$VERSION.tar.gz.sha256")
+elif command -v shasum >/dev/null 2>&1; then
+  (cd dist && shasum -a 256 "charcoal-studio-$VERSION.tar.gz" > "charcoal-studio-$VERSION.tar.gz.sha256")
+fi
+
 echo "Packaged $OUT"
-echo "Archive: dist/charcoal-studio-$VERSION.tar.gz"
+echo "Archive: $ARCHIVE"
+if [[ -f "$ARCHIVE.sha256" ]]; then
+  echo "Checksum: $ARCHIVE.sha256"
+fi

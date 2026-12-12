@@ -74,7 +74,8 @@ without reading the Rust source.
       (`editors/`).
 - [x] Add formatter and linter contracts and tests (`charcoal fmt`,
       `charcoal lint`; AST-aware layout remains).
-- [ ] Make Studio packaging reproducible and documented.
+- [x] Make Studio packaging reproducible and documented
+      (`scripts/package-studio.sh`, `docs/STUDIO_PACKAGING.md`).
 - [x] Add a stable version command and upgrade instructions
       (`charcoal version [--json]`).
 
