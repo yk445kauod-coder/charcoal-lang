@@ -1,0 +1,136 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "CharCoal",
+  "scopeName": "source.charcoal",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.charcoal",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.charcoal",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.charcoal",
+              "match": "\\\\[nrt\"\\\\]"
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.charcoal",
+          "match": "\\b[0-9]+\\.[0-9]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.charcoal",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(func|function|method|fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.function.charcoal" },
+            "2": { "name": "entity.name.function.charcoal" }
+          }
+        },
+        {
+          "match": "\\b(class)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.class.charcoal" },
+            "2": { "name": "entity.name.type.class.charcoal" }
+          }
+        },
+        {
+          "match": "\\b(inherit)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.modifier.inherit.charcoal" },
+            "2": { "name": "entity.other.inherited-class.charcoal" }
+          }
+        },
+        {
+          "match": "\\b(property)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.property.charcoal" },
+            "2": { "name": "entity.name.function.charcoal" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.charcoal",
+          "match": "\\b(if|elif|else|otherwise|then|repeat|while|loop|for|in|return|ret|break|continue|try|catch|throw|raise|use|input|async|await|test|pass|lambda)\\b"
+        },
+        {
+          "name": "keyword.other.assignment.charcoal",
+          "match": "\\b(set|let)\\b"
+        },
+        {
+          "name": "keyword.other.natural.charcoal",
+          "match": "\\b(is|greater|more|less|than|at|least|most|equal|equals|each|times|time|to|from|be)\\b"
+        },
+        {
+          "name": "keyword.operator.word.charcoal",
+          "match": "\\b(and|or|not)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.charcoal",
+          "match": "\\b(true|false|null)\\b"
+        },
+        {
+          "name": "variable.language.charcoal",
+          "match": "\\b(me)\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.charcoal",
+          "match": "==|!=|<=|>=|&&|\\|\\||//|\\*\\*|[+\\-*/%<>=!]"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.charcoal",
+          "match": "[.,:;]"
+        },
+        {
+          "name": "punctuation.section.charcoal",
+          "match": "[{}\\[\\]()]"
+        }
+      ]
+    }
+  }
+}

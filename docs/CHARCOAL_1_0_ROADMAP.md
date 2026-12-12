@@ -66,7 +66,8 @@ without reading the Rust source.
       `CONTRIBUTING.md` and `CHANGELOG.md`.
 - [ ] Add a debugger (DAP or a simple breakpoint/inspection protocol).
 - [ ] Add an LSP server with diagnostics, completion and go-to-definition.
-- [ ] Add syntax highlighting files for VS Code, Neovim and Sublime.
+- [x] Add syntax highlighting files for VS Code, Neovim and Sublime
+      (`editors/`).
 - [ ] Add formatter and linter contracts and tests.
 - [ ] Make Studio packaging reproducible and documented.
 - [x] Add a stable version command and upgrade instructions
