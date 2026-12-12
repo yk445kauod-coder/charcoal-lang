@@ -6,7 +6,7 @@ mod files;
 mod packages;
 
 use std::fs;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -70,7 +70,11 @@ async fn main() {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(12001);
-    let address = SocketAddr::from(([0, 0, 0, 0], port));
+    let host = std::env::var("CHARCOAL_IDE_HOST")
+        .ok()
+        .and_then(|value| value.parse::<IpAddr>().ok())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let address = SocketAddr::new(host, port);
     let listener = tokio::net::TcpListener::bind(address)
         .await
         .expect("bind IDE server");

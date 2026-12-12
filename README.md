@@ -472,6 +472,20 @@ for user errors, and `2` when the tool itself cannot continue.
 | `charcoal-cli` | `charcoal` and `charcoalc` binaries |
 | `charcoal-conformance` | Conformance-case loader and runner |
 
+## Documentation
+
+- [Installation](docs/INSTALLATION.md)
+- [Getting started](docs/GETTING_STARTED.md)
+- [Language reference](docs/LANGUAGE_REFERENCE.md) and
+  [language specification](docs/LANGUAGE_SPECIFICATION.md)
+- [Standard library](docs/STANDARD_LIBRARY.md)
+- [CLI reference](docs/CLI_REFERENCE.md)
+- [Modules and packages](docs/MODULES_AND_PACKAGES.md)
+- [Runtime architecture](docs/RUNTIME_ARCHITECTURE.md)
+- [Bytecode format](docs/BYTECODE_FORMAT.md)
+- [Security](docs/SECURITY.md)
+- [Contributing](docs/CONTRIBUTING.md)
+
 ## Verification
 
 ```bash

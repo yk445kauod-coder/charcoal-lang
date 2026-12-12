@@ -85,6 +85,10 @@ versions.
   package/plugin round-trip tests.
 - `scripts/bench.py` microbenchmark suite with a checked-in baseline and a
   1.5x regression gate.
+- Installation, getting-started, language, stdlib, CLI, packaging, runtime,
+  bytecode, security and contribution guides under `docs/`.
+- Studio binds to `127.0.0.1` by default; `CHARCOAL_IDE_HOST` opts into another
+  interface.
 
 ## 0.1.0 — M1b development snapshot
 

@@ -1,0 +1,143 @@
+# Standard library
+
+CharCoal installs its core natives into every VM. Package functions are
+ordinary CharCoal modules loaded with `use`; the bundled catalog is available
+through `charcoal pkg list`, `charcoal pkg search` and `charcoal pkg info`.
+
+All collection and text natives enforce a 1,000,000-item collection limit and a
+64 MiB text limit. Violations raise `CHC301` instead of exhausting memory.
+
+## Core values
+
+| Function | Description |
+| --- | --- |
+| `len(value)` | Length of a string, list or dictionary |
+| `str(value)` | Text form of any value |
+| `int(value)` | Convert a number or numeric string to an integer |
+| `float(value)` | Convert a number or numeric string to a float |
+| `bool(value)` | Convert to a boolean |
+| `type(value)` | Runtime type name |
+| `print(value)` | Write a value without a trailing newline |
+| `assert(condition)` | Raise `CHC306` when the condition is false |
+| `assert_eq(left, right)` | Raise `CHC306` when the values differ |
+
+`show value` is the statement form of printing with a newline.
+
+## Numbers and math
+
+| Function | Description |
+| --- | --- |
+| `abs`, `sign` | Absolute value and sign |
+| `min`, `max` | Two-argument minimum and maximum |
+| `range(start, end)` | Integer range list |
+| `range_step(start, end, step)` | Range with a step |
+| `sqrt`, `cbrt` | Square and cube roots |
+| `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` | Trigonometry |
+| `log`, `log10`, `exp` | Logarithms and exponential |
+| `floor`, `ceil`, `round` | Rounding |
+| `pi`, `e` | Constants |
+| `hypot`, `deg`, `rad` | Distance and angle conversion |
+| `clamp_num`, `lerp` | Clamp and linear interpolation |
+| `random`, `random_int` | Floating and integer randomness |
+| `gcd`, `lcm` | Integer arithmetic; `i64::MIN` is rejected |
+| `is_prime`, `factorial`, `fib` | Number helpers |
+
+## Bit operations
+
+| Function | Description |
+| --- | --- |
+| `bit_and`, `bit_or`, `bit_xor`, `bit_not` | Integer bit operations |
+| `shift_left`, `shift_right` | Shifts with counts restricted to `0..=63` |
+
+## Text
+
+| Function | Description |
+| --- | --- |
+| `upper`, `lower` | Change case |
+| `trim` | Remove surrounding whitespace |
+| `capitalize`, `title` | Word capitalization |
+| `camel`, `snake`, `kebab`, `slug` | Identifier and URL styles |
+| `starts_with`, `ends_with` | Prefix and suffix tests |
+| `repeat_text(text, count)` | Repeat text; bounded result |
+| `ord`, `chr` | Code point conversion |
+| `char_at`, `char_code_at`, `code_point_count` | Character access |
+| `is_digit`, `is_alpha`, `is_space` | Character-class tests |
+| `strip_prefix`, `strip_suffix` | Remove a prefix or suffix |
+| `pad_left`, `pad_right` | Pad to a width with an optional fill |
+| `count_text`, `reverse_text` | Count or reverse |
+| `lines`, `words` | Split into lists |
+| `format(template, values)` | Replace `{}` placeholders from a list |
+| `matches(text, pattern)` | Regex test |
+| `find(text, pattern)` | First regex match |
+| `replace(text, pattern, replacement)` | Regex replacement |
+
+## Lists
+
+| Function | Description |
+| --- | --- |
+| `push(list, value)` | Return a list with the value appended |
+| `pop(list)` | Return a list without its last item |
+| `first`, `last` | First or last item, or `null` |
+| `concat(left, right)` | Concatenate two lists |
+| `slice(list, start, end)` | Sub-list |
+| `reverse(list)` | Reversed copy |
+| `sort`, `sort_desc` | Sorted copy |
+| `contains(list, value)` | Membership test |
+| `index_of(list, value)` | Index or `-1` |
+| `join(list, separator)` | Join text items |
+| `split(text, separator)` | Split text into a list |
+| `chars(text)` | List of characters |
+| `unique`, `set_union`, `set_intersect`, `set_diff` | Set-style helpers |
+| `zip`, `enumerate` | Pair or index items |
+| `flatten` | Flatten one level |
+| `take`, `drop` | Prefix and suffix slices |
+| `chunk(list, size)` | Split into fixed-size chunks |
+| `sum_list`, `min_list`, `max_list` | Numeric aggregates |
+| `repeat_list(value, count)` | Repeat a value into a list |
+
+## Dictionaries
+
+| Function | Description |
+| --- | --- |
+| `keys`, `values` | Key and value lists |
+| `has_key(dict, key)` | Membership test |
+| `get(dict, key, fallback)` | Lookup with a fallback |
+
+Dictionary index assignment (`dict[key] = value`) mutates the dictionary.
+
+## Encoding and serialization
+
+| Function | Description |
+| --- | --- |
+| `hex_encode`, `hex_decode` | Hexadecimal |
+| `base64_encode`, `base64_decode` | Base64 |
+| `url_encode`, `url_decode` | URL escaping |
+| `html_escape`, `html_unescape` | HTML entities |
+| `json_escape`, `json_unescape` | JSON string escaping |
+| `json_parse`, `json_stringify` | JSON values |
+
+## Time
+
+| Function | Description |
+| --- | --- |
+| `now_ms` | Milliseconds since the Unix epoch |
+| `now_s` | Seconds since the Unix epoch |
+
+## Packages
+
+The catalog contains 106 packages. Inspect them with:
+
+```bash
+charcoal pkg list
+charcoal pkg search text
+charcoal pkg info text_basic
+```
+
+After `charcoal pkg install NAME`, import the package by name:
+
+```coal
+use text_basic
+```
+
+See [MODULES_AND_PACKAGES.md](MODULES_AND_PACKAGES.md) for version rules,
+lockfiles and import resolution.

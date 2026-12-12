@@ -60,7 +60,7 @@ every untrusted input boundary; package installation is deterministic.
 Exit criterion: a new user can install, run, debug and document CharCoal
 without reading the Rust source.
 
-- [ ] Ship `INSTALLATION.md`, `GETTING_STARTED.md`, `LANGUAGE_REFERENCE.md`,
+- [x] Ship `INSTALLATION.md`, `GETTING_STARTED.md`, `LANGUAGE_REFERENCE.md`,
       `STANDARD_LIBRARY.md`, `CLI_REFERENCE.md`, `MODULES_AND_PACKAGES.md`,
       `RUNTIME_ARCHITECTURE.md`, `BYTECODE_FORMAT.md`, `SECURITY.md`,
       `CONTRIBUTING.md` and `CHANGELOG.md`.

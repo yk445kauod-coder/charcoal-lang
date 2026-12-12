@@ -1,0 +1,158 @@
+# Language reference
+
+This is a practical summary. [LANGUAGE_SPECIFICATION.md](LANGUAGE_SPECIFICATION.md)
+is the normative description, including edge cases and known limitations.
+
+## Source and comments
+
+- UTF-8 source; English keywords are case-sensitive.
+- `#` starts a line comment.
+- Indentation or braces may delimit blocks; do not mix tabs and spaces in one
+  indent prefix.
+
+## Values
+
+| Kind | Notes |
+| --- | --- |
+| `null` | Absence of a value |
+| boolean | `true`, `false` |
+| integer | Checked signed 64-bit; overflow is `CHC301` |
+| float | IEEE-754 binary64 |
+| string | Immutable UTF-8; indexing counts scalar values |
+| list | Ordered and mutable |
+| dictionary | Insertion-ordered and mutable |
+| function, class, instance, bound method | First-class values |
+| future | Eager async result |
+
+`false`, `null`, `0`, `0.0`, `""`, `[]` and `{}` are false; everything else is
+true.
+
+## Operators
+
+From lowest to highest precedence:
+
+1. `or`, `||`
+2. `and`, `&&`
+3. `not`, `!`
+4. `==`, `!=`, `<`, `<=`, `>`, `>=` and natural-language comparisons
+5. `+`, `-`
+6. `*`, `/`, `//`, `%`
+7. unary `-`
+8. `**` (right-associative)
+9. calls, indexing and member access
+
+- `/` always returns a float; `//` is floor division.
+- Comparison chains evaluate each operand once and short-circuit.
+- `not a == b` means `not (a == b)`.
+- Lists and dictionaries compare structurally with a cycle guard. Classes,
+  instances, functions and bound methods compare by identity.
+
+## Statements
+
+```coal
+set name to "value"
+name = "value"
+show name
+input name
+
+if condition {
+  show "yes"
+} else {
+  show "no"
+}
+
+while condition {
+  break
+}
+
+repeat 3 times {
+  continue
+}
+
+for i from 1 to 3 {
+  show i
+}
+
+for each item in items {
+  show item
+}
+```
+
+Natural-language aliases such as `is`, `is not`, `is greater than`,
+`at most`, `then` and `otherwise` are accepted. `elif` is an alias for
+`else if`.
+
+## Functions
+
+```coal
+func add a b {
+  return a + b
+}
+```
+
+- Parameters are positional; calls check arity.
+- Functions are first-class.
+- There are no closures; nested declarations are rejected.
+- Declarations must be at the top level.
+
+## Classes
+
+```coal
+class Animal:
+  func init name:
+    me.name = name
+
+  func speak:
+    return "..."
+
+class Dog inherit Animal:
+  func speak:
+    return "woof"
+```
+
+`me` is the receiver. `init` runs when the class is called. A class inherits
+from at most one base. Classes, instances and methods are first-class values.
+
+## Exceptions
+
+```coal
+try {
+  risky()
+} catch error {
+  show error
+}
+
+throw "problem"
+raise "problem"
+```
+
+`throw` and `raise` are synonyms. `try` catches a thrown value. Uncaught
+errors produce a bilingual diagnostic with a source location and call stack.
+
+## Async
+
+```coal
+async func load:
+  return 42
+
+set value to await load()
+```
+
+Async functions return an eager future: the body runs immediately and `await`
+unwraps the result. `await` is legal at the top level and inside async
+functions, not inside synchronous functions.
+
+## Modules
+
+`use name` at the top of a file expands another module before compilation.
+Dots map to directories (`use text.case` loads `text/case.coal`). See
+[MODULES_AND_PACKAGES.md](MODULES_AND_PACKAGES.md).
+
+## Limits
+
+- Integer overflow and division by zero raise `CHC301`.
+- Collections are capped at 1,000,000 items.
+- Text values are capped at 64 MiB.
+- The VM has heap-object and string budgets.
+- `input` reads real stdin in CLI file runs and standalone builds; REPL and
+  Studio capture input instead.

@@ -1,0 +1,166 @@
+# CharCoal CLI reference
+
+`charcoal` runs, checks and builds CharCoal programs and projects. Run
+`charcoal --help` or `charcoal <command> --help` for the exact option list.
+
+## Global behavior
+
+- With no command, `charcoal` opens the terminal UI (same as `charcoal repl`).
+- `charcoal run`, `check`, `build` and `test` accept a file, a project
+  directory, or nothing.
+- With no path, the CLI searches upward for `charcoal.toml`; without one it
+  uses `main.coal` in the current directory.
+- User errors exit with `1`. A missing launcher or another tool failure exits
+  with `2`.
+
+## `charcoal run [FILE] [--json]`
+
+Runs a `.coal` source file or a compiled `.coalc` module.
+
+- A file inside a project resolves `use` imports against that project.
+- A standalone `.coal` file runs without a project.
+- A directory uses its manifest entry.
+- `--json` prints diagnostics as JSON.
+
+```bash
+charcoal run
+charcoal run main.coal
+charcoal run my-project
+charcoal run build/app.coalc
+```
+
+## `charcoal check [FILE] [--json]`
+
+Lexes, parses, resolves and verifies without executing. Returns `1` when any
+diagnostic is produced.
+
+```bash
+charcoal check main.coal
+charcoal check . --json
+```
+
+`check` accepts `.coal` sources only.
+
+## `charcoal build [SOURCE] [-o OUTPUT] [--emit exe|bytecode]`
+
+Compiles a source file into either:
+
+- `exe` (default): a standalone launcher with the bytecode appended. The
+  launcher is the `charcoal` binary next to the running executable.
+- `bytecode`: a portable `.coalc` module.
+
+Defaults are `SOURCE` without its extension for executables and
+`SOURCE.coalc` for bytecode. The build refuses to overwrite the source file.
+`--emit bytecode` is the documented spelling; `--bytecode` remains as a hidden
+compatibility flag.
+
+```bash
+charcoal build main.coal
+charcoal build main.coal -o build/app
+charcoal build main.coal --emit bytecode
+```
+
+## `charcoal new NAME [--framework NAME]`
+
+Creates a project directory containing `charcoal.toml`, `main.coal` and, for
+non-blank frameworks, package dependencies and starter code. The directory
+must not already exist.
+
+Frameworks: `blank`, `cli`, `web`, `ai`, `robotics`, `game`.
+
+```bash
+charcoal new hello
+charcoal new api --framework web
+```
+
+## `charcoal test [PATH]`
+
+Runs every `.coal` file under `tests/` as an independent program. Symlinked
+test files are skipped. Each file is reported as `ok` or `FAILED`; the command
+returns `1` if any test fails.
+
+```bash
+charcoal test
+charcoal test my-project
+```
+
+## `charcoal repl [--plain]` / `charcoal tui`
+
+Opens the full-screen terminal UI. `--plain` selects the line-oriented REPL,
+which is useful in pipes and CI.
+
+```bash
+charcoal repl
+charcoal repl --plain
+```
+
+## `charcoal studio [--project DIR] [--port PORT] [--no-open]`
+
+Launches the standalone Studio server and opens a browser. The default port is
+`12001`. `CHARCOAL_IDE_BIN` can point at a specific `charcoal-ide` binary.
+
+```bash
+charcoal studio
+charcoal studio --project . --port 12002 --no-open
+```
+
+## `charcoal pkg <command>`
+
+Manages packages from the bundled catalog. Commands operate on the current
+project's `charcoal.toml`, `packages/` and `charcoal.lock`.
+
+| Command | Purpose |
+| --- | --- |
+| `list` | List catalog packages and mark installed ones |
+| `search QUERY` | Search name, category and description |
+| `info NAME` | Show metadata and exported functions |
+| `install NAME` | Install the catalog version and update the lockfile |
+| `remove NAME` | Remove a dependency and its package file |
+| `update` | Recompute `charcoal.lock` from the manifest |
+| `verify` | Re-hash installed files and compare them with the lockfile |
+
+`install`, `update` and `verify` require an exact catalog version. A manifest
+version that is not in the catalog is rejected. Package paths and the
+`packages/` directory must stay inside the project root.
+
+```bash
+charcoal pkg search text
+charcoal pkg install text_basic
+charcoal pkg verify
+```
+
+## `charcoal plugin <command>`
+
+Manages project plugins. Bundled plugins are `format`, `lint` and `trace`.
+
+| Command | Purpose |
+| --- | --- |
+| `list` | Show bundled and configured plugins |
+| `add NAME` | Copy a bundled plugin and enable its hooks |
+| `remove NAME` | Remove a plugin from the manifest and project |
+| `run HOOK` | Run `on_start`, `on_run` or `on_build` for enabled plugins |
+
+```bash
+charcoal plugin add lint
+charcoal plugin run on_build
+```
+
+## `charcoal framework <command>`
+
+Inspects the built-in application frameworks. `list` prints all frameworks;
+`info NAME` prints its dependencies and starter files. Scaffolding happens
+through `charcoal new --framework`.
+
+```bash
+charcoal framework list
+charcoal framework info web
+```
+
+## Environment
+
+| Variable | Effect |
+| --- | --- |
+| `CHARCOAL_IDE_BIN` | Path to the `charcoal-ide` binary used by `charcoal studio` |
+| `CHARCOAL_IDE_PORT` | Port used when launching `charcoal-ide` directly |
+| `CHARCOAL_IDE_HOST` | Bind address for `charcoal-ide`; defaults to `127.0.0.1` |
+| `CHARCOAL_IDE_PROJECT` | Project root used when launching `charcoal-ide` directly |
