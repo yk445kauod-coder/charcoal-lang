@@ -74,10 +74,11 @@
   formatting, semantic tokens (UTF-16 lengths), style warnings CHC900–CHC903,
   `source.fixAll` formatting, `source.organizeImports` for leading `use` blocks
   and a style quick fix. Semantic quick fixes remain future work.
-- `charcoal dap` speaks Debug Adapter Protocol: launch, entry-file
-  breakpoints, continue/line stepping, stack traces, scopes and variables.
-  It reuses the VM debug hook; imported-file breakpoints and evaluate are not
-  implemented.
+- `charcoal dap` speaks Debug Adapter Protocol: launch, per-file breakpoints
+  (including imports), continue/line stepping, stack traces, scopes, variables
+  and global `evaluate`. It reuses the VM debug hook. `last_line` must track
+  file+line, not just line, or identical line numbers in different modules
+  suppress a breakpoint.
 - Studio: Rust API `:12001`, Vite `:12000`, `server.allowedHosts: true`.
   `crates/charcoal-ide/build.rs` embeds `ide/dist`; run `npm --prefix ide run build`
   before `cargo build -p charcoal-ide`. Never commit `ide/dist` or `dist/`.
