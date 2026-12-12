@@ -67,9 +67,9 @@ without reading the Rust source.
 - [x] Add a debugger (DAP or a simple breakpoint/inspection protocol).
       `charcoal debug` provides breakpoints, line stepping, backtrace and
       global/local/stack inspection; DAP remains future work.
-- [~] Add an LSP server with diagnostics, completion and go-to-definition.
-      `charcoal lsp` covers diagnostics, completion and same-document
-      definitions; cross-file definitions and hover remain.
+- [x] Add an LSP server with diagnostics, completion and go-to-definition.
+      `charcoal lsp` resolves imports for definitions; hover, rename and
+      references remain future work.
 - [x] Add syntax highlighting files for VS Code, Neovim and Sublime
       (`editors/`).
 - [x] Add formatter and linter contracts and tests (`charcoal fmt`,

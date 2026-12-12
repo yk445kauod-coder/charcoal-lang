@@ -9,3 +9,6 @@ license.workspace = true
 charcoal-runtime = { path = "../charcoal-runtime", version = "0.1.0" }
 charcoal-syntax = { path = "../charcoal-syntax", version = "0.1.0" }
 serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

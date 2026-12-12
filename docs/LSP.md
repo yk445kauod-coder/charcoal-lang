@@ -12,11 +12,14 @@ synchronization.
 - **Completion** for keywords, core built-ins and identifiers already present
   in the document. The current word prefix filters the list.
 - **Go to definition** for functions, classes, properties, `set`/`let`
-  bindings and simple `name = value` assignments in the same document.
+  bindings and simple `name = value` assignments. Definitions in imported
+  modules are resolved through leading `use` statements, including nested
+  imports and `packages/`/`plugins/` lookups.
 - UTF-16 positions, including Arabic and other non-ASCII text.
 
-Not implemented yet: cross-file definitions, hover, rename, references,
-formatting, semantic tokens and code actions.
+Imports that escape the project root (`..`, absolute paths) are ignored, and
+import resolution is capped at 16 levels with cycle detection. Not implemented
+yet: hover, rename, references, formatting, semantic tokens and code actions.
 
 ## Neovim
 

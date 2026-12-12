@@ -329,6 +329,7 @@ dependencies = [
  "charcoal-runtime",
  "charcoal-syntax",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

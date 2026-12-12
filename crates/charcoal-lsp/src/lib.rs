@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fs;
 use std::io::{self, BufRead, Write};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -318,10 +320,16 @@ impl Server {
         let Some(word) = word_at(text, position) else {
             return Value::Null;
         };
-        match find_definition(text, &word) {
-            Some((start, end)) => json!({
+        if let Some((start, end)) = find_definition(text, &word) {
+            return json!({
                 "uri": uri,
                 "range": range_for_span(text, start, end)
+            });
+        }
+        match imported_definition(uri, text, &word) {
+            Some((path, start, end, source)) => json!({
+                "uri": path_to_uri(&path),
+                "range": range_for_span(&source, start, end)
             }),
             None => Value::Null,
         }
@@ -622,6 +630,149 @@ fn take_identifier(text: &str) -> &str {
     &text[..end]
 }
 
+fn uri_to_path(uri: &str) -> Option<PathBuf> {
+    let rest = uri.strip_prefix("file://")?;
+    let mut bytes = Vec::with_capacity(rest.len());
+    let mut chars = rest.bytes();
+    while let Some(byte) = chars.next() {
+        if byte == b'%' {
+            let high = chars.next()?;
+            let low = chars.next()?;
+            let text = [high, low];
+            let text = std::str::from_utf8(&text).ok()?;
+            bytes.push(u8::from_str_radix(text, 16).ok()?);
+        } else {
+            bytes.push(byte);
+        }
+    }
+    String::from_utf8(bytes).ok().map(PathBuf::from)
+}
+
+fn path_to_uri(path: &Path) -> String {
+    let mut uri = String::from("file://");
+    for byte in path.to_string_lossy().bytes() {
+        let keep = byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b':' | b'-' | b'_' | b'.');
+        if keep {
+            uri.push(byte as char);
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    uri
+}
+
+fn project_root(start: &Path) -> Option<PathBuf> {
+    let mut current = start;
+    loop {
+        if current.join("charcoal.toml").is_file() {
+            return Some(current.to_path_buf());
+        }
+        current = current.parent()?;
+    }
+}
+
+fn resolve_import(name: &str, base: &Path, root: &Path) -> Option<PathBuf> {
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|character| character.is_alphanumeric() || "._/-".contains(character))
+    {
+        return None;
+    }
+    let relative = name.replace('.', "/");
+    let relative_path = Path::new(&relative);
+    if relative_path.is_absolute()
+        || relative_path
+            .components()
+            .any(|component| matches!(component, Component::ParentDir | Component::RootDir))
+    {
+        return None;
+    }
+    let candidates = [
+        base.join(format!("{relative}.coal")),
+        root.join("packages").join(format!("{relative}.coal")),
+        root.join("packages").join(&relative).join("main.coal"),
+        root.join("plugins").join(format!("{relative}.coal")),
+        root.join("plugins").join(&relative).join("main.coal"),
+        root.join(format!("{relative}.coal")),
+        root.join(&relative).join("main.coal"),
+    ];
+    let root = fs::canonicalize(root).ok()?;
+    candidates.into_iter().find(|path| {
+        fs::canonicalize(path)
+            .map(|path| path.starts_with(&root))
+            .unwrap_or(false)
+    })
+}
+
+fn imports_of(text: &str) -> Vec<&str> {
+    let mut imports = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some(name) = trimmed.strip_prefix("use ") else {
+            break;
+        };
+        let name = name.trim().trim_end_matches(';').trim();
+        if !name.is_empty() {
+            imports.push(name);
+        }
+    }
+    imports
+}
+
+fn imported_definition(
+    uri: &str,
+    text: &str,
+    word: &str,
+) -> Option<(PathBuf, usize, usize, String)> {
+    let path = uri_to_path(uri)?;
+    let base = path.parent()?.to_path_buf();
+    let root = project_root(&base).unwrap_or_else(|| base.clone());
+    let mut visited = HashSet::new();
+    visited.insert(fs::canonicalize(&path).unwrap_or(path.clone()));
+    find_in_imports(text, &base, &root, word, &mut visited, 0)
+}
+
+fn find_in_imports(
+    text: &str,
+    base: &Path,
+    root: &Path,
+    word: &str,
+    visited: &mut HashSet<PathBuf>,
+    depth: usize,
+) -> Option<(PathBuf, usize, usize, String)> {
+    if depth > 16 {
+        return None;
+    }
+    for import in imports_of(text) {
+        let Some(path) = resolve_import(import, base, root) else {
+            continue;
+        };
+        let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        if !visited.insert(canonical) {
+            continue;
+        }
+        let source = fs::read_to_string(&path).ok()?;
+        if let Some((start, end)) = find_definition(&source, word) {
+            return Some((path, start, end, source));
+        }
+        if let Some(found) = find_in_imports(
+            &source,
+            path.parent().unwrap_or(base),
+            root,
+            word,
+            visited,
+            depth + 1,
+        ) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 fn line_start(text: &str, line: usize) -> usize {
     text.match_indices('\n')
         .take(line)
@@ -635,11 +786,15 @@ mod tests {
     use super::*;
 
     fn open(server: &mut Server, text: &str) -> Vec<Value> {
+        open_at(server, "file:///test.coal", text)
+    }
+
+    fn open_at(server: &mut Server, uri: &str, text: &str) -> Vec<Value> {
         server.handle(&json!({
             "jsonrpc": "2.0",
             "method": "textDocument/didOpen",
             "params": {
-                "textDocument": { "uri": "file:///test.coal", "text": text }
+                "textDocument": { "uri": uri, "text": text }
             }
         }))
     }
@@ -745,6 +900,66 @@ mod tests {
         }));
         assert_eq!(response[0]["result"]["range"]["start"]["line"], 0);
         assert_eq!(response[0]["result"]["range"]["start"]["character"], 4);
+    }
+
+    #[test]
+    fn definition_resolves_an_imported_module() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+        std::fs::write(
+            dir.path().join("lib.coal"),
+            "func greet name {\n  return name\n}\n",
+        )
+        .unwrap();
+        let main = dir.path().join("main.coal");
+        std::fs::write(&main, "use lib\ngreet(\"Ali\")\n").unwrap();
+        let uri = path_to_uri(&main);
+        let mut server = Server::new();
+        open_at(&mut server, &uri, "use lib\ngreet(\"Ali\")\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": { "uri": uri },
+                "position": { "line": 1, "character": 1 }
+            }
+        }));
+        let result = &response[0]["result"];
+        assert!(result["uri"].as_str().unwrap().ends_with("lib.coal"));
+        assert_eq!(result["range"]["start"]["line"], 0);
+        assert_eq!(result["range"]["start"]["character"], 5);
+    }
+
+    #[test]
+    fn definition_ignores_escaping_imports() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("charcoal.toml"), "name = \"demo\"\n").unwrap();
+        let outside = dir.path().parent().unwrap().join("outside-lsp.coal");
+        std::fs::write(&outside, "func secret {\n  return 1\n}\n").unwrap();
+        let main = dir.path().join("main.coal");
+        let text = "use ../outside-lsp\nsecret()\n";
+        std::fs::write(&main, text).unwrap();
+        let uri = path_to_uri(&main);
+        let mut server = Server::new();
+        open_at(&mut server, &uri, text);
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "textDocument/definition",
+            "params": {
+                "textDocument": { "uri": uri },
+                "position": { "line": 1, "character": 1 }
+            }
+        }));
+        assert_eq!(response[0]["result"], Value::Null);
+        let _ = std::fs::remove_file(outside);
+    }
+
+    #[test]
+    fn uri_round_trips_spaces() {
+        let path = PathBuf::from("/tmp/char coal/main.coal");
+        assert_eq!(uri_to_path(&path_to_uri(&path)).unwrap(), path);
     }
 
     #[test]
