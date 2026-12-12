@@ -1,0 +1,6 @@
+async func add a b:
+  return a + b
+
+f = add(2, 3)
+show await f
+show await add(4, 5)

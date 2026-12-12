@@ -6,7 +6,7 @@ use crate::error::RuntimeError;
 use crate::frame::Frame;
 use crate::heap::Heap;
 use crate::value::{
-    BoundMethodValue, ClassValue, FunctionValue, InstanceValue, ObjId, Object, Value,
+    BoundMethodValue, ClassValue, FunctionValue, FutureValue, InstanceValue, ObjId, Object, Value,
 };
 
 pub trait Host {
@@ -79,6 +79,7 @@ impl Vm {
             if let Some(global) = vm.module.globals.iter().position(|item| item == &name) {
                 let value = Value::Obj(vm.heap.alloc(Object::Function(FunctionValue {
                     proto: index as u32,
+                    is_async: false,
                 })));
                 vm.globals[global] = Some(value);
             }
@@ -117,6 +118,7 @@ impl Vm {
                 Object::Class(_) => "class",
                 Object::Instance(_) => "instance",
                 Object::BoundMethod(_) => "function",
+                Object::Future(_) => "future",
             },
         }
     }
@@ -167,6 +169,7 @@ impl Vm {
             base: 0,
             locals: vec![Value::Null; locals],
             constructor: false,
+            is_async: false,
         });
         loop {
             if self.fuel == 0 {
@@ -330,10 +333,23 @@ impl Vm {
                     self.frames.last_mut().expect("frame").ip = target as usize;
                 }
             }
-            Op::MakeFunction(index) => {
-                let value =
-                    Value::Obj(self.alloc(Object::Function(FunctionValue { proto: index })));
+            Op::MakeFunction(index) | Op::MakeAsyncFunction(index) => {
+                let value = Value::Obj(self.alloc(Object::Function(FunctionValue {
+                    proto: index,
+                    is_async: matches!(op, Op::MakeAsyncFunction(_)),
+                })));
                 self.stack.push(value);
+            }
+            Op::Await => {
+                let value = self.pop()?;
+                let resolved = match value {
+                    Value::Obj(id) => match self.heap.get(id) {
+                        Object::Future(future) => future.value,
+                        _ => value,
+                    },
+                    _ => value,
+                };
+                self.stack.push(resolved);
             }
             Op::MakeClass(name, count) => {
                 let class_name = self.prop_name(function, name)?;
@@ -399,6 +415,11 @@ impl Vm {
                     frame.locals.first().copied().unwrap_or(Value::Null)
                 } else {
                     value
+                };
+                let result = if frame.is_async && !frame.constructor {
+                    Value::Obj(self.alloc(Object::Future(FutureValue { value: result })))
+                } else {
+                    result
                 };
                 if self.frames.is_empty() {
                     return Ok(Flow::Return(result));
@@ -509,7 +530,9 @@ impl Vm {
     fn invoke(&mut self, callee: Value, args: Vec<Value>) -> Result<(), RuntimeError> {
         match callee {
             Value::Obj(id) => match self.heap.get(id).clone() {
-                Object::Function(function) => self.call_proto(function.proto, None, args, false),
+                Object::Function(function) => {
+                    self.call_proto(function.proto, None, args, false, function.is_async)
+                }
                 Object::Str(name) => self.invoke_native(&name, args),
                 Object::Class(_) => self.construct(id, args),
                 Object::BoundMethod(bound) => self.invoke_bound(bound, args),
@@ -533,6 +556,7 @@ impl Vm {
         receiver: Option<Value>,
         args: Vec<Value>,
         constructor: bool,
+        is_async: bool,
     ) -> Result<(), RuntimeError> {
         if self.frames.len() >= 1000 {
             return Err(self.error(
@@ -569,6 +593,7 @@ impl Vm {
             base,
             locals,
             constructor,
+            is_async,
         });
         Ok(())
     }
@@ -593,7 +618,13 @@ impl Vm {
             let Object::Function(function) = self.heap.get(method_id).clone() else {
                 return Err(self.type_error("init is not callable"));
             };
-            self.call_proto(function.proto, Some(Value::Obj(instance)), args, true)
+            self.call_proto(
+                function.proto,
+                Some(Value::Obj(instance)),
+                args,
+                true,
+                false,
+            )
         } else {
             self.stack.push(Value::Obj(instance));
             Ok(())
@@ -616,6 +647,7 @@ impl Vm {
             Some(Value::Obj(bound.receiver)),
             args,
             false,
+            function.is_async,
         )
     }
 
@@ -1096,7 +1128,10 @@ impl Vm {
                 Object::List(items) => !items.is_empty(),
                 Object::Dict(entries) => !entries.is_empty(),
                 Object::Function(_) => true,
-                Object::Class(_) | Object::Instance(_) | Object::BoundMethod(_) => true,
+                Object::Class(_)
+                | Object::Instance(_)
+                | Object::BoundMethod(_)
+                | Object::Future(_) => true,
             },
         }
     }
@@ -1139,6 +1174,7 @@ impl Vm {
                     format!("<{} instance>", self.class_name(instance.class))
                 }
                 Object::BoundMethod(_) => "<bound method>".into(),
+                Object::Future(_) => "<future>".into(),
             },
         }
     }

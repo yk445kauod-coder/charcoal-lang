@@ -6,4 +6,5 @@ pub(crate) struct Frame {
     pub base: usize,
     pub locals: Vec<Value>,
     pub constructor: bool,
+    pub is_async: bool,
 }

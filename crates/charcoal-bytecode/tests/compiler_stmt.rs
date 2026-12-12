@@ -34,6 +34,22 @@ fn compiles_function_and_call() {
 }
 
 #[test]
+fn compiles_async_functions_and_await() {
+    let src = "async func add a b:\n  return a + b\nf = add(1, 2)\nshow await f\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let module = compile(&out.program, "t").unwrap();
+    assert!(verify(&module).is_ok());
+    let main = &module.functions[module.main].code;
+    assert!(main.iter().any(|op| matches!(op, Op::MakeAsyncFunction(_))));
+    assert!(main.contains(&Op::Await));
+    let bytes = charcoal_bytecode::serialize(&module);
+    let back = charcoal_bytecode::deserialize(&bytes).unwrap();
+    assert!(verify(&back).is_ok());
+    assert!(back.functions[back.main].code.contains(&Op::Await));
+}
+
+#[test]
 fn verifier_accepts_compiled_programs() {
     let out = parse(lex("x = 1\nshow x + 2\n", 0).tokens, 0);
     let module = compile(&out.program, "t").unwrap();

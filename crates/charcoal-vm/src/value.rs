@@ -19,11 +19,18 @@ pub enum Object {
     Class(ClassValue),
     Instance(InstanceValue),
     BoundMethod(BoundMethodValue),
+    Future(FutureValue),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FunctionValue {
     pub proto: u32,
+    pub is_async: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FutureValue {
+    pub value: Value,
 }
 
 #[derive(Clone, Debug, PartialEq)]

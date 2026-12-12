@@ -617,6 +617,13 @@ impl Parser {
 
     fn parse_unary(&mut self) -> Expr {
         let start = self.peek().span.start;
+        if self.eat_kw(Keyword::Await) {
+            let value = self.parse_unary();
+            return Expr::Await {
+                value: Box::new(value),
+                span: self.span_from(start),
+            };
+        }
         if self.eat_op(Op::Minus) {
             let operand = self.parse_unary();
             return Expr::Unary {
@@ -727,6 +734,7 @@ impl Parser {
                 | TokenKind::Keyword(Keyword::True)
                 | TokenKind::Keyword(Keyword::False)
                 | TokenKind::Keyword(Keyword::Null)
+                | TokenKind::Keyword(Keyword::Await)
                 | TokenKind::Op(Op::LParen)
                 | TokenKind::Op(Op::LBracket)
         )

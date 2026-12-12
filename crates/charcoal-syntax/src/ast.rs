@@ -100,6 +100,10 @@ pub enum Expr {
         operand: Box<Expr>,
         span: Span,
     },
+    Await {
+        value: Box<Expr>,
+        span: Span,
+    },
     Binary {
         op: BinaryOp,
         left: Box<Expr>,

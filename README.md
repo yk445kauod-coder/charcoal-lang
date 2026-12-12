@@ -4,11 +4,12 @@
 
 ## Status
 
-The **M1a native core**, **M1b classes**, **M2 modules**, and **CharCoal Studio** are complete:
+The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and **CharCoal Studio** are complete:
 
 - UTF-8 lexer, parser, resolver, bytecode compiler and verifier
 - GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
 - Classes, instances, `me`, `init` and single inheritance
+- `async func` and `await` with eager futures (the body runs immediately; `await` unwraps the result)
 - `try`/`catch` exception handling with `throw`/`raise`
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
 - Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`, `assert`, `assert_eq`
@@ -18,7 +19,7 @@ The **M1a native core**, **M1b classes**, **M2 modules**, and **CharCoal Studio*
 - Project-local modules with `use mathx`; installed packages are copied to `packages/<name>.coal`
 - Code-frame diagnostics with line/column, Arabic text, hints and runtime stack traces
 - CharCoal Studio: Monaco editor, file tree, run/check, problems, packages, AI assistant
-- 30 conformance cases, bilingual diagnostics and fuzz targets
+- 31 conformance cases, bilingual diagnostics and fuzz targets
 
 ## Quick start
 
@@ -84,6 +85,10 @@ the command to create one. **Plugins** shows `format`, `lint` and `trace`; `a` a
 Commands start with `:`: `:help`, `:clear`, `:project`, `:packages`, `:frameworks`,
 `:plugins`, `:load <file>` and `:quit`. If stdin/stdout is not a terminal, CharCoal automatically falls back to the plain
 REPL.
+
+A static, interactive preview of the four tabs with real terminal captures is in
+`preview/index.html`; the PNG captures are `preview/repl.png`, `preview/packages.png`,
+`preview/frameworks.png` and `preview/plugins.png`.
 
 
 
@@ -302,6 +307,19 @@ p.greet()
 
 Classes support single inheritance with `inherit`; a subclass method overrides the
 base method of the same name.
+
+Async functions return a future. M1 uses eager futures: the body runs when called and
+`await` unwraps the stored result. This is the stable syntax surface; the cooperative
+scheduler will make the same code yield instead of blocking.
+
+```text
+async func add a b:
+  return a + b
+
+f = add(2, 3)
+show await f          # 5
+show await add(4, 5)  # 9
+```
 
 Blocks can use indentation or braces, and the two styles can be mixed:
 

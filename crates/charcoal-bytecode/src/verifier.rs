@@ -121,11 +121,16 @@ fn verify_function(module: &Module, function: &FunctionProto) -> Result<(), Vec<
                 }
                 stack -= 1;
             }
-            Op::MakeFunction(index) => {
+            Op::MakeFunction(index) | Op::MakeAsyncFunction(index) => {
                 if index as usize >= module.functions.len() {
                     return fail("function index out of range");
                 }
                 stack += 1;
+            }
+            Op::Await => {
+                if stack == 0 {
+                    return fail("stack underflow");
+                }
             }
             Op::MakeClass(name, count) => {
                 if name as usize >= function.constants.len() {

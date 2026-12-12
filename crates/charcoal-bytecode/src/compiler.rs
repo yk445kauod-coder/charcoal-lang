@@ -294,10 +294,19 @@ impl<'a> Compiler<'a> {
                     ctx.emit(Op::SetLocal(local));
                 }
             }
-            Stmt::Func { name, span, .. } => {
+            Stmt::Func {
+                name,
+                is_async,
+                span,
+                ..
+            } => {
                 if top {
                     if let Some(index) = self.function_indices.get(name).copied() {
-                        ctx.emit(Op::MakeFunction(index as u32));
+                        if *is_async {
+                            ctx.emit(Op::MakeAsyncFunction(index as u32));
+                        } else {
+                            ctx.emit(Op::MakeFunction(index as u32));
+                        }
                         let global = self.ensure_global(name);
                         ctx.emit(Op::SetGlobal(global));
                     }
@@ -332,7 +341,12 @@ impl<'a> Compiler<'a> {
                 }
                 let mut method_count = 0u16;
                 for statement in &body.statements {
-                    let Stmt::Func { name: method, .. } = statement else {
+                    let Stmt::Func {
+                        name: method,
+                        is_async,
+                        ..
+                    } = statement
+                    else {
                         self.diagnostics.push(Diagnostic::error(
                             "CHC204",
                             "class bodies may only contain methods",
@@ -350,7 +364,11 @@ impl<'a> Compiler<'a> {
                     };
                     let method_name = ctx.constant(Constant::Str(method.clone()));
                     ctx.emit(Op::Const(method_name));
-                    ctx.emit(Op::MakeFunction(index as u32));
+                    if *is_async {
+                        ctx.emit(Op::MakeAsyncFunction(index as u32));
+                    } else {
+                        ctx.emit(Op::MakeFunction(index as u32));
+                    }
                     method_count += 1;
                 }
                 let class_name = ctx.constant(Constant::Str(name.clone()));
@@ -648,6 +666,10 @@ impl<'a> Compiler<'a> {
                     self.expr(value, ctx);
                 }
                 ctx.emit(Op::MakeDict(entries.len() as u16));
+            }
+            Expr::Await { value, .. } => {
+                self.expr(value, ctx);
+                ctx.emit(Op::Await);
             }
             Expr::Unary { op, operand, .. } => {
                 self.expr(operand, ctx);
