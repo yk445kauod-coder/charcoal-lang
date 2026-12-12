@@ -70,7 +70,8 @@ without reading the Rust source.
       definitions; cross-file definitions and hover remain.
 - [x] Add syntax highlighting files for VS Code, Neovim and Sublime
       (`editors/`).
-- [ ] Add formatter and linter contracts and tests.
+- [x] Add formatter and linter contracts and tests (`charcoal fmt`,
+      `charcoal lint`; AST-aware layout remains).
 - [ ] Make Studio packaging reproducible and documented.
 - [x] Add a stable version command and upgrade instructions
       (`charcoal version [--json]`).

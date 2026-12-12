@@ -98,6 +98,8 @@ versions.
 - Studio rejects cross-origin API requests by default and reports bind/serve
   failures instead of panicking; `CHARCOAL_IDE_CORS=1` restores permissive
   CORS for local frontend development.
+- `charcoal fmt [--check]` normalizes line endings, trailing whitespace and the
+  final newline; `charcoal lint [--json]` reports compiler and style issues.
 
 ## 0.1.0 — M1b development snapshot
 

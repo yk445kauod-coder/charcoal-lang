@@ -3,6 +3,7 @@
 pub mod build;
 pub mod bundle;
 pub mod diagnostics;
+pub mod format;
 pub mod repl;
 pub mod tui;
 
@@ -87,6 +88,18 @@ enum Command {
     },
     /// Run every `.coal` file under `tests/`.
     Test { path: Option<PathBuf> },
+    /// Format source files without changing program meaning.
+    Fmt {
+        path: Option<PathBuf>,
+        #[arg(long)]
+        check: bool,
+    },
+    /// Report style issues without modifying files.
+    Lint {
+        path: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Run the language server on stdin/stdout.
     Lsp,
     /// Print the CLI and bytecode format versions.
@@ -175,6 +188,8 @@ pub fn run_cli() -> i32 {
             no_open,
         } => launch_studio(project, port, no_open),
         Command::Test { path } => run_tests(path),
+        Command::Fmt { path, check } => format_command(path, check),
+        Command::Lint { path, json } => lint_command(path, json),
         Command::Lsp => charcoal_lsp::run_stdio(),
         Command::Version { json } => print_version(json),
         Command::Repl { plain } => {
@@ -800,6 +815,146 @@ fn run_tests(path: Option<PathBuf>) -> i32 {
     }
     println!("\n{passed} passed; {failed} failed");
     i32::from(failed > 0)
+}
+
+fn source_files(path: Option<PathBuf>) -> Result<Vec<PathBuf>, i32> {
+    let target = match path {
+        Some(path) => path,
+        None => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+    };
+    if target.is_file() {
+        return Ok(vec![target]);
+    }
+    if !target.is_dir() {
+        eprintln!("charcoal: cannot find {}", target.display());
+        return Err(1);
+    }
+    let mut files = Vec::new();
+    if let Err(error) = collect_source_files(&target, &mut files) {
+        eprintln!("charcoal: {}: {error}", target.display());
+        return Err(1);
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn collect_source_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        if file_type.is_dir() {
+            let name = entry.file_name();
+            if matches!(
+                name.to_str(),
+                Some("packages" | "plugins" | "target" | ".git" | "node_modules")
+            ) {
+                continue;
+            }
+            collect_source_files(&path, files)?;
+        } else if path.extension().and_then(|extension| extension.to_str()) == Some("coal") {
+            files.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn format_command(path: Option<PathBuf>, check: bool) -> i32 {
+    let files = match source_files(path) {
+        Ok(files) => files,
+        Err(code) => return code,
+    };
+    if files.is_empty() {
+        println!("no .coal files found");
+        return 0;
+    }
+    let mut changed = 0;
+    for file in files {
+        let source = match read_source(&file) {
+            Ok(source) => source,
+            Err(code) => return code,
+        };
+        let formatted = format::format_source(&source);
+        if formatted == source {
+            continue;
+        }
+        changed += 1;
+        if check {
+            println!("would format {}", file.display());
+        } else if let Err(error) = fs::write(&file, formatted) {
+            eprintln!("charcoal: {}: {error}", file.display());
+            return 1;
+        } else {
+            println!("formatted {}", file.display());
+        }
+    }
+    if check && changed > 0 {
+        eprintln!("{changed} file(s) need formatting");
+        return 1;
+    }
+    0
+}
+
+fn lint_command(path: Option<PathBuf>, json: bool) -> i32 {
+    let files = match source_files(path) {
+        Ok(files) => files,
+        Err(code) => return code,
+    };
+    let mut reported = Vec::new();
+    let mut count = 0;
+    for file in files {
+        let source = match read_source(&file) {
+            Ok(source) => source,
+            Err(code) => return code,
+        };
+        let name = file.display().to_string();
+        let checked = check_source(&source, &name);
+        for diagnostic in checked.diagnostics {
+            let (line, column) = format::line_column(&source, diagnostic.span.start as usize);
+            reported.push(serde_json::json!({
+                "file": name,
+                "line": line,
+                "column": column,
+                "code": diagnostic.code,
+                "message": diagnostic.message_en
+            }));
+            count += 1;
+        }
+        for issue in format::lint_source(&source) {
+            reported.push(serde_json::json!({
+                "file": name,
+                "line": issue.line,
+                "column": issue.column,
+                "code": issue.code,
+                "message": issue.message
+            }));
+            count += 1;
+        }
+    }
+    if json {
+        match serde_json::to_string(&reported) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                return 1;
+            }
+        }
+    } else {
+        for issue in &reported {
+            println!(
+                "{}:{}:{}: {} {}",
+                issue["file"].as_str().unwrap_or_default(),
+                issue["line"].as_u64().unwrap_or_default(),
+                issue["column"].as_u64().unwrap_or_default(),
+                issue["code"].as_str().unwrap_or_default(),
+                issue["message"].as_str().unwrap_or_default()
+            );
+        }
+    }
+    i32::from(count > 0)
 }
 
 fn collect_coal_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {

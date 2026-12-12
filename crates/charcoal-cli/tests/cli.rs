@@ -9,6 +9,44 @@ fn run_hello_prints_and_exits_zero() {
 }
 
 #[test]
+fn fmt_check_then_write_normalizes_whitespace() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.coal");
+    std::fs::write(&file, "show 1  \r\n").unwrap();
+    let mut check = Command::cargo_bin("charcoal").unwrap();
+    check.args(["fmt", "--check", file.to_str().unwrap()]);
+    check
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("would format"));
+    let mut format = Command::cargo_bin("charcoal").unwrap();
+    format.args(["fmt", file.to_str().unwrap()]);
+    format.assert().success();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "show 1\n");
+    let mut clean = Command::cargo_bin("charcoal").unwrap();
+    clean.args(["fmt", "--check", file.to_str().unwrap()]);
+    clean.assert().success();
+}
+
+#[test]
+fn lint_reports_style_issues_as_text_and_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.coal");
+    std::fs::write(&file, "show 1  ").unwrap();
+    let mut text = Command::cargo_bin("charcoal").unwrap();
+    text.args(["lint", file.to_str().unwrap()]);
+    text.assert()
+        .code(1)
+        .stdout(predicate::str::contains("CHC901"))
+        .stdout(predicate::str::contains("CHC902"));
+    let mut json = Command::cargo_bin("charcoal").unwrap();
+    json.args(["lint", "--json", file.to_str().unwrap()]);
+    json.assert()
+        .code(1)
+        .stdout(predicate::str::contains("\"code\":\"CHC901\""));
+}
+
+#[test]
 fn lsp_initializes_over_stdio() {
     let initialize = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
     let exit = r#"{"jsonrpc":"2.0","method":"exit"}"#;

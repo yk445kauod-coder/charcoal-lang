@@ -60,6 +60,27 @@ charcoal build main.coal -o build/app
 charcoal build main.coal --emit bytecode
 ```
 
+## `charcoal fmt [PATH] [--check]`
+
+Formats `.coal` files by normalizing line endings, trailing whitespace and the
+final newline. `--check` writes nothing and exits `1` if any file would change.
+See [FORMATTER.md](FORMATTER.md) for the exact rules and skipped directories.
+
+```bash
+charcoal fmt main.coal
+charcoal fmt --check .
+```
+
+## `charcoal lint [PATH] [--json]`
+
+Runs the compiler front end and style checks. Reports `file:line:column: code
+message` or a JSON array. Exits `1` when issues are found.
+
+```bash
+charcoal lint .
+charcoal lint --json main.coal
+```
+
 ## `charcoal lsp`
 
 Runs the language server on stdin/stdout. See [LSP.md](LSP.md) for editor
