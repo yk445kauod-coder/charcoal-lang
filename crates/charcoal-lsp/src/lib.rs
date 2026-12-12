@@ -222,7 +222,14 @@ impl Server {
                         "hoverProvider": true,
                         "referencesProvider": true,
                         "renameProvider": true,
-                        "documentFormattingProvider": true
+                        "documentFormattingProvider": true,
+                        "semanticTokensProvider": {
+                            "legend": {
+                                "tokenTypes": ["keyword", "function", "class", "property", "variable", "string", "number", "operator"],
+                                "tokenModifiers": []
+                            },
+                            "full": true
+                        }
                     },
                     "serverInfo": {
                         "name": "charcoal-lsp",
@@ -293,6 +300,10 @@ impl Server {
             }
             "textDocument/formatting" => {
                 let result = self.formatting(&params);
+                respond(id, result)
+            }
+            "textDocument/semanticTokens/full" => {
+                let result = self.semantic_tokens(&params);
                 respond(id, result)
             }
             _ => match id {
@@ -395,6 +406,81 @@ impl Server {
             return json!([]);
         };
         Value::Array(all_references(uri, text, &word))
+    }
+
+    fn semantic_tokens(&self, params: &Value) -> Value {
+        let Some(uri) = pointer_str(params, "/textDocument/uri") else {
+            return json!({ "data": [] });
+        };
+        let Some(text) = self.documents.get(uri) else {
+            return json!({ "data": [] });
+        };
+        let lexed = charcoal_syntax::lex(text, 0);
+        let mut data = Vec::new();
+        let mut previous_line = 0u32;
+        let mut previous_character = 0u32;
+        let mut pending = None;
+        for token in lexed.tokens {
+            let token_type = match token.kind {
+                charcoal_syntax::token::TokenKind::Keyword(keyword) => {
+                    use charcoal_syntax::token::Keyword;
+                    pending = match keyword {
+                        Keyword::Func => Some(1),
+                        Keyword::Class => Some(2),
+                        Keyword::Property => Some(3),
+                        Keyword::Set
+                        | Keyword::Let
+                        | Keyword::For
+                        | Keyword::Input
+                        | Keyword::Catch => Some(4),
+                        _ => None,
+                    };
+                    Some(0)
+                }
+                charcoal_syntax::token::TokenKind::Ident(name) => {
+                    let token_type = pending.take().unwrap_or_else(|| {
+                        if BUILTINS.contains(&name.as_str()) {
+                            1
+                        } else {
+                            4
+                        }
+                    });
+                    Some(token_type)
+                }
+                charcoal_syntax::token::TokenKind::Str(_) => Some(5),
+                charcoal_syntax::token::TokenKind::Int(_)
+                | charcoal_syntax::token::TokenKind::Float(_) => Some(6),
+                charcoal_syntax::token::TokenKind::Op(_) => Some(7),
+                _ => {
+                    pending = None;
+                    None
+                }
+            };
+            let Some(token_type) = token_type else {
+                continue;
+            };
+            let start = offset_to_position(text, token.span.start as usize);
+            let end = offset_to_position(text, token.span.end as usize);
+            if end.line != start.line {
+                continue;
+            }
+            let delta_line = start.line - previous_line;
+            let delta_start = if delta_line == 0 {
+                start.character - previous_character
+            } else {
+                start.character
+            };
+            data.extend([
+                delta_line as u64,
+                delta_start as u64,
+                (end.character - start.character) as u64,
+                token_type,
+                0,
+            ]);
+            previous_line = start.line;
+            previous_character = start.character;
+        }
+        json!({ "data": data })
     }
 
     fn formatting(&self, params: &Value) -> Value {
@@ -1106,6 +1192,10 @@ mod tests {
         assert_eq!(capabilities["renameProvider"], true);
         assert_eq!(capabilities["documentFormattingProvider"], true);
         assert_eq!(
+            capabilities["semanticTokensProvider"]["legend"]["tokenTypes"][0],
+            "keyword"
+        );
+        assert_eq!(
             capabilities["completionProvider"]["triggerCharacters"][0],
             "."
         );
@@ -1205,6 +1295,46 @@ mod tests {
             .map(|location| location["range"]["start"]["line"].as_u64().unwrap())
             .collect();
         assert_eq!(lines, vec![0, 1, 2, 2]);
+    }
+
+    #[test]
+    fn semantic_tokens_classify_keywords_names_and_literals() {
+        let mut server = Server::new();
+        open(&mut server, "func greet name {\n  show \"hi\" 1\n}\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 15,
+            "method": "textDocument/semanticTokens/full",
+            "params": { "textDocument": { "uri": "file:///test.coal" } }
+        }));
+        let data = response[0]["result"]["data"].as_array().unwrap();
+        assert_eq!(data.len() % 5, 0);
+        assert_eq!(data[0], 0);
+        assert_eq!(data[1], 0);
+        assert_eq!(data[2], 4);
+        assert_eq!(data[3], 0);
+        assert_eq!(data[5], 0);
+        assert_eq!(data[6], 5);
+        assert_eq!(data[7], 5);
+        assert_eq!(data[8], 1);
+        assert_eq!(data[13], 4);
+    }
+
+    #[test]
+    fn semantic_token_lengths_use_utf16_units() {
+        let mut server = Server::new();
+        open(&mut server, "show \"😀\"\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 16,
+            "method": "textDocument/semanticTokens/full",
+            "params": { "textDocument": { "uri": "file:///test.coal" } }
+        }));
+        let data = response[0]["result"]["data"].as_array().unwrap();
+        assert_eq!(data[2], 4);
+        assert_eq!(data[3], 0);
+        assert_eq!(data[7], 4);
+        assert_eq!(data[8], 5);
     }
 
     #[test]

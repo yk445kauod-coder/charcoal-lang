@@ -23,11 +23,14 @@ synchronization.
   keywords and invalid identifiers are rejected.
 - **Formatting** returns a full-document edit using the same whitespace-only
   formatter as `charcoal fmt`; already-clean documents return no edits.
+- **Semantic tokens** classify keywords, declared function/class/property names,
+  variables, builtins, strings, numbers and operators. Lengths use UTF-16 code
+  units, as required by LSP.
 - UTF-16 positions, including Arabic and other non-ASCII text.
 
 Imports that escape the project root (`..`, absolute paths) are ignored, and
 import resolution is capped at 16 levels with cycle detection. Not implemented
-yet: semantic tokens and code actions.
+yet: code actions.
 
 ## Neovim
 
@@ -72,7 +75,8 @@ With the LSP package installed, add to `LSP.sublime-settings`:
 ## Protocol notes
 
 - `initialize` advertises `textDocumentSync: 1` (full), completion,
-  definition, hover, references, rename and document formatting.
+  definition, hover, references, rename, document formatting and semantic
+  tokens.
 - Messages are framed with `Content-Length`; the server rejects frames larger
   than 16 MiB.
 - `shutdown` then `exit` terminates the process with status `0`.
