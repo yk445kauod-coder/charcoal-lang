@@ -19,6 +19,16 @@ THRESHOLD = 1.5
 REPEATS = 5
 WARMUPS = 1
 
+MODULE_BENCHMARK = """
+use lib
+
+set total to 0
+for i from 1 to 5000 {
+  set total to total + square(i)
+}
+assert_eq(total, 41679167500)
+"""
+
 BENCHMARKS = {
     "arithmetic": """
 set total to 0
@@ -120,6 +130,16 @@ def main() -> int:
             path.write_text(source)
             results[name] = round(measure(path), 6)
             print(f"{name:14} {results[name]:.3f}s")
+
+        module_dir = temp / "modules"
+        module_dir.mkdir()
+        (module_dir / "charcoal.toml").write_text('name = "bench"\nentry = "main.coal"\n')
+        (module_dir / "lib.coal").write_text(
+            "func square n {\n  return n * n\n}\n"
+        )
+        (module_dir / "main.coal").write_text(MODULE_BENCHMARK)
+        results["modules"] = round(measure(module_dir / "main.coal"), 6)
+        print(f"{'modules':14} {results['modules']:.3f}s")
 
     if args.update:
         BASELINE.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")

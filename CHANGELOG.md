@@ -84,7 +84,7 @@ versions.
 - Deterministic arithmetic property tests, manifest traversal tests and CLI
   package/plugin round-trip tests.
 - `scripts/bench.py` microbenchmark suite with a checked-in baseline and a
-  1.5x regression gate.
+  1.5x regression gate, including a module-loading case.
 - Installation, getting-started, language, stdlib, CLI, packaging, runtime,
   bytecode, security and contribution guides under `docs/`.
 - Studio binds to `127.0.0.1` by default; `CHARCOAL_IDE_HOST` opts into another
