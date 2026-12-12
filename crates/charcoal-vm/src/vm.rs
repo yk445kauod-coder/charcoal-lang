@@ -22,6 +22,8 @@ struct Native {
     function: NativeFn,
 }
 
+pub type DebugHook = Box<dyn FnMut(&mut Vm, u32, u32) -> bool>;
+
 pub struct Vm {
     module: Module,
     host: Box<dyn Host>,
@@ -35,6 +37,7 @@ pub struct Vm {
     gc_threshold: usize,
     handlers: Vec<Handler>,
     exception: Option<Value>,
+    debug: Option<DebugHook>,
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
@@ -68,6 +71,7 @@ impl Vm {
             gc_threshold: 4096,
             handlers: Vec::new(),
             exception: None,
+            debug: None,
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm
@@ -97,6 +101,63 @@ impl Vm {
 
     pub fn set_fuel(&mut self, fuel: u64) {
         self.fuel = fuel;
+    }
+
+    pub fn set_debug_hook(&mut self, hook: DebugHook) {
+        self.debug = Some(hook);
+    }
+
+    pub fn function_name(&self, function: u32) -> String {
+        self.module
+            .functions
+            .get(function as usize)
+            .map(|proto| proto.name.clone())
+            .unwrap_or_else(|| "?".into())
+    }
+
+    pub fn globals_snapshot(&self) -> Vec<(String, String)> {
+        self.module
+            .globals
+            .iter()
+            .zip(self.globals.iter())
+            .filter_map(|(name, value)| {
+                value.map(|value| (name.clone(), self.format_value(value, 0)))
+            })
+            .collect()
+    }
+
+    pub fn locals_snapshot(&self) -> Vec<(usize, String)> {
+        self.frames
+            .last()
+            .map(|frame| {
+                frame
+                    .locals
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| (index, self.format_value(*value, 0)))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn stack_snapshot(&self) -> Vec<String> {
+        self.stack
+            .iter()
+            .map(|value| self.format_value(*value, 0))
+            .collect()
+    }
+
+    pub fn backtrace(&self) -> Vec<String> {
+        self.frames
+            .iter()
+            .map(|frame| {
+                format!(
+                    "{} (instruction {})",
+                    self.function_name(frame.function),
+                    frame.ip
+                )
+            })
+            .collect()
     }
 
     pub fn alloc_string(&mut self, text: String) -> Value {
@@ -211,6 +272,23 @@ impl Vm {
                     "instruction pointer left the function",
                     "مؤشر التعليمات خارج الدالة",
                 ));
+            }
+            let line = self.module.functions[function as usize]
+                .lines
+                .get(ip)
+                .copied()
+                .unwrap_or(0);
+            if let Some(mut hook) = self.debug.take() {
+                let keep_running = hook(self, function, line);
+                self.debug = Some(hook);
+                if !keep_running {
+                    self.frames[frame_index].ip += 1;
+                    return Err(self.error(
+                        "CHC303",
+                        "execution stopped by the debugger",
+                        "تم إيقاف التنفيذ بواسطة المنقح",
+                    ));
+                }
             }
             let op = self.module.functions[function as usize].code[ip];
             self.frames[frame_index].ip += 1;

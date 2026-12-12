@@ -9,6 +9,20 @@ fn run_hello_prints_and_exits_zero() {
 }
 
 #[test]
+fn debug_pauses_at_a_breakpoint_and_quits() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.coal");
+    std::fs::write(&file, "show 1\nshow 2\n").unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.args(["debug", "--break", "2", file.to_str().unwrap()])
+        .write_stdin("c\nq\n");
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains(":2 --"))
+        .stdout(predicate::str::contains("(charcoal-debug)"));
+}
+
+#[test]
 fn fmt_check_then_write_normalizes_whitespace() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("main.coal");

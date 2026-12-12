@@ -60,6 +60,16 @@ charcoal build main.coal -o build/app
 charcoal build main.coal --emit bytecode
 ```
 
+## `charcoal debug [FILE] [--break LINE]... [--fuel N]`
+
+Runs a program under the breakpoint debugger. See [DEBUGGER.md](DEBUGGER.md)
+for commands and limitations.
+
+```bash
+charcoal debug main.coal
+charcoal debug --break 12 --break 20 main.coal
+```
+
 ## `charcoal fmt [PATH] [--check]`
 
 Formats `.coal` files by normalizing line endings, trailing whitespace and the

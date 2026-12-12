@@ -100,6 +100,8 @@ versions.
   CORS for local frontend development.
 - `charcoal fmt [--check]` normalizes line endings, trailing whitespace and the
   final newline; `charcoal lint [--json]` reports compiler and style issues.
+- `charcoal debug` breakpoint debugger with line stepping, backtrace and
+  global/local/stack inspection; the VM exposes a debug hook and snapshots.
 
 ## 0.1.0 — M1b development snapshot
 

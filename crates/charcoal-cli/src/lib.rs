@@ -2,6 +2,7 @@
 
 pub mod build;
 pub mod bundle;
+pub mod debug;
 pub mod diagnostics;
 pub mod format;
 pub mod repl;
@@ -88,6 +89,14 @@ enum Command {
     },
     /// Run every `.coal` file under `tests/`.
     Test { path: Option<PathBuf> },
+    /// Run a program under the breakpoint debugger.
+    Debug {
+        file: Option<PathBuf>,
+        #[arg(long = "break")]
+        breakpoints: Vec<u32>,
+        #[arg(long)]
+        fuel: Option<u64>,
+    },
     /// Format source files without changing program meaning.
     Fmt {
         path: Option<PathBuf>,
@@ -188,6 +197,11 @@ pub fn run_cli() -> i32 {
             no_open,
         } => launch_studio(project, port, no_open),
         Command::Test { path } => run_tests(path),
+        Command::Debug {
+            file,
+            breakpoints,
+            fuel,
+        } => debug::run(file, breakpoints, fuel),
         Command::Fmt { path, check } => format_command(path, check),
         Command::Lint { path, json } => lint_command(path, json),
         Command::Lsp => charcoal_lsp::run_stdio(),

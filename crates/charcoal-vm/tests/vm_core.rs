@@ -1,5 +1,12 @@
 mod support;
-use support::{Value, run};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use charcoal_bytecode::compile_with_source;
+use charcoal_syntax::lexer::lex;
+use charcoal_syntax::parser::parse;
+use charcoal_vm::Vm;
+use support::{Capture, Value, run};
 
 #[test]
 fn runs_arithmetic_and_show() {
@@ -24,4 +31,32 @@ fn division_by_zero_is_a_language_error() {
 fn integer_overflow_is_a_language_error() {
     let (_, err) = run("show 9223372036854775807 + 1\n");
     assert_eq!(err.unwrap_err().code, "CHC301");
+}
+
+#[test]
+fn debug_hook_observes_source_lines() {
+    let parsed = parse(lex("show 1\nshow 2\n", 0).tokens, 0);
+    let module = compile_with_source(&parsed.program, "test", "show 1\nshow 2\n").expect("compile");
+    let capture = Capture::default();
+    let mut vm = Vm::new(module, Box::new(capture));
+    let lines = Rc::new(RefCell::new(Vec::new()));
+    let seen = lines.clone();
+    vm.set_debug_hook(Box::new(move |_, _, line| {
+        seen.borrow_mut().push(line);
+        true
+    }));
+    assert!(vm.run().is_ok());
+    let lines = lines.borrow();
+    assert!(lines.contains(&1));
+    assert!(lines.contains(&2));
+}
+
+#[test]
+fn debug_hook_can_stop_execution() {
+    let parsed = parse(lex("show 1\nshow 2\n", 0).tokens, 0);
+    let module = compile_with_source(&parsed.program, "test", "show 1\nshow 2\n").expect("compile");
+    let capture = Capture::default();
+    let mut vm = Vm::new(module, Box::new(capture));
+    vm.set_debug_hook(Box::new(|_, _, _| false));
+    assert_eq!(vm.run().unwrap_err().code, "CHC303");
 }
