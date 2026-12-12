@@ -6,6 +6,7 @@ pub mod debug;
 pub mod diagnostics;
 pub mod format;
 pub mod repl;
+pub mod sign;
 pub mod tui;
 
 use std::fs;
@@ -111,6 +112,30 @@ enum Command {
     },
     /// Run the language server on stdin/stdout.
     Lsp,
+    /// Generate an Ed25519 release signing key pair.
+    Keygen {
+        /// Directory for charcoal-signing.key and charcoal-signing.pub.
+        #[arg(long, default_value = ".")]
+        out: PathBuf,
+        #[arg(long)]
+        force: bool,
+    },
+    /// Sign a release archive or package with an Ed25519 private key.
+    Sign {
+        file: PathBuf,
+        #[arg(long, default_value = "charcoal-signing.key")]
+        key: PathBuf,
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Verify an Ed25519 signature and its BLAKE3 checksum.
+    Verify {
+        file: PathBuf,
+        #[arg(long)]
+        signature: Option<PathBuf>,
+        #[arg(long)]
+        public_key: Option<PathBuf>,
+    },
     /// Print the CLI and bytecode format versions.
     Version {
         #[arg(long)]
@@ -205,6 +230,31 @@ pub fn run_cli() -> i32 {
         Command::Fmt { path, check } => format_command(path, check),
         Command::Lint { path, json } => lint_command(path, json),
         Command::Lsp => charcoal_lsp::run_stdio(),
+        Command::Keygen { out, force } => match sign::keygen(&out, force) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+        },
+        Command::Sign { file, key, output } => match sign::sign(&file, &key, output.as_deref()) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+        },
+        Command::Verify {
+            file,
+            signature,
+            public_key,
+        } => match sign::verify(&file, signature.as_deref(), public_key.as_deref()) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+        },
         Command::Version { json } => print_version(json),
         Command::Repl { plain } => {
             repl::start(plain);

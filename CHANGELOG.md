@@ -108,6 +108,8 @@ versions.
 - Documented the versioning policy and the future package registry protocol.
 - Added a tag-driven release workflow, platform-specific asset names, and
   checksum-verifying install/uninstall scripts.
+- Added `charcoal keygen`, `charcoal sign` and `charcoal verify` for Ed25519
+  signatures with BLAKE3 checksums and optional public-key pinning.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

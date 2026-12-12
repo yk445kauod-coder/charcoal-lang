@@ -62,10 +62,15 @@ bundled catalog; a remote downloader is future work.
 
 - Releases and registry packages are signed with Ed25519.
 - Signatures cover the archive or package bytes, not just the filename.
-- `charcoal pkg verify --signature` will require a trusted key ring; unsigned
-  packages remain installable only from the bundled catalog until 1.0.
-- Release artifacts publish SHA-256 checksums today; Ed25519 release signatures
-  and a key-rotation policy are required before the 1.0 gate.
+- `charcoal keygen`, `charcoal sign` and `charcoal verify` implement Ed25519
+  signatures over package or archive bytes, with BLAKE3 checksums and optional
+  public-key pinning.
+- `charcoal pkg verify --signature` with a trusted key ring is still future
+  work; unsigned packages remain installable only from the bundled catalog
+  until 1.0.
+- Release artifacts publish SHA-256 checksums and, when the release secret is
+  configured, Ed25519 signatures. A key-rotation policy is required before the
+  1.0 gate.
 
 ## Compatibility
 

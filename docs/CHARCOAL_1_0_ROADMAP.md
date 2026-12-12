@@ -50,8 +50,9 @@ every untrusted input boundary; package installation is deterministic.
 - [x] Add benchmark suite and regression tracking for arithmetic, loops, calls,
       recursion, strings, collections, object creation and module loading
       (`scripts/bench.py`).
-- [~] Package integrity: lockfile checksums now use BLAKE3. Registry
-      signatures remain future work.
+- [~] Package integrity: lockfile checksums use BLAKE3 and release/package
+      files can be signed and verified with Ed25519. A registry key ring and
+      automatic signature verification on install remain future work.
 - [x] Add dependency conflict detection and deterministic resolution rules
       (exact catalog versions; unsafe names rejected; atomic lock updates).
 - [x] Manifest entry traversal and symlinked package installation are tested.
@@ -91,8 +92,10 @@ release on Windows, Linux and macOS, and can publish/consume packages.
       first published release is pending.
 - [~] Build and publish Studio artifacts per platform. The same workflow
       uploads one Studio archive per target; first release pending.
-- [~] Add release checksums and a signing policy. SHA-256 checksums and the
-      Ed25519 policy are documented; signatures are not implemented yet.
+- [~] Add release checksums and a signing policy. SHA-256 checksums are
+      published; `charcoal keygen/sign/verify` implements Ed25519 with optional
+      key pinning, and the release workflow signs when `CHARCOAL_SIGNING_KEY`
+      is configured. A trusted key ring and rotation policy remain.
 - [x] Add installer/uninstaller scripts and smoke tests
       (`scripts/install.sh`, `scripts/uninstall.sh`; local archive install,
       version check and removal verified).

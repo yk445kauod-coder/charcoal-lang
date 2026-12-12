@@ -102,6 +102,39 @@ charcoal lsp
 
 The standalone `charcoal-lsp` binary behaves identically.
 
+## `charcoal keygen [--out DIR] [--force]`
+
+Creates `charcoal-signing.key` (PKCS#8 Ed25519 private key, hex) and
+`charcoal-signing.pub` (raw public key, hex). The private key is written with
+mode `0600` on Unix. The command refuses to overwrite an existing pair unless
+`--force` is passed. Only the public key is printed.
+
+```bash
+charcoal keygen --out .keys
+```
+
+## `charcoal sign FILE [--key FILE] [--output FILE]`
+
+Signs the exact bytes of `FILE` and writes a JSON signature (default
+`FILE.sig`) containing the algorithm, public key, signature and BLAKE3 checksum.
+The default private key is `charcoal-signing.key`.
+
+```bash
+charcoal sign dist/charcoal-studio-0.1.0-linux-x86_64.tar.gz --key .keys/charcoal-signing.key
+```
+
+## `charcoal verify FILE [--signature FILE] [--public-key FILE]`
+
+Verifies the Ed25519 signature and recomputes the BLAKE3 checksum. Pass
+`--public-key` to pin the trusted key; without it, the public key embedded in
+the signature file is used, which only proves the signature is self-consistent.
+
+```bash
+charcoal verify dist/charcoal-studio-0.1.0-linux-x86_64.tar.gz \
+  --signature dist/charcoal-studio-0.1.0-linux-x86_64.tar.gz.sig \
+  --public-key .keys/charcoal-signing.pub
+```
+
 ## `charcoal version [--json]`
 
 Prints the CLI version and the bytecode format version.

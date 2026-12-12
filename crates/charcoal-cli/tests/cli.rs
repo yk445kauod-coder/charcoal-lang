@@ -423,3 +423,80 @@ fn plugin_add_run_and_remove_round_trip() {
         .success()
         .stdout(predicate::str::contains("removed plugin trace"));
 }
+
+#[test]
+fn keygen_sign_and_verify_release_archive() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = dir.path().join("keys");
+    let mut keygen = Command::cargo_bin("charcoal").unwrap();
+    keygen
+        .args(["keygen", "--out", keys.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("public key hex"));
+    assert!(keys.join("charcoal-signing.key").is_file());
+    assert!(keys.join("charcoal-signing.pub").is_file());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(keys.join("charcoal-signing.key"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    let archive = dir.path().join("artifact.tar.gz");
+    std::fs::write(&archive, b"release bytes").unwrap();
+    let mut sign = Command::cargo_bin("charcoal").unwrap();
+    sign.args([
+        "sign",
+        archive.to_str().unwrap(),
+        "--key",
+        keys.join("charcoal-signing.key").to_str().unwrap(),
+    ])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("signed"));
+    assert!(dir.path().join("artifact.tar.gz.sig").is_file());
+
+    let mut verify = Command::cargo_bin("charcoal").unwrap();
+    verify
+        .args([
+            "verify",
+            archive.to_str().unwrap(),
+            "--public-key",
+            keys.join("charcoal-signing.pub").to_str().unwrap(),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("verified"));
+
+    std::fs::write(&archive, b"tampered bytes").unwrap();
+    let mut tampered = Command::cargo_bin("charcoal").unwrap();
+    tampered
+        .args(["verify", archive.to_str().unwrap()])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn keygen_refuses_to_overwrite_without_force() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut first = Command::cargo_bin("charcoal").unwrap();
+    first
+        .args(["keygen", "--out", dir.path().to_str().unwrap()])
+        .assert()
+        .success();
+    let mut second = Command::cargo_bin("charcoal").unwrap();
+    second
+        .args(["keygen", "--out", dir.path().to_str().unwrap()])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--force"));
+    let mut forced = Command::cargo_bin("charcoal").unwrap();
+    forced
+        .args(["keygen", "--out", dir.path().to_str().unwrap(), "--force"])
+        .assert()
+        .success();
+}

@@ -11,6 +11,8 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
+    env:
+      CHARCOAL_SIGNING_KEY: ${{ secrets.CHARCOAL_SIGNING_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -53,6 +55,18 @@ jobs:
           else
             (cd dist && shasum -a 256 "$ASSET" > "$ASSET.sha256")
           fi
+      - name: Sign release asset
+        if: env.CHARCOAL_SIGNING_KEY != ''
+        shell: bash
+        run: |
+          trap 'rm -f signing.key' EXIT
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          TARGET="${{ matrix.target }}"
+          ASSET="charcoal-studio-$VERSION-$TARGET.tar.gz"
+          EXE=""
+          case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
+          printf '%s' "$CHARCOAL_SIGNING_KEY" > signing.key
+          "target/release/charcoal$EXE" sign "dist/$ASSET" --key signing.key --output "dist/$ASSET.sig"
       - uses: actions/upload-artifact@v4
         with:
           name: charcoal-studio-${{ matrix.target }}

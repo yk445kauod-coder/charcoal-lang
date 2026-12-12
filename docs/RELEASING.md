@@ -57,8 +57,25 @@ bash scripts/install.sh --version 0.1.0
 
 ## Signing
 
-- SHA-256 checksums are published now.
-- Ed25519 signatures over each archive and a trusted key ring are required
-  before the 1.0 gate; see `docs/PACKAGE_REGISTRY.md`.
-- Never publish an asset whose checksum file was generated on a different
-  machine than the archive without re-verifying the archive bytes.
+Generate the release key once:
+
+```bash
+charcoal keygen --out .keys
+```
+
+Store the contents of `.keys/charcoal-signing.key` in the repository secret
+`CHARCOAL_SIGNING_KEY`; publish `.keys/charcoal-signing.pub` so users can pin
+it. The release workflow signs every asset when the secret is present and
+uploads a matching `.sig` file.
+
+Verify a downloaded asset against the published public key:
+
+```bash
+charcoal verify charcoal-studio-0.1.0-linux-x86_64.tar.gz \
+  --signature charcoal-studio-0.1.0-linux-x86_64.tar.gz.sig \
+  --public-key charcoal-signing.pub
+```
+
+SHA-256 checksums remain published for clients that do not have CharCoal
+installed. Never publish an asset whose checksum file was generated on a
+different machine than the archive without re-verifying the archive bytes.
