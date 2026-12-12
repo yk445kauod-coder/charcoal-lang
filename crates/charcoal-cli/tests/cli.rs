@@ -898,16 +898,97 @@ fn dap_stops_at_breakpoints_and_continues() {
     assert_eq!(stopped["body"]["reason"], "breakpoint");
     dap_send(
         &mut stdin,
-        &json!({ "seq": 5, "type": "request", "command": "stackTrace", "arguments": { "threadId": 1 } }),
+        &json!({ "seq": 5, "type": "request", "command": "evaluate", "arguments": { "expression": "len", "frameId": 0 } }),
+    );
+    assert_eq!(dap_recv(&mut stdout)["body"]["result"], "len");
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 6, "type": "request", "command": "stackTrace", "arguments": { "threadId": 1 } }),
     );
     let trace = dap_recv(&mut stdout);
     assert_eq!(trace["body"]["stackFrames"][0]["line"], 2);
     dap_send(
         &mut stdin,
-        &json!({ "seq": 6, "type": "request", "command": "continue", "arguments": { "threadId": 1 } }),
+        &json!({ "seq": 7, "type": "request", "command": "continue", "arguments": { "threadId": 1 } }),
     );
     assert_eq!(dap_recv(&mut stdout)["command"], "continue");
 
+    loop {
+        let message = dap_recv(&mut stdout);
+        if message["event"] == "exited" {
+            assert_eq!(message["body"]["exitCode"], 0);
+            break;
+        }
+    }
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn dap_breakpoints_work_in_imported_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("lib")).unwrap();
+    std::fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"dap-demo\"\nentry = \"main.coal\"\n",
+    )
+    .unwrap();
+    let util = dir.path().join("lib/util.coal");
+    std::fs::write(&util, "func util_value {\n  return 3\n}\n").unwrap();
+    let main = dir.path().join("main.coal");
+    std::fs::write(&main, "use lib.util\nshow util_value()\n").unwrap();
+
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_charcoal"))
+        .current_dir(dir.path())
+        .arg("dap")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 1, "type": "request", "command": "initialize", "arguments": { "adapterID": "charcoal" } }),
+    );
+    dap_recv(&mut stdout);
+    dap_recv(&mut stdout);
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 2, "type": "request", "command": "launch", "arguments": { "program": main } }),
+    );
+    dap_recv(&mut stdout);
+    dap_send(
+        &mut stdin,
+        &json!({
+            "seq": 3,
+            "type": "request",
+            "command": "setBreakpoints",
+            "arguments": {
+                "source": { "path": util },
+                "breakpoints": [{ "line": 2 }]
+            }
+        }),
+    );
+    dap_recv(&mut stdout);
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 4, "type": "request", "command": "configurationDone", "arguments": {} }),
+    );
+    let stopped = loop {
+        let message = dap_recv(&mut stdout);
+        if message["event"] == "stopped" {
+            break message;
+        }
+    };
+    assert_eq!(stopped["body"]["reason"], "breakpoint");
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 5, "type": "request", "command": "continue", "arguments": { "threadId": 1 } }),
+    );
+    dap_recv(&mut stdout);
     loop {
         let message = dap_recv(&mut stdout);
         if message["event"] == "exited" {

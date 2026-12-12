@@ -132,7 +132,8 @@ versions.
   quick fix for fixable style diagnostics.
 - `charcoal test` supports `--list` and `--fail-fast`.
 - Added `charcoal dap`, a Debug Adapter Protocol server with launch,
-  breakpoints, stepping, stack traces, scopes and variables.
+  per-file breakpoints, stepping, stack traces, scopes, variables and global
+  evaluation.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 

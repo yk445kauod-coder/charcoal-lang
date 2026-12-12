@@ -9,9 +9,10 @@ the same VM debug hook as `charcoal debug` and speaks the standard
 - `initialize` — advertises `supportsConfigurationDoneRequest` and
   `supportsTerminateRequest`, then sends `initialized`.
 - `launch` — `program` is the `.coal` file; `stopOnEntry` is optional.
-- `setBreakpoints` — lines for the entry file.
+- `setBreakpoints` — lines per source file, including imported modules.
 - `configurationDone` — starts the VM.
-- `threads`, `stackTrace`, `scopes`, `variables` — inspect the stopped frame.
+- `threads`, `stackTrace`, `scopes`, `variables`, `evaluate` — inspect the
+  stopped frame. `evaluate` resolves global names.
 - `continue`, `next`, `stepIn`, `stepOut` — resume or line-step.
 - `disconnect`, `terminate` — stop the session.
 
@@ -36,11 +37,9 @@ bundled VS Code grammar does not register a debug adapter automatically.
 
 ## Limitations
 
-- Breakpoints apply to the entry file. Imported modules are mapped for
-  diagnostics and stack traces, but breakpoints inside them are not yet
-  supported.
 - `stepIn` and `stepOut` behave as line stepping.
-- `evaluate`, `setVariable`, conditional breakpoints and `pause` while running
-  are not implemented.
+- `evaluate` only resolves globals, not arbitrary expressions or locals.
+- `setVariable`, conditional breakpoints and `pause` while running are not
+  implemented.
 - `input()` returns no value under DAP because the protocol has no stdin
   forwarding yet.

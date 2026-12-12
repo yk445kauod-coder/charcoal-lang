@@ -1,9 +1,9 @@
 //! Minimal Debug Adapter Protocol server for the CharCoal VM.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 
@@ -101,7 +101,7 @@ pub fn run_stdio() -> i32 {
         }
     });
 
-    let mut breakpoints = BTreeSet::new();
+    let mut breakpoints: BTreeMap<PathBuf, BTreeSet<u32>> = BTreeMap::new();
     let mut program = None;
     let mut stop_on_entry = false;
     while let Ok(message) = rx.recv() {
@@ -139,6 +139,10 @@ pub fn run_stdio() -> i32 {
                 }
             }
             "setBreakpoints" => {
+                let source = arguments
+                    .pointer("/source/path")
+                    .and_then(Value::as_str)
+                    .map(PathBuf::from);
                 let lines = arguments
                     .get("breakpoints")
                     .and_then(Value::as_array)
@@ -150,9 +154,12 @@ pub fn run_stdio() -> i32 {
                             .collect::<BTreeSet<_>>()
                     })
                     .unwrap_or_default();
-                breakpoints = lines;
+                if let Some(source) = source {
+                    breakpoints.insert(source, lines);
+                }
                 let verified: Vec<_> = breakpoints
-                    .iter()
+                    .values()
+                    .flatten()
                     .map(|line| json!({ "line": line, "verified": true }))
                     .collect();
                 out.response(request_seq, command, json!({ "breakpoints": verified }));
@@ -191,7 +198,7 @@ pub fn run_stdio() -> i32 {
 
 fn run_debuggee(
     program: Option<PathBuf>,
-    breakpoints: BTreeSet<u32>,
+    breakpoints: BTreeMap<PathBuf, BTreeSet<u32>>,
     stop_on_entry: bool,
     rx: Receiver<Value>,
     out: DapOut,
@@ -214,7 +221,7 @@ fn run_debuggee(
         }
     };
     let name = path.display().to_string();
-    let (code, map, entry_file) = match Project::open(&path) {
+    let (code, map, _entry_file) = match Project::open(&path) {
         Ok(project) => {
             let label = project.relative(&path).display().to_string();
             match project.expand_source(&source, &label) {
@@ -265,17 +272,21 @@ fn run_debuggee(
     let hook = Box::new(move |vm: &mut Vm, _function: u32, line: u32| {
         let (file, mapped_line) = map.locate(line);
         if mapped_line == 0 {
-            last_line = Some(mapped_line);
+            last_line = Some((file, mapped_line));
             return true;
         }
-        let same_line = last_line == Some(mapped_line);
-        let break_here = file == entry_file && breakpoints.contains(&mapped_line);
+        let location = (file.clone(), mapped_line);
+        let same_line = last_line.as_ref() == Some(&location);
+        let break_here = breakpoints.iter().any(|(path, lines)| {
+            lines.contains(&mapped_line)
+                && (Path::new(&file) == path.as_path() || path.ends_with(&file))
+        });
         if !(stepping && !same_line) && !(break_here && !same_line) {
-            last_line = Some(mapped_line);
+            last_line = Some(location);
             return true;
         }
         stepping = false;
-        last_line = Some(mapped_line);
+        last_line = Some(location);
         hook_out.event(
             "stopped",
             json!({
@@ -338,6 +349,24 @@ fn run_debuggee(
                         ]
                     }),
                 ),
+                "evaluate" => {
+                    let expression = request
+                        .pointer("/arguments/expression")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    match vm
+                        .globals_snapshot()
+                        .into_iter()
+                        .find(|(name, _)| name == expression)
+                    {
+                        Some((_, value)) => hook_out.response(
+                            request_seq,
+                            command,
+                            json!({ "result": value, "variablesReference": 0 }),
+                        ),
+                        None => hook_out.error(request_seq, command, "unknown expression"),
+                    }
+                }
                 "variables" => {
                     let reference = request
                         .pointer("/arguments/variablesReference")
