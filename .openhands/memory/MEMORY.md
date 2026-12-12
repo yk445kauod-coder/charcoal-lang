@@ -3,14 +3,14 @@
 - Rust workspace at `/workspace/project/charcoal-v3`; primary private repo
   `github.com/yk445kauod-coder/charcoal-v3`, branch `main`. Token is in
   `~/.charcoal-github-token` (0600, outside the repo); never commit it.
-- Current gate: `cargo test --workspace` (220 passed), `cargo fmt --all --check`,
+- Current gate: `cargo test --workspace` (222 passed), `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `bash scripts/m1a-acceptance.sh`, `python3 scripts/bench.py --check`.
 - Source cargo with `. /workspace/.cargo/env`. Debug binaries:
   `target/debug/charcoal`, `target/debug/charcoal-ide`.
 
 ## Architecture
-- Crates: `charcoal-syntax` (lexer/parser/AST/shared formatter), `charcoal-semantic`,
+- Crates: `charcoal-syntax` (lexer/parser/AST/shared formatter and lint), `charcoal-semantic`,
   `charcoal-bytecode`, `charcoal-vm` (stack VM, GC, budgets), `charcoal-std`,
   `charcoal-runtime`, `charcoal-cli`, `charcoal-lsp`, `charcoal-conformance`,
   `charcoal-pkg`, `charcoal-engine`, `charcoal-wasm`, `charcoal-robotics`,
@@ -71,9 +71,9 @@
 ## LSP and Studio
 - `charcoal lsp`: hand-written framing, full sync, diagnostics, completion,
   definition, hover, references (skip strings/comments), rename, document
-  formatting, semantic tokens (UTF-16 lengths), `source.fixAll` formatting and
-  `source.organizeImports` for leading `use` blocks. Diagnostic quick fixes
-  remain future work.
+  formatting, semantic tokens (UTF-16 lengths), style warnings CHC900–CHC903,
+  `source.fixAll` formatting, `source.organizeImports` for leading `use` blocks
+  and a style quick fix. Semantic quick fixes remain future work.
 - Studio: Rust API `:12001`, Vite `:12000`, `server.allowedHosts: true`.
   `crates/charcoal-ide/build.rs` embeds `ide/dist`; run `npm --prefix ide run build`
   before `cargo build -p charcoal-ide`. Never commit `ide/dist` or `dist/`.
