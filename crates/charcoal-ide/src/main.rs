@@ -62,9 +62,13 @@ async fn main() {
         .route("/api/ai/models", get(ai::models))
         .route("/api/ai/chat", post(ai::chat))
         .with_state(state)
-        .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .fallback(get(assets::serve));
+    let app = if std::env::var("CHARCOAL_IDE_CORS").as_deref() == Ok("1") {
+        app.layer(CorsLayer::permissive())
+    } else {
+        app
+    };
 
     let port: u16 = std::env::var("CHARCOAL_IDE_PORT")
         .ok()
@@ -75,14 +79,21 @@ async fn main() {
         .and_then(|value| value.parse::<IpAddr>().ok())
         .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
     let address = SocketAddr::new(host, port);
-    let listener = tokio::net::TcpListener::bind(address)
-        .await
-        .expect("bind IDE server");
+    let listener = match tokio::net::TcpListener::bind(address).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            eprintln!("charcoal-ide: cannot bind {address}: {error}");
+            std::process::exit(1);
+        }
+    };
     println!(
         "CharCoal Studio API on http://{address} (project {})",
         root.display()
     );
-    axum::serve(listener, app).await.expect("serve IDE");
+    if let Err(error) = axum::serve(listener, app).await {
+        eprintln!("charcoal-ide: server failed: {error}");
+        std::process::exit(1);
+    }
 }
 
 fn ensure_project(root: &Path) -> Result<(), Box<dyn std::error::Error>> {

@@ -74,9 +74,10 @@ Studio is a local development server. It binds to `127.0.0.1` by default.
 exposes an unauthenticated file and execution API to the network. Only do that
 on a trusted network or behind an authenticating proxy.
 
-Studio's CORS layer is permissive for local development. Do not expose the
-server to the public internet. The API can read and write files inside the
-opened project and can run project code.
+Cross-origin requests are rejected by default. `CHARCOAL_IDE_CORS=1` enables
+permissive CORS for a local Vite dev server; leave it off otherwise. Do not
+expose the server to the public internet. The API can read and write files
+inside the opened project and can run project code.
 
 ## Packages and plugins
 

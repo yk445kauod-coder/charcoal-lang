@@ -95,6 +95,9 @@ versions.
   Text under `editors/`.
 - `charcoal lsp` language server: compiler diagnostics, completion and
   same-document go to definition over stdio.
+- Studio rejects cross-origin API requests by default and reports bind/serve
+  failures instead of panicking; `CHARCOAL_IDE_CORS=1` restores permissive
+  CORS for local frontend development.
 
 ## 0.1.0 — M1b development snapshot
 

@@ -189,4 +189,5 @@ charcoal framework info web
 | `CHARCOAL_IDE_BIN` | Path to the `charcoal-ide` binary used by `charcoal studio` |
 | `CHARCOAL_IDE_PORT` | Port used when launching `charcoal-ide` directly |
 | `CHARCOAL_IDE_HOST` | Bind address for `charcoal-ide`; defaults to `127.0.0.1` |
+| `CHARCOAL_IDE_CORS` | Set to `1` to enable permissive CORS for a Vite dev server |
 | `CHARCOAL_IDE_PROJECT` | Project root used when launching `charcoal-ide` directly |
