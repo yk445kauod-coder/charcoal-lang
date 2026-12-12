@@ -97,6 +97,12 @@ enum Command {
         /// Print a machine-readable summary.
         #[arg(long)]
         json: bool,
+        /// Stop after the first failure.
+        #[arg(long)]
+        fail_fast: bool,
+        /// List discovered test files without running them.
+        #[arg(long)]
+        list: bool,
     },
     /// Diagnose the project and local CharCoal installation.
     Doctor {
@@ -266,7 +272,13 @@ pub fn run_cli() -> i32 {
             port,
             no_open,
         } => launch_studio(project, port, no_open),
-        Command::Test { path, filter, json } => run_tests(path, filter.as_deref(), json),
+        Command::Test {
+            path,
+            filter,
+            json,
+            fail_fast,
+            list,
+        } => run_tests(path, filter.as_deref(), json, fail_fast, list),
         Command::Doctor { path, json } => doctor(path, json),
         Command::Debug {
             file,
@@ -991,7 +1003,13 @@ fn new_project(name: &str, framework_name: &str) -> i32 {
     0
 }
 
-fn run_tests(path: Option<PathBuf>, filter: Option<&str>, json: bool) -> i32 {
+fn run_tests(
+    path: Option<PathBuf>,
+    filter: Option<&str>,
+    json: bool,
+    fail_fast: bool,
+    list: bool,
+) -> i32 {
     let root = match path {
         Some(path) if path.is_dir() => path,
         Some(path) => path
@@ -1018,7 +1036,38 @@ fn run_tests(path: Option<PathBuf>, filter: Option<&str>, json: bool) -> i32 {
         return 1;
     }
     files.sort();
-    if files.is_empty() {
+    let selected: Vec<_> = files
+        .iter()
+        .filter(|file| {
+            filter.is_none_or(|filter| {
+                file.strip_prefix(&root)
+                    .unwrap_or(file)
+                    .display()
+                    .to_string()
+                    .contains(filter)
+            })
+        })
+        .collect();
+    if list {
+        if json {
+            let tests: Vec<_> = selected
+                .iter()
+                .map(|file| {
+                    file.strip_prefix(&root)
+                        .unwrap_or(file)
+                        .display()
+                        .to_string()
+                })
+                .collect();
+            println!("{}", serde_json::json!({ "tests": tests }));
+        } else {
+            for file in &selected {
+                println!("{}", file.strip_prefix(&root).unwrap_or(file).display());
+            }
+        }
+        return 0;
+    }
+    if selected.is_empty() {
         if json {
             println!("{{\"passed\":0,\"failed\":0,\"tests\":[]}}");
         } else {
@@ -1030,17 +1079,12 @@ fn run_tests(path: Option<PathBuf>, filter: Option<&str>, json: bool) -> i32 {
     let mut passed = 0;
     let mut failed = 0;
     let mut results = Vec::new();
-    for file in &files {
+    for file in selected {
         let relative = file
             .strip_prefix(&root)
             .unwrap_or(file)
             .display()
             .to_string();
-        if let Some(filter) = filter {
-            if !relative.contains(filter) {
-                continue;
-            }
-        }
         let source = match read_source(file) {
             Ok(source) => source,
             Err(_) => {
@@ -1049,6 +1093,9 @@ fn run_tests(path: Option<PathBuf>, filter: Option<&str>, json: bool) -> i32 {
                 }
                 results.push((relative, false));
                 failed += 1;
+                if fail_fast {
+                    break;
+                }
                 continue;
             }
         };
@@ -1078,6 +1125,9 @@ fn run_tests(path: Option<PathBuf>, filter: Option<&str>, json: bool) -> i32 {
                 }
                 results.push((relative, false));
                 failed += 1;
+                if fail_fast {
+                    break;
+                }
             }
             Ok(Err((RunFailureOrProjectError::Project(error), _))) => {
                 if !json {
@@ -1086,6 +1136,9 @@ fn run_tests(path: Option<PathBuf>, filter: Option<&str>, json: bool) -> i32 {
                 }
                 results.push((relative, false));
                 failed += 1;
+                if fail_fast {
+                    break;
+                }
             }
             Err(_) => match run_source_capture(&source, &name) {
                 Ok(result) => {
@@ -1106,6 +1159,9 @@ fn run_tests(path: Option<PathBuf>, filter: Option<&str>, json: bool) -> i32 {
                     }
                     results.push((relative, false));
                     failed += 1;
+                    if fail_fast {
+                        break;
+                    }
                 }
             },
         }

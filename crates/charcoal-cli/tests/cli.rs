@@ -783,3 +783,33 @@ fn lint_fix_normalizes_whitespace_only() {
         .success();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "show 1\n");
 }
+
+#[test]
+fn test_command_can_list_and_fail_fast() {
+    let dir = tempfile::tempdir().unwrap();
+    let tests = dir.path().join("tests");
+    std::fs::create_dir(&tests).unwrap();
+    std::fs::write(tests.join("a_fail.coal"), "assert(false)\n").unwrap();
+    std::fs::write(tests.join("b_pass.coal"), "show 2\n").unwrap();
+
+    let mut list = Command::cargo_bin("charcoal").unwrap();
+    let output = list
+        .current_dir(dir.path())
+        .args(["test", "--list", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let listed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(listed["tests"].as_array().unwrap().len(), 2);
+
+    let mut run = Command::cargo_bin("charcoal").unwrap();
+    let output = run
+        .current_dir(dir.path())
+        .args(["test", "--fail-fast", "--json"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let summary: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(summary["failed"], 1);
+    assert_eq!(summary["tests"].as_array().unwrap().len(), 1);
+}
