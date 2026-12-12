@@ -19,6 +19,10 @@ impl Project {
         let root = find_root(start).ok_or_else(|| ProjectError::MissingManifest {
             path: start.to_path_buf(),
         })?;
+        let manifest_path = root.join(MANIFEST_FILE);
+        if !inside_root(&root, &manifest_path) {
+            return Err(ProjectError::UnsafePath(manifest_path));
+        }
         let manifest = Manifest::load(&root)?;
         Ok(Self { root, manifest })
     }
@@ -47,7 +51,11 @@ impl Project {
     }
 
     pub fn manifest_text(&self) -> Result<String, ProjectError> {
-        Ok(fs::read_to_string(self.root.join(MANIFEST_FILE))?)
+        let path = self.root.join(MANIFEST_FILE);
+        if fs::symlink_metadata(&path).is_ok() && !inside_root(&self.root, &path) {
+            return Err(ProjectError::UnsafePath(path));
+        }
+        Ok(fs::read_to_string(path)?)
     }
 
     pub fn save_manifest_text(&mut self, text: &str) -> Result<(), ProjectError> {
@@ -79,7 +87,11 @@ impl Project {
     }
 
     pub fn source(&self) -> Result<String, ProjectError> {
-        Ok(fs::read_to_string(self.entry_path())?)
+        let path = self.entry_path();
+        if fs::symlink_metadata(&path).is_ok() && !inside_root(&self.root, &path) {
+            return Err(ProjectError::UnsafePath(path));
+        }
+        Ok(fs::read_to_string(path)?)
     }
 
     pub fn check(&self) -> Result<Vec<LocatedDiagnostic>, ProjectError> {
@@ -296,14 +308,18 @@ impl ExpandContext<'_> {
     }
 
     fn inside_root(&self, path: &Path) -> bool {
-        let Ok(root) = fs::canonicalize(self.root) else {
-            return false;
-        };
-        let Ok(path) = fs::canonicalize(path) else {
-            return false;
-        };
-        path.starts_with(root)
+        inside_root(self.root, path)
     }
+}
+
+fn inside_root(root: &Path, path: &Path) -> bool {
+    let Ok(root) = fs::canonicalize(root) else {
+        return false;
+    };
+    let Ok(path) = fs::canonicalize(path) else {
+        return false;
+    };
+    path.starts_with(root)
 }
 
 fn relative_label(root: &Path, path: &Path) -> String {
@@ -406,6 +422,7 @@ pub enum ProjectError {
     MissingModule { name: String, from: String },
     InvalidImport { file: String, line: String },
     ImportDepth(PathBuf),
+    UnsafePath(PathBuf),
     Io(std::io::Error),
     Manifest(ManifestError),
 }
@@ -429,6 +446,9 @@ impl std::fmt::Display for ProjectError {
             }
             Self::ImportDepth(path) => {
                 write!(formatter, "import depth exceeded at {}", path.display())
+            }
+            Self::UnsafePath(path) => {
+                write!(formatter, "{} escapes the project root", path.display())
             }
             Self::Io(error) => write!(formatter, "{error}"),
             Self::Manifest(error) => write!(formatter, "{error}"),
@@ -604,6 +624,40 @@ mod path_tests {
             .run_source("use link\nshow 1\n", "main.coal")
             .unwrap_err();
         assert!(error.to_string().contains("not installed"));
+        let _ = fs::remove_file(outside);
+    }
+}
+
+#[cfg(test)]
+mod containment_tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_a_symlinked_entry_that_escapes_the_project() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        fs::write(dir.path().join(MANIFEST_FILE), "name = \"demo\"\n").unwrap();
+        let outside = dir.path().parent().unwrap().join("outside-entry.coal");
+        fs::write(&outside, "show 1\n").unwrap();
+        symlink(&outside, dir.path().join("main.coal")).unwrap();
+        let project = Project::open(dir.path()).unwrap();
+        let error = project.source().unwrap_err();
+        assert!(error.to_string().contains("escapes the project"));
+        let _ = fs::remove_file(outside);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_a_symlinked_manifest_that_escapes_the_project() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let outside = dir.path().parent().unwrap().join("outside-manifest.toml");
+        fs::write(&outside, "name = \"demo\"\n").unwrap();
+        symlink(&outside, dir.path().join(MANIFEST_FILE)).unwrap();
+        let error = Project::open(dir.path()).unwrap_err();
+        assert!(error.to_string().contains("escapes the project"));
         let _ = fs::remove_file(outside);
     }
 }
