@@ -89,3 +89,17 @@
 - **Next real step:** replace eager futures with the cooperative scheduler; `await` should yield,
   not just unwrap. Keep syntax stable.
 - Test suite is now **101 passed, 0 failed**; clippy still only the 2 `charcoal-std` range warnings.
+
+## 1.0 audit (2026-12-12)
+- Audit/roadmap/spec: `docs/CHARCOAL_1_0_AUDIT.md`, `docs/CHARCOAL_1_0_ROADMAP.md`,
+  `docs/LANGUAGE_SPECIFICATION.md`. Current gate: 107 tests, clippy `-D warnings`,
+  acceptance script all pass. **Not 1.0-ready.**
+- Fixed: exception payload missing from GC roots (dangling ObjId), CRLF lexing,
+  unverified `.coalc` execution (runtime now calls `verify`), `hex_decode` panic on
+  even-byte/odd-char input, JSON recursion, silent drop of functions/classes inside
+  top-level blocks. Verifier now checks arity<=locals, main arity 0, global/property
+  indices, final Return.
+- Remaining P0: verifier is linear/CFG-insensitive; TryBegin/TryEnd unpaired; no memory
+  or native-work cap; `input` has no CLI host; compile-without-resolve duplicate proto
+  misalignment; dict `for` desugars to integer indexing; list/dict equality is identity;
+  async futures eager. Full list in roadmap.
