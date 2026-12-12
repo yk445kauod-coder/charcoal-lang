@@ -92,6 +92,36 @@ mod tests {
     use charcoal_syntax::lexer::lex;
     use charcoal_syntax::parser::parse;
 
+    fn token_kinds(text: &str) -> Vec<charcoal_syntax::token::TokenKind> {
+        let lexed = lex(text, 0);
+        let mut kinds: Vec<_> = lexed
+            .tokens
+            .into_iter()
+            .map(|token| token.kind)
+            .filter(|kind| !matches!(kind, charcoal_syntax::token::TokenKind::Eof))
+            .collect();
+        while matches!(
+            kinds.last(),
+            Some(charcoal_syntax::token::TokenKind::Newline)
+        ) {
+            kinds.pop();
+        }
+        kinds
+    }
+
+    #[test]
+    fn formatter_preserves_the_token_stream() {
+        let sources = [
+            "show 1\r\nset x to 2   \n",
+            "func greet name {\n  return name\n}\nshow greet(\"Ali\")",
+            "if true then\n  show \"ok\"\nelse\n  show \"no\"\n",
+        ];
+        for source in sources {
+            let formatted = format_source(source);
+            assert_eq!(token_kinds(source), token_kinds(&formatted), "{source:?}");
+        }
+    }
+
     fn without_spans(text: &str) -> String {
         let mut output = String::new();
         let mut rest = text;

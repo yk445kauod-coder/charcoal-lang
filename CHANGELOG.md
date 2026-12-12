@@ -112,6 +112,8 @@ versions.
   signatures with BLAKE3 checksums and optional public-key pinning.
 - Package installation rejects top-level function/class collisions, and the
   bundled catalog is tested for duplicate exports.
+- Added a token-level formatter round-trip test, closing the P1 lexer/parser
+  round-trip item.
 - Studio packaging now uses `npm ci`, includes `charcoal-lsp` and docs, writes
   a deterministic archive and a SHA-256 checksum.
 
