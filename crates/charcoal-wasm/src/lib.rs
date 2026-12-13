@@ -7,6 +7,7 @@
 #![allow(unsafe_code)]
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Mutex;
 
@@ -15,6 +16,7 @@ use charcoal_vm::{Host, RuntimeError, Vm};
 
 struct CaptureHost {
     out: Rc<RefCell<String>>,
+    input: Rc<RefCell<VecDeque<String>>>,
 }
 
 impl Host for CaptureHost {
@@ -23,11 +25,12 @@ impl Host for CaptureHost {
     }
 
     fn read_line(&mut self, _prompt: &str) -> Option<String> {
-        None
+        self.input.borrow_mut().pop_front()
     }
 }
 
 static OUTPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+static INPUT: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 
 fn run_bytes(bytes: &[u8]) -> String {
     let module = match charcoal_bytecode::deserialize(bytes) {
@@ -47,8 +50,12 @@ fn run_bytes(bytes: &[u8]) -> String {
             .collect::<Vec<_>>()
             .join("\n");
     }
+    let input = Rc::new(RefCell::new(std::mem::take(
+        &mut *INPUT.lock().expect("input lock"),
+    )));
     let host = CaptureHost {
         out: Rc::new(RefCell::new(String::new())),
+        input,
     };
     let output = host.out.clone();
     let mut vm = Vm::new(module, Box::new(host));
@@ -93,6 +100,29 @@ pub unsafe extern "C" fn charcoal_dealloc(pointer: *mut u8, len: usize) {
     }
 }
 
+/// Queues one line of input for the next [`charcoal_run`] call.
+///
+/// # Safety
+///
+/// `pointer` must point to at least `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn charcoal_push_input(pointer: *const u8, len: usize) -> i32 {
+    if pointer.is_null() {
+        return 1;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(pointer, len) };
+    match std::str::from_utf8(bytes) {
+        Ok(text) => {
+            INPUT
+                .lock()
+                .expect("input lock")
+                .push_back(text.to_string());
+            0
+        }
+        Err(_) => 1,
+    }
+}
+
 /// Runs serialized bytecode from a caller-owned buffer.
 ///
 /// # Safety
@@ -123,6 +153,7 @@ pub extern "C" fn charcoal_output_len() -> usize {
 #[cfg(test)]
 mod tests {
     use super::run_bytes;
+    use crate::INPUT;
 
     #[test]
     fn runs_serialized_bytecode_and_captures_output() {
@@ -131,6 +162,16 @@ mod tests {
                 .expect("compile");
         let bytes = charcoal_bytecode::serialize(&module);
         assert_eq!(run_bytes(&bytes), "hello\n5\n");
+    }
+
+    #[test]
+    fn reads_queued_input() {
+        INPUT.lock().unwrap().push_back("Ali".to_string());
+        let module =
+            charcoal_runtime::compile_source("name = read_line()\nshow name\n", "test.coal")
+                .expect("compile");
+        let bytes = charcoal_bytecode::serialize(&module);
+        assert_eq!(run_bytes(&bytes), "Ali\n");
     }
 
     #[test]

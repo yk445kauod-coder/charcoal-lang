@@ -461,10 +461,31 @@ impl Parser {
             }
         };
         let mut params = Vec::new();
-        while matches!(self.peek().kind, TokenKind::Ident(_)) {
-            if let Some(param) = self.expect_ident("expected parameter") {
+        while matches!(
+            self.peek().kind,
+            TokenKind::Ident(_) | TokenKind::Keyword(Keyword::Input)
+        ) {
+            let param = match self.peek().kind.clone() {
+                TokenKind::Ident(_) => self.expect_ident("expected parameter"),
+                TokenKind::Keyword(Keyword::Input) => {
+                    self.advance();
+                    Some("input".to_string())
+                }
+                _ => None,
+            };
+            if let Some(param) = param {
                 params.push(param);
             }
+        }
+        if matches!(self.peek().kind, TokenKind::Keyword(_)) {
+            let span = self.peek().span;
+            self.diagnostics.push(Diagnostic::error(
+                "CHC002",
+                "reserved word cannot be a parameter name",
+                "لا يمكن استخدام كلمة محجوزة كاسم معامل",
+                span,
+            ));
+            self.advance();
         }
         let body = self.parse_block();
         Stmt::Func {
@@ -935,6 +956,7 @@ impl Parser {
             TokenKind::Keyword(Keyword::True) => Expr::Bool(true),
             TokenKind::Keyword(Keyword::False) => Expr::Bool(false),
             TokenKind::Keyword(Keyword::Null) => Expr::Null,
+            TokenKind::Keyword(Keyword::Input) => Expr::Ident("input".to_string()),
             TokenKind::Op(Op::LParen) => {
                 self.skip_layout();
                 let expr = self.parse_expression();

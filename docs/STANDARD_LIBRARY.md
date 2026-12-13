@@ -57,7 +57,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `upper`, `lower` | Change case |
 | `trim` | Remove surrounding whitespace |
 | `capitalize`, `title` | Word capitalization |
-| `camel`, `snake`, `kebab`, `slug` | Identifier and URL styles |
+| `camel`, `snake`, `kebab`, `slug` | Identifier and URL styles (camelCase-aware) |
 | `starts_with`, `ends_with` | Prefix and suffix tests |
 | `repeat_text(text, count)` | Repeat text; bounded result (also `text * count`) |
 | `ord`, `chr` | Code point conversion |
@@ -126,6 +126,9 @@ Dictionary index assignment (`dict[key] = value`) mutates the dictionary.
 
 **LIMITATION:** on wasm32 `now_ms()` and `now_s()` return `0`; the browser has
 no system clock. Measure elapsed time from the host instead.
+
+On wasm32 the host queues input lines with `charcoal_push_input`; `read_line()`
+and `input` consume them in order.
 
 ## Packages
 

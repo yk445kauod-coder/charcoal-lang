@@ -79,8 +79,6 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("is_space", 1, text::is_space),
     ("strip_prefix", 2, text::strip_prefix),
     ("strip_suffix", 2, text::strip_suffix),
-    ("pad_left", 3, text::pad_left),
-    ("pad_right", 3, text::pad_right),
     ("count_text", 2, text::count_text),
     ("reverse_text", 1, text::reverse_text),
     ("lines", 1, text::lines),
@@ -145,15 +143,26 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("now_s", 0, time::now_s),
 ];
 
+static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
+    ("pad_left", 2, 3, text::pad_left),
+    ("pad_right", 2, 3, text::pad_right),
+];
+
 impl Stdlib {
     pub fn install(vm: &mut Vm) {
         for (name, arity, function) in NATIVES {
             vm.register_native(name, *arity, *function);
         }
+        for (name, min, max, function) in OPTIONAL_NATIVES {
+            vm.register_native_range(name, *min, *max, *function);
+        }
     }
 
     pub fn native_names() -> impl Iterator<Item = &'static str> {
-        NATIVES.iter().map(|(name, _, _)| *name)
+        NATIVES
+            .iter()
+            .map(|(name, _, _)| *name)
+            .chain(OPTIONAL_NATIVES.iter().map(|(name, _, _, _)| *name))
     }
 }
 

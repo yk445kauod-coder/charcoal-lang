@@ -270,10 +270,35 @@ pub fn format(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 fn words_of(text: &str) -> Vec<String> {
-    text.split(|ch: char| !ch.is_alphanumeric())
+    let mut words = Vec::new();
+    for part in text
+        .split(|ch: char| !ch.is_alphanumeric())
         .filter(|part| !part.is_empty())
-        .map(|part| part.to_lowercase())
-        .collect()
+    {
+        let chars: Vec<char> = part.chars().collect();
+        let mut start = 0;
+        for index in 1..chars.len() {
+            let previous = chars[index - 1];
+            let current = chars[index];
+            let next = chars.get(index + 1).copied();
+            let boundary = current.is_uppercase()
+                && (previous.is_lowercase()
+                    || previous.is_ascii_digit()
+                    || (previous.is_uppercase()
+                        && next.map(|n| n.is_lowercase()).unwrap_or(false)));
+            if boundary {
+                words.push(
+                    chars[start..index]
+                        .iter()
+                        .collect::<String>()
+                        .to_lowercase(),
+                );
+                start = index;
+            }
+        }
+        words.push(chars[start..].iter().collect::<String>().to_lowercase());
+    }
+    words
 }
 
 pub fn camel(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

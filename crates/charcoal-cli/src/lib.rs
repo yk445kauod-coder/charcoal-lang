@@ -197,9 +197,11 @@ enum PkgCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Install a package into the current project.
+    /// Install one or more packages into the current project.
     Install {
-        name: String,
+        /// Package names to install.
+        #[arg(required = true, num_args = 1..)]
+        names: Vec<String>,
         /// Registry index URL (defaults to CHARCOAL_REGISTRY).
         #[arg(long)]
         registry: Option<String>,
@@ -582,6 +584,25 @@ fn project_root() -> Result<PathBuf, i32> {
     })
 }
 
+fn list_catalog(json: bool) -> i32 {
+    let records = charcoal_pkg::catalog();
+    if json {
+        let packages: Vec<_> = records
+            .iter()
+            .map(|record| package_json(record, false))
+            .collect();
+        println!("{}", serde_json::json!({ "packages": packages }));
+    } else {
+        for record in &records {
+            println!(
+                "  {:<22} {:<8} {:<12} {}",
+                record.name, record.version, record.category, record.description_ar
+            );
+        }
+    }
+    0
+}
+
 fn package_json(record: &charcoal_pkg::PackageRecord, installed: bool) -> serde_json::Value {
     serde_json::json!({
         "name": record.name,
@@ -594,9 +615,16 @@ fn package_json(record: &charcoal_pkg::PackageRecord, installed: bool) -> serde_
 }
 
 fn package_command(command: PkgCommand) -> i32 {
-    let root = match project_root() {
-        Ok(root) => root,
-        Err(code) => return code,
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let root = match find_root(&cwd) {
+        Some(root) => root,
+        None => {
+            if let PkgCommand::List { json } = &command {
+                return list_catalog(*json);
+            }
+            eprintln!("charcoal: not inside a project (missing {MANIFEST_FILE})");
+            return 1;
+        }
     };
     let mut manager = match PackageManager::open(&root) {
         Ok(manager) => manager,
@@ -681,7 +709,7 @@ fn package_command(command: PkgCommand) -> i32 {
             }
         },
         PkgCommand::Install {
-            name,
+            names,
             registry,
             version,
         } => {
@@ -690,25 +718,27 @@ fn package_command(command: PkgCommand) -> i32 {
                 eprintln!("charcoal: --version requires --registry or CHARCOAL_REGISTRY");
                 return 1;
             }
-            let installed = match registry {
-                Some(url) => manager.install_from_registry(&name, version.as_deref(), &url),
-                None => manager.install(&name),
-            };
-            match installed {
-                Ok(result) => {
-                    println!(
-                        "installed {} {} -> {}",
-                        result.name,
-                        result.version,
-                        result.path.display()
-                    );
-                    0
-                }
-                Err(error) => {
-                    eprintln!("charcoal: {error}");
-                    1
+            for name in &names {
+                let installed = match &registry {
+                    Some(url) => manager.install_from_registry(name, version.as_deref(), url),
+                    None => manager.install(name),
+                };
+                match installed {
+                    Ok(result) => {
+                        println!(
+                            "installed {} {} -> {}",
+                            result.name,
+                            result.version,
+                            result.path.display()
+                        );
+                    }
+                    Err(error) => {
+                        eprintln!("charcoal: {error}");
+                        return 1;
+                    }
                 }
             }
+            0
         }
         PkgCommand::Remove { name } => match manager.remove(&name) {
             Ok(true) => {

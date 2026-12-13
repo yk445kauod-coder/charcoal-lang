@@ -4,7 +4,7 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
-## Unreleased
+## 1.3.0 - 2026-12-13
 
 ### Added
 
@@ -23,6 +23,10 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 - CLI regression tests for the new matrix/statistics/probability functions and
   for the ML examples.
 - `read_line()` native, the expression form of the `input` statement.
+- `charcoal_push_input` wasm export and a queued-input host, so browser
+  programs can use `read_line()` and `input`.
+- `pkg install` accepts multiple package names; `pkg list` works outside a
+  project.
 
 ### Fixed
 
@@ -40,6 +44,11 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   `charcoal run` and `charcoal run main.coal`.
 - `now_ms()`/`now_s()` return 0 on wasm32 instead of panicking.
 - `clamp_num` preserves integers; `*` repeats strings (`"ab" * 3`).
+- `input` no longer exhausts memory in a parameter position and is usable as
+  a parameter name and expression identifier.
+- `pad_left`/`pad_right` accept the documented optional fill argument.
+- `snake`/`kebab`/`slug` split camelCase boundaries (`helloWorld` ->
+  `hello_world`).
 
 ## 1.2.0 - 2026-12-13
 

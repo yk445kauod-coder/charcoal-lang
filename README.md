@@ -50,7 +50,7 @@ Linux and macOS:
 
 ```bash
 curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o install.sh https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
-bash install.sh --version 1.2.0 --add-to-path
+bash install.sh --version 1.3.0 --add-to-path
 ```
 
 Windows PowerShell:
@@ -158,9 +158,9 @@ REPL.
 
 ## Engineering status
 
-CharCoal **1.2.0** is tagged and released. Prebuilt archives for Linux
+CharCoal **1.3.0** is tagged and released. Prebuilt archives for Linux
 (x86_64 and aarch64), Windows and macOS (Intel and Apple Silicon) are on the
-[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v1.2.0).
+[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v1.3.0).
 
 The audit, release gate and language specification are in:
 
@@ -315,7 +315,7 @@ Build a redistributable IDE package:
 
 ```bash
 ./scripts/package-ide.sh
-# dist/charcoal-1.2.0.tar.gz
+# dist/charcoal-1.3.0.tar.gz
 ```
 
 The archive contains `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`
@@ -333,6 +333,9 @@ icon, select a target and press **ابنِ**:
 - **macOS app** — a `.app` bundle with `Info.plist`.
 - **Web Dist** — HTML + WASM + bytecode for any static host.
 - **WASM** — the CharCoal runtime and bytecode for embedding.
+- **WASM interface** — `charcoal_alloc`, `charcoal_run`, `charcoal_output_ptr`,
+  `charcoal_output_len`, `charcoal_push_input` (queue a line for `read_line()`)
+  and `charcoal_dealloc`.
 - **Android / APK** — a WebView project; builds the APK when Android SDK and
   Gradle are installed, otherwise leaves a ready-to-build project.
 

@@ -206,4 +206,5 @@ Dots map to directories (`use text.case` loads `text/case.coal`). See
 - The VM has heap-object and string budgets.
 - `input` and `read_line()` read real stdin in CLI project runs
   (`charcoal run`, `charcoal run main.coal`) and standalone builds; the REPL
-  and IDE capture input instead.
+  and IDE capture input instead. `input` may also be a parameter name and an
+  expression identifier.

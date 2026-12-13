@@ -1354,14 +1354,20 @@ fn ai_packages_install_and_compute_expected_values() {
         .success();
     let project = dir.path().join("app");
 
-    for package in ["ai_vector", "ai_linear", "ai_knn", "ai_metrics", "ai_nlp"] {
-        Command::cargo_bin("charcoal")
-            .unwrap()
-            .current_dir(&project)
-            .args(["pkg", "install", package])
-            .assert()
-            .success();
-    }
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args([
+            "pkg",
+            "install",
+            "ai_vector",
+            "ai_linear",
+            "ai_knn",
+            "ai_metrics",
+            "ai_nlp",
+        ])
+        .assert()
+        .success();
 
     let program = r#"use ai_vector
 use ai_linear
@@ -1479,7 +1485,7 @@ fn stdlib_string_repeat_clamp_and_at_member_work() {
     let project = dir.path().join("app");
     std::fs::write(
         project.join("main.coal"),
-        "assert_eq(type(clamp_num(5, 0, 3)), \"int\")\nassert_eq(clamp_num(5, 0, 3), 3)\nassert_eq(clamp_num(5.5, 0, 3), 3.0)\nassert_eq(\"ab\" * 3, \"ababab\")\nassert_eq(3 * \"x\", \"xxx\")\nclass P {\n  func at {\n    return 7\n  }\n}\np = P()\nassert_eq(p.at(), 7)\nshow \"stdlib ok\"\n",
+        "assert_eq(type(clamp_num(5, 0, 3)), \"int\")\nassert_eq(clamp_num(5, 0, 3), 3)\nassert_eq(clamp_num(5.5, 0, 3), 3.0)\nassert_eq(\"ab\" * 3, \"ababab\")\nassert_eq(3 * \"x\", \"xxx\")\nclass P {\n  func at {\n    return 7\n  }\n}\np = P()\nassert_eq(p.at(), 7)\nassert_eq(snake(\"helloWorld\"), \"hello_world\")\nassert_eq(snake(\"HTTPServer\"), \"http_server\")\nassert_eq(kebab(\"helloWorld\"), \"hello-world\")\nassert_eq(pad_left(\"x\", 3), \"  x\")\nassert_eq(pad_right(\"x\", 3, \"-\"), \"x--\")\nshow \"stdlib ok\"\n",
     )
     .unwrap();
     Command::cargo_bin("charcoal")
@@ -1489,6 +1495,42 @@ fn stdlib_string_repeat_clamp_and_at_member_work() {
         .assert()
         .success()
         .stdout(predicate::str::contains("stdlib ok"));
+}
+
+#[test]
+fn input_is_usable_as_a_parameter_and_expression() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    std::fs::write(
+        project.join("main.coal"),
+        "func f input {\n  return slice(input, 0, len(input))\n}\nshow f([1, 2, 3])\n",
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["run", "main.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("[1, 2, 3]"));
+}
+
+#[test]
+fn pkg_list_works_outside_a_project() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["pkg", "list"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ai_linear"));
 }
 
 #[test]

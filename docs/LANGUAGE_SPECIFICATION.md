@@ -290,6 +290,13 @@ The core registers 131 native functions, including `len`, `str`, `int`, `float`,
 `find`, `replace`, `assert`, `assert_eq`, `pending` and `cancel`. Collections,
 math, text and encoding helpers are registered from `charcoal-std`.
 
+`input name` reads a line into a variable. `input` is also accepted as a
+parameter name and as an identifier in expressions; only a statement that
+starts with `input` is the input statement.
+
+On `wasm32` the host queues lines with the `charcoal_push_input` export;
+`read_line()` and `input` consume them in order.
+
 **LIMITATION:** on `wasm32` there is no system clock; `now_ms()` and `now_s()`
 return `0` instead of panicking. Measure elapsed time from the host.
 

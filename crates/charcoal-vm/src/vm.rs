@@ -19,7 +19,8 @@ pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;
 
 #[derive(Clone, Copy)]
 struct Native {
-    arity: u8,
+    min_arity: u8,
+    max_arity: u8,
     function: NativeFn,
 }
 
@@ -359,7 +360,35 @@ impl Vm {
     }
 
     pub fn register_native(&mut self, name: &'static str, arity: u8, function: NativeFn) {
-        self.natives.insert(name, Native { arity, function });
+        self.insert_native(
+            name,
+            Native {
+                min_arity: arity,
+                max_arity: arity,
+                function,
+            },
+        );
+    }
+
+    pub fn register_native_range(
+        &mut self,
+        name: &'static str,
+        min_arity: u8,
+        max_arity: u8,
+        function: NativeFn,
+    ) {
+        self.insert_native(
+            name,
+            Native {
+                min_arity,
+                max_arity,
+                function,
+            },
+        );
+    }
+
+    fn insert_native(&mut self, name: &'static str, native: Native) {
+        self.natives.insert(name, native);
         let value = Value::Obj(self.heap.alloc(Object::Str(name.to_string())));
         if let Some(index) = self.module.globals.iter().position(|global| global == name) {
             self.globals[index] = Some(value);
@@ -1410,7 +1439,7 @@ impl Vm {
                 "دالة غير معروفة",
             ));
         };
-        if args.len() != native.arity as usize {
+        if args.len() < native.min_arity as usize || args.len() > native.max_arity as usize {
             return Err(self.error(
                 "CHC302",
                 "wrong number of arguments",

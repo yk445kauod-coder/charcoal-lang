@@ -7,7 +7,7 @@
 > chained comparisons, async `await` validation, integer `repeat` counts and GC
 > cycle stress tests. See `CHANGELOG.md` and `docs/CHARCOAL_1_0_ROADMAP.md`.
 
-> **Status update (2026-12-13, 1.2.0):** async is now a cooperative scheduler
+> **Status update (2026-12-13, 1.3.0):** async is now a cooperative scheduler
 > with suspend/resume, `pending()`/`cancel()`, rejection and deadlock
 > diagnostics; the VM enforces a 64 MiB heap cap with byte accounting and
 > charges native work to fuel; registry indexes and packages can be verified
