@@ -272,3 +272,14 @@
   unobserved_rejection/nested_tasks/await_twice, closure_deep. Gate **276
   tests**, clippy/fmt clean.
 - Gotcha: a container restart can wipe `~/.cargo`; reinstall with rustup.
+
+## v1.2.0 release (2026-12-13)
+- Tag `v1.2.0` at `1919950`; CI green (ubuntu/windows/macos, deny, fuzz,
+  test); release workflow built 5 platforms and published **20 assets**
+  (tar.gz/zip + `.sha256` each). Packaged `charcoal 1.2.0` smoke-tested:
+  hello, async producer/consumer, cascade cancel, unobserved rejection CHC307.
+- Windows CI failure was a test-only path assumption: the `file://` URL test
+  expected `/`; build the expected path with `std::path::Path` so it matches
+  native separators.
+- `GITHUB_TOKEN` is valid; `OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB*` returned
+  401, so the git credential helper must use `$GITHUB_TOKEN` explicitly.
