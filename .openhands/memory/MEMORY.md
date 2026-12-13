@@ -1,7 +1,8 @@
-# CharCoal (charcoal-v3) project memory
+# CharCoal (charcoal-lang) project memory
 
-- Rust workspace at `/workspace/project/charcoal-v3`; primary private repo
-  `github.com/yk445kauod-coder/charcoal-v3`, branch `main`. Token is in
+- Rust workspace at `/workspace/project/charcoal-v3`; canonical private repo
+  `github.com/yk445kauod-coder/charcoal-lang`, branch `main`. The old
+  `charcoal-v3` remote is kept for history. Token is in
   `~/.charcoal-github-token` (0600, outside the repo); never commit it.
 - Current gate: `cargo test --workspace` (230 passed), `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
@@ -9,11 +10,19 @@
 - Source cargo with `. /workspace/.cargo/env`. Debug binaries:
   `target/debug/charcoal`, `target/debug/charcoal-ide`.
 
-## 1.0.0 release (2026-12-11)
+## 1.0.0 release (2026-12-13)
 - Tag `v1.0.0` and GitHub release:
-  https://github.com/yk445kauod-coder/charcoal-v3/releases/tag/v1.0.0
-  Assets: linux-x86_64, windows-x86_64, macos-arm64, macos-x86_64 (`.tar.gz` +
-  `.sha256`), verified.
+  https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v1.0.0
+  Assets: linux-x86_64, linux-aarch64, windows-x86_64, macos-arm64,
+  macos-x86_64, each as `.tar.gz` + `.zip` + `.sha256` (20 assets), verified.
+- Every archive bundles `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`,
+  docs, `install.sh`/`uninstall.sh`, `install.ps1`/`uninstall.ps1`. The Unix
+  installer supports `--add-to-path`; the PowerShell one supports `-AddToPath`.
+  Packaged binaries are native and need no Rust/Node/Python.
+- `scripts/package-ide.sh` now honours `CHARCOAL_BIN_DIR`, `SKIP_CARGO_BUILD=1`,
+  `SKIP_NPM_BUILD=1` and `CHARCOAL_ASSET_SUFFIX` so prebuilt cross-compiled
+  binaries can be packaged without cargo. Cross-compilation used
+  `cargo zigbuild` for Windows and both macOS targets.
 - The release workflow cross-compiles `aarch64-apple-darwin` on
   `macos-15-intel`; the arm64 runner (`macos-14`) was cancelled before starting
   on this private repo. `scripts/package-studio.sh` honours `CHARCOAL_TARGET`.
@@ -22,8 +31,10 @@
 - Publishing uses `gh release` (not `softprops/action-gh-release`); the latter
   job failed before a runner was assigned. If Actions jobs fail in ~1–4s with
   `runner_id: 0`, suspect the account's Actions spending limit, not the YAML.
-- Manual fallback used for v1.0.0: download artifacts from a successful build
-  run, `gh release create v1.0.0 artifacts/* --verify-tag --title ... --generate-notes`.
+- Manual fallback used for v1.0.0: cross-build locally, package with
+  `scripts/package-ide.sh`, then `gh release create/upload`. GitHub Actions
+  jobs for this account fail before a runner is assigned (runner_id 0), so CI
+  green is not a release prerequisite; see `docs/RELEASING.md`.
 - Private release assets 404 on the browser download URL even with a bearer
   token. Use the API asset URL with `Accept: application/octet-stream`, or
   `gh release download`. `scripts/install.sh` does this when `GH_TOKEN`/
