@@ -85,3 +85,21 @@ fn match_without_else_does_nothing_when_nothing_matches() {
     assert!(result.is_ok());
     assert_eq!(out, "done\n");
 }
+
+#[test]
+fn match_evaluates_its_subject_once() {
+    let (out, result) = crate::support::run(
+        "func probe {\n  show \"once\"\n  return 1\n}\nmatch probe() {\n  1: show \"hit\"\n}\n",
+    );
+    assert!(result.is_ok());
+    assert_eq!(out, "once\nhit\n");
+}
+
+#[test]
+fn match_arms_can_return_and_continue() {
+    let (out, result) = crate::support::run(
+        "func label value {\n  match value {\n    1: return \"one\"\n    else: return \"other\"\n  }\n}\nshow label(1)\nfor i in [1, 2] {\n  match i {\n    1: continue\n    else: show i\n  }\n}\nshow \"done\"\n",
+    );
+    assert!(result.is_ok());
+    assert_eq!(out, "one\n2\ndone\n");
+}
