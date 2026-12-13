@@ -200,3 +200,17 @@
 - CLI panics on broken pipe (`charcoal pkg list | head`). `check` is static-only
   (no runtime errors; `--json` -> `[]`).
 - Verified on this tag: build OK, **253 tests pass**, fmt + clippy clean.
+
+## Language completeness (2026-12-13, pushed a01d0cf)
+- `pass` is a no-op statement. `test`/`property`/`lambda` are no longer reserved
+  (they were lexed but unimplemented); they parse as identifiers now.
+- Undefined names are static `CHC003`: `resolve_with_known(program, known)` collects
+  all declarations + `me`, then walks expressions. `resolve()` remains structural-only.
+  Runtime supplies `known` from `Stdlib::native_names()`; never hardcode the native list.
+- SIGPIPE: `charcoal_cli::install_broken_pipe_hook()` (panic hook, safe) makes
+  `charcoal pkg list | head` exit 0 silently. Called from both CLI binaries.
+- `$HOME` toolchain can vanish on environment reset while `target/` survives; reinstall
+  with rustup. Stable 1.100 clippy wants `static NATIVES: &[(&str,u8,NativeFn)]`
+  (no `'static` inside).
+- Still deferred: closures, async scheduler, resource caps, package signing.
+- Gate now: **258 tests**, fmt + clippy clean.
