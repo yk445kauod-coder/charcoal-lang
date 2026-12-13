@@ -72,9 +72,8 @@ fn match_runs_the_first_matching_arm() {
 
 #[test]
 fn match_uses_else_when_nothing_matches() {
-    let (out, result) = crate::support::run(
-        "match \"x\" {\n  1: show \"one\"\n  else: show \"many\"\n}\n",
-    );
+    let (out, result) =
+        crate::support::run("match \"x\" {\n  1: show \"one\"\n  else: show \"many\"\n}\n");
     assert!(result.is_ok());
     assert_eq!(out, "many\n");
 }

@@ -29,13 +29,13 @@ synchronization.
   units, as required by LSP.
 - **Code actions** offer `source.fixAll` formatting for dirty documents,
   `source.organizeImports` for a leading block of `use` lines (sorted and
-  deduplicated), and a `quickfix` for fixable style diagnostics. All return
-  full-document edits.
+  deduplicated), a `quickfix` for fixable style diagnostics, and a `quickfix`
+  that inserts a missing closing `}`. All return full-document edits.
 - UTF-16 positions, including Arabic and other non-ASCII text.
 
 Imports that escape the project root (`..`, absolute paths) are ignored, and
-import resolution is capped at 16 levels with cycle detection. Not implemented
-yet: semantic quick fixes beyond style formatting.
+import resolution is capped at 16 levels with cycle detection. Other semantic
+quick fixes beyond the missing-`}` insertion remain future work.
 
 ## Neovim
 

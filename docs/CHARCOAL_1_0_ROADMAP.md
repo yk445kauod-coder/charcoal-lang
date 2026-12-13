@@ -73,10 +73,10 @@ without reading the Rust source.
       breakpoints, line stepping, stack traces, scopes and variables.
 - [x] Add an LSP server with diagnostics, completion, go-to-definition,
       hover, references, rename, document formatting, semantic tokens and a
-      `source.fixAll` formatting, `source.organizeImports` and style-diagnostic
-      quick-fix code actions. `charcoal lsp` resolves imports and skips
-      strings/comments for references; semantic quick fixes remain future
-      work.
+      `source.fixAll` formatting, `source.organizeImports`, style-diagnostic
+      quick-fix and missing-`}` insertion code actions. `charcoal lsp` resolves
+      imports and skips strings/comments for references; other semantic quick
+      fixes remain future work.
 - [x] Add syntax highlighting files for VS Code, Neovim and Sublime
       (`editors/`).
 - [x] Add formatter and linter contracts and tests (`charcoal fmt`,

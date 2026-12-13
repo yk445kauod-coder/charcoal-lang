@@ -549,6 +549,24 @@ impl Server {
                 actions.push(code_action(uri, "Fix style issues", "quickfix", edit));
             }
         }
+        let missing_brace = params
+            .pointer("/context/diagnostics")
+            .and_then(Value::as_array)
+            .and_then(|items| {
+                items.iter().find(|item| {
+                    item.get("code").and_then(Value::as_str) == Some("CHC002")
+                        && item
+                            .get("message")
+                            .and_then(Value::as_str)
+                            .is_some_and(|message| message.contains("expected '}'"))
+                })
+            })
+            .and_then(|item| item.get("range"))
+            .cloned();
+        if let Some(range) = missing_brace {
+            let edit = json!({ "range": range, "newText": "}" });
+            actions.push(code_action(uri, "Insert missing '}'", "quickfix", edit));
+        }
         json!(actions)
     }
 
@@ -1529,6 +1547,36 @@ mod tests {
         }));
         let actions = response[0]["result"].as_array().unwrap();
         assert!(actions.iter().any(|action| action["kind"] == "quickfix"));
+    }
+
+    #[test]
+    fn missing_brace_diagnostic_offers_a_quick_fix() {
+        let mut server = Server::new();
+        open(&mut server, "func f {\n  show 1\n");
+        let response = server.handle(&json!({
+            "jsonrpc": "2.0",
+            "id": 22,
+            "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": { "uri": "file:///test.coal" },
+                "range": { "start": { "line": 2, "character": 0 }, "end": { "line": 2, "character": 0 } },
+                "context": { "diagnostics": [{
+                    "code": "CHC002",
+                    "message": "expected '}'",
+                    "range": { "start": { "line": 2, "character": 0 }, "end": { "line": 2, "character": 0 } }
+                }] }
+            }
+        }));
+        let actions = response[0]["result"].as_array().unwrap();
+        let action = actions
+            .iter()
+            .find(|action| action["title"] == "Insert missing '}'")
+            .expect("missing-brace quick fix");
+        assert_eq!(action["kind"], "quickfix");
+        assert_eq!(
+            action["edit"]["changes"]["file:///test.coal"][0]["newText"],
+            "}"
+        );
     }
 
     #[test]

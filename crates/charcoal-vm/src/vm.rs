@@ -116,28 +116,68 @@ impl Vm {
     }
 
     pub fn globals_snapshot(&self) -> Vec<(String, String)> {
+        self.globals_values_snapshot()
+            .into_iter()
+            .map(|(name, value)| (name, self.format_value(value, 0)))
+            .collect()
+    }
+
+    pub fn globals_values_snapshot(&self) -> Vec<(String, Value)> {
         self.module
             .globals
             .iter()
             .zip(self.globals.iter())
-            .filter_map(|(name, value)| {
-                value.map(|value| (name.clone(), self.format_value(value, 0)))
-            })
+            .filter_map(|(name, value)| value.map(|value| (name.clone(), value)))
             .collect()
     }
 
     pub fn locals_snapshot(&self) -> Vec<(usize, String)> {
+        self.locals_values_snapshot()
+            .into_iter()
+            .map(|(index, value)| (index, self.format_value(value, 0)))
+            .collect()
+    }
+
+    pub fn locals_values_snapshot(&self) -> Vec<(usize, Value)> {
         self.frames
             .last()
-            .map(|frame| {
-                frame
-                    .locals
-                    .iter()
-                    .enumerate()
-                    .map(|(index, value)| (index, self.format_value(*value, 0)))
-                    .collect()
-            })
+            .map(|frame| frame.locals.iter().copied().enumerate().collect())
             .unwrap_or_default()
+    }
+
+    pub fn global_value(&self, name: &str) -> Option<Value> {
+        let index = self.module.globals.iter().position(|item| item == name)?;
+        self.globals.get(index).copied().flatten()
+    }
+
+    pub fn local_value(&self, index: usize) -> Option<Value> {
+        self.frames.last()?.locals.get(index).copied()
+    }
+
+    pub fn set_global_value(&mut self, name: &str, value: Value) -> bool {
+        let Some(index) = self.module.globals.iter().position(|item| item == name) else {
+            return false;
+        };
+        let Some(slot) = self.globals.get_mut(index) else {
+            return false;
+        };
+        *slot = Some(value);
+        true
+    }
+
+    pub fn set_local_value(&mut self, index: usize, value: Value) -> bool {
+        let Some(frame) = self.frames.last_mut() else {
+            return false;
+        };
+        let Some(slot) = frame.locals.get_mut(index) else {
+            return false;
+        };
+        *slot = value;
+        true
+    }
+
+    pub fn frame_depth(&self) -> usize {
+        self.frames.len()
     }
 
     pub fn stack_snapshot(&self) -> Vec<String> {

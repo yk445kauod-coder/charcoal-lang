@@ -203,6 +203,7 @@ impl<'a> Compiler<'a> {
         for statement in &statements {
             self.statement(statement, &mut ctx, true);
         }
+        ctx.line = 0;
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         ctx.finish()
@@ -233,6 +234,7 @@ impl<'a> Compiler<'a> {
             self.statement(statement, &mut ctx, false);
         }
         self.async_allowed = false;
+        ctx.line = 0;
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         ctx.finish()
@@ -273,6 +275,7 @@ impl<'a> Compiler<'a> {
             self.statement(statement, &mut ctx, false);
         }
         self.async_allowed = false;
+        ctx.line = 0;
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         ctx.finish()

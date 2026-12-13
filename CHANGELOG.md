@@ -11,6 +11,22 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 - `match` statements with literal patterns, an optional `else`/`_` arm, and
   both brace and indentation syntax. The subject is evaluated once and the
   first matching arm runs.
+- DAP conditional breakpoints, hit conditions and logpoints.
+- DAP expression evaluation for globals, `local_N` slots, literals, arithmetic,
+  comparisons and boolean operators; `setVariable` edits globals and local
+  slots.
+- Real DAP `stepIn`/`stepOut` frame stepping and `pause` while a program is
+  running.
+- The bundled VS Code extension registers the `charcoal` debug type and launches
+  `charcoal dap`.
+- LSP quick fix that inserts a missing closing `}`.
+
+### Fixed
+
+- Implicit function and main returns no longer map to the last source line, so
+  breakpoints, logpoints and stepping do not fire a second time at function or
+  loop exit.
+- DAP stack traces are ordered top frame first.
 
 ## 1.0.0 - 2026-12-11
 

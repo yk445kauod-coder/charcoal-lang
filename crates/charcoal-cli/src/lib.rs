@@ -5,6 +5,7 @@ pub mod bundle;
 pub mod dap;
 mod debug;
 pub mod diagnostics;
+mod eval;
 pub mod format;
 pub mod repl;
 pub mod sign;

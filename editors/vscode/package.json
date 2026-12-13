@@ -9,7 +9,12 @@
     "vscode": "^1.85.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Debuggers"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onDebugResolve:charcoal"
   ],
   "contributes": {
     "languages": [
@@ -30,6 +35,61 @@
         "language": "charcoal",
         "scopeName": "source.charcoal",
         "path": "./syntaxes/charcoal.tmLanguage.json"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "charcoal",
+        "label": "CharCoal",
+        "languages": [
+          "charcoal"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to the .coal file to debug.",
+                "default": "${file}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Pause before the first source line.",
+                "default": false
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory for the debuggee.",
+                "default": "${workspaceFolder}"
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "charcoal",
+            "request": "launch",
+            "name": "CharCoal: current file",
+            "program": "${file}",
+            "stopOnEntry": false
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "CharCoal: launch current file",
+            "description": "Launch the active .coal file under the CharCoal debug adapter.",
+            "body": {
+              "type": "charcoal",
+              "request": "launch",
+              "name": "CharCoal: current file",
+              "program": "${file}",
+              "stopOnEntry": false
+            }
+          }
+        ]
       }
     ]
   }

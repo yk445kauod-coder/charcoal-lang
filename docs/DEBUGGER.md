@@ -38,7 +38,10 @@ bytecode format does not store local variable names.
 - Project imports are expanded before compilation; the line map points back to
   the original file. Breakpoints are matched against the entry file only.
 - A debugger stop returns `CHC303`; the CLI treats it as a normal exit.
-- DAP, expression evaluation, watchpoints and remote debugging are future work.
+- The DAP adapter in `charcoal dap` adds conditional breakpoints, hit
+  conditions, logpoints, expression evaluation, variable editing, real
+  `stepIn`/`stepOut` and `pause` while running.
+- Watchpoints and remote debugging remain future work.
 
 ## Implementation
 

@@ -27,6 +27,9 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and 
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
 - Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`, `assert`, `assert_eq`
 - `charcoal new`, `run`, `check`, `build`, `test`, `repl`, `pkg`, `framework` and `plugin`
+- `charcoal debug` breakpoint REPL and `charcoal dap` with conditional
+  breakpoints, hit conditions, logpoints, expression evaluation, variable
+  editing, real step-in/step-out and pause
 - `charcoal.toml` projects with a configurable entry file
 - Standalone executables and portable `.coalc` bytecode files
 - Project-local modules with `use mathx`; installed packages are copied to `packages/<name>.coal`
@@ -534,7 +537,7 @@ for user errors, and `2` when the tool itself cannot continue.
 - [Contributing](docs/CONTRIBUTING.md)
 - [Editor support](editors/README.md) for VS Code, Neovim/Vim and Sublime Text
 - [Language server](docs/LSP.md)
-- [Debugger](docs/DEBUGGER.md)
+- [Debugger](docs/DEBUGGER.md) and [DAP adapter](docs/DAP.md)
 - [Brand and logo prompt](docs/BRAND.md)
 - [Build targets](docs/BUILD_TARGETS.md)
 - [IDE packaging](docs/IDE_PACKAGING.md)

@@ -155,3 +155,11 @@
   `charcoal-ide`, `charcoal-lsp`; installer still accepts legacy
   `charcoal-studio-*` archives. Final gate: 236 tests, clippy clean,
   acceptance + bench pass.
+## DAP / LSP (2026-12-12)
+- `charcoal dap`: conditional breakpoints, hit conditions, logpoints, `setVariable`,
+  `evaluate` (globals/`local_N`/literals/operators), real `stepIn`/`stepOut`, and
+  `pause`. Breakpoints are checked only on a mapped-line change; implicit returns
+  use line 0 so they don't re-trigger breakpoints/logpoints at function/loop exit.
+- `stackTrace` is top-frame first. VS Code extension registers the `charcoal`
+  debug type and launches `charcoal dap`. LSP adds a missing-`}` quick fix.
+- Verification: 253 tests, clippy `-D warnings`, fmt clean.

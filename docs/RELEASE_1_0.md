@@ -21,19 +21,22 @@ Tag: `v1.0.0` (2026-12-11)
 - Windows x86_64, Linux x86_64, macOS arm64 and macOS x86_64 release workflow
   with a per-platform smoke test.
 - `cargo fmt --check`, clippy `-D warnings`, the full workspace test suite
-  (230 tests), the M1A acceptance script and the benchmark check pass.
+  (253 tests), the M1A acceptance script and the benchmark check pass.
 
 ## Partial
 
-- DAP `stepIn`/`stepOut` are line steps; `evaluate` resolves globals only;
-  `pause` while running and conditional breakpoints are not implemented.
+- DAP supports conditional breakpoints, hit conditions, logpoints, expression
+  evaluation, variable editing, real `stepIn`/`stepOut` and `pause` while
+  running. Watchpoints, `setExpression`, data breakpoints, collection-element
+  editing and `input()` forwarding remain future work.
 - The remote registry client is implemented, but the project does not host a
   public registry or a publishing server. `docs/PACKAGE_REGISTRY.md` defines
   the protocol for operators.
 - Key rotation is an operational procedure; there is no automated rotation
   command.
-- The bundled VS Code grammar does not register a debug adapter automatically;
-  generic DAP clients can launch `charcoal dap`.
+- The bundled VS Code extension registers the `charcoal` debug type and starts
+  `charcoal dap`; the language-server client is still supplied by generic LSP
+  extensions.
 
 ## Missing
 
