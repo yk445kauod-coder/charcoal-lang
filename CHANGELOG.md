@@ -4,6 +4,19 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## 1.4.0 - 2026-12-13
+
+### Added
+
+- `canvas` graphics: 10 natives drawing into an RGBA framebuffer
+  (`canvas_new`, `canvas_width`, `canvas_height`, `canvas_clear`,
+  `canvas_pixel`, `canvas_get`, `canvas_line`, `canvas_rect`,
+  `canvas_fill_rect`, `canvas_circle`).
+- WASM exports `charcoal_canvas_ptr`, `charcoal_canvas_len`,
+  `charcoal_canvas_width` and `charcoal_canvas_height`; the web build renders
+  the framebuffer into `<canvas>`.
+- `examples/gui_mandelbrot.coal` and `docs/CANVAS.md`.
+
 ## 1.3.0 - 2026-12-13
 
 ### Added

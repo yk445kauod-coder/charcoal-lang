@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::Mutex;
 
 use charcoal_std::Stdlib;
-use charcoal_vm::{Host, RuntimeError, Vm};
+use charcoal_vm::{Canvas, Host, RuntimeError, Vm};
 
 struct CaptureHost {
     out: Rc<RefCell<String>>,
@@ -31,6 +31,7 @@ impl Host for CaptureHost {
 
 static OUTPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static INPUT: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+static CANVAS: Mutex<Option<Canvas>> = Mutex::new(None);
 
 fn run_bytes(bytes: &[u8]) -> String {
     let input = std::mem::take(&mut *INPUT.lock().expect("input lock"));
@@ -38,22 +39,34 @@ fn run_bytes(bytes: &[u8]) -> String {
 }
 
 fn run_bytes_with_input(bytes: &[u8], input: VecDeque<String>) -> String {
+    let (text, canvas) = run_bytes_full(bytes, input);
+    *CANVAS.lock().expect("canvas lock") = canvas;
+    text
+}
+
+fn run_bytes_full(bytes: &[u8], input: VecDeque<String>) -> (String, Option<Canvas>) {
     let module = match charcoal_bytecode::deserialize(bytes) {
         Ok(module) => module,
         Err(diagnostics) => {
-            return diagnostics
-                .iter()
-                .map(|diagnostic| diagnostic.message_en.as_str())
-                .collect::<Vec<_>>()
-                .join("\n");
+            return (
+                diagnostics
+                    .iter()
+                    .map(|diagnostic| diagnostic.message_en.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                None,
+            );
         }
     };
     if let Err(diagnostics) = charcoal_bytecode::verify(&module) {
-        return diagnostics
-            .iter()
-            .map(|diagnostic| diagnostic.message_en.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
+        return (
+            diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.message_en.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+            None,
+        );
     }
     let host = CaptureHost {
         out: Rc::new(RefCell::new(String::new())),
@@ -62,7 +75,7 @@ fn run_bytes_with_input(bytes: &[u8], input: VecDeque<String>) -> String {
     let output = host.out.clone();
     let mut vm = Vm::new(module, Box::new(host));
     Stdlib::install(&mut vm);
-    match vm.run() {
+    let text = match vm.run() {
         Ok(_) => output.borrow().clone(),
         Err(error) => {
             let mut text = output.borrow().clone();
@@ -72,7 +85,8 @@ fn run_bytes_with_input(bytes: &[u8], input: VecDeque<String>) -> String {
             text.push_str(&format_error(&error));
             text
         }
-    }
+    };
+    (text, vm.canvas().cloned())
 }
 
 fn format_error(error: &RuntimeError) -> String {
@@ -152,9 +166,49 @@ pub extern "C" fn charcoal_output_len() -> usize {
     OUTPUT.lock().expect("output lock").len()
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn charcoal_canvas_ptr() -> *const u8 {
+    CANVAS
+        .lock()
+        .expect("canvas lock")
+        .as_ref()
+        .map(|canvas| canvas.pixels.as_ptr())
+        .unwrap_or(std::ptr::null())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn charcoal_canvas_len() -> usize {
+    CANVAS
+        .lock()
+        .expect("canvas lock")
+        .as_ref()
+        .map(|canvas| canvas.pixels.len())
+        .unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn charcoal_canvas_width() -> u32 {
+    CANVAS
+        .lock()
+        .expect("canvas lock")
+        .as_ref()
+        .map(|canvas| canvas.width)
+        .unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn charcoal_canvas_height() -> u32 {
+    CANVAS
+        .lock()
+        .expect("canvas lock")
+        .as_ref()
+        .map(|canvas| canvas.height)
+        .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{run_bytes, run_bytes_with_input};
+    use super::{run_bytes, run_bytes_full, run_bytes_with_input};
     use std::collections::VecDeque;
 
     #[test]
@@ -174,6 +228,22 @@ mod tests {
         let bytes = charcoal_bytecode::serialize(&module);
         let input = VecDeque::from(["Ali".to_string()]);
         assert_eq!(run_bytes_with_input(&bytes, input), "Ali\n");
+    }
+
+    #[test]
+    fn exposes_the_canvas_framebuffer() {
+        let module = charcoal_runtime::compile_source(
+            "canvas_new(2, 2)\ncanvas_clear(0, 0, 0, 255)\ncanvas_pixel(1, 1, 255, 0, 0, 255)\n",
+            "test.coal",
+        )
+        .expect("compile");
+        let bytes = charcoal_bytecode::serialize(&module);
+        let (text, canvas) = run_bytes_full(&bytes, VecDeque::new());
+        assert_eq!(text, "");
+        let canvas = canvas.expect("canvas");
+        assert_eq!((canvas.width, canvas.height), (2, 2));
+        assert_eq!(canvas.get(0, 0), Some([0, 0, 0, 255]));
+        assert_eq!(canvas.get(1, 1), Some([255, 0, 0, 255]));
     }
 
     #[test]

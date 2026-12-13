@@ -285,10 +285,19 @@ catch err:
 
 ## 12. Standard library
 
-The core registers 131 native functions, including `len`, `str`, `int`, `float`,
+The core registers 141 native functions, including `len`, `str`, `int`, `float`,
 `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `read_line`, `matches`,
 `find`, `replace`, `assert`, `assert_eq`, `pending` and `cancel`. Collections,
 math, text and encoding helpers are registered from `charcoal-std`.
+
+### Canvas
+
+`canvas_new(width, height)` creates an RGBA framebuffer (1..=4096 per side,
+at most 64 MiB). `canvas_width`/`canvas_height` report its size;
+`canvas_clear`, `canvas_pixel`, `canvas_get`, `canvas_line`, `canvas_rect`,
+`canvas_fill_rect` and `canvas_circle` draw into it. Colors are 0-255
+integers. The framebuffer is host-visible; the web build renders it into
+`<canvas>`.
 
 `input name` reads a line into a variable. `input` is also accepted as a
 parameter name and as an identifier in expressions; only a statement that

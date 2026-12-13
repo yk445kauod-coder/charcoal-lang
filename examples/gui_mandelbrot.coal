@@ -1,0 +1,22 @@
+# يرسم مجموعة ماندلبروت على لوحة 200×150 ثم يعرضها المتصفح.
+set width to 200
+set height to 150
+canvas_new(width, height)
+for y in range(0, height) {
+  set cy to -1.2 + 2.4 * y / height
+  for x in range(0, width) {
+    set cx to -2.2 + 3.4 * x / width
+    set zx to 0.0
+    set zy to 0.0
+    set i to 0
+    while i is less than 60 and zx * zx + zy * zy is less than 4 {
+      set xt to zx * zx - zy * zy + cx
+      set zy to 2 * zx * zy + cy
+      set zx to xt
+      set i to i + 1
+    }
+    set shade to i * 4
+    canvas_pixel(x, y, shade, shade // 2, 255 - shade, 255)
+  }
+}
+show "Mandelbrot rendered"

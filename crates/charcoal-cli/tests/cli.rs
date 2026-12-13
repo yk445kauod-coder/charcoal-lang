@@ -1534,9 +1534,33 @@ fn pkg_list_works_outside_a_project() {
 }
 
 #[test]
+fn canvas_draws_expected_pixels() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    std::fs::write(
+        project.join("main.coal"),
+        "canvas_new(4, 4)\ncanvas_clear(0, 0, 0, 255)\nassert_eq(canvas_width(), 4)\nassert_eq(canvas_height(), 4)\nassert_eq(canvas_get(0, 0), [0, 0, 0, 255])\ncanvas_pixel(1, 1, 255, 0, 0, 255)\nassert_eq(canvas_get(1, 1), [255, 0, 0, 255])\ncanvas_fill_rect(0, 0, 2, 2, 0, 255, 0, 255)\nassert_eq(canvas_get(0, 0), [0, 255, 0, 255])\nassert_eq(canvas_get(2, 2), [0, 0, 0, 255])\ncanvas_line(0, 3, 3, 3, 0, 0, 255, 255)\nassert_eq(canvas_get(2, 3), [0, 0, 255, 255])\ncanvas_circle(2, 2, 1, 255, 255, 0, 255)\nassert_eq(canvas_get(1, 2), [255, 255, 0, 255])\nshow \"canvas ok\"\n",
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["run", "main.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("canvas ok"));
+}
+
+#[test]
 fn ml_examples_run() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for example in ["ml_linear.coal", "ml_knn.coal"] {
+    for example in ["ml_linear.coal", "ml_knn.coal", "gui_mandelbrot.coal"] {
         Command::cargo_bin("charcoal")
             .unwrap()
             .arg("run")

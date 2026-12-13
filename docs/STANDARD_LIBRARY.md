@@ -130,6 +130,16 @@ no system clock. Measure elapsed time from the host instead.
 On wasm32 the host queues input lines with `charcoal_push_input`; `read_line()`
 and `input` consume them in order.
 
+## Canvas
+
+| Function | Description |
+| --- | --- |
+| `canvas_new`, `canvas_width`, `canvas_height` | Framebuffer lifecycle |
+| `canvas_clear`, `canvas_pixel`, `canvas_get` | Pixels |
+| `canvas_line`, `canvas_rect`, `canvas_fill_rect`, `canvas_circle` | Shapes |
+
+See [Canvas and graphics](CANVAS.md).
+
 ## Packages
 
 The catalog contains 106 packages. Inspect them with:

@@ -336,3 +336,9 @@
   `func f input` -> `[1, 2, 3]`; `snake("helloWorld")`, `pad_left("x",3)`,
   `"ab"*3`; `pkg list` outside a project; `pkg install a b`.
 - Remaining showcase gaps: file I/O/argv, O(n) `push`, generic Arabic.
+
+## CI flake fixed after 1.3.0 (2026-12-13)
+- The `charcoal-wasm` tests shared the global `INPUT` queue: a parallel
+  `run_bytes` could drain `reads_queued_input`'s line -> `null`. Split into
+  `run_bytes_with_input(bytes, VecDeque)` (explicit) and `run_bytes` (drains
+  the global once). `v1.3.0` stays at `70b2cc9`; test fix `98e7dd6` on main.

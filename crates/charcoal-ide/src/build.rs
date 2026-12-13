@@ -402,6 +402,7 @@ main {{ width:min(760px,100%); background:var(--panel); border:1px solid #2a313a
 h1 {{ margin:0 0 4px; font-size:1.4rem }} p {{ color:var(--muted); margin:0 0 18px }}
 button {{ background:var(--ember); color:#160b04; border:0; border-radius:10px; padding:10px 18px; font-weight:700; cursor:pointer }}
 button:disabled {{ opacity:.6; cursor:wait }}
+#screen {{ display:none; max-width:100%; image-rendering:pixelated; border:1px solid #2a313a; border-radius:12px; margin-top:18px; background:#000 }}
 pre {{ margin:18px 0 0; min-height:120px; max-height:50vh; overflow:auto; background:#090b0e; border:1px solid #262c34; border-radius:12px; padding:14px; white-space:pre-wrap; color:#d7e0ea }}
 small {{ color:var(--muted) }}
 </style>
@@ -409,6 +410,7 @@ small {{ color:var(--muted) }}
 <h1>{title}</h1>
 <p>تطبيق CharCoal — يعمل داخل المتصفح عبر WebAssembly، بدون أي لغة أو runtime خارجي.</p>
 <button id="run">تشغيل</button>
+<canvas id="screen"></canvas>
 <pre id="out" dir="auto">جاهز.</pre>
 <small>CharCoal VM · WASM</small>
 </main>
@@ -430,7 +432,21 @@ document.getElementById('run').onclick = async () => {{
     e.charcoal_run(ptr, bytes.length);
     const start = e.charcoal_output_ptr();
     const len = e.charcoal_output_len();
-    out.textContent = new TextDecoder().decode(new Uint8Array(e.memory.buffer, start, len)) || '(no output)';
+    const text = new TextDecoder().decode(new Uint8Array(e.memory.buffer, start, len)) || '(no output)';
+    const width = e.charcoal_canvas_width();
+    const height = e.charcoal_canvas_height();
+    if (width > 0 && height > 0) {{
+      const pixels = new Uint8ClampedArray(e.memory.buffer, e.charcoal_canvas_ptr(), e.charcoal_canvas_len()).slice();
+      const screen = document.getElementById('screen');
+      screen.width = width; screen.height = height; screen.style.display = 'block';
+      screen.getContext('2d').putImageData(new ImageData(pixels, width, height), 0, 0);
+      out.style.display = 'none';
+      out.textContent = text;
+    }} else {{
+      document.getElementById('screen').style.display = 'none';
+      out.style.display = 'block';
+      out.textContent = text;
+    }}
     e.charcoal_dealloc(ptr, bytes.length);
   }} catch (error) {{
     out.textContent = 'خطأ: ' + error;
@@ -528,6 +544,8 @@ mod tests {
         let html = fs::read_to_string(dir.path().join("web/index.html")).unwrap();
         assert!(html.contains("charcoal.wasm"));
         assert!(html.contains("app.coalc"));
+        assert!(html.contains("<canvas"));
+        assert!(html.contains("charcoal_canvas_width"));
         assert!(dir.path().join("web/charcoal.wasm").is_file());
         assert_eq!(
             fs::read(dir.path().join("web/app.coalc")).unwrap(),

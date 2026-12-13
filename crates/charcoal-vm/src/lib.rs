@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod canvas;
 pub mod error;
 pub mod frame;
 pub mod gc;
@@ -7,6 +8,7 @@ pub mod heap;
 pub mod value;
 pub mod vm;
 
+pub use canvas::Canvas;
 pub use error::RuntimeError;
 pub use heap::Heap;
 pub use value::{FunctionValue, ObjId, Object, Value};

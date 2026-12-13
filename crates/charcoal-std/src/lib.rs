@@ -2,6 +2,7 @@
 
 use charcoal_vm::{NativeFn, Object, RuntimeError, Value, Vm};
 
+mod canvas;
 mod collections;
 mod encoding;
 mod io;
@@ -141,6 +142,16 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("json_stringify", 1, encoding::json_stringify),
     ("now_ms", 0, time::now_ms),
     ("now_s", 0, time::now_s),
+    ("canvas_new", 2, canvas::new_canvas),
+    ("canvas_width", 0, canvas::width),
+    ("canvas_height", 0, canvas::height),
+    ("canvas_clear", 4, canvas::clear),
+    ("canvas_pixel", 6, canvas::pixel),
+    ("canvas_get", 2, canvas::get),
+    ("canvas_line", 8, canvas::line),
+    ("canvas_rect", 8, canvas::rect),
+    ("canvas_fill_rect", 8, canvas::fill_rect),
+    ("canvas_circle", 7, canvas::circle),
 ];
 
 static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[

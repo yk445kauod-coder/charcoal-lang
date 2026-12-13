@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use charcoal_bytecode::{Constant, Module, Op};
 
+use crate::Canvas;
 use crate::error::RuntimeError;
 use crate::frame::Frame;
 use crate::heap::Heap;
@@ -49,6 +50,7 @@ pub struct Vm {
     active_task: Option<usize>,
     active_cancelled: bool,
     max_heap_bytes: usize,
+    canvas: Option<Canvas>,
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
@@ -121,6 +123,7 @@ impl Vm {
             active_task: None,
             active_cancelled: false,
             max_heap_bytes: 64 * 1024 * 1024,
+            canvas: None,
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm
@@ -357,6 +360,18 @@ impl Vm {
         message_ar: impl Into<String>,
     ) -> RuntimeError {
         self.error(code, message_en, message_ar)
+    }
+
+    pub fn canvas(&self) -> Option<&Canvas> {
+        self.canvas.as_ref()
+    }
+
+    pub fn canvas_mut(&mut self) -> Option<&mut Canvas> {
+        self.canvas.as_mut()
+    }
+
+    pub fn canvas_new(&mut self, width: u32, height: u32) {
+        self.canvas = Some(Canvas::new(width, height));
     }
 
     pub fn register_native(&mut self, name: &'static str, arity: u8, function: NativeFn) {
