@@ -40,12 +40,31 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and 
 
 ## Install a release
 
+Prebuilt packages include the CLI, IDE and LSP. They do **not** require Rust,
+Node, Python or any other language runtime on the target machine.
+
+Linux and macOS:
+
 ```bash
-bash scripts/install.sh --version 1.0.0
+curl -fsSLO https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
+bash install.sh --version 1.0.0 --add-to-path
 ```
 
-For the private repository, authenticate first with `GH_TOKEN` (or
-`GITHUB_TOKEN`); the installer then downloads assets through the GitHub API.
+Windows PowerShell:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
+```
+
+The `--add-to-path` / `-AddToPath` option appends the install's `bin` directory
+to your shell or user PATH. Without it, the installer prints the directory to
+add manually. For the private repository, set `GH_TOKEN` (or `GITHUB_TOKEN`)
+before running the installer.
+
+You can also download an archive from the releases page, extract it, and run
+`./install.sh --add-to-path` (Linux/macOS) or
+`powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath` (Windows).
 
 ## Quick start
 
@@ -116,7 +135,7 @@ REPL.
 
 CharCoal **1.0.0** is tagged and released. Prebuilt IDE archives for Linux,
 Windows, macOS Intel and macOS Apple Silicon are on the
-[releases page](https://github.com/yk445kauod-coder/charcoal-v3/releases/tag/v1.0.0).
+[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v1.0.0).
 
 The audit, release gate and language specification are in:
 

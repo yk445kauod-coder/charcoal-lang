@@ -20,6 +20,10 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 - The bundled VS Code extension registers the `charcoal` debug type and launches
   `charcoal dap`.
 - LSP quick fix that inserts a missing closing `}`.
+- Self-contained release packages for Linux x86_64/arm64, macOS Intel/Apple
+  Silicon and Windows x64, with `.tar.gz`/`.zip` assets, SHA-256 checksums,
+  installers, uninstallers and an explicit add-to-PATH option. The packaged
+  binaries need no Rust, Node, Python or other language runtime.
 
 ### Fixed
 

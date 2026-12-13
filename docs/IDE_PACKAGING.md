@@ -63,8 +63,10 @@ tar -xzf charcoal-<version>.tar.gz
 - Rust dependencies come from `Cargo.lock`.
 - The archive uses sorted names, a fixed timestamp and `gzip -n`, so repeated
   packaging of the same binaries produces the same SHA-256.
-- Compiler and Node versions still affect the binaries themselves. Build each
-  platform artifact on that platform with the pinned toolchain; cross-compiling
-  IDE is not supported by this script.
+- Compiler and Node versions still affect the binaries themselves. The release
+  workflow builds each platform on its native runner; local cross-packaging can
+  supply prebuilt binaries through `CHARCOAL_BIN_DIR` and `SKIP_CARGO_BUILD=1`.
 
-Installers and per-platform release automation live in `scripts/install.sh` and `.github/workflows/release.yml`.
+Installers live in `scripts/install.sh`, `scripts/install.ps1`,
+`scripts/uninstall.sh` and `scripts/uninstall.ps1`; per-platform release
+automation lives in `.github/workflows/release.yml`.

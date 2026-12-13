@@ -29,19 +29,25 @@ git tag -a v1.0.0 -m "CharCoal 1.0.0"
 git push origin v1.0.0
 ```
 
-The workflow builds four assets:
+The workflow builds five targets:
 
 ```
-charcoal-<version>-linux-x86_64.tar.gz
-charcoal-<version>-windows-x86_64.tar.gz
-charcoal-<version>-macos-arm64.tar.gz
-charcoal-<version>-macos-x86_64.tar.gz
+charcoal-<version>-linux-x86_64.tar.gz   (+ .zip)
+charcoal-<version>-linux-aarch64.tar.gz  (+ .zip)
+charcoal-<version>-windows-x86_64.tar.gz (+ .zip)
+charcoal-<version>-macos-arm64.tar.gz    (+ .zip)
+charcoal-<version>-macos-x86_64.tar.gz   (+ .zip)
 ```
+
+Every archive contains `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`,
+the documentation, `install.sh`/`uninstall.sh` and
+`install.ps1`/`uninstall.ps1`. The installers support an explicit add-to-PATH
+option (`--add-to-path` on Unix, `-AddToPath` on Windows).
 
 Each archive has a matching `.sha256` file. The release job attaches all assets
-and generates release notes from commits. The macOS arm64 build is
-cross-compiled on `macos-15-intel`; the workflow checks the Mach-O CPU type and
-skips the native smoke test for that target.
+and generates release notes from commits. The Linux arm64 and macOS arm64 builds
+are cross-compiled; the workflow checks the ELF/Mach-O CPU type and skips the
+native smoke test for cross targets.
 
 If GitHub-hosted runners are unavailable (for example, an exhausted Actions
 spending limit), the four build artifacts can be downloaded from a successful
@@ -55,8 +61,8 @@ gh release create v1.0.0 artifacts/* \
 ## Verification
 
 ```bash
-curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz
-curl -fLO https://github.com/yk445kauod-coder/charcoal-v3/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz.sha256
+curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz
+curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz.sha256
 sha256sum -c charcoal-<version>-linux-x86_64.tar.gz.sha256
 ```
 

@@ -2,16 +2,30 @@
 set -euo pipefail
 
 PREFIX="${PREFIX:-$HOME/.local}"
-REPO="${CHARCOAL_REPO:-yk445kauod-coder/charcoal-v3}"
+REPO="${CHARCOAL_REPO:-yk445kauod-coder/charcoal-lang}"
 VERSION=""
 ARCHIVE=""
+ADD_TO_PATH=0
+NO_ADD_TO_PATH=0
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/install.sh [--prefix DIR] [--version VERSION] [--archive FILE]
+Usage: install.sh [options]
 
-Installs a prebuilt CharCoal toolchain archive. Without --archive, the script
-downloads the release asset for this platform from GitHub.
+Installs a prebuilt CharCoal toolchain. Run it from an extracted release
+archive, or let it download the latest release for this platform.
+
+Options:
+  --prefix DIR        Install under DIR (default: ~/.local).
+  --version VERSION   Release version to download (default: latest).
+  --archive FILE      Install from a local .tar.gz archive.
+  --add-to-path       Add the install's bin directory to your shell PATH.
+  --no-add-to-path    Do not modify shell startup files.
+  -h, --help          Show this help.
+
+Environment:
+  GH_TOKEN / GITHUB_TOKEN   Token for a private release repository.
+  CHARCOAL_REPO             owner/repo (default: yk445kauod-coder/charcoal-lang).
 USAGE
 }
 
@@ -20,99 +34,109 @@ while [[ $# -gt 0 ]]; do
     --prefix) PREFIX="$2"; shift 2 ;;
     --version) VERSION="${2#v}"; shift 2 ;;
     --archive) ARCHIVE="$2"; shift 2 ;;
+    --add-to-path) ADD_TO_PATH=1; shift ;;
+    --no-add-to-path) NO_ADD_TO_PATH=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
 
-EXE=""
-TARGET=""
+if [[ "$ADD_TO_PATH" -eq 1 && "$NO_ADD_TO_PATH" -eq 1 ]]; then
+  echo "--add-to-path and --no-add-to-path cannot be used together" >&2
+  exit 2
+fi
+
 case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64) TARGET="linux-x86_64" ;;
+  Linux-x86_64|Linux-amd64) TARGET="linux-x86_64" ;;
+  Linux-aarch64|Linux-arm64) TARGET="linux-aarch64" ;;
   Darwin-arm64) TARGET="macos-arm64" ;;
   Darwin-x86_64) TARGET="macos-x86_64" ;;
   MINGW*-x86_64|MSYS*-x86_64|CYGWIN*-x86_64) TARGET="windows-x86_64"; EXE=".exe" ;;
   *) echo "unsupported platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
+EXE="${EXE:-}"
 
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-
-AUTH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-api_curl() {
-  if [[ -n "$AUTH_TOKEN" ]]; then
-    curl -H "Authorization: Bearer $AUTH_TOKEN" "$@"
-  else
-    curl "$@"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TMP=""
+cleanup() {
+  if [[ -n "$TMP" && -d "$TMP" ]]; then
+    rm -rf "$TMP"
   fi
 }
+trap cleanup EXIT
 
-if [[ -z "$ARCHIVE" ]]; then
-  if [[ -z "$VERSION" ]]; then
-    LATEST="$(api_curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
-      | sed -n 's/.*"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -1)"
-    if [[ -z "$LATEST" ]]; then
-      echo "cannot determine the latest release; pass --version" >&2
-      exit 1
+if [[ -z "$ARCHIVE" && -x "$SCRIPT_DIR/bin/charcoal$EXE" ]]; then
+  SRC="$SCRIPT_DIR"
+else
+  TMP="$(mktemp -d)"
+  AUTH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+  api_curl() {
+    if [[ -n "$AUTH_TOKEN" ]]; then
+      curl -fsSL -H "Authorization: Bearer $AUTH_TOKEN" "$@"
+    else
+      curl -fsSL "$@"
     fi
-    VERSION="$LATEST"
-  fi
-  ASSET="charcoal-$VERSION-$TARGET.tar.gz"
-  LEGACY="charcoal-studio-$VERSION-$TARGET.tar.gz"
-  BASE="https://github.com/$REPO/releases/download/v$VERSION"
-  echo "Downloading $ASSET"
-  if [[ -n "$AUTH_TOKEN" ]] && command -v gh >/dev/null 2>&1; then
-    if ! GH_TOKEN="$AUTH_TOKEN" gh release download "v$VERSION" --repo "$REPO" \
-      --pattern "$ASSET*" --dir "$TMP" --clobber 2>/dev/null; then
-      ASSET="$LEGACY"
+  }
+
+  if [[ -z "$ARCHIVE" ]]; then
+    if [[ -z "$VERSION" ]]; then
+      LATEST="$(api_curl "https://api.github.com/repos/$REPO/releases/latest" \
+        | sed -n 's/.*"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' | head -1)"
+      if [[ -z "$LATEST" ]]; then
+        echo "cannot determine the latest release; pass --version" >&2
+        exit 1
+      fi
+      VERSION="$LATEST"
+    fi
+    ASSET="charcoal-$VERSION-$TARGET.tar.gz"
+    BASE="https://github.com/$REPO/releases/download/v$VERSION"
+    echo "Downloading $ASSET"
+    if [[ -n "$AUTH_TOKEN" ]] && command -v gh >/dev/null 2>&1; then
       GH_TOKEN="$AUTH_TOKEN" gh release download "v$VERSION" --repo "$REPO" \
         --pattern "$ASSET*" --dir "$TMP" --clobber
+    else
+      api_curl -L -o "$TMP/$ASSET" "$BASE/$ASSET"
+      api_curl -L -o "$TMP/$ASSET.sha256" "$BASE/$ASSET.sha256"
     fi
+    ARCHIVE="$TMP/$ASSET"
   else
-    if ! curl -fL --retry 3 -o "$TMP/$ASSET" "$BASE/$ASSET"; then
-      ASSET="$LEGACY"
-      curl -fL --retry 3 -o "$TMP/$ASSET" "$BASE/$ASSET"
+    ARCHIVE="$(cd "$(dirname "$ARCHIVE")" && pwd)/$(basename "$ARCHIVE")"
+    cp "$ARCHIVE" "$TMP/$(basename "$ARCHIVE")"
+    if [[ -f "$ARCHIVE.sha256" ]]; then
+      cp "$ARCHIVE.sha256" "$TMP/$(basename "$ARCHIVE").sha256"
     fi
-    curl -fL --retry 3 -o "$TMP/$ASSET.sha256" "$BASE/$ASSET.sha256"
+    ARCHIVE="$TMP/$(basename "$ARCHIVE")"
   fi
-  ARCHIVE="$TMP/$ASSET"
-else
-  ARCHIVE="$(cd "$(dirname "$ARCHIVE")" && pwd)/$(basename "$ARCHIVE")"
-  if [[ -z "$VERSION" ]]; then
-    VERSION="$(basename "$ARCHIVE" | sed -n -e 's/^charcoal-studio-\(.*\)\.tar\.gz$/\1/p' -e 's/^charcoal-\(.*\)\.tar\.gz$/\1/p')"
-    VERSION="${VERSION%%-linux-*}"
-    VERSION="${VERSION%%-macos-*}"
-    VERSION="${VERSION%%-windows-*}"
-  fi
-  if [[ -f "$ARCHIVE.sha256" ]]; then
-    cp "$ARCHIVE.sha256" "$TMP/$(basename "$ARCHIVE").sha256"
-  fi
-  cp "$ARCHIVE" "$TMP/$(basename "$ARCHIVE")"
-  ARCHIVE="$TMP/$(basename "$ARCHIVE")"
-fi
 
-if [[ -f "$TMP/$(basename "$ARCHIVE").sha256" ]]; then
-  if command -v sha256sum >/dev/null 2>&1; then
-    (cd "$TMP" && sha256sum -c "$(basename "$ARCHIVE").sha256")
-  elif command -v shasum >/dev/null 2>&1; then
-    (cd "$TMP" && shasum -a 256 -c "$(basename "$ARCHIVE").sha256")
-  else
-    echo "warning: no sha256sum/shasum; skipping checksum verification" >&2
+  if [[ -f "$ARCHIVE.sha256" ]]; then
+    if command -v sha256sum >/dev/null 2>&1; then
+      (cd "$TMP" && sha256sum -c "$(basename "$ARCHIVE").sha256")
+    elif command -v shasum >/dev/null 2>&1; then
+      (cd "$TMP" && shasum -a 256 -c "$(basename "$ARCHIVE").sha256")
+    else
+      echo "warning: no sha256sum/shasum; skipping checksum verification" >&2
+    fi
+  fi
+
+  tar -xzf "$ARCHIVE" -C "$TMP"
+  SRC="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d -name 'charcoal-*' | head -1)"
+  if [[ -z "$SRC" ]]; then
+    echo "archive does not contain a charcoal-* directory" >&2
+    exit 1
   fi
 fi
 
 if [[ -z "$VERSION" ]]; then
-  echo "cannot determine version from archive name; pass --version" >&2
-  exit 1
+  if [[ -x "$SRC/bin/charcoal$EXE" ]]; then
+    VERSION="$("$SRC/bin/charcoal$EXE" version --json \
+      | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
+  fi
+  if [[ -z "$VERSION" ]]; then
+    VERSION="$(basename "$SRC" | sed -n 's/^charcoal-\([0-9][0-9.]*\)$/\1/p')"
+  fi
 fi
-
-tar -xzf "$ARCHIVE" -C "$TMP"
-if [[ -d "$TMP/charcoal-$VERSION" ]]; then
-  SRC="$TMP/charcoal-$VERSION"
-elif [[ -d "$TMP/charcoal-studio-$VERSION" ]]; then
-  SRC="$TMP/charcoal-studio-$VERSION"
-else
-  echo "archive does not contain charcoal-$VERSION" >&2
+if [[ -z "$VERSION" ]]; then
+  echo "cannot determine the package version" >&2
   exit 1
 fi
 
@@ -128,5 +152,43 @@ for bin in charcoal charcoal-ide charcoal-lsp; do
 done
 
 "$DEST/bin/charcoal$EXE" version --json
+
+add_path_block() {
+  local file="$1"
+  local marker="# >>> CharCoal >>>"
+  touch "$file"
+  if ! grep -Fq "$marker" "$file"; then
+    {
+      printf '\n%s\n' "$marker"
+      printf 'export PATH="%s/bin:$PATH"\n' "$PREFIX"
+      printf '%s\n' "# <<< CharCoal <<<"
+    } >> "$file"
+    echo "Added $PREFIX/bin to PATH in $file"
+  else
+    echo "$PREFIX/bin is already configured in $file"
+  fi
+}
+
+if [[ "$ADD_TO_PATH" -eq 1 ]]; then
+  case "$PREFIX" in
+    /usr|/usr/local) echo "$PREFIX/bin is normally already on PATH; no file changed." ;;
+    *)
+      case "${SHELL:-}" in
+        */zsh) add_path_block "$HOME/.zshrc" ;;
+        */bash)
+          add_path_block "$HOME/.bashrc"
+          if [[ -f "$HOME/.bash_profile" ]]; then
+            add_path_block "$HOME/.bash_profile"
+          fi
+          ;;
+        *) add_path_block "$HOME/.profile" ;;
+      esac
+      echo "Open a new terminal (or source the updated shell file) to use 'charcoal'."
+      ;;
+  esac
+fi
+
 echo "Installed CharCoal $VERSION to $DEST"
-echo "Add $PREFIX/bin to PATH if it is not already there."
+if [[ "$ADD_TO_PATH" -eq 0 ]]; then
+  echo "Add $PREFIX/bin to PATH, or re-run with --add-to-path."
+fi
