@@ -74,3 +74,9 @@ if [[ "$REMOVE_FROM_PATH" -eq 1 ]]; then
     remove_path_block "$file"
   done
 fi
+
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  rmdir "$PREFIX/bin" 2>/dev/null || true
+  rmdir "$PREFIX/lib" 2>/dev/null || true
+  rmdir "$PREFIX" 2>/dev/null || true
+fi
