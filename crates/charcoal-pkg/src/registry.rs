@@ -309,9 +309,13 @@ mod tests {
             "https://example.test/v1/pkg.coal"
         );
         assert_eq!(normalize_checksum("blake3:abc"), "abc");
+        let expected = format!(
+            "file://{}",
+            std::path::Path::new("/tmp/reg").join("pkg.coal").display()
+        );
         assert_eq!(
             resolve_url("file:///tmp/reg/index.json", "pkg.coal"),
-            "file:///tmp/reg/pkg.coal"
+            expected
         );
     }
 
