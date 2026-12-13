@@ -37,7 +37,14 @@ enum Step {
 }
 
 fn path_matches(file: &str, path: &Path) -> bool {
-    Path::new(file) == path || path.ends_with(file)
+    let file_path = Path::new(file);
+    if file_path == path || path.ends_with(file_path) {
+        return true;
+    }
+    match (file_path.canonicalize(), path.canonicalize()) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
 }
 
 fn hit_condition_met(condition: &str, hits: u64) -> Result<bool, String> {

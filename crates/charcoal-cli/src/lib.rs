@@ -1112,8 +1112,8 @@ fn run_tests(
         let relative = file
             .strip_prefix(&root)
             .unwrap_or(file)
-            .display()
-            .to_string();
+            .to_string_lossy()
+            .replace('\\', "/");
         let source = match read_source(file) {
             Ok(source) => source,
             Err(_) => {
