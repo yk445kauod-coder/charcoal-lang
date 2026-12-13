@@ -7,7 +7,7 @@ program    := (statement | ";")*
 statement  := use_stmt | assignment | show_stmt | if_stmt | repeat_stmt
             | while_stmt | for_stmt | func_decl | class_decl | return_stmt
             | break_stmt | continue_stmt | input_stmt | try_stmt | throw_stmt
-            | expr_stmt
+            | match_stmt | expr_stmt
 use_stmt   := "use" IDENT ("." IDENT)*
             (* resolved by the project loader; must precede executable code *)
 assignment := assignable "=" expr
@@ -17,6 +17,11 @@ show_stmt  := "show" expr
 input_stmt := "input" IDENT
 try_stmt   := "try" block "catch" IDENT? block
 throw_stmt := ("throw" | "raise") expr
+match_stmt := "match" expr "{" match_arm* "}"
+            | "match" expr ":" NEWLINE INDENT match_arm* DEDENT
+match_arm  := ("else" | "_") block
+            | match_pattern ":" block
+match_pattern := ["-"] (INT | FLOAT) | STRING | "true" | "false" | "null"
 if_stmt    := "if" expr ["then"] block
               (("elif" | ("else" | "otherwise") "if") expr ["then"] block)*
               (("else" | "otherwise") block)?

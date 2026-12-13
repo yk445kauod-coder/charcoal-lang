@@ -4,7 +4,7 @@ if exists("b:current_syntax")
 endif
 
 syntax keyword coalKeyword if elif else otherwise then repeat while loop for in
-syntax keyword coalKeyword return ret break continue try catch throw raise
+syntax keyword coalKeyword return ret break continue try catch throw raise match
 syntax keyword coalKeyword use input async await test pass lambda
 syntax keyword coalKeyword set let
 syntax keyword coalNatural is greater more less than at least most equal equals

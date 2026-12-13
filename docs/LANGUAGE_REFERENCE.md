@@ -82,6 +82,35 @@ Natural-language aliases such as `is`, `is not`, `is greater than`,
 `at most`, `then` and `otherwise` are accepted. `elif` is an alias for
 `else if`.
 
+### Match
+
+`match` compares one value against literal patterns and runs the first arm
+that matches. The subject is evaluated once. `else` or `_` is the default arm.
+
+```coal
+match command {
+  "start": show "starting"
+  "stop": show "stopping"
+  else: show "unknown command"
+}
+```
+
+Indentation is also accepted:
+
+```coal
+match status:
+  200:
+    show "ok"
+  404:
+    show "missing"
+  else:
+    show "error"
+```
+
+Patterns are integer, float, string, `true`, `false` and `null` literals.
+Negative numbers are allowed. Without a matching arm and without `else`,
+the statement does nothing.
+
 ## Functions
 
 ```coal

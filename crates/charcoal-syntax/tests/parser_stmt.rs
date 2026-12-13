@@ -164,3 +164,41 @@ fn reports_an_invalid_set_target() {
             .any(|d| d.message_en == "invalid assignment target")
     );
 }
+
+#[test]
+fn parses_match_with_brace_and_indented_arms() {
+    let brace = "match value {\n  1: show \"one\"\n  2: show \"two\"\n  else: show \"many\"\n}\n";
+    let out = parse(lex(brace, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let Stmt::Match {
+        arms, else_body, ..
+    } = &out.program.statements[0]
+    else {
+        panic!("expected match");
+    };
+    assert_eq!(arms.len(), 2);
+    assert!(else_body.is_some());
+
+    let indented = "match value:\n  1:\n    show \"one\"\n  else:\n    show \"many\"\n";
+    let out = parse(lex(indented, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let Stmt::Match {
+        arms, else_body, ..
+    } = &out.program.statements[0]
+    else {
+        panic!("expected match");
+    };
+    assert_eq!(arms.len(), 1);
+    assert!(else_body.is_some());
+}
+
+#[test]
+fn parses_negative_and_literal_match_patterns() {
+    let src = "match x {\n  -1: show \"neg\"\n  true: show \"yes\"\n  null: show \"none\"\n  \"s\": show \"str\"\n}\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let Stmt::Match { arms, .. } = &out.program.statements[0] else {
+        panic!("expected match");
+    };
+    assert_eq!(arms.len(), 4);
+}

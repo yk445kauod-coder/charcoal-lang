@@ -103,3 +103,15 @@ fn compile_rejects_duplicate_methods_without_the_resolver() {
     let errs = compile(&out.program, "t").unwrap_err();
     assert_eq!(errs[0].code, "CHC204");
 }
+
+#[test]
+fn compiles_match_to_comparisons_and_jumps() {
+    let src = "match x {\n  1: show \"one\"\n  else: show \"many\"\n}\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let module = compile(&out.program, "t").unwrap();
+    let code = &module.functions[module.main].code;
+    assert!(code.iter().any(|op| matches!(op, Op::SetLocal(_))));
+    assert!(code.contains(&Op::Eq));
+    assert!(code.iter().any(|op| matches!(op, Op::JumpIfFalse(_))));
+}

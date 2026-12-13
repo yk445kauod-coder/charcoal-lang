@@ -84,7 +84,7 @@
       "patterns": [
         {
           "name": "keyword.control.charcoal",
-          "match": "\\b(if|elif|else|otherwise|then|repeat|while|loop|for|in|return|ret|break|continue|try|catch|throw|raise|use|input|async|await|test|pass|lambda)\\b"
+          "match": "\\b(if|elif|else|otherwise|then|repeat|while|loop|for|in|return|ret|break|continue|try|catch|throw|raise|match|use|input|async|await|test|pass|lambda)\\b"
         },
         {
           "name": "keyword.other.assignment.charcoal",

@@ -23,6 +23,7 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and 
 - Classes, instances, `me`, `init` and single inheritance
 - `async func` and `await` with eager futures (the body runs immediately; `await` unwraps the result)
 - `try`/`catch` exception handling with `throw`/`raise`
+- `match` statements with literal patterns and an optional `else`/`_` arm
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
 - Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`, `assert`, `assert_eq`
 - `charcoal new`, `run`, `check`, `build`, `test`, `repl`, `pkg`, `framework` and `plugin`

@@ -23,7 +23,7 @@ contexts:
       captures:
         1: storage.modifier.inherit.charcoal
         2: entity.other.inherited-class.charcoal
-    - match: '\b(if|elif|else|otherwise|then|repeat|while|loop|for|in|return|ret|break|continue|try|catch|throw|raise|use|input|async|await|test|pass|lambda)\b'
+    - match: '\b(if|elif|else|otherwise|then|repeat|while|loop|for|in|return|ret|break|continue|try|catch|throw|raise|match|use|input|async|await|test|pass|lambda)\b'
       scope: keyword.control.charcoal
     - match: '\b(set|let)\b'
       scope: keyword.other.assignment.charcoal

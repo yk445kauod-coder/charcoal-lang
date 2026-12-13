@@ -1,4 +1,4 @@
-use crate::ast::{BinaryOp, Block, Expr, Program, Stmt, UnaryOp};
+use crate::ast::{BinaryOp, Block, Expr, MatchPattern, Program, Stmt, UnaryOp};
 use crate::diagnostic::Diagnostic;
 use crate::source::{SourceId, Span};
 use crate::token::{Keyword, Op, Token, TokenKind};
@@ -79,6 +79,9 @@ impl Parser {
         }
         if self.eat_kw(Keyword::Try) {
             return Some(self.parse_try());
+        }
+        if self.eat_kw(Keyword::Match) {
+            return Some(self.parse_match());
         }
         if self.eat_kw(Keyword::Throw) {
             let start = self.previous_span().start;
@@ -284,6 +287,111 @@ impl Parser {
             catch_body,
             span: self.span_from(start),
         }
+    }
+
+    fn parse_match(&mut self) -> Stmt {
+        let start = self.previous_span().start;
+        let subject = self.parse_expression();
+        let mut arms = Vec::new();
+        let mut else_body = None;
+        if self.eat_op(Op::LBrace) {
+            self.skip_layout();
+            while !matches!(self.peek().kind, TokenKind::Op(Op::RBrace) | TokenKind::Eof) {
+                if self.eat_kw(Keyword::Else) || self.eat_ident_named("_") {
+                    else_body = Some(self.parse_block());
+                    self.skip_layout();
+                    break;
+                }
+                let Some(pattern) = self.parse_match_pattern() else {
+                    self.synchronize();
+                    self.skip_layout();
+                    continue;
+                };
+                self.expect_op(Op::Colon, "expected ':' after match pattern");
+                arms.push((pattern, self.parse_block()));
+                self.skip_layout();
+            }
+            if !self.eat_op(Op::RBrace) {
+                let span = self.peek().span;
+                self.diagnostics.push(Diagnostic::error(
+                    "CHC002",
+                    "expected '}'",
+                    "متوقع '}'",
+                    span,
+                ));
+            }
+        } else {
+            self.expect_op(Op::Colon, "expected '{' or ':' after match value");
+            if self.eat_kind(TokenKind::Newline) {
+                if !self.eat_kind(TokenKind::Indent) {
+                    let span = self.peek().span;
+                    self.diagnostics.push(Diagnostic::error(
+                        "CHC002",
+                        "expected an indented match block",
+                        "متوقع كتلة match مُزاحة",
+                        span,
+                    ));
+                }
+                while !matches!(self.peek().kind, TokenKind::Dedent | TokenKind::Eof) {
+                    self.skip_newlines();
+                    if matches!(self.peek().kind, TokenKind::Dedent | TokenKind::Eof) {
+                        break;
+                    }
+                    if self.eat_kw(Keyword::Else) || self.eat_ident_named("_") {
+                        else_body = Some(self.parse_block());
+                        self.skip_newlines();
+                        break;
+                    }
+                    let Some(pattern) = self.parse_match_pattern() else {
+                        self.synchronize();
+                        continue;
+                    };
+                    self.expect_op(Op::Colon, "expected ':' after match pattern");
+                    arms.push((pattern, self.parse_block()));
+                }
+                self.eat_kind(TokenKind::Dedent);
+            } else {
+                let span = self.peek().span;
+                self.diagnostics.push(Diagnostic::error(
+                    "CHC002",
+                    "expected an indented match block",
+                    "متوقع كتلة match مُزاحة",
+                    span,
+                ));
+            }
+        }
+        Stmt::Match {
+            subject,
+            arms,
+            else_body,
+            span: self.span_from(start),
+        }
+    }
+
+    fn parse_match_pattern(&mut self) -> Option<MatchPattern> {
+        let negative = self.eat_op(Op::Minus);
+        let pattern = match self.peek().kind.clone() {
+            TokenKind::Int(value) if !negative => MatchPattern::Int(value),
+            TokenKind::Int(value) => MatchPattern::Int(-value),
+            TokenKind::Float(value) if !negative => MatchPattern::Float(value),
+            TokenKind::Float(value) => MatchPattern::Float(-value),
+            TokenKind::Str(value) if !negative => MatchPattern::Str(value),
+            TokenKind::Keyword(Keyword::True) if !negative => MatchPattern::Bool(true),
+            TokenKind::Keyword(Keyword::False) if !negative => MatchPattern::Bool(false),
+            TokenKind::Keyword(Keyword::Null) if !negative => MatchPattern::Null,
+            _ => {
+                let span = self.peek().span;
+                self.diagnostics.push(Diagnostic::error(
+                    "CHC002",
+                    "expected a literal match pattern or else",
+                    "متوقع قيمة ثابتة أو else في match",
+                    span,
+                ));
+                return None;
+            }
+        };
+        self.advance();
+        Some(pattern)
     }
 
     fn parse_if(&mut self) -> Stmt {
@@ -968,6 +1076,16 @@ impl Parser {
             self.diagnostics
                 .push(Diagnostic::error("CHC002", message, "رمز غير متوقع", span));
         }
+    }
+
+    fn eat_ident_named(&mut self, name: &str) -> bool {
+        if let TokenKind::Ident(found) = &self.peek().kind {
+            if found == name {
+                self.advance();
+                return true;
+            }
+        }
+        false
     }
 
     fn eat_kind(&mut self, kind: TokenKind) -> bool {

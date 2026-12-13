@@ -4,7 +4,7 @@ const KEYWORDS = [
   'show', 'if', 'elif', 'else', 'otherwise', 'then', 'repeat', 'time',
   'times', 'while', 'loop', 'for', 'each', 'in', 'from', 'to', 'func',
   'fn', 'function', 'method', 'class', 'extends', 'return', 'break',
-  'continue', 'input', 'try', 'catch', 'throw', 'raise', 'set', 'let',
+  'continue', 'input', 'try', 'catch', 'throw', 'raise', 'match', 'set', 'let',
   'be', 'is', 'not', 'greater', 'more', 'than', 'less', 'at', 'least',
   'most', 'equals', 'and', 'or', 'async', 'use', 'true', 'false', 'null',
 ]
@@ -22,6 +22,8 @@ const SNIPPETS: Record<string, string> = {
     'class ${1:Person} {\n  method init name {\n    me.name = name\n  }\n\n  method greet {\n    show "Hi " + me.name\n  }\n}\n',
   'Try / catch':
     'try {\n  ${1:show 1 / 0}\n} catch err {\n  show "caught: " + err\n}\n',
+  Match:
+    'match ${1:value} {\n  ${2:1}: show "one"\n  else: show "other"\n}\n',
   Loop: 'for i from 1 to ${1:3} {\n  show i\n}\n',
   Test: 'assert_eq(${1:1 + 1}, ${2:2})\n',
 }
@@ -49,7 +51,7 @@ export function registerCharcoal(monaco: Monaco) {
       { open: '"', close: '"' },
     ],
     indentationRules: {
-      increaseIndentPattern: /(\{|\bthen\b|\belse\b|\bcatch\b)\s*$/,
+      increaseIndentPattern: /(\{|\bthen\b|\belse\b|\bcatch\b|\bmatch\b)\s*$/,
       decreaseIndentPattern: /^\s*\}/,
     },
   })

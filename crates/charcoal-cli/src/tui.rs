@@ -1559,6 +1559,7 @@ fn is_keyword(word: &str) -> bool {
             | "set"
             | "let"
             | "try"
+            | "match"
             | "catch"
             | "throw"
             | "raise"

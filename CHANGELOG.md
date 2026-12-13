@@ -4,6 +4,14 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## Unreleased
+
+### Added
+
+- `match` statements with literal patterns, an optional `else`/`_` arm, and
+  both brace and indentation syntax. The subject is evaluated once and the
+  first matching arm runs.
+
 ## 1.0.0 - 2026-12-11
 
 ### Fixed

@@ -29,7 +29,7 @@ block       := [":"] NEWLINE INDENT statement+ DEDENT
 statement   := use_stmt | assignment | show_stmt | input_stmt
              | if_stmt | repeat_stmt | while_stmt | for_stmt
              | func_decl | class_decl | return_stmt | break_stmt
-             | continue_stmt | try_stmt | throw_stmt | expr_stmt
+             | continue_stmt | try_stmt | throw_stmt | match_stmt | expr_stmt
 ```
 
 `use NAME` is handled by the project loader before the parser sees the file. It
@@ -159,6 +159,12 @@ Consequences of the current implementation:
   dictionary (keys). Iteration is snapshot-based for dictionaries; mutating a
   dictionary during its loop does not change the current key list.
 - `for i from A to B:` iterates inclusive `A..=B`.
+- `match VALUE { PATTERN: BLOCK ... else: BLOCK }` evaluates `VALUE` once,
+  compares it with literal patterns using normal equality, and runs the first
+  matching block. `else` and `_` are the default arm. Without a match and
+  without a default, the statement has no effect. Patterns are literals and do
+  not bind names. Indentation arms (`match VALUE:` + indented arms) are also
+  accepted.
 
 ## 7. Variables and scope
 

@@ -30,6 +30,7 @@ pub enum Keyword {
     Try,
     Catch,
     Throw,
+    Match,
     Test,
     Property,
     Lambda,

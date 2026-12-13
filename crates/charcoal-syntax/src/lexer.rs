@@ -457,6 +457,7 @@ fn keyword(text: &str) -> Option<Keyword> {
         "try" => Keyword::Try,
         "catch" => Keyword::Catch,
         "throw" | "raise" => Keyword::Throw,
+        "match" => Keyword::Match,
         "test" => Keyword::Test,
         "property" => Keyword::Property,
         "lambda" => Keyword::Lambda,

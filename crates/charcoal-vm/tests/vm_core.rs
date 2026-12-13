@@ -60,3 +60,28 @@ fn debug_hook_can_stop_execution() {
     vm.set_debug_hook(Box::new(|_, _, _| false));
     assert_eq!(vm.run().unwrap_err().code, "CHC303");
 }
+
+#[test]
+fn match_runs_the_first_matching_arm() {
+    let (out, result) = crate::support::run(
+        "match 2 {\n  1: show \"one\"\n  2: show \"two\"\n  3: show \"three\"\n  else: show \"many\"\n}\n",
+    );
+    assert!(result.is_ok());
+    assert_eq!(out, "two\n");
+}
+
+#[test]
+fn match_uses_else_when_nothing_matches() {
+    let (out, result) = crate::support::run(
+        "match \"x\" {\n  1: show \"one\"\n  else: show \"many\"\n}\n",
+    );
+    assert!(result.is_ok());
+    assert_eq!(out, "many\n");
+}
+
+#[test]
+fn match_without_else_does_nothing_when_nothing_matches() {
+    let (out, result) = crate::support::run("match 9 {\n  1: show \"one\"\n}\nshow \"done\"\n");
+    assert!(result.is_ok());
+    assert_eq!(out, "done\n");
+}

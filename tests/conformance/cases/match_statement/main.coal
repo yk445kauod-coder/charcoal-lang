@@ -1,0 +1,14 @@
+match 2 {
+  1: show "one"
+  2: show "two"
+  3: show "three"
+  else: show "many"
+}
+
+match "stop":
+  "start":
+    show "starting"
+  "stop":
+    show "stopping"
+  else:
+    show "unknown"

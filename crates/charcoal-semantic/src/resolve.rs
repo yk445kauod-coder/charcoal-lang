@@ -184,6 +184,16 @@ impl Resolver {
                 self.block(&body.statements);
                 self.block(&catch_body.statements);
             }
+            Stmt::Match {
+                arms, else_body, ..
+            } => {
+                for (_, body) in arms {
+                    self.block(&body.statements);
+                }
+                if let Some(body) = else_body {
+                    self.block(&body.statements);
+                }
+            }
             Stmt::Assign { .. }
             | Stmt::Show { .. }
             | Stmt::Input { .. }

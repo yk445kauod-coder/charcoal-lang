@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use charcoal_syntax::ast::{BinaryOp, Block, Expr, Program, Stmt, UnaryOp};
+use charcoal_syntax::ast::{BinaryOp, Block, Expr, MatchPattern, Program, Stmt, UnaryOp};
 use charcoal_syntax::{Diagnostic, Severity, Span};
 
 use crate::module::{FunctionProto, Module};
@@ -478,6 +478,55 @@ impl<'a> Compiler<'a> {
                 self.expr(value, ctx);
                 ctx.emit(Op::Throw);
             }
+            Stmt::Match {
+                subject,
+                arms,
+                else_body,
+                ..
+            } => self.compile_match(subject, arms, else_body.as_ref(), ctx, top),
+        }
+    }
+
+    fn compile_match(
+        &mut self,
+        subject: &Expr,
+        arms: &[(MatchPattern, Block)],
+        else_body: Option<&Block>,
+        ctx: &mut FnCtx,
+        top: bool,
+    ) {
+        let value = self.hidden_local(ctx, "match");
+        self.expr(subject, ctx);
+        ctx.emit(Op::SetLocal(value));
+        let mut end_jumps = Vec::new();
+        for (pattern, body) in arms {
+            ctx.emit(Op::GetLocal(value));
+            let constant = match pattern {
+                MatchPattern::Int(value) => Constant::Int(*value),
+                MatchPattern::Float(value) => Constant::Float(*value),
+                MatchPattern::Str(value) => Constant::Str(value.clone()),
+                MatchPattern::Bool(value) => Constant::Bool(*value),
+                MatchPattern::Null => Constant::Null,
+            };
+            let index = ctx.constant(constant);
+            ctx.emit(Op::Const(index));
+            ctx.emit(Op::Eq);
+            let next = ctx.emit_placeholder(Op::JumpIfFalse(0));
+            for statement in &body.statements {
+                self.statement(statement, ctx, top);
+            }
+            end_jumps.push(ctx.emit_placeholder(Op::Jump(0)));
+            let target = ctx.code.len() as u32;
+            ctx.patch(next, target);
+        }
+        if let Some(body) = else_body {
+            for statement in &body.statements {
+                self.statement(statement, ctx, top);
+            }
+        }
+        let end = ctx.code.len() as u32;
+        for jump in end_jumps {
+            ctx.patch(jump, end);
         }
     }
 
@@ -872,6 +921,7 @@ fn statement_span(statement: &Stmt) -> Span {
         | Stmt::Input { span, .. }
         | Stmt::Try { span, .. }
         | Stmt::Throw { span, .. }
+        | Stmt::Match { span, .. }
         | Stmt::Expr { span, .. } => *span,
     }
 }

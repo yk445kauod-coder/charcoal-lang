@@ -79,10 +79,25 @@ pub enum Stmt {
         value: Expr,
         span: Span,
     },
+    Match {
+        subject: Expr,
+        arms: Vec<(MatchPattern, Block)>,
+        else_body: Option<Block>,
+        span: Span,
+    },
     Expr {
         expr: Expr,
         span: Span,
     },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum MatchPattern {
+    Int(i64),
+    Float(f64),
+    Str(String),
+    Bool(bool),
+    Null,
 }
 
 #[derive(Clone, Debug, PartialEq)]

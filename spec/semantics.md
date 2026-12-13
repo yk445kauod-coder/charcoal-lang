@@ -27,6 +27,12 @@ Natural-language spellings are aliases, not new semantics:
 - Leaving a `try` block through `return`, `break` or `continue` removes its
   active handler.
 - `loop` is `while true`.
+- `match value { pattern: block ... else: block }` evaluates `value` once,
+  compares it with each literal pattern using the normal equality rules, and
+  runs the first matching block. `else` and `_` are the default arm; without a
+  match and without a default, the statement has no effect. Patterns are
+  literals and do not bind names. Brace and indentation layouts are both
+  accepted.
 - `x is v`, `x equals v`, `x is equal to v` mean `x == v`.
 - `x is not v` means `x != v`.
 - `x is greater than v` / `x is more than v` mean `x > v`.
