@@ -4,15 +4,15 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
-## Unreleased
+## 1.1.0 - 2026-12-13
 
 ### Added
 
 - `pass` as an explicit no-op statement.
 - Numeric literals: decimal exponents (`1e3`, `1.5e-2`), `0x`/`0b`/`0o`
   prefixes, and `_` digit separators.
-- Closures: functions may be nested one level and capture enclosing locals by
-  reference (shared cells), enabling counters, rebinding and self-recursion.
+- Closures: functions may be nested and capture enclosing locals by reference
+  (shared cells), enabling counters, rebinding and self-recursion at any depth.
 - Static undefined-name diagnostics: names that are neither defined in the
   program nor provided by the standard library are reported as `CHC003` before
   execution, so `charcoal check` catches `show missing` without running it.

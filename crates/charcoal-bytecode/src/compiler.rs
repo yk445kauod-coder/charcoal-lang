@@ -88,6 +88,11 @@ struct Compiler<'a> {
     nested_depth: usize,
 }
 
+struct ClosureContext<'a> {
+    captures: &'a [String],
+    enclosing: &'a HashSet<String>,
+}
+
 impl<'a> Compiler<'a> {
     fn new(program: &'a Program, source: Option<&str>) -> Self {
         let line_starts = source.map(|text| {
@@ -239,7 +244,7 @@ impl<'a> Compiler<'a> {
         }
         let all_locals = collect_all_locals(params, body);
         let captured = captured_locals(body, &all_locals);
-        self.prepare_cells(&mut ctx, params, &all_locals, &captured);
+        self.prepare_cells(&mut ctx, params, &all_locals, &captured, &HashSet::new());
         let saved = self.async_allowed;
         self.async_allowed = is_async;
         for statement in &body.statements {
@@ -285,7 +290,7 @@ impl<'a> Compiler<'a> {
         let mut all_locals = collect_all_locals(params, body);
         all_locals.insert("me".to_string());
         let captured = captured_locals(body, &all_locals);
-        self.prepare_cells(&mut ctx, params, &all_locals, &captured);
+        self.prepare_cells(&mut ctx, params, &all_locals, &captured, &HashSet::new());
         let saved = self.async_allowed;
         self.async_allowed = is_async;
         for statement in &body.statements {
@@ -304,6 +309,7 @@ impl<'a> Compiler<'a> {
         params: &[String],
         all_locals: &HashSet<String>,
         captured: &HashSet<String>,
+        already_cells: &HashSet<String>,
     ) {
         ctx.all_locals = all_locals.clone();
         for param in params {
@@ -316,7 +322,7 @@ impl<'a> Compiler<'a> {
         let mut names: Vec<&String> = captured.iter().collect();
         names.sort();
         for name in names {
-            if params.iter().any(|param| param == name) {
+            if params.iter().any(|param| param == name) || already_cells.contains(name) {
                 continue;
             }
             let index = ctx.declare_local(name);
@@ -331,13 +337,13 @@ impl<'a> Compiler<'a> {
         body: &Block,
         is_async: bool,
         span: Span,
-        captures: &[String],
+        context: ClosureContext<'_>,
     ) -> u32 {
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
         for param in params {
             ctx.declare_local(param);
         }
-        for capture in captures {
+        for capture in context.captures {
             ctx.declare_local(capture);
         }
         if params.len() > 255 {
@@ -348,6 +354,12 @@ impl<'a> Compiler<'a> {
                 span,
             ));
         }
+        let mut all_locals = collect_all_locals(params, body);
+        all_locals.extend(context.captures.iter().cloned());
+        all_locals.extend(context.enclosing.iter().cloned());
+        let captured = captured_locals(body, &all_locals);
+        let already: HashSet<String> = context.captures.iter().cloned().collect();
+        self.prepare_cells(&mut ctx, params, &all_locals, &captured, &already);
         let saved = self.async_allowed;
         self.async_allowed = is_async;
         self.nested_depth += 1;
@@ -389,7 +401,17 @@ impl<'a> Compiler<'a> {
                 }
             }
         }
-        let proto = self.compile_nested_function(name, params, body, is_async, span, &captures);
+        let proto = self.compile_nested_function(
+            name,
+            params,
+            body,
+            is_async,
+            span,
+            ClosureContext {
+                captures: &captures,
+                enclosing: &ctx.all_locals,
+            },
+        );
         if is_async {
             ctx.emit(Op::MakeAsyncClosure(proto, captures.len() as u16));
         } else {
@@ -469,11 +491,11 @@ impl<'a> Compiler<'a> {
                             *span,
                         ));
                     }
-                } else if self.nested_depth > 0 {
+                } else if self.nested_depth >= 64 {
                     self.diagnostics.push(Diagnostic::error(
                         "CHC204",
-                        "nested functions may only be one level deep",
-                        "الدوال المتداخلة مسموحة بمستوى واحد فقط",
+                        "functions are nested too deeply",
+                        "الدوال المتداخلة أعمق من الحد المسموح",
                         *span,
                     ));
                 } else {
@@ -1333,12 +1355,65 @@ fn closure_captures(params: &[String], body: &Block, enclosing: &HashSet<String>
     let params: HashSet<&String> = params.iter().collect();
     let mut candidates = collect_used_names(body);
     candidates.extend(collect_all_locals(&[], body));
+    candidates.extend(nested_func_captures(body, enclosing));
     let mut captures: Vec<String> = candidates
         .into_iter()
         .filter(|name| !params.contains(name) && enclosing.contains(name))
         .collect();
     captures.sort();
     captures
+}
+
+fn nested_func_captures(body: &Block, enclosing: &HashSet<String>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    collect_nested_captures_block(&body.statements, enclosing, &mut out);
+    out
+}
+
+fn collect_nested_captures_block(
+    statements: &[Stmt],
+    enclosing: &HashSet<String>,
+    out: &mut HashSet<String>,
+) {
+    for statement in statements {
+        match statement {
+            Stmt::Func { params, body, .. } => {
+                out.extend(closure_captures(params, body, enclosing));
+            }
+            Stmt::Repeat { body, .. } | Stmt::While { body, .. } | Stmt::For { body, .. } => {
+                collect_nested_captures_block(&body.statements, enclosing, out);
+            }
+            Stmt::If {
+                branches,
+                else_body,
+                ..
+            } => {
+                for (_, block) in branches {
+                    collect_nested_captures_block(&block.statements, enclosing, out);
+                }
+                if let Some(block) = else_body {
+                    collect_nested_captures_block(&block.statements, enclosing, out);
+                }
+            }
+            Stmt::Try {
+                body, catch_body, ..
+            } => {
+                collect_nested_captures_block(&body.statements, enclosing, out);
+                collect_nested_captures_block(&catch_body.statements, enclosing, out);
+            }
+            Stmt::Match {
+                arms, else_body, ..
+            } => {
+                for (_, block) in arms {
+                    collect_nested_captures_block(&block.statements, enclosing, out);
+                }
+                if let Some(block) = else_body {
+                    collect_nested_captures_block(&block.statements, enclosing, out);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn captured_locals(body: &Block, all_locals: &HashSet<String>) -> HashSet<String> {

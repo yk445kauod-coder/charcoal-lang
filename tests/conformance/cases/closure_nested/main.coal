@@ -1,0 +1,44 @@
+func a {
+  set x to 10
+  func b {
+    func c {
+      return x + 1
+    }
+    return c
+  }
+  return b()
+}
+
+show a()()
+
+func outer {
+  set x to 1
+  func m1 {
+    func m2 {
+      func m3 {
+        return x + 3
+      }
+      return m3
+    }
+    return m2
+  }
+  return m1()()()
+}
+
+show outer()
+
+func make {
+  set n to 0
+  func mid {
+    func inc {
+      set n to n + 1
+      return n
+    }
+    return inc
+  }
+  return mid()
+}
+
+c = make()
+show c()
+show c()

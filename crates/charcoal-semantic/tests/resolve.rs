@@ -73,9 +73,9 @@ fn nested_function_is_allowed() {
 }
 
 #[test]
-fn doubly_nested_function_is_rejected() {
+fn doubly_nested_function_is_allowed() {
     let out = resolve(&parse_src(
         "func a:\n  func b:\n    func c:\n      return 1\n    return c\n  return b\n",
     ));
-    assert!(out.diagnostics.iter().any(|d| d.code == "CHC204"));
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
 }

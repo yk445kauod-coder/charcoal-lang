@@ -122,9 +122,10 @@ func add a b {
 
 - Parameters are positional; calls check arity.
 - Functions are first-class.
-- Nested functions (one level) are closures: they capture enclosing locals by
-  reference, so rebinding, counters and self-recursion work.
-- Top-level declarations must be at the top level; deeper nesting is `CHC204`.
+- Nested functions are closures: they capture enclosing locals by reference,
+  so rebinding, counters and self-recursion work at any depth.
+- Top-level declarations must be at the top level; nesting deeper than 64 is
+  `CHC204`.
 
 ```coal
 func make_adder n {

@@ -69,11 +69,11 @@ impl Resolver {
                 span,
                 ..
             } => {
-                if self.function_depth > 1 {
+                if self.function_depth >= 64 {
                     self.error(
                         "CHC204",
-                        "nested functions may only be one level deep",
-                        "الدوال المتداخلة مسموحة بمستوى واحد فقط",
+                        "functions are nested too deeply",
+                        "الدوال المتداخلة أعمق من الحد المسموح",
                         *span,
                     );
                 } else if self.function_depth == 0 && !self.function_names.insert(name.clone()) {
