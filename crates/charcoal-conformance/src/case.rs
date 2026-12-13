@@ -74,8 +74,10 @@ fn load_case(dir: &Path) -> Result<Case, CaseError> {
 
 fn read_required(dir: &Path, file: &'static str) -> Result<String, CaseError> {
     let path = PathBuf::from(dir).join(file);
-    fs::read_to_string(path).map_err(|err| match err.kind() {
-        io::ErrorKind::NotFound => CaseError::Missing(file),
-        _ => CaseError::Io(err),
-    })
+    fs::read_to_string(path)
+        .map(|text| text.replace("\r\n", "\n"))
+        .map_err(|err| match err.kind() {
+            io::ErrorKind::NotFound => CaseError::Missing(file),
+            _ => CaseError::Io(err),
+        })
 }

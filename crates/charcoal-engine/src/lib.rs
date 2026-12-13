@@ -19,6 +19,7 @@ impl Project {
         let root = find_root(start).ok_or_else(|| ProjectError::MissingManifest {
             path: start.to_path_buf(),
         })?;
+        let root = root.canonicalize().unwrap_or(root);
         let manifest_path = root.join(MANIFEST_FILE);
         if !inside_root(&root, &manifest_path) {
             return Err(ProjectError::UnsafePath(manifest_path));
