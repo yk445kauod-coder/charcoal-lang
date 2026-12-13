@@ -11,6 +11,8 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 - `pass` as an explicit no-op statement.
 - Numeric literals: decimal exponents (`1e3`, `1.5e-2`), `0x`/`0b`/`0o`
   prefixes, and `_` digit separators.
+- Closures: functions may be nested one level and capture enclosing locals by
+  reference (shared cells), enabling counters, rebinding and self-recursion.
 - Static undefined-name diagnostics: names that are neither defined in the
   program nor provided by the standard library are reported as `CHC003` before
   execution, so `charcoal check` catches `show missing` without running it.

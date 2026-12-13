@@ -21,13 +21,6 @@ fn break_outside_loop_is_charcoal202() {
 }
 
 #[test]
-fn nested_function_is_charcoal204() {
-    let src = "func outer:\n  func inner:\n    show 1\n";
-    let out = resolve(&parse_src(src));
-    assert!(out.diagnostics.iter().any(|d| d.code == "CHC204"));
-}
-
-#[test]
 fn rejects_duplicate_class_methods() {
     let out = resolve(&parse_src(
         "class A:\n  func f:\n    return 1\n  func f:\n    return 2\n",
@@ -69,4 +62,20 @@ fn forward_reference_to_function_is_not_undefined() {
         &known,
     );
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
+#[test]
+fn nested_function_is_allowed() {
+    let out = resolve(&parse_src(
+        "func outer:\n  func inner:\n    return 1\n  return inner\n",
+    ));
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
+#[test]
+fn doubly_nested_function_is_rejected() {
+    let out = resolve(&parse_src(
+        "func a:\n  func b:\n    func c:\n      return 1\n    return c\n  return b\n",
+    ));
+    assert!(out.diagnostics.iter().any(|d| d.code == "CHC204"));
 }

@@ -173,9 +173,13 @@ Consequences of the current implementation:
 - Reads inside a function resolve to a local if one exists, otherwise a global.
 - Unknown names are `CHC003`. When compiling through the runtime, the resolver
   reports them before execution; `charcoal check` surfaces them statically.
-- There are no closures. Nested function declarations are `CHC204`.
-- Functions and classes MUST be declared at the top level. A declaration inside
-  a top-level `if`/loop is rejected with `CHC204`; it is not silently dropped.
+- Functions may be nested one level inside a function or method. A nested
+  function captures the enclosing locals it reads or assigns by reference (via
+  shared cells), so rebinding, counters and self-recursion work; deeper nesting
+  is `CHC204`.
+- Top-level functions and classes MUST be declared at the top level. A function
+  declaration inside a top-level `if`/loop is rejected with `CHC204`; it is not
+  silently dropped.
 - Names that are neither defined in the program nor provided by the standard
   library are rejected with `CHC003` during resolution, before execution.
 

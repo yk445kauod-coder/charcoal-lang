@@ -6,7 +6,8 @@ use crate::error::RuntimeError;
 use crate::frame::Frame;
 use crate::heap::Heap;
 use crate::value::{
-    BoundMethodValue, ClassValue, FunctionValue, FutureValue, InstanceValue, ObjId, Object, Value,
+    BoundMethodValue, ClassValue, ClosureValue, FunctionValue, FutureValue, InstanceValue, ObjId,
+    Object, Value,
 };
 
 pub trait Host {
@@ -141,7 +142,15 @@ impl Vm {
     pub fn locals_values_snapshot(&self) -> Vec<(usize, Value)> {
         self.frames
             .last()
-            .map(|frame| frame.locals.iter().copied().enumerate().collect())
+            .map(|frame| {
+                frame
+                    .locals
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .map(|(index, value)| (index, self.resolve_cell(value)))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -151,7 +160,12 @@ impl Vm {
     }
 
     pub fn local_value(&self, index: usize) -> Option<Value> {
-        self.frames.last()?.locals.get(index).copied()
+        self.frames
+            .last()?
+            .locals
+            .get(index)
+            .copied()
+            .map(|value| self.resolve_cell(value))
     }
 
     pub fn set_global_value(&mut self, name: &str, value: Value) -> bool {
@@ -166,6 +180,19 @@ impl Vm {
     }
 
     pub fn set_local_value(&mut self, index: usize, value: Value) -> bool {
+        let Some(slot) = self
+            .frames
+            .last()
+            .and_then(|frame| frame.locals.get(index).copied())
+        else {
+            return false;
+        };
+        if let Value::Obj(id) = slot {
+            if matches!(self.heap.get(id), Object::Cell(_)) {
+                *self.heap.get_mut(id) = Object::Cell(value);
+                return true;
+            }
+        }
         let Some(frame) = self.frames.last_mut() else {
             return false;
         };
@@ -212,6 +239,15 @@ impl Vm {
         self.format_value(value, 0)
     }
 
+    fn resolve_cell(&self, value: Value) -> Value {
+        if let Value::Obj(id) = value {
+            if let Object::Cell(inner) = self.heap.get(id) {
+                return *inner;
+            }
+        }
+        value
+    }
+
     pub fn type_name(&self, value: Value) -> &'static str {
         match value {
             Value::Null => "null",
@@ -223,6 +259,8 @@ impl Vm {
                 Object::List(_) => "list",
                 Object::Dict(_) => "dict",
                 Object::Function(_) => "function",
+                Object::Closure(_) => "function",
+                Object::Cell(_) => "cell",
                 Object::Class(_) => "class",
                 Object::Instance(_) => "instance",
                 Object::BoundMethod(_) => "function",
@@ -366,6 +404,20 @@ impl Vm {
                         "فهرس متغير محلي غير صالح",
                     ));
                 };
+                self.stack.push(self.resolve_cell(value));
+            }
+            Op::GetCell(index) => {
+                let value = self
+                    .frames
+                    .last()
+                    .and_then(|frame| frame.locals.get(index as usize).copied());
+                let Some(value) = value else {
+                    return Err(self.error(
+                        "CHC302",
+                        "local index out of range",
+                        "فهرس متغير محلي غير صالح",
+                    ));
+                };
                 self.stack.push(value);
             }
             Op::SetLocal(index) => {
@@ -378,8 +430,37 @@ impl Vm {
                         "فهرس متغير محلي غير صالح",
                     ));
                 }
+                let slot = self
+                    .frames
+                    .last()
+                    .and_then(|frame| frame.locals.get(index as usize).copied());
+                let mut stored = false;
+                if let Some(Value::Obj(id)) = slot {
+                    if matches!(self.heap.get(id), Object::Cell(_)) {
+                        *self.heap.get_mut(id) = Object::Cell(value);
+                        stored = true;
+                    }
+                }
+                if !stored {
+                    let frame = self.frames.last_mut().expect("frame");
+                    frame.locals[index as usize] = value;
+                }
+            }
+            Op::MakeCell(index) => {
+                let current = self
+                    .frames
+                    .last()
+                    .and_then(|frame| frame.locals.get(index as usize).copied());
+                let Some(current) = current else {
+                    return Err(self.error(
+                        "CHC302",
+                        "local index out of range",
+                        "فهرس متغير محلي غير صالح",
+                    ));
+                };
+                let cell = self.alloc(Object::Cell(current));
                 let frame = self.frames.last_mut().expect("frame");
-                frame.locals[index as usize] = value;
+                frame.locals[index as usize] = Value::Obj(cell);
             }
             Op::GetGlobal(index) => {
                 let value = self.globals.get(index as usize).copied().flatten();
@@ -481,6 +562,23 @@ impl Vm {
                 let value = Value::Obj(self.alloc(Object::Function(FunctionValue {
                     proto: index,
                     is_async: matches!(op, Op::MakeAsyncFunction(_)),
+                })));
+                self.stack.push(value);
+            }
+            Op::MakeClosure(index, count) | Op::MakeAsyncClosure(index, count) => {
+                let count = count as usize;
+                if self.stack.len() < count {
+                    return Err(self.error(
+                        "CHC302",
+                        "not enough values for closure",
+                        "قيم غير كافية لإنشاء إغلاق",
+                    ));
+                }
+                let captures = self.stack.split_off(self.stack.len() - count);
+                let value = Value::Obj(self.alloc(Object::Closure(ClosureValue {
+                    proto: index,
+                    is_async: matches!(op, Op::MakeAsyncClosure(_, _)),
+                    captures,
                 })));
                 self.stack.push(value);
             }
@@ -691,9 +789,22 @@ impl Vm {
     fn invoke(&mut self, callee: Value, args: Vec<Value>) -> Result<(), RuntimeError> {
         match callee {
             Value::Obj(id) => match self.heap.get(id).clone() {
-                Object::Function(function) => {
-                    self.call_proto(function.proto, None, args, false, function.is_async)
-                }
+                Object::Function(function) => self.call_proto(
+                    function.proto,
+                    None,
+                    args,
+                    false,
+                    function.is_async,
+                    Vec::new(),
+                ),
+                Object::Closure(closure) => self.call_proto(
+                    closure.proto,
+                    None,
+                    args,
+                    false,
+                    closure.is_async,
+                    closure.captures,
+                ),
                 Object::Str(name) => self.invoke_native(&name, args),
                 Object::Class(_) => self.construct(id, args),
                 Object::BoundMethod(bound) => self.invoke_bound(bound, args),
@@ -718,6 +829,7 @@ impl Vm {
         args: Vec<Value>,
         constructor: bool,
         is_async: bool,
+        captures: Vec<Value>,
     ) -> Result<(), RuntimeError> {
         if self.frames.len() >= 1000 {
             return Err(self.error(
@@ -746,6 +858,12 @@ impl Vm {
         };
         for (index, value) in args.into_iter().enumerate() {
             locals[offset + index] = value;
+        }
+        let capture_start = offset + arity as usize;
+        for (index, capture) in captures.into_iter().enumerate() {
+            if let Some(slot) = locals.get_mut(capture_start + index) {
+                *slot = capture;
+            }
         }
         let base = self.stack.len();
         self.frames.push(Frame {
@@ -785,6 +903,7 @@ impl Vm {
                 args,
                 true,
                 false,
+                Vec::new(),
             )
         } else {
             self.stack.push(Value::Obj(instance));
@@ -809,6 +928,7 @@ impl Vm {
             args,
             false,
             function.is_async,
+            Vec::new(),
         )
     }
 
@@ -1360,6 +1480,8 @@ impl Vm {
                 Object::List(items) => !items.is_empty(),
                 Object::Dict(entries) => !entries.is_empty(),
                 Object::Function(_) => true,
+                Object::Closure(_) => true,
+                Object::Cell(_) => true,
                 Object::Class(_)
                 | Object::Instance(_)
                 | Object::BoundMethod(_)
@@ -1401,6 +1523,8 @@ impl Vm {
                     format!("{{{}}}", inner.join(", "))
                 }
                 Object::Function(_) => "<function>".into(),
+                Object::Closure(_) => "<function>".into(),
+                Object::Cell(_) => "<cell>".into(),
                 Object::Class(class) => format!("<class {}>", class.name),
                 Object::Instance(instance) => {
                     format!("<{} instance>", self.class_name(instance.class))

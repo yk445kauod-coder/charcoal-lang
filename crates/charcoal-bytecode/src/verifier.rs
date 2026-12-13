@@ -120,7 +120,9 @@ fn check_operands(
         Op::Const(constant) if constant as usize >= function.constants.len() => {
             fail("constant index out of range")
         }
-        Op::GetLocal(local) | Op::SetLocal(local) if local >= function.locals => {
+        Op::GetLocal(local) | Op::SetLocal(local) | Op::GetCell(local)
+            if local >= function.locals =>
+        {
             fail("local index out of range")
         }
         Op::GetGlobal(global) | Op::SetGlobal(global)
@@ -145,6 +147,16 @@ fn check_operands(
             if proto as usize >= module.functions.len() =>
         {
             fail("function index out of range")
+        }
+        Op::MakeCell(local) if local >= function.locals => fail("local index out of range"),
+        Op::MakeClosure(proto, count) | Op::MakeAsyncClosure(proto, count) => {
+            let Some(target) = module.functions.get(proto as usize) else {
+                return fail("function index out of range");
+            };
+            if count > target.locals {
+                return fail("closure captures exceed locals");
+            }
+            Ok(())
         }
         Op::MakeClass(name, _) | Op::GetProp(name) | Op::SetProp(name) => {
             if name as usize >= function.constants.len() {
@@ -192,10 +204,22 @@ fn step(
         | Op::False
         | Op::Input
         | Op::GetLocal(_)
+        | Op::GetCell(_)
         | Op::GetGlobal(_)
         | Op::MakeFunction(_)
         | Op::MakeAsyncFunction(_)
         | Op::CatchValue => {
+            state.stack += 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::MakeCell(_) => {
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::MakeClosure(_, count) | Op::MakeAsyncClosure(_, count) => {
+            if state.stack < count as usize {
+                return fail("stack underflow");
+            }
+            state.stack -= count as usize;
             state.stack += 1;
             successors.push((fallthrough, state.clone()));
         }

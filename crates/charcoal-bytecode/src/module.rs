@@ -294,6 +294,24 @@ fn put_op(out: &mut Vec<u8>, op: Op) {
         Op::Await => out.push(45),
         Op::Iterate => out.push(46),
         Op::CheckInt => out.push(47),
+        Op::MakeCell(index) => {
+            out.push(48);
+            put_u16(out, index);
+        }
+        Op::MakeClosure(index, count) => {
+            out.push(49);
+            put_u32(out, index);
+            put_u16(out, count);
+        }
+        Op::MakeAsyncClosure(index, count) => {
+            out.push(50);
+            put_u32(out, index);
+            put_u16(out, count);
+        }
+        Op::GetCell(index) => {
+            out.push(51);
+            put_u16(out, index);
+        }
     }
 }
 
@@ -347,6 +365,10 @@ fn read_op(reader: &mut Reader<'_>) -> Option<Op> {
         45 => Op::Await,
         46 => Op::Iterate,
         47 => Op::CheckInt,
+        48 => Op::MakeCell(reader.u16()?),
+        49 => Op::MakeClosure(reader.u32()?, reader.u16()?),
+        50 => Op::MakeAsyncClosure(reader.u32()?, reader.u16()?),
+        51 => Op::GetCell(reader.u16()?),
         _ => return None,
     })
 }

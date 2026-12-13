@@ -1,0 +1,11 @@
+func a {
+  func b {
+    func c {
+      return 1
+    }
+    return c
+  }
+  return b
+}
+
+show a()()()

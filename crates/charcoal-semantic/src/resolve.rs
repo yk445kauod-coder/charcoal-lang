@@ -69,14 +69,14 @@ impl Resolver {
                 span,
                 ..
             } => {
-                if self.function_depth > 0 {
+                if self.function_depth > 1 {
                     self.error(
                         "CHC204",
-                        "nested functions are not supported in M1a",
-                        "الدوال المتداخلة غير مدعومة في M1a",
+                        "nested functions may only be one level deep",
+                        "الدوال المتداخلة مسموحة بمستوى واحد فقط",
                         *span,
                     );
-                } else if !self.function_names.insert(name.clone()) {
+                } else if self.function_depth == 0 && !self.function_names.insert(name.clone()) {
                     self.error(
                         "CHC201",
                         format!("function '{name}' is defined more than once"),

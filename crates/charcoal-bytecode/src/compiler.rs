@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use charcoal_syntax::ast::{BinaryOp, Block, Expr, MatchPattern, Program, Stmt, UnaryOp};
 use charcoal_syntax::{Diagnostic, Severity, Span};
@@ -57,6 +57,7 @@ fn compile_inner(
             _ => {}
         }
     }
+    functions.extend(compiler.nested_protos);
     let module = Module {
         name: name.to_string(),
         globals: compiler.globals,
@@ -82,6 +83,9 @@ struct Compiler<'a> {
     line_starts: Option<Vec<u32>>,
     try_depth: usize,
     async_allowed: bool,
+    nested_protos: Vec<FunctionProto>,
+    first_nested_index: usize,
+    nested_depth: usize,
 }
 
 impl<'a> Compiler<'a> {
@@ -153,6 +157,9 @@ impl<'a> Compiler<'a> {
             line_starts,
             try_depth: 0,
             async_allowed: true,
+            nested_protos: Vec::new(),
+            first_nested_index: next,
+            nested_depth: 0,
         }
     }
 
@@ -199,6 +206,7 @@ impl<'a> Compiler<'a> {
 
     fn compile_main(&mut self) -> FunctionProto {
         let statements = self.program.statements.clone();
+        self.async_allowed = true;
         let mut ctx = FnCtx::new("main", 0);
         for statement in &statements {
             self.statement(statement, &mut ctx, true);
@@ -229,11 +237,15 @@ impl<'a> Compiler<'a> {
                 span,
             ));
         }
+        let all_locals = collect_all_locals(params, body);
+        let captured = captured_locals(body, &all_locals);
+        self.prepare_cells(&mut ctx, params, &all_locals, &captured);
+        let saved = self.async_allowed;
         self.async_allowed = is_async;
         for statement in &body.statements {
             self.statement(statement, &mut ctx, false);
         }
-        self.async_allowed = false;
+        self.async_allowed = saved;
         ctx.line = 0;
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
@@ -270,15 +282,121 @@ impl<'a> Compiler<'a> {
                 span,
             ));
         }
+        let mut all_locals = collect_all_locals(params, body);
+        all_locals.insert("me".to_string());
+        let captured = captured_locals(body, &all_locals);
+        self.prepare_cells(&mut ctx, params, &all_locals, &captured);
+        let saved = self.async_allowed;
         self.async_allowed = is_async;
         for statement in &body.statements {
             self.statement(statement, &mut ctx, false);
         }
-        self.async_allowed = false;
+        self.async_allowed = saved;
         ctx.line = 0;
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         ctx.finish()
+    }
+
+    fn prepare_cells(
+        &self,
+        ctx: &mut FnCtx,
+        params: &[String],
+        all_locals: &HashSet<String>,
+        captured: &HashSet<String>,
+    ) {
+        ctx.all_locals = all_locals.clone();
+        for param in params {
+            if captured.contains(param) {
+                if let Some(index) = ctx.local(param) {
+                    ctx.emit(Op::MakeCell(index));
+                }
+            }
+        }
+        let mut names: Vec<&String> = captured.iter().collect();
+        names.sort();
+        for name in names {
+            if params.iter().any(|param| param == name) {
+                continue;
+            }
+            let index = ctx.declare_local(name);
+            ctx.emit(Op::MakeCell(index));
+        }
+    }
+
+    fn compile_nested_function(
+        &mut self,
+        name: &str,
+        params: &[String],
+        body: &Block,
+        is_async: bool,
+        span: Span,
+        captures: &[String],
+    ) -> u32 {
+        let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
+        for param in params {
+            ctx.declare_local(param);
+        }
+        for capture in captures {
+            ctx.declare_local(capture);
+        }
+        if params.len() > 255 {
+            self.diagnostics.push(Diagnostic::error(
+                "CHC204",
+                "too many function parameters",
+                "عدد معاملات الدالة كبير جدًا",
+                span,
+            ));
+        }
+        let saved = self.async_allowed;
+        self.async_allowed = is_async;
+        self.nested_depth += 1;
+        for statement in &body.statements {
+            self.statement(statement, &mut ctx, false);
+        }
+        self.nested_depth -= 1;
+        self.async_allowed = saved;
+        ctx.line = 0;
+        ctx.emit(Op::Null);
+        ctx.emit(Op::Return);
+        let proto = ctx.finish();
+        let index = self.first_nested_index + self.nested_protos.len();
+        self.nested_protos.push(proto);
+        index as u32
+    }
+
+    fn compile_closure_statement(
+        &mut self,
+        name: &str,
+        params: &[String],
+        body: &Block,
+        is_async: bool,
+        span: Span,
+        ctx: &mut FnCtx,
+    ) {
+        let captures = closure_captures(params, body, &ctx.all_locals);
+        for capture in &captures {
+            match ctx.local(capture) {
+                Some(index) => ctx.emit(Op::GetCell(index)),
+                None => {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CHC204",
+                        format!("cannot capture '{capture}'"),
+                        "تعذر التقاط المتغير",
+                        span,
+                    ));
+                    ctx.emit(Op::Null);
+                }
+            }
+        }
+        let proto = self.compile_nested_function(name, params, body, is_async, span, &captures);
+        if is_async {
+            ctx.emit(Op::MakeAsyncClosure(proto, captures.len() as u16));
+        } else {
+            ctx.emit(Op::MakeClosure(proto, captures.len() as u16));
+        }
+        let local = ctx.ensure_local(name);
+        ctx.emit(Op::SetLocal(local));
     }
 
     fn statement(&mut self, statement: &Stmt, ctx: &mut FnCtx, top: bool) {
@@ -329,9 +447,10 @@ impl<'a> Compiler<'a> {
             }
             Stmt::Func {
                 name,
+                params,
+                body,
                 is_async,
                 span,
-                ..
             } => {
                 if top {
                     if let Some(index) = self.function_indices.get(name).copied() {
@@ -350,13 +469,15 @@ impl<'a> Compiler<'a> {
                             *span,
                         ));
                     }
-                } else {
+                } else if self.nested_depth > 0 {
                     self.diagnostics.push(Diagnostic::error(
                         "CHC204",
-                        "nested functions are not supported in M1a",
-                        "الدوال المتداخلة غير مدعومة في M1a",
+                        "nested functions may only be one level deep",
+                        "الدوال المتداخلة مسموحة بمستوى واحد فقط",
                         *span,
                     ));
+                } else {
+                    self.compile_closure_statement(name, params, body, *is_async, *span, ctx);
                 }
             }
             Stmt::Class {
@@ -946,6 +1067,7 @@ struct FnCtx {
     code: Vec<Op>,
     lines: Vec<u32>,
     line: u32,
+    all_locals: HashSet<String>,
 }
 
 impl FnCtx {
@@ -958,6 +1080,7 @@ impl FnCtx {
             code: Vec::new(),
             lines: Vec::new(),
             line: 1,
+            all_locals: HashSet::new(),
         }
     }
 
@@ -1013,6 +1136,264 @@ impl FnCtx {
             constants: self.constants,
             code: self.code,
             lines: self.lines,
+        }
+    }
+}
+
+fn collect_all_locals(params: &[String], body: &Block) -> HashSet<String> {
+    let mut names: HashSet<String> = params.iter().cloned().collect();
+    collect_locals_block(&body.statements, &mut names);
+    names
+}
+
+fn collect_locals_block(statements: &[Stmt], names: &mut HashSet<String>) {
+    for statement in statements {
+        match statement {
+            Stmt::Assign {
+                target: Expr::Ident(name),
+                ..
+            } => {
+                names.insert(name.clone());
+            }
+            Stmt::Input { name, .. } => {
+                names.insert(name.clone());
+            }
+            Stmt::For { name, body, .. } => {
+                names.insert(name.clone());
+                collect_locals_block(&body.statements, names);
+            }
+            Stmt::Repeat { body, .. } | Stmt::While { body, .. } => {
+                collect_locals_block(&body.statements, names);
+            }
+            Stmt::If {
+                branches,
+                else_body,
+                ..
+            } => {
+                for (_, block) in branches {
+                    collect_locals_block(&block.statements, names);
+                }
+                if let Some(block) = else_body {
+                    collect_locals_block(&block.statements, names);
+                }
+            }
+            Stmt::Try {
+                body,
+                catch_name,
+                catch_body,
+                ..
+            } => {
+                if let Some(name) = catch_name {
+                    names.insert(name.clone());
+                }
+                collect_locals_block(&body.statements, names);
+                collect_locals_block(&catch_body.statements, names);
+            }
+            Stmt::Match {
+                arms, else_body, ..
+            } => {
+                for (_, block) in arms {
+                    collect_locals_block(&block.statements, names);
+                }
+                if let Some(block) = else_body {
+                    collect_locals_block(&block.statements, names);
+                }
+            }
+            Stmt::Func { name, .. } => {
+                names.insert(name.clone());
+            }
+            _ => {}
+        }
+    }
+}
+
+fn collect_used_names(body: &Block) -> HashSet<String> {
+    let mut names = HashSet::new();
+    collect_used_block(&body.statements, &mut names);
+    names
+}
+
+fn collect_used_block(statements: &[Stmt], names: &mut HashSet<String>) {
+    for statement in statements {
+        match statement {
+            Stmt::Show { value, .. } => collect_used_expr(value, names),
+            Stmt::Assign { target, value, .. } => {
+                if !matches!(target, Expr::Ident(_)) {
+                    collect_used_expr(target, names);
+                }
+                collect_used_expr(value, names);
+            }
+            Stmt::If {
+                branches,
+                else_body,
+                ..
+            } => {
+                for (condition, block) in branches {
+                    collect_used_expr(condition, names);
+                    collect_used_block(&block.statements, names);
+                }
+                if let Some(block) = else_body {
+                    collect_used_block(&block.statements, names);
+                }
+            }
+            Stmt::Repeat { count, body, .. } => {
+                collect_used_expr(count, names);
+                collect_used_block(&body.statements, names);
+            }
+            Stmt::While {
+                condition, body, ..
+            } => {
+                collect_used_expr(condition, names);
+                collect_used_block(&body.statements, names);
+            }
+            Stmt::For { iterable, body, .. } => {
+                collect_used_expr(iterable, names);
+                collect_used_block(&body.statements, names);
+            }
+            Stmt::Return { value, .. } => {
+                if let Some(value) = value {
+                    collect_used_expr(value, names);
+                }
+            }
+            Stmt::Try {
+                body, catch_body, ..
+            } => {
+                collect_used_block(&body.statements, names);
+                collect_used_block(&catch_body.statements, names);
+            }
+            Stmt::Throw { value, .. } => collect_used_expr(value, names),
+            Stmt::Match {
+                subject,
+                arms,
+                else_body,
+                ..
+            } => {
+                collect_used_expr(subject, names);
+                for (_, block) in arms {
+                    collect_used_block(&block.statements, names);
+                }
+                if let Some(block) = else_body {
+                    collect_used_block(&block.statements, names);
+                }
+            }
+            Stmt::Expr { expr, .. } => collect_used_expr(expr, names),
+            Stmt::Func { .. }
+            | Stmt::Class { .. }
+            | Stmt::Input { .. }
+            | Stmt::Break { .. }
+            | Stmt::Continue { .. }
+            | Stmt::Pass { .. } => {}
+        }
+    }
+}
+
+fn collect_used_expr(expr: &Expr, names: &mut HashSet<String>) {
+    match expr {
+        Expr::Ident(name) => {
+            names.insert(name.clone());
+        }
+        Expr::List(items) => {
+            for item in items {
+                collect_used_expr(item, names);
+            }
+        }
+        Expr::Dict(pairs) => {
+            for (key, value) in pairs {
+                collect_used_expr(key, names);
+                collect_used_expr(value, names);
+            }
+        }
+        Expr::Unary { operand, .. } => collect_used_expr(operand, names),
+        Expr::Await { value, .. } => collect_used_expr(value, names),
+        Expr::Binary { left, right, .. } => {
+            collect_used_expr(left, names);
+            collect_used_expr(right, names);
+        }
+        Expr::Chain { operands, .. } => {
+            for operand in operands {
+                collect_used_expr(operand, names);
+            }
+        }
+        Expr::Call { callee, args, .. } => {
+            collect_used_expr(callee, names);
+            for arg in args {
+                collect_used_expr(arg, names);
+            }
+        }
+        Expr::Member { object, .. } => collect_used_expr(object, names),
+        Expr::Index { object, index, .. } => {
+            collect_used_expr(object, names);
+            collect_used_expr(index, names);
+        }
+        Expr::Int(_) | Expr::Float(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => {}
+    }
+}
+
+fn closure_captures(params: &[String], body: &Block, enclosing: &HashSet<String>) -> Vec<String> {
+    let params: HashSet<&String> = params.iter().collect();
+    let mut candidates = collect_used_names(body);
+    candidates.extend(collect_all_locals(&[], body));
+    let mut captures: Vec<String> = candidates
+        .into_iter()
+        .filter(|name| !params.contains(name) && enclosing.contains(name))
+        .collect();
+    captures.sort();
+    captures
+}
+
+fn captured_locals(body: &Block, all_locals: &HashSet<String>) -> HashSet<String> {
+    let mut captured = HashSet::new();
+    collect_captured_block(&body.statements, all_locals, &mut captured);
+    captured
+}
+
+fn collect_captured_block(
+    statements: &[Stmt],
+    all_locals: &HashSet<String>,
+    captured: &mut HashSet<String>,
+) {
+    for statement in statements {
+        match statement {
+            Stmt::Func { params, body, .. } => {
+                for name in closure_captures(params, body, all_locals) {
+                    captured.insert(name);
+                }
+            }
+            Stmt::Repeat { body, .. } | Stmt::While { body, .. } => {
+                collect_captured_block(&body.statements, all_locals, captured);
+            }
+            Stmt::For { body, .. } => {
+                collect_captured_block(&body.statements, all_locals, captured);
+            }
+            Stmt::If {
+                branches,
+                else_body,
+                ..
+            } => {
+                for (_, block) in branches {
+                    collect_captured_block(&block.statements, all_locals, captured);
+                }
+                if let Some(block) = else_body {
+                    collect_captured_block(&block.statements, all_locals, captured);
+                }
+            }
+            Stmt::Try {
+                body, catch_body, ..
+            } => {
+                collect_captured_block(&body.statements, all_locals, captured);
+                collect_captured_block(&catch_body.statements, all_locals, captured);
+            }
+            Stmt::Match {
+                arms, else_body, ..
+            } => {
+                for (_, block) in arms {
+                    collect_captured_block(&block.statements, all_locals, captured);
+                }
+                if let Some(block) = else_body {
+                    collect_captured_block(&block.statements, all_locals, captured);
+                }
+            }
+            _ => {}
         }
     }
 }

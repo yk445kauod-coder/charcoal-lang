@@ -1,0 +1,43 @@
+func make_adder n {
+  func add x {
+    return n + x
+  }
+  return add
+}
+
+add5 = make_adder(5)
+show add5(3)
+
+func make_counter {
+  set n to 0
+  func inc {
+    set n to n + 1
+    return n
+  }
+  return inc
+}
+
+c = make_counter()
+show c()
+show c()
+
+func outer {
+  func fact n {
+    if n <= 1 {
+      return 1
+    }
+    return n * fact(n - 1)
+  }
+  return fact
+}
+
+show outer()(5)
+
+func async_outer {
+  async func work x {
+    return x * 2
+  }
+  return work
+}
+
+show await async_outer()(21)

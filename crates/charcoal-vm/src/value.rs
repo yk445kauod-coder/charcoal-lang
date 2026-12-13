@@ -16,6 +16,8 @@ pub enum Object {
     List(Vec<Value>),
     Dict(Vec<(Value, Value)>),
     Function(FunctionValue),
+    Closure(ClosureValue),
+    Cell(Value),
     Class(ClassValue),
     Instance(InstanceValue),
     BoundMethod(BoundMethodValue),
@@ -26,6 +28,13 @@ pub enum Object {
 pub struct FunctionValue {
     pub proto: u32,
     pub is_async: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClosureValue {
+    pub proto: u32,
+    pub is_async: bool,
+    pub captures: Vec<Value>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

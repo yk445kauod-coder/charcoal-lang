@@ -46,6 +46,12 @@ pub fn mark(roots: &[Value], slots: &[Option<Object>]) -> Vec<bool> {
                 push_value(&bound.method, &mut stack);
             }
             Object::Future(future) => push_value(&future.value, &mut stack),
+            Object::Closure(closure) => {
+                for capture in &closure.captures {
+                    push_value(capture, &mut stack);
+                }
+            }
+            Object::Cell(value) => push_value(value, &mut stack),
             Object::Str(_) | Object::Function(_) => {}
         }
     }

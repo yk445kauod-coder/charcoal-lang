@@ -1,3 +1,4 @@
+use charcoal_vm::value::ClosureValue;
 use charcoal_vm::{Heap, Object, Value};
 
 #[test]
@@ -62,4 +63,20 @@ fn collects_dict_class_instance_and_future_cycles() {
     assert!(!heap.is_alive(class));
     assert!(!heap.is_alive(instance));
     assert!(!heap.is_alive(future));
+}
+
+#[test]
+fn traces_cells_and_closure_captures() {
+    let mut heap = Heap::new();
+    let inner = heap.alloc(Object::Str("kept".into()));
+    let cell = heap.alloc(Object::Cell(Value::Obj(inner)));
+    let closure = heap.alloc(Object::Closure(ClosureValue {
+        proto: 0,
+        is_async: false,
+        captures: vec![Value::Obj(cell)],
+    }));
+
+    assert_eq!(heap.collect(&[Value::Obj(closure)]), 0);
+    assert!(heap.is_alive(inner));
+    assert_eq!(heap.collect(&[]), 3);
 }
