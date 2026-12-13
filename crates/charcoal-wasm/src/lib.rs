@@ -33,6 +33,11 @@ static OUTPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static INPUT: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 
 fn run_bytes(bytes: &[u8]) -> String {
+    let input = std::mem::take(&mut *INPUT.lock().expect("input lock"));
+    run_bytes_with_input(bytes, input)
+}
+
+fn run_bytes_with_input(bytes: &[u8], input: VecDeque<String>) -> String {
     let module = match charcoal_bytecode::deserialize(bytes) {
         Ok(module) => module,
         Err(diagnostics) => {
@@ -50,12 +55,9 @@ fn run_bytes(bytes: &[u8]) -> String {
             .collect::<Vec<_>>()
             .join("\n");
     }
-    let input = Rc::new(RefCell::new(std::mem::take(
-        &mut *INPUT.lock().expect("input lock"),
-    )));
     let host = CaptureHost {
         out: Rc::new(RefCell::new(String::new())),
-        input,
+        input: Rc::new(RefCell::new(input)),
     };
     let output = host.out.clone();
     let mut vm = Vm::new(module, Box::new(host));
@@ -152,8 +154,8 @@ pub extern "C" fn charcoal_output_len() -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::run_bytes;
-    use crate::INPUT;
+    use super::{run_bytes, run_bytes_with_input};
+    use std::collections::VecDeque;
 
     #[test]
     fn runs_serialized_bytecode_and_captures_output() {
@@ -166,12 +168,12 @@ mod tests {
 
     #[test]
     fn reads_queued_input() {
-        INPUT.lock().unwrap().push_back("Ali".to_string());
         let module =
             charcoal_runtime::compile_source("name = read_line()\nshow name\n", "test.coal")
                 .expect("compile");
         let bytes = charcoal_bytecode::serialize(&module);
-        assert_eq!(run_bytes(&bytes), "Ali\n");
+        let input = VecDeque::from(["Ali".to_string()]);
+        assert_eq!(run_bytes_with_input(&bytes, input), "Ali\n");
     }
 
     #[test]

@@ -312,3 +312,27 @@
 - `clamp_num` keeps ints; `*` repeats strings; `read_line()` native; 131
   natives, 1,035 package functions, 106 packages.
 - Remaining app gaps: file I/O, argv, O(n) `push`, generic Arabic messages.
+
+## v1.3.0 release (2026-12-13)
+- Contextual `input`: a parameter name and an expression identifier; `input
+  name` is still the statement. Fixes the OOM/confusing diagnostics from
+  `func f input { ... }` seen in the showcase report.
+- `pad_left`/`pad_right` optional fill via `Vm::register_native_range`
+  (`Native { min_arity, max_arity }`).
+- `words_of` splits camelCase (`snake("helloWorld") == "hello_world"`).
+- WASM input queue: `charcoal_push_input(ptr, len)` + `CaptureHost` queue;
+  Node test `read_line()` -> "Ali".
+- `pkg install a b ...`; `pkg list` outside a project lists the catalog.
+- 285 tests; acceptance; bench ~1.0x; tag `v1.3.0` at `70b2cc9`.
+- Showcase (38 apps) issues traced to the v1.2.0 package; 1.3.0 includes the
+  fixes. Remaining gaps: file I/O/argv, O(n) `push`, generic Arabic messages.
+
+## v1.3.0 release verification (2026-12-13)
+- Release workflow: 5 builds (linux x86_64/aarch64, windows x86_64, macos
+  arm64/x86_64) + publish success; 20 assets.
+- linux-x86_64 tar.gz sha256 OK; `charcoal version` -> 1.3.0.
+- Packaged smoke test: `run main.coal` with `use`+`input`+`read_line` reads
+  stdin; `check` and `build` expand `use`; built `.coalc` reads stdin;
+  `func f input` -> `[1, 2, 3]`; `snake("helloWorld")`, `pad_left("x",3)`,
+  `"ab"*3`; `pkg list` outside a project; `pkg install a b`.
+- Remaining showcase gaps: file I/O/argv, O(n) `push`, generic Arabic.
