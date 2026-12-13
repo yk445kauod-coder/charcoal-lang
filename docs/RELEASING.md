@@ -58,6 +58,39 @@ gh release create v1.0.0 artifacts/* \
   --verify-tag --title "CharCoal v1.0.0" --generate-notes
 ```
 
+## Manual release fallback
+
+When GitHub-hosted runners are unavailable, build and upload the same assets
+from a Linux workstation:
+
+```bash
+# Rust targets plus Zig for cross-linking
+rustup target add x86_64-pc-windows-gnu x86_64-apple-darwin aarch64-apple-darwin aarch64-unknown-linux-gnu
+cargo install cargo-zigbuild
+
+cargo zigbuild --release --target x86_64-pc-windows-gnu -p charcoal-cli --bin charcoal
+cargo zigbuild --release --target x86_64-pc-windows-gnu -p charcoal-ide -p charcoal-lsp
+# repeat for aarch64-unknown-linux-gnu, x86_64-apple-darwin and aarch64-apple-darwin
+
+CHARCOAL_ASSET_SUFFIX=-windows-x86_64 \
+CHARCOAL_TARGET=x86_64-pc-windows-gnu \
+CHARCOAL_BIN_DIR=target/x86_64-pc-windows-gnu/release \
+SKIP_NPM_INSTALL=1 SKIP_NPM_BUILD=1 SKIP_CARGO_BUILD=1 \
+bash scripts/package-ide.sh
+```
+
+Use `CHARCOAL_ASSET_SUFFIX=-linux-x86_64`, `-linux-aarch64`,
+`-macos-x86_64` or `-macos-arm64` for the other targets. Then create the release
+and attach every `dist/charcoal-<version>-*` file:
+
+```bash
+gh release create v1.0.0 dist/charcoal-1.0.0-* \
+  --repo yk445kauod-coder/charcoal-lang \
+  --title "CharCoal 1.0.0" --notes-file RELEASE_NOTES.md
+```
+
+The archive names are part of the installer contract; do not rename them.
+
 ## Verification
 
 ```bash
