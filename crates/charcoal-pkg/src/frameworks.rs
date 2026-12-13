@@ -71,8 +71,8 @@ pub fn frameworks() -> &'static [FrameworkTemplate] {
             name: "ai",
             version: "0.1.0",
             description_ar: "إطار عمل للذكاء الاصطناعي والمتجهات",
-            description_en: "AI and vector helpers",
-            dependencies: &["ai_vector", "ai_metrics"],
+            description_en: "AI and machine-learning helpers",
+            dependencies: &["ai_vector", "ai_linear", "ai_knn", "ai_metrics"],
             files: &[
                 (
                     "framework.toml",

@@ -46,3 +46,27 @@ fn rejects_me_as_method_parameter() {
     let out = resolve(&parse_src("class A:\n  func f me:\n    return me\n"));
     assert!(out.diagnostics.iter().any(|d| d.code == "CHC201"));
 }
+
+#[test]
+fn undefined_name_is_charcoal003() {
+    let known = std::collections::HashSet::new();
+    let out = charcoal_semantic::resolve_with_known(&parse_src("show missing\n"), &known);
+    assert!(out.diagnostics.iter().any(|d| d.code == "CHC003"));
+}
+
+#[test]
+fn known_native_is_not_flagged_as_undefined() {
+    let known: std::collections::HashSet<String> = ["len".to_string()].into_iter().collect();
+    let out = charcoal_semantic::resolve_with_known(&parse_src("show len([1, 2])\n"), &known);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
+#[test]
+fn forward_reference_to_function_is_not_undefined() {
+    let known = std::collections::HashSet::new();
+    let out = charcoal_semantic::resolve_with_known(
+        &parse_src("show helper(2)\nfunc helper x:\n  return x\n"),
+        &known,
+    );
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}

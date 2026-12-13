@@ -171,12 +171,13 @@ Consequences of the current implementation:
 - Top-level assignment creates a global.
 - Assignment inside a function creates or updates a local.
 - Reads inside a function resolve to a local if one exists, otherwise a global.
-- Unknown names are `CHC003` at runtime.
+- Unknown names are `CHC003`. When compiling through the runtime, the resolver
+  reports them before execution; `charcoal check` surfaces them statically.
 - There are no closures. Nested function declarations are `CHC204`.
 - Functions and classes MUST be declared at the top level. A declaration inside
   a top-level `if`/loop is rejected with `CHC204`; it is not silently dropped.
-- **LIMITATION:** there is no compile-time undefined-variable pass; unknown
-  names are runtime errors.
+- Names that are neither defined in the program nor provided by the standard
+  library are rejected with `CHC003` during resolution, before execution.
 
 ## 8. Functions
 

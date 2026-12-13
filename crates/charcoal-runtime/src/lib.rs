@@ -1,10 +1,11 @@
 #![forbid(unsafe_code)]
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::io::{self, Write};
 use std::rc::Rc;
 
-use charcoal_semantic::resolve;
+use charcoal_semantic::resolve_with_known;
 use charcoal_std::Stdlib;
 use charcoal_syntax::lexer::lex;
 use charcoal_syntax::parser::parse;
@@ -78,7 +79,7 @@ pub fn compile_source(
     if !parsed.diagnostics.is_empty() {
         return Err(parsed.diagnostics);
     }
-    let resolved = resolve(&parsed.program);
+    let resolved = resolve_with_known(&parsed.program, &known_natives());
     if !resolved.diagnostics.is_empty() {
         return Err(resolved.diagnostics);
     }
@@ -159,9 +160,13 @@ pub fn check_source(source: &str, _name: &str) -> CheckResult {
     let mut diagnostics = lexed.diagnostics;
     let parsed = parse(lexed.tokens, 0);
     diagnostics.extend(parsed.diagnostics);
-    let resolved = resolve(&parsed.program);
+    let resolved = resolve_with_known(&parsed.program, &known_natives());
     diagnostics.extend(resolved.diagnostics);
     CheckResult { diagnostics }
+}
+
+fn known_natives() -> HashSet<String> {
+    Stdlib::native_names().map(str::to_string).collect()
 }
 
 fn runtime_diagnostic(error: RuntimeError, source: Option<&str>) -> Diagnostic {

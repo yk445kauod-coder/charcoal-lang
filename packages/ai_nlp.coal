@@ -1,5 +1,54 @@
-# ai_nlp 0.1.0 — ai
+# ai_nlp 0.2.0 — ai
 # category: ai
+# Lightweight text processing: tokens, counts, bag-of-words, similarity.
+
+func ai_nlp_tokenize text {
+  set raw to split(lower(text), " ")
+  set out to []
+  for each word in raw {
+    if len(word) > 0 {
+      set out to push(out, word)
+    }
+  }
+  return out
+}
+
+func ai_nlp_word_counts text {
+  set counts to {}
+  for each word in ai_nlp_tokenize(text) {
+    set counts[word] to get(counts, word, 0) + 1
+  }
+  return counts
+}
+
+func ai_nlp_vocabulary text {
+  return keys(ai_nlp_word_counts(text))
+}
+
+func ai_nlp_bag_of_words text vocab {
+  set counts to ai_nlp_word_counts(text)
+  set out to []
+  for each word in vocab {
+    set out to push(out, get(counts, word, 0))
+  }
+  return out
+}
+
+func ai_nlp_term_frequency text {
+  set counts to ai_nlp_word_counts(text)
+  set total to 0
+  for word in counts {
+    set total to total + counts[word]
+  }
+  set out to {}
+  if total == 0 {
+    return out
+  }
+  for word in counts {
+    set out[word] to counts[word] / total
+  }
+  return out
+}
 
 func ai_nlp_dot a b {
   set total to 0
@@ -13,88 +62,43 @@ func ai_nlp_norm v {
   return sqrt(ai_nlp_dot(v, v))
 }
 
-func ai_nlp_normalize_vector v {
-  set n to ai_nlp_norm(v)
-  set out to []
-  for each x in v {
-    if n is 0 {
-      set out to push(out, 0)
-    } else {
-      set out to push(out, x / n)
-    }
-  }
-  return out
-}
-
-func ai_nlp_euclidean a b {
-  set total to 0
-  for i from 0 to len(a) - 1 {
-    set total to total + (a[i] - b[i]) * (a[i] - b[i])
-  }
-  return sqrt(total)
-}
-
-func ai_nlp_manhattan a b {
-  set total to 0
-  for i from 0 to len(a) - 1 {
-    set total to total + abs(a[i] - b[i])
-  }
-  return total
-}
-
-func ai_nlp_cosine a b {
-  set na to ai_nlp_norm(a)
-  set nb to ai_nlp_norm(b)
-  if na is 0 or nb is 0 {
+func ai_nlp_cosine_texts a b {
+  set vocab to ai_nlp_vocabulary(a + " " + b)
+  set va to ai_nlp_bag_of_words(a, vocab)
+  set vb to ai_nlp_bag_of_words(b, vocab)
+  set na to ai_nlp_norm(va)
+  set nb to ai_nlp_norm(vb)
+  if na == 0 or nb == 0 {
     return 0
   }
-  return ai_nlp_dot(a, b) / (na * nb)
+  return ai_nlp_dot(va, vb) / (na * nb)
 }
 
-func ai_nlp_softmax xs {
-  set m to max_list(xs)
-  set exps to []
-  for each x in xs {
-    set exps to push(exps, exp(x - m))
+func ai_nlp_jaccard a b {
+  set sa to unique(ai_nlp_tokenize(a))
+  set sb to unique(ai_nlp_tokenize(b))
+  set inter to 0
+  for each word in sa {
+    if contains(sb, word) {
+      set inter to inter + 1
+    }
   }
-  set total to sum_list(exps)
-  set out to []
-  for each e in exps {
-    set out to push(out, e / total)
+  set union_count to len(sa) + len(sb) - inter
+  if union_count == 0 {
+    return 0
   }
-  return out
+  return inter / union_count
 }
 
-func ai_nlp_argmax xs {
-  set best to 0
-  for i from 1 to len(xs) - 1 {
-    if xs[i] > xs[best] {
-      set best to i
+func ai_nlp_most_common text {
+  set counts to ai_nlp_word_counts(text)
+  set best to ""
+  set best_count to 0
+  for word in counts {
+    if counts[word] > best_count {
+      set best_count to counts[word]
+      set best to word
     }
   }
   return best
-}
-
-func ai_nlp_accuracy predicted actual {
-  set correct to 0
-  for i from 0 to len(actual) - 1 {
-    if predicted[i] is actual[i] {
-      set correct to correct + 1
-    }
-  }
-  if len(actual) is 0 {
-    return 0
-  }
-  return correct / len(actual)
-}
-
-func ai_nlp_mse predicted actual {
-  set total to 0
-  for i from 0 to len(actual) - 1 {
-    set total to total + (predicted[i] - actual[i]) * (predicted[i] - actual[i])
-  }
-  if len(actual) is 0 {
-    return 0
-  }
-  return total / len(actual)
 }

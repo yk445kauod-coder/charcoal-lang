@@ -1342,3 +1342,97 @@ fn dap_pause_stops_a_running_program() {
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn ai_packages_install_and_compute_expected_values() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+
+    for package in ["ai_vector", "ai_linear", "ai_knn", "ai_metrics", "ai_nlp"] {
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .current_dir(&project)
+            .args(["pkg", "install", package])
+            .assert()
+            .success();
+    }
+
+    let program = r#"use ai_vector
+use ai_linear
+use ai_knn
+use ai_metrics
+use ai_nlp
+
+assert_eq(ai_vector_dot([1, 2, 3], [4, 5, 6]), 32)
+assert(abs(ai_vector_cosine([1, 2, 3], [1, 2, 3]) - 1) < 0.0001)
+assert_eq(ai_vector_add([1, 2], [3, 4]), [4, 6])
+assert_eq(ai_vector_argmax([1, 9, 3]), 1)
+assert(abs(ai_vector_norm([3, 4]) - 5) < 0.0001)
+assert(abs(sum_list(ai_vector_softmax([1.0, 2.0, 3.0])) - 1) < 0.0001)
+
+model = ai_linear_fit([1, 2, 3], [2, 4, 6])
+assert(abs(model[0] - 2) < 0.0001)
+assert(abs(model[1]) < 0.0001)
+assert(abs(ai_linear_predict(model, 4) - 8) < 0.0001)
+assert(abs(ai_linear_r2(model, [1, 2, 3], [2, 4, 6]) - 1) < 0.0001)
+trained = ai_linear_train([1, 2, 3], [2, 4, 6], 0.01, 2000)
+assert(abs(trained[0] - 2) < 0.1)
+
+train_x = [[0], [1], [10], [11]]
+train_y = ["a", "a", "b", "b"]
+assert_eq(ai_knn_classify(train_x, train_y, [0.2], 1), "a")
+assert_eq(ai_knn_classify(train_x, train_y, [10.4], 3), "b")
+assert(abs(ai_knn_accuracy(train_x, train_y, train_x, train_y, 1) - 1) < 0.0001)
+
+predicted = [1, 0, 1, 1]
+actual = [1, 0, 0, 1]
+assert(abs(ai_metrics_accuracy(predicted, actual) - 0.75) < 0.0001)
+assert(abs(ai_metrics_precision(predicted, actual, 1) - 2.0 / 3.0) < 0.0001)
+assert(abs(ai_metrics_recall(predicted, actual, 1) - 1) < 0.0001)
+matrix = ai_metrics_confusion(predicted, actual, 1)
+assert_eq(matrix["tp"], 2)
+assert_eq(matrix["fp"], 1)
+
+assert_eq(ai_nlp_tokenize("The Cat the"), ["the", "cat", "the"])
+assert_eq(ai_nlp_most_common("the cat the dog the"), "the")
+assert(abs(ai_nlp_cosine_texts("a b c", "a b c") - 1) < 0.0001)
+assert(abs(ai_nlp_jaccard("a b", "a b c") - 2.0 / 3.0) < 0.0001)
+
+show "ALL AI PACKAGES OK"
+"#;
+    std::fs::write(project.join("main.coal"), program).unwrap();
+
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .arg("run")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ALL AI PACKAGES OK"));
+}
+
+#[cfg(unix)]
+#[test]
+fn pkg_list_piped_to_head_does_not_panic() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("charcoal.toml"), "name = \"piped\"\n").unwrap();
+    let bin = env!("CARGO_BIN_EXE_charcoal");
+    let output = std::process::Command::new("sh")
+        .current_dir(dir.path())
+        .arg("-c")
+        .arg(format!("\"{bin}\" pkg list | head -3"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "status: {:?}", output.status);
+    assert!(
+        output.stderr.is_empty(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

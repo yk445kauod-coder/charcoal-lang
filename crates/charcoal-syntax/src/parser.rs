@@ -217,6 +217,10 @@ impl Parser {
             let span = self.previous_span();
             return Some(Stmt::Continue { span });
         }
+        if self.eat_kw(Keyword::Pass) {
+            let span = self.previous_span();
+            return Some(Stmt::Pass { span });
+        }
         if self.eat_kw(Keyword::Input) {
             let start = self.previous_span().start;
             let name = self.expect_ident("expected a name after input")?;

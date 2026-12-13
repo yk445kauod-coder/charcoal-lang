@@ -1,100 +1,114 @@
-# ai_metrics 0.1.0 — ai
+# ai_metrics 0.2.0 — ai
 # category: ai
-
-func ai_metrics_dot a b {
-  set total to 0
-  for i from 0 to len(a) - 1 {
-    set total to total + a[i] * b[i]
-  }
-  return total
-}
-
-func ai_metrics_norm v {
-  return sqrt(ai_metrics_dot(v, v))
-}
-
-func ai_metrics_normalize_vector v {
-  set n to ai_metrics_norm(v)
-  set out to []
-  for each x in v {
-    if n is 0 {
-      set out to push(out, 0)
-    } else {
-      set out to push(out, x / n)
-    }
-  }
-  return out
-}
-
-func ai_metrics_euclidean a b {
-  set total to 0
-  for i from 0 to len(a) - 1 {
-    set total to total + (a[i] - b[i]) * (a[i] - b[i])
-  }
-  return sqrt(total)
-}
-
-func ai_metrics_manhattan a b {
-  set total to 0
-  for i from 0 to len(a) - 1 {
-    set total to total + abs(a[i] - b[i])
-  }
-  return total
-}
-
-func ai_metrics_cosine a b {
-  set na to ai_metrics_norm(a)
-  set nb to ai_metrics_norm(b)
-  if na is 0 or nb is 0 {
-    return 0
-  }
-  return ai_metrics_dot(a, b) / (na * nb)
-}
-
-func ai_metrics_softmax xs {
-  set m to max_list(xs)
-  set exps to []
-  for each x in xs {
-    set exps to push(exps, exp(x - m))
-  }
-  set total to sum_list(exps)
-  set out to []
-  for each e in exps {
-    set out to push(out, e / total)
-  }
-  return out
-}
-
-func ai_metrics_argmax xs {
-  set best to 0
-  for i from 1 to len(xs) - 1 {
-    if xs[i] > xs[best] {
-      set best to i
-    }
-  }
-  return best
-}
+# Classification and regression metrics.
 
 func ai_metrics_accuracy predicted actual {
   set correct to 0
   for i from 0 to len(actual) - 1 {
-    if predicted[i] is actual[i] {
+    if predicted[i] == actual[i] {
       set correct to correct + 1
     }
   }
-  if len(actual) is 0 {
+  return correct / len(actual)
+}
+
+func ai_metrics_confusion predicted actual positive {
+  set tp to 0
+  set fp to 0
+  set tn to 0
+  set fneg to 0
+  for i from 0 to len(actual) - 1 {
+    set p to predicted[i] == positive
+    set a to actual[i] == positive
+    if p and a {
+      set tp to tp + 1
+    } else if p and not a {
+      set fp to fp + 1
+    } else if not p and a {
+      set fneg to fneg + 1
+    } else {
+      set tn to tn + 1
+    }
+  }
+  return {"tp": tp, "fp": fp, "tn": tn, "fneg": fneg}
+}
+
+func ai_metrics_precision predicted actual positive {
+  set tp to 0
+  set fp to 0
+  for i from 0 to len(actual) - 1 {
+    if predicted[i] == positive {
+      if actual[i] == positive {
+        set tp to tp + 1
+      } else {
+        set fp to fp + 1
+      }
+    }
+  }
+  if tp + fp == 0 {
     return 0
   }
-  return correct / len(actual)
+  return tp / (tp + fp)
+}
+
+func ai_metrics_recall predicted actual positive {
+  set tp to 0
+  set fneg to 0
+  for i from 0 to len(actual) - 1 {
+    if actual[i] == positive {
+      if predicted[i] == positive {
+        set tp to tp + 1
+      } else {
+        set fneg to fneg + 1
+      }
+    }
+  }
+  if tp + fneg == 0 {
+    return 0
+  }
+  return tp / (tp + fneg)
+}
+
+func ai_metrics_f1 predicted actual positive {
+  set p to ai_metrics_precision(predicted, actual, positive)
+  set r to ai_metrics_recall(predicted, actual, positive)
+  if p + r == 0 {
+    return 0
+  }
+  return 2 * p * r / (p + r)
 }
 
 func ai_metrics_mse predicted actual {
   set total to 0
   for i from 0 to len(actual) - 1 {
-    set total to total + (predicted[i] - actual[i]) * (predicted[i] - actual[i])
-  }
-  if len(actual) is 0 {
-    return 0
+    set err to predicted[i] - actual[i]
+    set total to total + err * err
   }
   return total / len(actual)
+}
+
+func ai_metrics_mae predicted actual {
+  set total to 0
+  for i from 0 to len(actual) - 1 {
+    set total to total + abs(predicted[i] - actual[i])
+  }
+  return total / len(actual)
+}
+
+func ai_metrics_rmse predicted actual {
+  return sqrt(ai_metrics_mse(predicted, actual))
+}
+
+func ai_metrics_r2 predicted actual {
+  set mean_a to sum_list(actual) / len(actual)
+  set ss_res to 0
+  set ss_tot to 0
+  for i from 0 to len(actual) - 1 {
+    set ss_res to ss_res + (actual[i] - predicted[i]) * (actual[i] - predicted[i])
+    set ss_tot to ss_tot + (actual[i] - mean_a) * (actual[i] - mean_a)
+  }
+  if ss_tot == 0 {
+    return 1
+  }
+  return 1 - ss_res / ss_tot
 }

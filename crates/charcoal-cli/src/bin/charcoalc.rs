@@ -26,6 +26,7 @@ enum Command {
 }
 
 fn main() {
+    charcoal_cli::install_broken_pipe_hook();
     std::process::exit(run());
 }
 

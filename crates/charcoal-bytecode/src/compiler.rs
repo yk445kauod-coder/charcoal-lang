@@ -288,6 +288,7 @@ impl<'a> Compiler<'a> {
                 self.expr(value, ctx);
                 ctx.emit(Op::Show);
             }
+            Stmt::Pass { .. } => {}
             Stmt::Assign { target, value, .. } => match target {
                 Expr::Ident(name) => {
                     self.expr(value, ctx);
@@ -925,6 +926,7 @@ fn statement_span(statement: &Stmt) -> Span {
         | Stmt::Try { span, .. }
         | Stmt::Throw { span, .. }
         | Stmt::Match { span, .. }
+        | Stmt::Pass { span }
         | Stmt::Expr { span, .. } => *span,
     }
 }

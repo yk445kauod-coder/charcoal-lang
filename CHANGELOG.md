@@ -8,6 +8,10 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 ### Added
 
+- `pass` as an explicit no-op statement.
+- Static undefined-name diagnostics: names that are neither defined in the
+  program nor provided by the standard library are reported as `CHC003` before
+  execution, so `charcoal check` catches `show missing` without running it.
 - `match` statements with literal patterns, an optional `else`/`_` arm, and
   both brace and indentation syntax. The subject is evaluated once and the
   first matching arm runs.
@@ -25,8 +29,25 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   installers, uninstallers and an explicit add-to-PATH option. The packaged
   binaries need no Rust, Node, Python or other language runtime.
 
+### Changed
+
+- The five `ai_*` packages are now real, distinct modules instead of copies of
+  one vector helper: `ai_vector` (elementwise ops, norms, distances,
+  similarity), `ai_linear` (closed-form least squares and gradient descent),
+  `ai_knn` (k-nearest-neighbours with majority vote), `ai_metrics`
+  (accuracy, precision, recall, F1, confusion matrix, MSE/MAE/RMSE/R²) and
+  `ai_nlp` (tokenisation, word counts, bag-of-words, cosine and Jaccard
+  similarity). Package versions move to `0.2.0` and catalog descriptions match
+  the new behaviour.
+- The `ai` framework scaffold now demonstrates a linear-regression fit and a
+  k-NN classification instead of only a dot product, and installs `ai_linear`
+  and `ai_knn` alongside `ai_vector` and `ai_metrics`.
+- `test`, `property` and `lambda` are no longer reserved keywords. They were
+  lexed but never implemented, and now parse as ordinary identifiers.
+
 ### Fixed
 
+- `charcoal pkg list | head` and other early-closed pipes exit quietly instead of panicking.
 - Implicit function and main returns no longer map to the last source line, so
   breakpoints, logpoints and stepping do not fire a second time at function or
   loop exit.

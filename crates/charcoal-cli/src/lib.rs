@@ -1518,3 +1518,24 @@ fn report(diagnostics: &[Diagnostic], source: Option<&str>, name: &str, json: bo
     }
     1
 }
+
+/// Exits quietly when stdout is closed early (for example `charcoal pkg list | head`).
+pub fn install_broken_pipe_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if is_broken_pipe(info.payload()) {
+            std::process::exit(0);
+        }
+        default(info);
+    }));
+}
+
+fn is_broken_pipe(payload: &(dyn std::any::Any + Send)) -> bool {
+    if let Some(text) = payload.downcast_ref::<String>() {
+        return text.contains("Broken pipe");
+    }
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        return text.contains("Broken pipe");
+    }
+    false
+}

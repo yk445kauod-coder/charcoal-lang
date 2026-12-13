@@ -54,6 +54,7 @@ set name to "value"
 name = "value"
 show name
 input name
+pass
 
 if condition {
   show "yes"

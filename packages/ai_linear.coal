@@ -1,100 +1,85 @@
-# ai_linear 0.1.0 — ai
+# ai_linear 0.2.0 — ai
 # category: ai
+# Simple linear regression: closed-form least squares and gradient descent.
 
-func ai_linear_dot a b {
-  set total to 0
-  for i from 0 to len(a) - 1 {
-    set total to total + a[i] * b[i]
-  }
-  return total
-}
-
-func ai_linear_norm v {
-  return sqrt(ai_linear_dot(v, v))
-}
-
-func ai_linear_normalize_vector v {
-  set n to ai_linear_norm(v)
-  set out to []
-  for each x in v {
-    if n is 0 {
-      set out to push(out, 0)
-    } else {
-      set out to push(out, x / n)
-    }
-  }
-  return out
-}
-
-func ai_linear_euclidean a b {
-  set total to 0
-  for i from 0 to len(a) - 1 {
-    set total to total + (a[i] - b[i]) * (a[i] - b[i])
-  }
-  return sqrt(total)
-}
-
-func ai_linear_manhattan a b {
-  set total to 0
-  for i from 0 to len(a) - 1 {
-    set total to total + abs(a[i] - b[i])
-  }
-  return total
-}
-
-func ai_linear_cosine a b {
-  set na to ai_linear_norm(a)
-  set nb to ai_linear_norm(b)
-  if na is 0 or nb is 0 {
+func ai_linear_mean xs {
+  if len(xs) == 0 {
     return 0
   }
-  return ai_linear_dot(a, b) / (na * nb)
+  return sum_list(xs) / len(xs)
 }
 
-func ai_linear_softmax xs {
-  set m to max_list(xs)
-  set exps to []
+func ai_linear_fit xs ys {
+  set n to len(xs)
+  set sum_x to 0
+  set sum_y to 0
+  set sum_xy to 0
+  set sum_xx to 0
+  for i from 0 to n - 1 {
+    set sum_x to sum_x + xs[i]
+    set sum_y to sum_y + ys[i]
+    set sum_xy to sum_xy + xs[i] * ys[i]
+    set sum_xx to sum_xx + xs[i] * xs[i]
+  }
+  set denom to n * sum_xx - sum_x * sum_x
+  if denom == 0 {
+    return [0, ai_linear_mean(ys)]
+  }
+  set slope to (n * sum_xy - sum_x * sum_y) / denom
+  set intercept to (sum_y - slope * sum_x) / n
+  return [slope, intercept]
+}
+
+func ai_linear_predict model x {
+  return model[0] * x + model[1]
+}
+
+func ai_linear_predict_all model xs {
+  set out to []
   for each x in xs {
-    set exps to push(exps, exp(x - m))
-  }
-  set total to sum_list(exps)
-  set out to []
-  for each e in exps {
-    set out to push(out, e / total)
+    set out to push(out, ai_linear_predict(model, x))
   }
   return out
 }
 
-func ai_linear_argmax xs {
-  set best to 0
-  for i from 1 to len(xs) - 1 {
-    if xs[i] > xs[best] {
-      set best to i
-    }
-  }
-  return best
-}
-
-func ai_linear_accuracy predicted actual {
-  set correct to 0
-  for i from 0 to len(actual) - 1 {
-    if predicted[i] is actual[i] {
-      set correct to correct + 1
-    }
-  }
-  if len(actual) is 0 {
-    return 0
-  }
-  return correct / len(actual)
-}
-
-func ai_linear_mse predicted actual {
+func ai_linear_mse model xs ys {
   set total to 0
-  for i from 0 to len(actual) - 1 {
-    set total to total + (predicted[i] - actual[i]) * (predicted[i] - actual[i])
+  for i from 0 to len(xs) - 1 {
+    set err to ai_linear_predict(model, xs[i]) - ys[i]
+    set total to total + err * err
   }
-  if len(actual) is 0 {
-    return 0
+  return total / len(xs)
+}
+
+func ai_linear_r2 model xs ys {
+  set mean_y to ai_linear_mean(ys)
+  set ss_res to 0
+  set ss_tot to 0
+  for i from 0 to len(xs) - 1 {
+    set pred to ai_linear_predict(model, xs[i])
+    set ss_res to ss_res + (ys[i] - pred) * (ys[i] - pred)
+    set ss_tot to ss_tot + (ys[i] - mean_y) * (ys[i] - mean_y)
   }
-  return total / len(actual)
+  if ss_tot == 0 {
+    return 1
+  }
+  return 1 - ss_res / ss_tot
+}
+
+func ai_linear_train xs ys lr epochs {
+  set w to 0
+  set b to 0
+  set n to len(xs)
+  for e from 1 to epochs {
+    set dw to 0
+    set db to 0
+    for i from 0 to n - 1 {
+      set err to (w * xs[i] + b) - ys[i]
+      set dw to dw + err * xs[i]
+      set db to db + err
+    }
+    set w to w - lr * dw / n
+    set b to b - lr * db / n
+  }
+  return [w, b]
 }

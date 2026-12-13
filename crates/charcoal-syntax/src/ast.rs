@@ -85,6 +85,9 @@ pub enum Stmt {
         else_body: Option<Block>,
         span: Span,
     },
+    Pass {
+        span: Span,
+    },
     Expr {
         expr: Expr,
         span: Span,

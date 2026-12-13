@@ -1,30 +1,6 @@
-# ai_knn 0.1.0 — ai
+# ai_knn 0.2.0 — ai
 # category: ai
-
-func ai_knn_dot a b {
-  set total to 0
-  for i from 0 to len(a) - 1 {
-    set total to total + a[i] * b[i]
-  }
-  return total
-}
-
-func ai_knn_norm v {
-  return sqrt(ai_knn_dot(v, v))
-}
-
-func ai_knn_normalize_vector v {
-  set n to ai_knn_norm(v)
-  set out to []
-  for each x in v {
-    if n is 0 {
-      set out to push(out, 0)
-    } else {
-      set out to push(out, x / n)
-    }
-  }
-  return out
-}
+# k-nearest-neighbours classification with majority vote.
 
 func ai_knn_euclidean a b {
   set total to 0
@@ -42,59 +18,69 @@ func ai_knn_manhattan a b {
   return total
 }
 
-func ai_knn_cosine a b {
-  set na to ai_knn_norm(a)
-  set nb to ai_knn_norm(b)
-  if na is 0 or nb is 0 {
-    return 0
-  }
-  return ai_knn_dot(a, b) / (na * nb)
-}
-
-func ai_knn_softmax xs {
-  set m to max_list(xs)
-  set exps to []
-  for each x in xs {
-    set exps to push(exps, exp(x - m))
-  }
-  set total to sum_list(exps)
-  set out to []
-  for each e in exps {
-    set out to push(out, e / total)
-  }
-  return out
-}
-
-func ai_knn_argmax xs {
+func ai_knn_nearest train_x train_y query {
   set best to 0
-  for i from 1 to len(xs) - 1 {
-    if xs[i] > xs[best] {
+  set best_dist to ai_knn_euclidean(train_x[0], query)
+  for i from 1 to len(train_x) - 1 {
+    set d to ai_knn_euclidean(train_x[i], query)
+    if d < best_dist {
+      set best_dist to d
       set best to i
     }
   }
-  return best
+  return train_y[best]
 }
 
-func ai_knn_accuracy predicted actual {
+func ai_knn_vote labels {
+  set counts to {}
+  for each label in labels {
+    set counts[label] to get(counts, label, 0) + 1
+  }
+  set best_label to labels[0]
+  set best_count to 0
+  for label in counts {
+    if counts[label] > best_count {
+      set best_count to counts[label]
+      set best_label to label
+    }
+  }
+  return best_label
+}
+
+func ai_knn_classify train_x train_y query k {
+  set n to len(train_x)
+  if k > n {
+    set k to n
+  }
+  set pairs to []
+  for i from 0 to n - 1 {
+    set pairs to push(pairs, [ai_knn_euclidean(train_x[i], query), train_y[i]])
+  }
+  for i from 0 to k - 1 {
+    set min_idx to i
+    for j from i + 1 to n - 1 {
+      if pairs[j][0] < pairs[min_idx][0] {
+        set min_idx to j
+      }
+    }
+    set tmp to pairs[i]
+    set pairs[i] to pairs[min_idx]
+    set pairs[min_idx] to tmp
+  }
+  set labels to []
+  for i from 0 to k - 1 {
+    set labels to push(labels, pairs[i][1])
+  }
+  return ai_knn_vote(labels)
+}
+
+func ai_knn_accuracy train_x train_y test_x test_y k {
   set correct to 0
-  for i from 0 to len(actual) - 1 {
-    if predicted[i] is actual[i] {
+  for i from 0 to len(test_x) - 1 {
+    set pred to ai_knn_classify(train_x, train_y, test_x[i], k)
+    if pred == test_y[i] {
       set correct to correct + 1
     }
   }
-  if len(actual) is 0 {
-    return 0
-  }
-  return correct / len(actual)
-}
-
-func ai_knn_mse predicted actual {
-  set total to 0
-  for i from 0 to len(actual) - 1 {
-    set total to total + (predicted[i] - actual[i]) * (predicted[i] - actual[i])
-  }
-  if len(actual) is 0 {
-    return 0
-  }
-  return total / len(actual)
+  return correct / len(test_x)
 }

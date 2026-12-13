@@ -1,0 +1,14 @@
+func noop {
+  pass
+}
+
+for i from 1 to 3 {
+  if i == 2 {
+    pass
+  } else {
+    show i
+  }
+}
+
+noop()
+show "done"

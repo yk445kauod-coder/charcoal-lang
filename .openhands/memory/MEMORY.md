@@ -174,3 +174,29 @@
 - `stackTrace` is top-frame first. VS Code extension registers the `charcoal`
   debug type and launches `charcoal dap`. LSP adds a missing-`}` quick fix.
 - Verification: 253 tests, clippy `-D warnings`, fmt clean.
+
+## Async semantics + public repo (2026-12-13)
+- `yk445kauod-coder/charcoal-lang` is now **public** (verified anonymous clone).
+  A classic PAT was used only for the visibility change; it was pasted in chat
+  and must be revoked/rotated by the owner.
+- `FutureValue` now has `rejected: bool`. Errors escaping an async frame are
+  captured as rejected futures; caller `try/catch` does not see them until
+  `await`; `await` rethrows the payload and flattens nested futures. GC traces
+  rejected payloads. Still no scheduler/suspension/cancellation.
+- Regression coverage: `crates/charcoal-runtime/tests/async.rs`,
+  `crates/charcoal-vm/tests/heap.rs`, `tests/conformance/cases/async_rejection`.
+- Post-1.0 hardening (2026-12-13): parser progress/depth guards (stray `}` no
+  longer hangs; 64-level limit), equality depth guard (512, `CHC301`), RHS-first
+  indexed/member assignment, `len` fields/methods, entry-import cycle seed,
+  `CHC004` for malformed containers, collection-literal/JSON limits, and
+  discarded rejected futures now throw `CHC307`. Full suite: **271 tests**.
+
+## Repo study notes (2026-12-13, v1.0.0 tag)
+- AI/ML angle is thin: the 5 `ai_*` packages are byte-identical copies of one
+  vector/stat module (10 funcs) after prefix strip — no real KNN/regression/NLP.
+  The `ai` framework just prints a dot product. See `2026-12-13.md`.
+- Keywords `test`, `property`, `lambda`, `pass` are lexed but unhandled by the
+  parser (reserved, do nothing).
+- CLI panics on broken pipe (`charcoal pkg list | head`). `check` is static-only
+  (no runtime errors; `--json` -> `[]`).
+- Verified on this tag: build OK, **253 tests pass**, fmt + clippy clean.

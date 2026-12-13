@@ -2,4 +2,4 @@
 
 mod resolve;
 
-pub use resolve::{ResolveOutput, resolve};
+pub use resolve::{ResolveOutput, resolve, resolve_with_known};

@@ -1,9 +1,9 @@
 name	version	category	desc_ar	desc_en
-ai_knn	0.1.0	ai	أقرب الجيران	Nearest neighbours
-ai_linear	0.1.0	ai	الانحدار الخطي	Linear models
-ai_metrics	0.1.0	ai	مقاييس النماذج	Model metrics
-ai_nlp	0.1.0	ai	معالجة اللغة	NLP helpers
-ai_vector	0.1.0	ai	المتجهات	Vectors
+ai_knn	0.2.0	ai	تصنيف بأقرب الجيران	k-NN classification
+ai_linear	0.2.0	ai	انحدار خطي بسيط	Simple linear regression
+ai_metrics	0.2.0	ai	مقاييس التصنيف والانحدار	Classification and regression metrics
+ai_nlp	0.2.0	ai	معالجة نصوص وتمثيل كلمات	Text processing and bag-of-words
+ai_vector	0.2.0	ai	عمليات المتجهات والمسافات	Vector operations and distances
 algo_graph	0.1.0	algo	خوارزميات الرسوم البيانية	Graph algorithms
 algo_recursion	0.1.0	algo	الخوارزميات التكرارية	Recursive algorithms
 algo_search	0.1.0	algo	خوارزميات البحث	Search algorithms

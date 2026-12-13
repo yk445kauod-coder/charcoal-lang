@@ -155,7 +155,7 @@ hook for every enabled plugin. Hooks are ordinary CharCoal functions named
 - `blank` — greeting and empty manifest.
 - `cli` — command-line starter.
 - `web` — URL, HTTP and header packages.
-- `ai` — vector and metrics packages.
+- `ai` — vector, linear-regression, k-NN and metrics packages.
 - `robotics` — kinematics and PID packages.
 - `game` — grid and score packages.
 
