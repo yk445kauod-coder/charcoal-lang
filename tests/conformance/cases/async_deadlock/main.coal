@@ -1,0 +1,4 @@
+async func stuck {
+  return await pending()
+}
+show await stuck()

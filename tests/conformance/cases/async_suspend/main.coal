@@ -1,0 +1,11 @@
+async func producer {
+  show "producer"
+  return 7
+}
+async func consumer {
+  show "consumer"
+  v = await producer()
+  show v
+  return v
+}
+show await consumer()

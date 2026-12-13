@@ -1,0 +1,11 @@
+async func waiter {
+  return await pending()
+}
+f = waiter()
+show cancel(f)
+try {
+  await f
+} catch e {
+  show "cancelled"
+}
+show "done"

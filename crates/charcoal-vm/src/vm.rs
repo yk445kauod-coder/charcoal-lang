@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use charcoal_bytecode::{Constant, Module, Op};
 
@@ -6,8 +6,8 @@ use crate::error::RuntimeError;
 use crate::frame::Frame;
 use crate::heap::Heap;
 use crate::value::{
-    BoundMethodValue, ClassValue, ClosureValue, FunctionValue, FutureValue, InstanceValue, ObjId,
-    Object, Value,
+    BoundMethodValue, ClassValue, ClosureValue, FunctionValue, FutureState, FutureValue,
+    InstanceValue, ObjId, Object, Value,
 };
 
 pub trait Host {
@@ -39,6 +39,15 @@ pub struct Vm {
     handlers: Vec<Handler>,
     exception: Option<Value>,
     debug: Option<DebugHook>,
+    tasks: Vec<Task>,
+    run_queue: VecDeque<usize>,
+    future_waiters: HashMap<ObjId, Vec<usize>>,
+    future_owner: HashMap<ObjId, usize>,
+    unobserved: HashMap<ObjId, Value>,
+    active_future: Option<ObjId>,
+    active_task: Option<usize>,
+    active_cancelled: bool,
+    max_heap_bytes: usize,
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
@@ -54,6 +63,35 @@ struct Handler {
 enum Flow {
     Continue,
     Return(Value),
+    Suspend(ObjId),
+}
+
+#[derive(Clone, Copy)]
+enum Resume {
+    Value(Value),
+    Error(Value),
+    Cancelled,
+}
+
+#[derive(Default)]
+struct Task {
+    frames: Vec<Frame>,
+    stack: Vec<Value>,
+    handlers: Vec<Handler>,
+    exception: Option<Value>,
+    future: Option<ObjId>,
+    waiting_on: Option<ObjId>,
+    resume: Option<Resume>,
+    done: bool,
+}
+
+enum ActiveOutcome {
+    MainDone(Value),
+    TaskDone,
+    TaskFailed,
+    TaskCancelled,
+    Suspended,
+    Error(RuntimeError),
 }
 
 impl Vm {
@@ -67,12 +105,21 @@ impl Vm {
             stack: Vec::new(),
             frames: Vec::new(),
             natives: HashMap::new(),
-            fuel: 10_000_000,
+            fuel: 100_000_000,
             allocations: 0,
             gc_threshold: 4096,
             handlers: Vec::new(),
             exception: None,
             debug: None,
+            tasks: Vec::new(),
+            run_queue: VecDeque::new(),
+            future_waiters: HashMap::new(),
+            future_owner: HashMap::new(),
+            unobserved: HashMap::new(),
+            active_future: None,
+            active_task: None,
+            active_cancelled: false,
+            max_heap_bytes: 64 * 1024 * 1024,
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm
@@ -102,6 +149,27 @@ impl Vm {
 
     pub fn set_fuel(&mut self, fuel: u64) {
         self.fuel = fuel;
+    }
+
+    pub fn set_memory_limit(&mut self, bytes: usize) {
+        self.max_heap_bytes = bytes;
+    }
+
+    pub fn heap_bytes(&self) -> usize {
+        self.heap.bytes()
+    }
+
+    pub fn charge(&mut self, units: u64) -> Result<(), RuntimeError> {
+        if self.fuel < units {
+            self.fuel = 0;
+            return Err(self.error(
+                "CHC301",
+                "execution fuel exhausted",
+                "تم استهلاك وقود التنفيذ",
+            ));
+        }
+        self.fuel -= units;
+        Ok(())
     }
 
     pub fn set_debug_hook(&mut self, hook: DebugHook) {
@@ -189,7 +257,7 @@ impl Vm {
         };
         if let Value::Obj(id) = slot {
             if matches!(self.heap.get(id), Object::Cell(_)) {
-                *self.heap.get_mut(id) = Object::Cell(value);
+                self.heap.replace(id, Object::Cell(value));
                 return true;
             }
         }
@@ -309,15 +377,53 @@ impl Vm {
                 ));
             }
         };
+        self.active_future = None;
+        self.active_task = None;
+        self.active_cancelled = false;
         self.frames.push(Frame {
             function: main as u32,
             ip: 0,
             base: 0,
             locals: vec![Value::Null; locals],
             constructor: false,
-            is_async: false,
         });
         loop {
+            match self.run_active() {
+                ActiveOutcome::MainDone(value) => {
+                    self.drain_tasks()?;
+                    if let Some(payload) = self.unobserved.values().next().copied() {
+                        return Err(self.throw_error(payload));
+                    }
+                    return Ok(value);
+                }
+                ActiveOutcome::Error(error) => return Err(error),
+                ActiveOutcome::TaskDone
+                | ActiveOutcome::TaskFailed
+                | ActiveOutcome::TaskCancelled
+                | ActiveOutcome::Suspended => {}
+            }
+            let Some(index) = self.next_task() else {
+                if self.has_pending_tasks() {
+                    return Err(self.error(
+                        "CHC309",
+                        "async deadlock: no runnable tasks",
+                        "حالة توقف تام في المهام غير المتزامنة",
+                    ));
+                }
+                return Err(self.error("CHC302", "no active task", "لا توجد مهمة نشطة"));
+            };
+            if let Some(ActiveOutcome::Error(error)) = self.resume_task(index)? {
+                return Err(error);
+            }
+        }
+    }
+
+    fn run_active(&mut self) -> ActiveOutcome {
+        loop {
+            if self.active_cancelled {
+                self.active_cancelled = false;
+                return ActiveOutcome::TaskCancelled;
+            }
             if self.fuel == 0 {
                 let error = self.error(
                     "CHC301",
@@ -327,29 +433,49 @@ impl Vm {
                 if self.handle_exception(&error) {
                     continue;
                 }
-                return Err(error);
+                return self.fail_active(error);
             }
             self.fuel -= 1;
-            if self.allocations >= self.gc_threshold {
+            if self.allocations >= self.gc_threshold || self.heap.bytes() > self.max_heap_bytes / 2
+            {
                 self.collect_gc();
             }
             if self.heap.live() >= MAX_LIVE_OBJECTS {
-                return Err(self.error(
+                let error = self.error(
                     "CHC301",
                     "heap object limit exceeded",
                     "تم تجاوز حد كائنات الذاكرة",
-                ));
+                );
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return self.fail_active(error);
+            }
+            if self.heap.bytes() > self.max_heap_bytes {
+                let error = self.error(
+                    "CHC310",
+                    "heap memory limit exceeded",
+                    "تم تجاوز حد ذاكرة الكومة",
+                );
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return self.fail_active(error);
             }
             let frame_index = self.frames.len() - 1;
             let function = self.frames[frame_index].function;
             let ip = self.frames[frame_index].ip;
             let code_len = self.module.functions[function as usize].code.len();
             if ip >= code_len {
-                return Err(self.error(
+                let error = self.error(
                     "CHC302",
                     "instruction pointer left the function",
                     "مؤشر التعليمات خارج الدالة",
-                ));
+                );
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return self.fail_active(error);
             }
             let line = self.module.functions[function as usize]
                 .lines
@@ -361,26 +487,317 @@ impl Vm {
                 self.debug = Some(hook);
                 if !keep_running {
                     self.frames[frame_index].ip += 1;
-                    return Err(self.error(
+                    let error = self.error(
                         "CHC303",
                         "execution stopped by the debugger",
                         "تم إيقاف التنفيذ بواسطة المنقح",
-                    ));
+                    );
+                    if self.handle_exception(&error) {
+                        continue;
+                    }
+                    return self.fail_active(error);
                 }
             }
             let op = self.module.functions[function as usize].code[ip];
             self.frames[frame_index].ip += 1;
             match self.execute_op(op, function) {
                 Ok(Flow::Continue) => {}
-                Ok(Flow::Return(value)) => return Ok(value),
+                Ok(Flow::Return(value)) => return self.finish_active(value),
+                Ok(Flow::Suspend(future)) => {
+                    self.suspend_active(future);
+                    return ActiveOutcome::Suspended;
+                }
                 Err(error) => {
                     if self.handle_exception(&error) {
                         continue;
                     }
-                    return Err(error);
+                    return self.fail_active(error);
                 }
             }
         }
+    }
+
+    fn finish_active(&mut self, value: Value) -> ActiveOutcome {
+        self.active_cancelled = false;
+        if let Some(future) = self.active_future.take() {
+            self.fulfill(future, value);
+            ActiveOutcome::TaskDone
+        } else {
+            ActiveOutcome::MainDone(value)
+        }
+    }
+
+    fn fail_active(&mut self, error: RuntimeError) -> ActiveOutcome {
+        let payload = match error.payload {
+            Some(value) => value,
+            None => self.alloc_string(format!("{}: {}", error.code, error.message_en)),
+        };
+        self.active_cancelled = false;
+        if let Some(future) = self.active_future.take() {
+            self.reject(future, payload);
+            ActiveOutcome::TaskFailed
+        } else {
+            ActiveOutcome::Error(error)
+        }
+    }
+
+    fn reject_active(&mut self, payload: Value) -> ActiveOutcome {
+        self.active_cancelled = false;
+        if let Some(future) = self.active_future.take() {
+            self.reject(future, payload);
+            ActiveOutcome::TaskFailed
+        } else {
+            ActiveOutcome::Error(self.throw_error(payload))
+        }
+    }
+
+    fn suspend_active(&mut self, future: ObjId) {
+        let task = Task {
+            frames: std::mem::take(&mut self.frames),
+            stack: std::mem::take(&mut self.stack),
+            handlers: std::mem::take(&mut self.handlers),
+            exception: self.exception.take(),
+            future: self.active_future.take(),
+            waiting_on: Some(future),
+            resume: None,
+            done: false,
+        };
+        let index = if let Some(index) = self.active_task.take() {
+            self.tasks[index] = task;
+            index
+        } else {
+            self.tasks.push(task);
+            self.tasks.len() - 1
+        };
+        self.future_waiters.entry(future).or_default().push(index);
+    }
+
+    fn resume_task(&mut self, index: usize) -> Result<Option<ActiveOutcome>, RuntimeError> {
+        let task = std::mem::replace(
+            &mut self.tasks[index],
+            Task {
+                done: true,
+                ..Task::default()
+            },
+        );
+        if task.done {
+            return Ok(Some(ActiveOutcome::TaskDone));
+        }
+        self.frames = task.frames;
+        self.stack = task.stack;
+        self.handlers = task.handlers;
+        self.exception = task.exception;
+        self.active_future = task.future;
+        self.active_task = Some(index);
+        self.active_cancelled = false;
+        match task.resume {
+            None => Ok(None),
+            Some(Resume::Value(value)) => {
+                self.stack.push(value);
+                Ok(None)
+            }
+            Some(Resume::Error(payload)) => {
+                let error = self.throw_error(payload);
+                if self.handle_exception(&error) {
+                    Ok(None)
+                } else {
+                    Ok(Some(self.reject_active(payload)))
+                }
+            }
+            Some(Resume::Cancelled) => {
+                let payload = self.alloc_string("future was cancelled".into());
+                let mut error = self.error("CHC308", "future was cancelled", "تم إلغاء المهمة");
+                error.payload = Some(payload);
+                if self.handle_exception(&error) {
+                    Ok(None)
+                } else {
+                    Ok(Some(self.reject_active(payload)))
+                }
+            }
+        }
+    }
+
+    fn fulfill(&mut self, id: ObjId, value: Value) {
+        if let Object::Future(future) = self.heap.get_mut(id) {
+            if matches!(future.state, FutureState::Pending) {
+                future.state = FutureState::Fulfilled(value);
+            }
+        }
+        self.unobserved.remove(&id);
+        self.future_owner.remove(&id);
+        self.wake(id, Resume::Value(value));
+    }
+
+    fn reject(&mut self, id: ObjId, payload: Value) {
+        if let Object::Future(future) = self.heap.get_mut(id) {
+            if matches!(future.state, FutureState::Pending) {
+                future.state = FutureState::Rejected(payload);
+            }
+        }
+        self.future_owner.remove(&id);
+        let has_waiters = self
+            .future_waiters
+            .get(&id)
+            .is_some_and(|waiters| !waiters.is_empty());
+        if !has_waiters {
+            self.unobserved.insert(id, payload);
+        }
+        self.wake(id, Resume::Error(payload));
+    }
+
+    fn wake(&mut self, id: ObjId, resume: Resume) {
+        let Some(waiters) = self.future_waiters.remove(&id) else {
+            return;
+        };
+        for index in waiters {
+            let Some(task) = self.tasks.get_mut(index) else {
+                continue;
+            };
+            if task.done {
+                continue;
+            }
+            task.resume = Some(resume);
+            task.waiting_on = None;
+            self.run_queue.push_back(index);
+        }
+    }
+
+    fn next_task(&mut self) -> Option<usize> {
+        while let Some(index) = self.run_queue.pop_front() {
+            if index < self.tasks.len() && !self.tasks[index].done {
+                return Some(index);
+            }
+        }
+        None
+    }
+
+    fn has_pending_tasks(&self) -> bool {
+        self.tasks
+            .iter()
+            .any(|task| !task.done && (task.waiting_on.is_some() || task.resume.is_some()))
+    }
+
+    fn drain_tasks(&mut self) -> Result<(), RuntimeError> {
+        loop {
+            let Some(index) = self.next_task() else {
+                if self.has_pending_tasks() {
+                    return Err(self.error(
+                        "CHC309",
+                        "async deadlock: no runnable tasks",
+                        "حالة توقف تام في المهام غير المتزامنة",
+                    ));
+                }
+                return Ok(());
+            };
+            if let Some(outcome) = self.resume_task(index)? {
+                if let ActiveOutcome::Error(error) = outcome {
+                    return Err(error);
+                }
+                continue;
+            }
+            if let ActiveOutcome::Error(error) = self.run_active() {
+                return Err(error);
+            }
+        }
+    }
+
+    fn spawn_task(
+        &mut self,
+        proto: u32,
+        receiver: Option<Value>,
+        args: Vec<Value>,
+        captures: Vec<Value>,
+    ) -> Result<(), RuntimeError> {
+        let (arity, locals_count) = {
+            let proto = &self.module.functions[proto as usize];
+            (proto.arity, proto.locals)
+        };
+        if args.len() != arity as usize {
+            return Err(self.error(
+                "CHC302",
+                "wrong number of arguments",
+                "عدد الوسائط غير صحيح",
+            ));
+        }
+        let mut locals = vec![Value::Null; locals_count as usize];
+        let offset = if let Some(receiver) = receiver {
+            locals[0] = receiver;
+            1
+        } else {
+            0
+        };
+        for (index, value) in args.into_iter().enumerate() {
+            locals[offset + index] = value;
+        }
+        let capture_start = offset + arity as usize;
+        for (index, capture) in captures.into_iter().enumerate() {
+            if let Some(slot) = locals.get_mut(capture_start + index) {
+                *slot = capture;
+            }
+        }
+        let future = self.alloc(Object::Future(FutureValue {
+            state: FutureState::Pending,
+        }));
+        let task = Task {
+            frames: vec![Frame {
+                function: proto,
+                ip: 0,
+                base: 0,
+                locals,
+                constructor: false,
+            }],
+            stack: Vec::new(),
+            handlers: Vec::new(),
+            exception: None,
+            future: Some(future),
+            waiting_on: None,
+            resume: None,
+            done: false,
+        };
+        let index = self.tasks.len();
+        self.tasks.push(task);
+        self.future_owner.insert(future, index);
+        self.run_queue.push_back(index);
+        self.stack.push(Value::Obj(future));
+        Ok(())
+    }
+
+    pub fn alloc_pending_future(&mut self) -> Value {
+        Value::Obj(self.alloc(Object::Future(FutureValue {
+            state: FutureState::Pending,
+        })))
+    }
+
+    pub fn cancel_future(&mut self, id: ObjId) -> bool {
+        let pending = matches!(
+            self.heap.get(id),
+            Object::Future(future) if matches!(future.state, FutureState::Pending)
+        );
+        if !pending {
+            return false;
+        }
+        if let Object::Future(future) = self.heap.get_mut(id) {
+            future.state = FutureState::Cancelled;
+        }
+        let mut cascade = None;
+        if let Some(index) = self.future_owner.remove(&id) {
+            if Some(index) == self.active_task {
+                self.active_cancelled = true;
+            } else if let Some(task) = self.tasks.get_mut(index) {
+                task.done = true;
+                if let Some(waiting) = task.waiting_on.take() {
+                    if let Some(waiters) = self.future_waiters.get_mut(&waiting) {
+                        waiters.retain(|waiter| *waiter != index);
+                    }
+                    cascade = Some(waiting);
+                }
+            }
+        }
+        self.wake(id, Resume::Cancelled);
+        if let Some(waiting) = cascade {
+            self.cancel_future(waiting);
+        }
+        true
     }
 
     fn execute_op(&mut self, op: Op, function: u32) -> Result<Flow, RuntimeError> {
@@ -437,7 +854,7 @@ impl Vm {
                 let mut stored = false;
                 if let Some(Value::Obj(id)) = slot {
                     if matches!(self.heap.get(id), Object::Cell(_)) {
-                        *self.heap.get_mut(id) = Object::Cell(value);
+                        self.heap.replace(id, Object::Cell(value));
                         stored = true;
                     }
                 }
@@ -584,14 +1001,33 @@ impl Vm {
             }
             Op::Await => {
                 let value = self.pop()?;
-                let resolved = match value {
-                    Value::Obj(id) => match self.heap.get(id) {
-                        Object::Future(future) => future.value,
-                        _ => value,
-                    },
-                    _ => value,
+                let future = match value {
+                    Value::Obj(id) if matches!(self.heap.get(id), Object::Future(_)) => Some(id),
+                    _ => None,
                 };
-                self.stack.push(resolved);
+                let Some(id) = future else {
+                    self.stack.push(value);
+                    return Ok(Flow::Continue);
+                };
+                let state = match self.heap.get(id) {
+                    Object::Future(future) => future.state,
+                    _ => unreachable!(),
+                };
+                match state {
+                    FutureState::Fulfilled(value) => self.stack.push(value),
+                    FutureState::Rejected(payload) => {
+                        self.unobserved.remove(&id);
+                        return Err(self.throw_error(payload));
+                    }
+                    FutureState::Cancelled => {
+                        return Err(self.error(
+                            "CHC308",
+                            "future was cancelled",
+                            "تم إلغاء المهمة",
+                        ));
+                    }
+                    FutureState::Pending => return Ok(Flow::Suspend(id)),
+                }
             }
             Op::Iterate => {
                 let value = self.pop()?;
@@ -667,11 +1103,6 @@ impl Vm {
                     frame.locals.first().copied().unwrap_or(Value::Null)
                 } else {
                     value
-                };
-                let result = if frame.is_async && !frame.constructor {
-                    Value::Obj(self.alloc(Object::Future(FutureValue { value: result })))
-                } else {
-                    result
                 };
                 if self.frames.is_empty() {
                     return Ok(Flow::Return(result));
@@ -789,22 +1220,20 @@ impl Vm {
     fn invoke(&mut self, callee: Value, args: Vec<Value>) -> Result<(), RuntimeError> {
         match callee {
             Value::Obj(id) => match self.heap.get(id).clone() {
-                Object::Function(function) => self.call_proto(
-                    function.proto,
-                    None,
-                    args,
-                    false,
-                    function.is_async,
-                    Vec::new(),
-                ),
-                Object::Closure(closure) => self.call_proto(
-                    closure.proto,
-                    None,
-                    args,
-                    false,
-                    closure.is_async,
-                    closure.captures,
-                ),
+                Object::Function(function) => {
+                    if function.is_async {
+                        self.spawn_task(function.proto, None, args, Vec::new())
+                    } else {
+                        self.call_proto(function.proto, None, args, false, Vec::new())
+                    }
+                }
+                Object::Closure(closure) => {
+                    if closure.is_async {
+                        self.spawn_task(closure.proto, None, args, closure.captures)
+                    } else {
+                        self.call_proto(closure.proto, None, args, false, closure.captures)
+                    }
+                }
                 Object::Str(name) => self.invoke_native(&name, args),
                 Object::Class(_) => self.construct(id, args),
                 Object::BoundMethod(bound) => self.invoke_bound(bound, args),
@@ -828,7 +1257,6 @@ impl Vm {
         receiver: Option<Value>,
         args: Vec<Value>,
         constructor: bool,
-        is_async: bool,
         captures: Vec<Value>,
     ) -> Result<(), RuntimeError> {
         if self.frames.len() >= 1000 {
@@ -872,7 +1300,6 @@ impl Vm {
             base,
             locals,
             constructor,
-            is_async,
         });
         Ok(())
     }
@@ -902,7 +1329,6 @@ impl Vm {
                 Some(Value::Obj(instance)),
                 args,
                 true,
-                false,
                 Vec::new(),
             )
         } else {
@@ -922,14 +1348,22 @@ impl Vm {
         let Object::Function(function) = self.heap.get(method_id).clone() else {
             return Err(self.type_error("value is not callable"));
         };
-        self.call_proto(
-            function.proto,
-            Some(Value::Obj(bound.receiver)),
-            args,
-            false,
-            function.is_async,
-            Vec::new(),
-        )
+        if function.is_async {
+            self.spawn_task(
+                function.proto,
+                Some(Value::Obj(bound.receiver)),
+                args,
+                Vec::new(),
+            )
+        } else {
+            self.call_proto(
+                function.proto,
+                Some(Value::Obj(bound.receiver)),
+                args,
+                false,
+                Vec::new(),
+            )
+        }
     }
 
     fn class_name(&self, class: ObjId) -> String {
@@ -979,9 +1413,55 @@ impl Vm {
                 "عدد الوسائط غير صحيح",
             ));
         }
+        let cost = self.native_cost(name, &args);
+        self.charge(cost)?;
         let value = (native.function)(self, &args)?;
         self.stack.push(value);
         Ok(())
+    }
+
+    fn native_cost(&self, name: &str, args: &[Value]) -> u64 {
+        let mut cost = 1u64;
+        for arg in args {
+            cost = cost.saturating_add(self.value_weight(*arg));
+        }
+        match (name, args) {
+            ("repeat_text", [Value::Obj(id), Value::Int(count)]) => {
+                if let Object::Str(text) = self.heap.get(*id) {
+                    cost = cost.saturating_add((*count).max(0) as u64 * text.len() as u64);
+                }
+            }
+            ("repeat_list", [Value::Obj(id), Value::Int(count)]) => {
+                if let Object::List(items) = self.heap.get(*id) {
+                    cost = cost.saturating_add((*count).max(0) as u64 * items.len() as u64);
+                }
+            }
+            ("range", [Value::Int(start), Value::Int(end)]) => {
+                cost = cost.saturating_add((end - start).max(0) as u64);
+            }
+            ("range_step", [Value::Int(start), Value::Int(end), Value::Int(step)])
+                if *step != 0 =>
+            {
+                cost = cost.saturating_add(((end - start).abs() / step.abs()).max(0) as u64);
+            }
+            _ => {}
+        }
+        cost
+    }
+
+    fn value_weight(&self, value: Value) -> u64 {
+        match value {
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Str(text) => (text.len() as u64 / 4).saturating_add(1),
+                Object::List(items) => (items.len() as u64).saturating_add(1),
+                Object::Dict(entries) => (entries.len() as u64).saturating_mul(2).saturating_add(1),
+                Object::Class(class) => (class.methods.len() as u64).saturating_add(1),
+                Object::Instance(instance) => (instance.fields.len() as u64).saturating_add(1),
+                Object::Closure(closure) => (closure.captures.len() as u64).saturating_add(1),
+                _ => 1,
+            },
+            _ => 1,
+        }
     }
 
     fn iterate(&mut self, value: Value) -> Result<Value, RuntimeError> {
@@ -1365,7 +1845,7 @@ impl Vm {
                     return Err(self.index_error());
                 };
                 *slot = value;
-                *self.heap.get_mut(id) = Object::List(items);
+                self.heap.replace(id, Object::List(items));
                 Ok(())
             }
             Object::Dict(mut entries) => {
@@ -1377,7 +1857,7 @@ impl Vm {
                 } else {
                     entries.push((index, value));
                 }
-                *self.heap.get_mut(id) = Object::Dict(entries);
+                self.heap.replace(id, Object::Dict(entries));
                 Ok(())
             }
             _ => Err(self.type_error("value is not indexable")),
@@ -1444,7 +1924,7 @@ impl Vm {
                 } else {
                     instance.fields.push((name.to_string(), value));
                 }
-                *self.heap.get_mut(id) = Object::Instance(instance);
+                self.heap.replace(id, Object::Instance(instance));
                 return Ok(());
             }
             return Err(self.type_error("value has no properties"));
@@ -1458,7 +1938,7 @@ impl Vm {
         } else {
             entries.push((key, value));
         }
-        *self.heap.get_mut(id) = Object::Dict(entries);
+        self.heap.replace(id, Object::Dict(entries));
         Ok(())
     }
 
@@ -1539,8 +2019,34 @@ impl Vm {
         let mut roots = self.stack.clone();
         roots.extend(self.globals.iter().flatten().copied());
         roots.extend(self.exception.iter().copied());
+        if let Some(future) = self.active_future {
+            roots.push(Value::Obj(future));
+        }
         for frame in &self.frames {
             roots.extend(frame.locals.iter().copied());
+        }
+        for task in &self.tasks {
+            if task.done {
+                continue;
+            }
+            roots.extend(task.stack.iter().copied());
+            roots.extend(task.exception.iter().copied());
+            if let Some(future) = task.future {
+                roots.push(Value::Obj(future));
+            }
+            if let Some(waiting) = task.waiting_on {
+                roots.push(Value::Obj(waiting));
+            }
+            for frame in &task.frames {
+                roots.extend(frame.locals.iter().copied());
+            }
+        }
+        for (id, payload) in &self.unobserved {
+            roots.push(Value::Obj(*id));
+            roots.push(*payload);
+        }
+        for id in self.future_waiters.keys() {
+            roots.push(Value::Obj(*id));
         }
         self.heap.collect(&roots);
         self.allocations = 0;

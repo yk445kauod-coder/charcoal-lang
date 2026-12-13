@@ -66,9 +66,12 @@ exposes `compile_source`, `run_source` and `run_module`.
 
 ## Async
 
-Async functions are eager: calling one runs its body immediately and returns a
-future holding the result. `await` unwraps that result. There is no scheduler,
-cancellation or rejection propagation yet; see the roadmap.
+Async functions run as cooperative tasks on a single VM scheduler. Calling an
+async function allocates a pending future and a task with its own frames and
+operand stack; the scheduler runs tasks in FIFO order. `await` suspends the
+current task and registers it as a waiter; fulfilling or rejecting the future
+wakes the waiter. `cancel(future)` stops the producing task, recursively cancels the
+future it was waiting on, and wakes waiters with a cancellation. A pending graph with no runnable task is `CHC309`.
 
 ## Diagnostics
 
@@ -82,4 +85,7 @@ at that file, not at the concatenated unit.
 - Collection size: 1,000,000 items.
 - Text size: 64 MiB.
 - VM fuel counts instructions; exhaustion is fatal.
+- Heap bytes: 64 MiB by default; exceeding it is `CHC310`.
+- Native calls consume fuel proportional to their arguments and results.
+- Async deadlock (no runnable task, pending futures): `CHC309`.
 - Native regex and long scans currently have no wall-clock cap.

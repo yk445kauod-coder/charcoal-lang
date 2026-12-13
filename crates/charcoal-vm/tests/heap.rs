@@ -30,7 +30,7 @@ fn keeps_reachable_objects() {
 
 #[test]
 fn collects_dict_class_instance_and_future_cycles() {
-    use charcoal_vm::value::{ClassValue, FutureValue, InstanceValue};
+    use charcoal_vm::value::{ClassValue, FutureState, FutureValue, InstanceValue};
 
     let mut heap = Heap::new();
     let key = heap.alloc(Object::Str("self".into()));
@@ -53,9 +53,11 @@ fn collects_dict_class_instance_and_future_cycles() {
     if let Object::Instance(value) = heap.get_mut(instance) {
         value.fields.push(("self".into(), Value::Obj(instance)));
     }
-    let future = heap.alloc(Object::Future(FutureValue { value: Value::Null }));
+    let future = heap.alloc(Object::Future(FutureValue {
+        state: FutureState::Fulfilled(Value::Null),
+    }));
     if let Object::Future(value) = heap.get_mut(future) {
-        value.value = Value::Obj(future);
+        value.state = FutureState::Fulfilled(Value::Obj(future));
     }
 
     assert_eq!(heap.collect(&[]), 5);

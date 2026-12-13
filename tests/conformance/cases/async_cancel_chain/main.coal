@@ -1,0 +1,15 @@
+async func inner { return await pending() }
+async func outer {
+  f = inner()
+  return await f
+}
+async func noop { return 0 }
+g = outer()
+show await noop()
+show cancel(g)
+try {
+  await g
+} catch e {
+  show "cancelled"
+}
+show "after"

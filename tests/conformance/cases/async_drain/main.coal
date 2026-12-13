@@ -1,0 +1,3 @@
+async func fire { show "fire" }
+fire()
+show "after"

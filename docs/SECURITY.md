@@ -52,12 +52,14 @@ when the file is opened.
 | Live heap objects | 1,000,000 |
 | Collection items | 1,000,000 |
 | Text bytes | 64 MiB |
-| VM fuel | 10,000,000 instructions by default |
+| Heap bytes | 64 MiB |
+| VM fuel | 100,000,000 instructions by default |
+| Native work | charged to fuel |
 
-Limits raise a runtime error instead of aborting the process. Native regex
-matching and long scans do not currently have a wall-clock timeout; a
-pathological pattern can still consume CPU until the fuel or host limits stop
-the program. Run untrusted programs with an external CPU and memory limit.
+Limits raise a runtime error instead of aborting the process. Native calls are
+charged to fuel based on input size, but native regex matching and long scans do
+not have a wall-clock timeout; a pathological pattern can still consume CPU
+until the fuel or host limits stop the program. Run untrusted programs with an external CPU and memory limit.
 
 ## Integer and encoding safety
 

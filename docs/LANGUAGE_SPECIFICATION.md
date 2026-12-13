@@ -53,7 +53,7 @@ The runtime value kinds are:
 | class | first-class class object |
 | instance | object with fields and a class |
 | bound method | method plus receiver |
-| future | eager async result |
+| future | scheduled async task result |
 
 Functions, classes, instances, bound methods and futures are not printed as
 source data. `show` prints `<function>`, `<class>`, `<X instance>`,
@@ -207,17 +207,25 @@ show await f
 ```
 
 - `async func` returns a future value.
-- **Current semantics are eager:** the body runs immediately at call time and
-  the result is wrapped in a future. `await` unwraps one future level; `await`
-  on a non-future is the identity. `await` is validated before execution: an
-  `await` inside a synchronous function is `CHC204`; calling an async function
-  without `await` is allowed and returns the future.
-- A future is GC-traced.
-- `await` is allowed at top level and inside async functions.
-- **LIMITATION:** there is no scheduler, suspension, rejection state, or
-  automatic flattening of nested futures. Nested async calls can produce a
-  future inside a future. This syntax is the stable surface; the execution
-  model is not 1.0-final.
+- `async func` creates a cooperative task and returns a `future` immediately.
+  The task runs when the scheduler gets control.
+- `await` suspends the current task while the future is pending and resumes it
+  with the value when the task completes. `await` on a fulfilled future returns
+  the value immediately; `await` on a non-future is the identity.
+- Errors escaping an async task reject its future. `await` rethrows the payload;
+  a rejected future is never thrown at call time. A rejected future that is
+  never awaited raises `CHC307` when the program ends.
+- `pending()` returns a future that never completes by itself; `cancel(future)`
+  marks a pending future as cancelled, stops its task and recursively cancels the
+  future that task was waiting on. Awaiting a cancelled future raises `CHC308`.
+- If no task can run and pending futures remain, execution fails with `CHC309`.
+- Calling an async function without `await` is allowed; queued tasks are
+  drained after `main` returns, so their side effects still happen.
+- A future and every suspended task frame/stack are GC-traced.
+- `await` is validated before execution: an `await` inside a synchronous
+  function is `CHC204`.
+- **LIMITATION:** tasks are cooperative and run on one thread; there is no
+  preemptive scheduling or parallelism.
 
 ## 9. Classes and inheritance
 
@@ -275,9 +283,9 @@ catch err:
 
 ## 12. Standard library
 
-The core registers 124 native functions, including `len`, `str`, `int`, `float`,
+The core registers 126 native functions, including `len`, `str`, `int`, `float`,
 `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`,
-`replace`, `assert` and `assert_eq`. Collections, math, text and encoding
+`replace`, `assert`, `assert_eq`, `pending` and `cancel`. Collections, math, text and encoding
 helpers are registered from `charcoal-std`.
 
 The package catalog contains 106 packages with 1,012 exported functions. A
@@ -303,18 +311,22 @@ Stable diagnostic families:
 - `CHC305` invalid regular expression
 - `CHC306` assertion failure
 - `CHC307` uncaught throw
+- `CHC308` cancelled future
+- `CHC309` async deadlock
+- `CHC310` heap byte limit
 
 Runtime limits:
 
-- fuel: 10,000,000 instructions by default; exhaustion is `CHC301` and, as of
+- fuel: 100,000,000 instructions by default; exhaustion is `CHC301` and, as of
   this audit, is fatal even when a `try` handler exists
 - call depth: 1,000 frames
 - heap: 1,000,000 live objects
 - one string: 64 MiB
 - range and collection helpers: 1,000,000 elements
 - text helpers that build strings: 64 MiB
-- **LIMITATION:** there is no wall-clock cap; native calls are not charged
-  proportionally to their work.
+- heap bytes: 64 MiB by default; exceeding it is `CHC310`
+- native calls are charged to fuel based on argument and result sizes
+- **LIMITATION:** there is no wall-clock cap for native regex matching.
 
 ## 14. Determinism and compatibility
 

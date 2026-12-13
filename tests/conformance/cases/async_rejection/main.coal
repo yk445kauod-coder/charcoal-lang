@@ -1,0 +1,9 @@
+async func boom {
+  throw "boom"
+}
+try {
+  await boom()
+} catch e {
+  show e
+}
+show "after"

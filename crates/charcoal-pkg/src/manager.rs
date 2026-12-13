@@ -102,7 +102,8 @@ impl PackageManager {
         version: Option<&str>,
         registry_url: &str,
     ) -> Result<InstallResult, PackageError> {
-        let index = registry::fetch_index(registry_url)?;
+        let keys = self.manifest.trusted_keys.clone();
+        let index = registry::fetch_index_verified(registry_url, &keys)?;
         let entry = index.select(name, version)?.clone();
         if !crate::safe_name(&entry.name) {
             return Err(PackageError::RegistryInvalid(format!(
@@ -119,6 +120,16 @@ impl PackageManager {
                 actual,
             });
         }
+        let signature = if keys.is_empty() {
+            None
+        } else {
+            let signature = entry.signature.as_deref().ok_or_else(|| {
+                PackageError::RegistrySignature(format!("package '{}' is not signed", entry.name))
+            })?;
+            Some(registry::verify_package_signature(
+                &bytes, signature, &keys,
+            )?)
+        };
         let text = String::from_utf8(bytes)
             .map_err(|_| PackageError::RegistryInvalid("package is not UTF-8".into()))?;
         let mut prospective = self.manifest.clone();
@@ -129,6 +140,14 @@ impl PackageManager {
         let path = packages.join(format!("{}.coal", entry.name));
         self.ensure_target_inside(&path, &entry.name)?;
         fs::write(&path, &text)?;
+        if let Some(verified) = signature {
+            let mut signature_path = path.as_os_str().to_os_string();
+            signature_path.push(".sig");
+            fs::write(
+                PathBuf::from(signature_path),
+                registry::signature_document(&verified, &actual),
+            )?;
+        }
         self.manifest = prospective;
         self.manifest.save(&self.root)?;
         self.update_lock()?;
@@ -398,6 +417,7 @@ pub enum PackageError {
         version: String,
     },
     RegistryInvalid(String),
+    RegistrySignature(String),
     RegistryChecksumMismatch {
         expected: String,
         actual: String,
@@ -479,6 +499,9 @@ impl fmt::Display for PackageError {
                 )
             }
             Self::RegistryInvalid(message) => write!(formatter, "registry: {message}"),
+            Self::RegistrySignature(message) => {
+                write!(formatter, "registry signature: {message}")
+            }
             Self::RegistryChecksumMismatch { expected, actual } => write!(
                 formatter,
                 "registry checksum mismatch: expected {expected}, found {actual}"
@@ -529,5 +552,83 @@ mod tests {
             .validate_namespaces("other", conflict, &manager.manifest.dependencies)
             .unwrap_err();
         assert!(matches!(error, PackageError::NamespaceConflict { .. }));
+    }
+
+    #[test]
+    fn signed_registry_install_verifies_and_records_signatures() {
+        use ring::rand::SystemRandom;
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+
+        let dir = tempfile::tempdir().unwrap();
+        let registry_dir = dir.path().join("registry");
+        let project = dir.path().join("project");
+        fs::create_dir_all(&registry_dir).unwrap();
+        fs::create_dir_all(&project).unwrap();
+
+        let random = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&random).unwrap();
+        let pair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let public = hex_bytes(pair.public_key().as_ref());
+
+        let package = "func demo {\n  return 1\n}\n";
+        fs::write(registry_dir.join("demo.coal"), package).unwrap();
+        let checksum = registry::checksum_bytes(package.as_bytes());
+        let package_signature = hex_bytes(pair.sign(package.as_bytes()).as_ref());
+        let index = serde_json::json!({
+            "format": 1,
+            "packages": [{
+                "name": "demo",
+                "version": "0.1.0",
+                "description": "",
+                "checksum": checksum,
+                "url": "demo.coal",
+                "yanked": false,
+                "signature": package_signature,
+            }]
+        })
+        .to_string();
+        fs::write(registry_dir.join("index.json"), &index).unwrap();
+        let index_signature = hex_bytes(pair.sign(index.as_bytes()).as_ref());
+        let signature_document = serde_json::json!({
+            "algorithm": "ed25519",
+            "public_key": public,
+            "signature": index_signature,
+            "blake3": registry::checksum_bytes(index.as_bytes()),
+        })
+        .to_string();
+        fs::write(registry_dir.join("index.json.sig"), signature_document).unwrap();
+
+        let mut manifest = Manifest::new("app");
+        manifest.trusted_keys.push(public.clone());
+        manifest.save(&project).unwrap();
+
+        let url = format!("file://{}", registry_dir.join("index.json").display());
+        let mut manager = PackageManager::open(&project).unwrap();
+        let result = manager.install_from_registry("demo", None, &url).unwrap();
+        assert_eq!(result.version, "0.1.0");
+        assert!(result.path.is_file());
+        let mut signature_path = result.path.as_os_str().to_os_string();
+        signature_path.push(".sig");
+        assert!(PathBuf::from(signature_path).is_file());
+        assert_eq!(manager.verify_lock().unwrap(), vec!["demo".to_string()]);
+
+        fs::write(
+            registry_dir.join("index.json"),
+            "{\"format\":1,\"packages\":[]}",
+        )
+        .unwrap();
+        let mut manager = PackageManager::open(&project).unwrap();
+        let error = manager
+            .install_from_registry("demo", None, &url)
+            .unwrap_err();
+        assert!(matches!(error, PackageError::RegistrySignature(_)));
+    }
+
+    fn hex_bytes(bytes: &[u8]) -> String {
+        let mut output = String::with_capacity(bytes.len() * 2);
+        for byte in bytes {
+            output.push_str(&format!("{byte:02x}"));
+        }
+        output
     }
 }

@@ -1,0 +1,20 @@
+func outer {
+  x = 1
+  func a {
+    y = 2
+    func b {
+      z = 3
+      func c {
+        w = 4
+        func d {
+          return x + y + z + w
+        }
+        return d()
+      }
+      return c()
+    }
+    return b()
+  }
+  return a()
+}
+show outer()

@@ -12,6 +12,8 @@ pub struct Stdlib;
 
 static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("len", 1, native_len),
+    ("pending", 0, native_pending),
+    ("cancel", 1, native_cancel),
     ("str", 1, native_str),
     ("int", 1, native_int),
     ("float", 1, native_float),
@@ -173,6 +175,17 @@ pub(crate) fn type_error(vm: &Vm, message: &str) -> RuntimeError {
 pub(crate) fn one<'a>(vm: &Vm, args: &'a [Value]) -> Result<&'a Value, RuntimeError> {
     args.first()
         .ok_or_else(|| vm.runtime_error("CHC302", "expected one argument", "متوقع وسيط واحد"))
+}
+
+fn native_pending(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_pending_future())
+}
+
+fn native_cancel(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let Value::Obj(id) = one(vm, args)? else {
+        return Err(type_error(vm, "cancel expects a future"));
+    };
+    Ok(Value::Bool(vm.cancel_future(*id)))
 }
 
 fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

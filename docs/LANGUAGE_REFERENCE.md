@@ -22,7 +22,7 @@ is the normative description, including edge cases and known limitations.
 | list | Ordered and mutable |
 | dictionary | Insertion-ordered and mutable |
 | function, class, instance, bound method | First-class values |
-| future | Eager async result |
+| future | Async task result |
 
 `false`, `null`, `0`, `0.0`, `""`, `[]` and `{}` are false; everything else is
 true.
@@ -181,9 +181,14 @@ async func load:
 set value to await load()
 ```
 
-Async functions return an eager future: the body runs immediately and `await`
-unwraps the result. `await` is legal at the top level and inside async
-functions, not inside synchronous functions.
+Async functions are scheduled cooperatively: calling one returns a pending
+future immediately, and `await` suspends the caller until the task finishes.
+Errors reject the future and are rethrown by `await`; `cancel(future)` stops a
+pending task and the future it is waiting on, and `pending()` creates a future
+that only `cancel` can settle.
+Calling an async function without `await` is allowed; queued tasks run after
+`main` returns. `await` is legal at the top level and inside async functions,
+not inside synchronous functions.
 
 ## Modules
 

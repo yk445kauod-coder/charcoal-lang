@@ -4,6 +4,36 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## 1.2.0 - 2026-12-13
+
+### Added
+
+- Cooperative async scheduler: `async func` calls create tasks with their own
+  frames and operand stacks, `await` suspends and resumes them, and errors are
+  delivered as rejected futures at `await`. `pending()` and `cancel(future)`
+  expose never-completing futures and cancellation (`CHC308`); an unresolvable
+  wait is `CHC309`.
+- A byte-based heap cap (64 MiB by default, `CHC310`) and native-work fuel
+  charging based on argument and result sizes.
+- Signed registries: `<index>.sig` and per-entry package signatures are
+  verified automatically when `trusted_keys` is configured; the installer
+  records `packages/<name>.coal.sig`, and `file://` registries are supported.
+
+### Changed
+
+- Async semantics are no longer eager: calling an async function returns a
+  pending future immediately. Tasks queued without `await` are drained after
+  `main` returns, and a rejected future that is never awaited raises `CHC307`
+  when the program ends.
+- The default fuel budget is 100,000,000 so native-work charging does not
+  reject existing programs; GC also runs when live bytes reach half the heap
+  cap, so garbage does not trigger `CHC310`.
+
+### Fixed
+
+- `file://` registry URLs resolve relative package paths with platform-native
+  separators, including Windows drive paths.
+
 ## 1.1.0 - 2026-12-13
 
 ### Added

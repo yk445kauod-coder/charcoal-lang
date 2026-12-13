@@ -38,8 +38,16 @@ pub struct ClosureValue {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FutureState {
+    Pending,
+    Fulfilled(Value),
+    Rejected(Value),
+    Cancelled,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FutureValue {
-    pub value: Value,
+    pub state: FutureState,
 }
 
 #[derive(Clone, Debug, PartialEq)]

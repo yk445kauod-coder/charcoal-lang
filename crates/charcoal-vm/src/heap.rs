@@ -6,6 +6,7 @@ pub struct Heap {
     slots: Vec<Option<Object>>,
     free: Vec<u32>,
     live: usize,
+    bytes: usize,
 }
 
 impl Heap {
@@ -14,6 +15,7 @@ impl Heap {
     }
 
     pub fn alloc(&mut self, object: Object) -> ObjId {
+        self.bytes += object_size(&object);
         let id = if let Some(index) = self.free.pop() {
             self.slots[index as usize] = Some(object);
             index
@@ -24,6 +26,16 @@ impl Heap {
         };
         self.live += 1;
         ObjId(id)
+    }
+
+    pub fn replace(&mut self, id: ObjId, object: Object) -> Object {
+        let index = id.0 as usize;
+        let old = self.slots[index].replace(object).expect("dead object");
+        self.bytes = self.bytes.saturating_sub(object_size(&old));
+        if let Some(new) = &self.slots[index] {
+            self.bytes += object_size(new);
+        }
+        old
     }
 
     pub fn get(&self, id: ObjId) -> &Object {
@@ -55,10 +67,36 @@ impl Heap {
                 freed += 1;
             }
         }
+        self.recount();
         freed
+    }
+
+    pub fn recount(&mut self) {
+        self.bytes = self.slots.iter().flatten().map(object_size).sum();
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.bytes
     }
 
     pub fn live(&self) -> usize {
         self.live
     }
+}
+
+pub fn object_size(object: &Object) -> usize {
+    std::mem::size_of::<Object>()
+        + match object {
+            Object::Str(text) => text.len(),
+            Object::List(items) => items.capacity() * std::mem::size_of::<Value>(),
+            Object::Dict(entries) => entries.capacity() * std::mem::size_of::<(Value, Value)>(),
+            Object::Closure(closure) => closure.captures.capacity() * std::mem::size_of::<Value>(),
+            Object::Class(class) => {
+                class.name.len() + class.methods.capacity() * std::mem::size_of::<(String, Value)>()
+            }
+            Object::Instance(instance) => {
+                instance.fields.capacity() * std::mem::size_of::<(String, Value)>()
+            }
+            Object::Function(_) | Object::Cell(_) | Object::BoundMethod(_) | Object::Future(_) => 0,
+        }
 }

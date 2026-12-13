@@ -1,0 +1,4 @@
+async func f { return 1 }
+x = f()
+show await x
+show await x

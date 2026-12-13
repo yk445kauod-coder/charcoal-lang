@@ -1,0 +1,5 @@
+async func a { return 1 }
+async func b { return 2 }
+fa = a()
+fb = b()
+show (await fa) + (await fb)

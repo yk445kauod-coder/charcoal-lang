@@ -248,3 +248,27 @@
   explicit `version = "1.1.0"` because wildcards are denied.
 - Final gate: **265 tests**, clippy `-D warnings`, fmt, acceptance, bench max
   1.26x; CI (Linux/macOS/Windows/deny/fuzz) all green on `8381448`.
+
+## 1.2.0 async scheduler, limits, signed registry (2026-12-13)
+- Async is a cooperative single-thread scheduler in `charcoal-vm`:
+  `FutureState::{Pending,Fulfilled,Rejected,Cancelled}`; `Frame.is_async`;
+  `Task { frames, stack, future, waiting_on, resume, done }`.
+  `run()` alternates `run_active` and `run_queue`; `Op::Await` returns
+  `Flow::Suspend`; `finish_active`/`reject_active` settle the task future and
+  wake waiters. `pending()`/`cancel()` natives; CHC308 cancelled, CHC309
+  deadlock, CHC307 for a rejected future that is never awaited. `cancel`
+  recursively cancels the future the cancelled task was waiting on.
+- `Heap` tracks approximate live bytes (`object_size`, `alloc`, `replace`,
+  `collect`, `recount`); `Vm::set_memory_limit` defaults to 64 MiB (CHC310).
+  In-place mutations use `Heap::replace` so the byte count stays accurate.
+- Native calls are charged to fuel (`native_cost`/`value_weight` for `range`,
+  `repeat_text`, `repeat_list`, and argument sizes); `charge` returns CHC301.
+- Registry signing: `RegistryEntry.signature`; `fetch_index_verified` checks
+  `<index>.sig`; `verify_signature_document` accepts JSON or raw hex;
+  `install_from_registry` writes `packages/<name>.coal.sig`; `file://`
+  registries supported; `resolve_url` handles Windows drive paths.
+- Default fuel is 100M; GC also triggers at half the heap cap so garbage does
+  not cause CHC310. Conformance: async_suspend/cancel/cancel_chain/deadlock/drain/rejection/
+  unobserved_rejection/nested_tasks/await_twice, closure_deep. Gate **276
+  tests**, clippy/fmt clean.
+- Gotcha: a container restart can wipe `~/.cargo`; reinstall with rustup.

@@ -75,7 +75,7 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 | Resolver | PARTIAL | Duplicate functions/methods, `break`/`continue`/`return` placement, nested functions. No undefined-variable pass, no async-context validation, no duplicate class/parameter coverage. |
 | Bytecode compiler | PARTIAL | Functions, classes, inheritance, try/catch, loops, async/await. Duplicate-name proto indices can shift if `compile` is called without `resolve`; this is a library/fuzz path, not the normal CLI path. |
 | Bytecode verifier | PARTIAL | Control-flow worklist with consistent stack/handler states, handler stack depths, constant/local/jump/global/property/arity/final-Return checks, and `TryBegin`/`TryEnd` pairing. |
-| VM | PARTIAL | Correct calls/returns, frames, exception handlers, fuel and 1,000-frame limit. Native work is not charged against fuel; memory is not capped. |
+| VM | DONE | Correct calls/returns, frames, exception handlers, cooperative async scheduler, fuel, native-work charging, 1,000-frame and 64 MiB heap limits. |
 | GC | PARTIAL | Iterative mark-sweep, cycles handled, exception root fixed. No allocation ceiling; no class/instance/Future cycle stress tests yet. |
 | Classes / inheritance | VERIFIED | `me`, `init`, single inheritance, method override; conformance cases pass. |
 | Async/await | PARTIAL | `async func` and `await` work. Futures are eager: the body runs at call time and `await` unwraps one level. No scheduler, rejection state, or async validation. |
