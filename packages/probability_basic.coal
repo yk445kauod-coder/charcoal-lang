@@ -1,4 +1,4 @@
-# probability_basic 0.1.0 — probability
+# probability_basic 0.2.0 — probability
 # category: probability
 
 func probability_basic_factorial n {
@@ -59,4 +59,12 @@ func probability_basic_odds p {
     return null
   }
   return p / (1 - p)
+}
+
+func probability_basic_expected values probabilities {
+  set total to 0
+  for i from 0 to len(values) - 1 {
+    set total to total + values[i] * probabilities[i]
+  }
+  return total
 }

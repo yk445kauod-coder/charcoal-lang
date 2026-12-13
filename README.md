@@ -16,16 +16,19 @@ does not need CharCoal, Rust, Python, Node or any other language installed to ru
 
 ## Status
 
-The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and **CharCoal IDE** are complete:
+The **M1a native core**, **M1b classes**, **M2 modules**, **cooperative async**, **memory limits** and **CharCoal IDE** are complete:
 
 - UTF-8 lexer, parser, resolver, bytecode compiler and verifier
 - GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
 - Classes, instances, `me`, `init` and single inheritance
-- `async func` and `await` with eager futures (the body runs immediately; `await` unwraps the result)
+- Cooperative async scheduler: lazy futures, suspend/resume, `pending()`/`cancel()`, rejection (`CHC307`), cancellation (`CHC308`) and deadlock (`CHC309`) diagnostics
 - `try`/`catch` exception handling with `throw`/`raise`
 - `match` statements with literal patterns and an optional `else`/`_` arm
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
-- Core standard library: `len`, `str`, `int`, `float`, `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`, `replace`, `assert`, `assert_eq`
+- 130 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time and math
+- 64 MiB heap cap with byte accounting and a fuel budget (`CHC301`/`CHC310`)
+- Ed25519-signed registry indexes and package signature verification
+- AI/ML packages: vectors, linear models, k-NN, metrics, NLP, matrices, statistics and probability
 - `charcoal new`, `run`, `check`, `build`, `test`, `repl`, `pkg`, `framework` and `plugin`
 - `charcoal debug` breakpoint REPL and `charcoal dap` with conditional
   breakpoints, hit conditions, logpoints, expression evaluation, variable
@@ -36,7 +39,7 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **async basics**, and 
 - Code-frame diagnostics with line/column, Arabic text, hints and runtime stack traces
 - CharCoal IDE: Monaco editor, file tree, run/check, problems, packages, AI assistant
 - IDE build targets: standalone Windows/Linux/macOS apps, Web dist, WASM and Android APK scaffolding
-- 31 conformance cases, bilingual diagnostics and fuzz targets
+- 53 conformance cases, bilingual diagnostics and fuzz targets
 
 ## Install a release
 
@@ -47,7 +50,7 @@ Linux and macOS:
 
 ```bash
 curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o install.sh https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
-bash install.sh --version 1.0.0 --add-to-path
+bash install.sh --version 1.2.0 --add-to-path
 ```
 
 Windows PowerShell:
@@ -93,6 +96,28 @@ entry = "main.coal"
 Set `entry` to any relative path inside the project, for example
 `src/main.coal`.
 
+## AI and machine learning
+
+CharCoal ships beginner-friendly AI packages written in pure CharCoal. Install
+them into a project with `pkg`:
+
+```bash
+charcoal new ml
+cd ml
+charcoal pkg install ai_vector ai_linear ai_knn ai_metrics ai_nlp
+```
+
+```coal
+use ai_linear
+
+model = ai_linear_fit([1, 2, 3, 4, 5], [3, 5, 7, 9, 11])
+show ai_linear_predict(model, 10)   # 21
+```
+
+The catalog also includes matrices (`matrix_*`), statistics (`stats_*`) and
+probability (`probability_*`). Start with `docs/AI_GUIDE.md`, or run the
+self-contained examples `examples/ml_linear.coal` and `examples/ml_knn.coal`.
+
 ## Terminal UI
 
 Run `charcoal` with no arguments, or `charcoal repl` (alias `charcoal tui`), to open the
@@ -133,9 +158,9 @@ REPL.
 
 ## Engineering status
 
-CharCoal **1.0.0** is tagged and released. Prebuilt IDE archives for Linux,
-Windows, macOS Intel and macOS Apple Silicon are on the
-[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v1.0.0).
+CharCoal **1.2.0** is tagged and released. Prebuilt archives for Linux
+(x86_64 and aarch64), Windows and macOS (Intel and Apple Silicon) are on the
+[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v1.2.0).
 
 The audit, release gate and language specification are in:
 
@@ -290,7 +315,7 @@ Build a redistributable IDE package:
 
 ```bash
 ./scripts/package-ide.sh
-# dist/charcoal-1.0.0.tar.gz
+# dist/charcoal-1.2.0.tar.gz
 ```
 
 The archive contains `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`
@@ -393,17 +418,29 @@ p.greet()
 Classes support single inheritance with `inherit`; a subclass method overrides the
 base method of the same name.
 
-Async functions return a future. M1 uses eager futures: the body runs when called and
-`await` unwraps the stored result. This is the stable syntax surface; the cooperative
-scheduler will make the same code yield instead of blocking.
+Async functions return a future. CharCoal 1.2 uses a cooperative scheduler:
+the body runs as a scheduled task, `await` suspends until the future is ready,
+`pending()` never completes by itself, and `cancel(future)` stops a task and
+the future it is waiting on. Errors escaping a task are stored in its future
+and re-raised at `await`; a rejected future that is never awaited raises
+`CHC307` when the program ends.
 
-```text
+```coal
 async func add a b:
   return a + b
 
-f = add(2, 3)
-show await f          # 5
-show await add(4, 5)  # 9
+show await add(2, 3)   # 5
+
+async func slow:
+  return await pending()
+
+f = slow()
+show cancel(f)         # true
+try {
+  await f
+} catch e {
+  show "cancelled"     # CHC308
+}
 ```
 
 Blocks can use indentation or braces, and the two styles can be mixed:

@@ -1,4 +1,4 @@
-# matrix_transform 0.1.0 — matrix
+# matrix_transform 0.2.0 — matrix
 # category: matrix
 
 func matrix_transform_rows m {
@@ -95,4 +95,26 @@ func matrix_transform_multiply a b {
     set out to push(out, row)
   }
   return out
+}
+
+func matrix_transform_rotation angle {
+  set r to rad(angle)
+  set c to cos(r)
+  set s to sin(r)
+  return [[c, 0 - s], [s, c]]
+}
+
+func matrix_transform_scaling sx sy {
+  return [[sx, 0], [0, sy]]
+}
+
+func matrix_transform_translation tx ty {
+  return [[1, 0, tx], [0, 1, ty], [0, 0, 1]]
+}
+
+func matrix_transform_apply m v {
+  if matrix_transform_rows(m) is 3 {
+    return matrix_transform_multiply(m, [[v[0]], [v[1]], [1]])
+  }
+  return matrix_transform_multiply(m, [[v[0]], [v[1]]])
 }

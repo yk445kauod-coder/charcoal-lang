@@ -225,7 +225,10 @@ fn is_public_key_hex(text: &str) -> bool {
 
 pub fn find_root(start: &Path) -> Option<PathBuf> {
     let mut current = if start.is_file() {
-        start.parent()?
+        match start.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent,
+            _ => Path::new("."),
+        }
     } else {
         start
     };

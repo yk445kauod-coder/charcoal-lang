@@ -4,6 +4,33 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## Unreleased
+
+### Added
+
+- AI guide (`docs/AI_GUIDE.md`) and self-contained runnable examples
+  `examples/ml_linear.coal` and `examples/ml_knn.coal`.
+- Purpose-specific package functions: `stats_correlation_{covariance,pearson,ranks,spearman}`,
+  `stats_moving_{sma,ema}`, `stats_outlier_{quartiles,iqr_bounds,outliers,zscore_outliers}`,
+  `matrix_stats_{sum,mean,row_sums,col_sums,trace}`,
+  `matrix_transform_{rotation,scaling,translation,apply}`,
+  `probability_basic_expected`, `probability_dist_{erf,normal_cdf,binomial_pmf,binomial_cdf}`,
+  `probability_odds_{from_odds,log_odds}` and
+  `probability_sampling_{shuffle,sample,weighted_choice}`. The affected
+  packages are versioned 0.2.0.
+- `scripts/gen_packages.py` supports per-package extras and never overwrites the
+  hand-written `ai_*` packages.
+- CLI regression tests for the new matrix/statistics/probability functions and
+  for the ML examples.
+
+### Fixed
+
+- `charcoal run main.coal` now finds the enclosing project when the file is a
+  bare relative name, so `use` imports resolve (`find_root` no longer returns
+  an empty root for a file with no directory component).
+- The README documents the cooperative scheduler, memory limits, signed
+  registries and the AI packages; the specification lists 130 natives.
+
 ## 1.2.0 - 2026-12-13
 
 ### Added

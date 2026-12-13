@@ -1,4 +1,4 @@
-# probability_sampling 0.1.0 — probability
+# probability_sampling 0.2.0 — probability
 # category: probability
 
 func probability_sampling_factorial n {
@@ -59,4 +59,41 @@ func probability_sampling_odds p {
     return null
   }
   return p / (1 - p)
+}
+
+func probability_sampling_shuffle xs {
+  set out to slice(xs, 0, len(xs))
+  if len(out) > 1 {
+    for i from len(out) - 1 to 1 {
+      set j to random_int(0, i)
+      set t to out[i]
+      set out[i] to out[j]
+      set out[j] to t
+    }
+  }
+  return out
+}
+
+func probability_sampling_sample xs n {
+  set pool to probability_sampling_shuffle(xs)
+  if n >= len(pool) {
+    return pool
+  }
+  return slice(pool, 0, n)
+}
+
+func probability_sampling_weighted_choice values weights {
+  set total to sum_list(weights)
+  if total <= 0 {
+    return values[0]
+  }
+  set r to random() * total
+  set acc to 0
+  for i from 0 to len(values) - 1 {
+    set acc to acc + weights[i]
+    if r <= acc {
+      return values[i]
+    }
+  }
+  return values[len(values) - 1]
 }

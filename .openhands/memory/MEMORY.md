@@ -283,3 +283,16 @@
   native separators.
 - `GITHUB_TOKEN` is valid; `OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB*` returned
   401, so the git credential helper must use `$GITHUB_TOKEN` explicitly.
+
+## AI library + run-file fix (2026-12-13)
+- `scripts/gen_packages.py` has `EXTRAS`/`PACKAGE_VERSIONS` and never
+  overwrites the hand-written `ai_*` packages. `matrix_stats`,
+  `matrix_transform`, `probability_{basic,dist,odds,sampling}` and
+  `stats_{correlation,moving,outlier}` are 0.2.0 with purpose-specific
+  functions (pearson/spearman, sma/ema, IQR outliers, trace/row_sums,
+  rotation/translation, normal_cdf/binomial_pmf, sample/weighted_choice...).
+- `charcoal run <file>` opens the enclosing project when the file is a bare
+  relative name (`find_root` maps an empty parent to `.`), so `use` resolves;
+  a file outside a project stays single-file.
+- `docs/AI_GUIDE.md`, `examples/ml_linear.coal`, `examples/ml_knn.coal`; 278
+  tests; bench ~1.0x. README/spec now say 130 natives, 53 conformance cases.

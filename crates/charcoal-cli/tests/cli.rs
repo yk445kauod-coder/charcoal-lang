@@ -1417,6 +1417,124 @@ show "ALL AI PACKAGES OK"
         .stdout(predicate::str::contains("ALL AI PACKAGES OK"));
 }
 
+#[test]
+fn ml_examples_run() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for example in ["ml_linear.coal", "ml_knn.coal"] {
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .arg("run")
+            .arg(root.join("examples").join(example))
+            .assert()
+            .success();
+    }
+}
+
+#[test]
+fn matrix_stats_probability_packages_compute_expected_values() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+
+    for package in [
+        "stats_correlation",
+        "stats_moving",
+        "stats_outlier",
+        "matrix_stats",
+        "matrix_transform",
+        "probability_basic",
+        "probability_dist",
+        "probability_odds",
+        "probability_sampling",
+    ] {
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .current_dir(&project)
+            .args(["pkg", "install", package])
+            .assert()
+            .success();
+    }
+
+    let program = r#"use stats_correlation
+use stats_moving
+use stats_outlier
+use matrix_stats
+use matrix_transform
+use probability_basic
+use probability_dist
+use probability_odds
+use probability_sampling
+
+assert(abs(stats_correlation_covariance([1, 2, 3], [2, 4, 6]) - 4.0 / 3.0) < 0.0001)
+assert(abs(stats_correlation_pearson([1, 2, 3], [2, 4, 6]) - 1) < 0.0001)
+assert(abs(stats_correlation_spearman([1, 2, 3], [10, 20, 30]) - 1) < 0.0001)
+
+sma = stats_moving_sma([1, 2, 3, 4, 5], 3)
+assert_eq(len(sma), 3)
+assert(abs(sma[0] - 2) < 0.0001)
+assert(abs(sma[1] - 3) < 0.0001)
+assert(abs(sma[2] - 4) < 0.0001)
+ema = stats_moving_ema([1, 2, 3], 0.5)
+assert(abs(ema[0] - 1) < 0.0001)
+assert(abs(ema[1] - 1.5) < 0.0001)
+assert(abs(ema[2] - 2.25) < 0.0001)
+
+assert_eq(stats_outlier_outliers([1, 2, 3, 4, 100]), [100])
+assert_eq(stats_outlier_zscore_outliers([1, 2, 3, 4, 100], 1.5), [100])
+
+m = [[1, 2], [3, 4]]
+assert_eq(matrix_stats_sum(m), 10)
+assert(abs(matrix_stats_mean(m) - 2.5) < 0.0001)
+assert_eq(matrix_stats_row_sums(m), [3, 7])
+assert_eq(matrix_stats_col_sums(m), [4, 6])
+assert_eq(matrix_stats_trace(m), 5)
+
+rot = matrix_transform_rotation(90)
+assert(abs(rot[0][0]) < 0.0001)
+assert(abs(rot[0][1] + 1) < 0.0001)
+assert(abs(rot[1][0] - 1) < 0.0001)
+assert(abs(rot[1][1]) < 0.0001)
+assert_eq(matrix_transform_scaling(2, 3), [[2, 0], [0, 3]])
+assert_eq(matrix_transform_translation(5, 6), [[1, 0, 5], [0, 1, 6], [0, 0, 1]])
+assert_eq(matrix_transform_apply([[2, 0], [0, 3]], [1, 2]), [[2], [6]])
+
+assert(abs(probability_basic_expected([1, 2], [0.5, 0.5]) - 1.5) < 0.0001)
+assert(abs(probability_dist_normal_cdf(0, 0, 1) - 0.5) < 0.0001)
+assert(abs(probability_dist_normal_cdf(1.96, 0, 1) - 0.975) < 0.001)
+assert(abs(probability_dist_binomial_pmf(4, 2, 0.5) - 0.375) < 0.0001)
+assert(abs(probability_dist_binomial_cdf(4, 2, 0.5) - 0.6875) < 0.0001)
+
+assert(abs(probability_odds_from_odds(1) - 0.5) < 0.0001)
+assert(abs(probability_odds_from_odds(3) - 0.75) < 0.0001)
+assert(abs(probability_odds_log_odds(0.5)) < 0.0001)
+assert_eq(probability_odds_log_odds(1), null)
+
+assert_eq(probability_sampling_sample([1, 2, 3], 5), [1, 2, 3])
+s = probability_sampling_shuffle([1, 2, 3])
+assert_eq(len(s), 3)
+assert(contains(s, 1))
+assert(contains(s, 2))
+assert(contains(s, 3))
+assert_eq(probability_sampling_weighted_choice([10, 20], [1, 0]), 10)
+
+show "MATRIX/STATS/PROBABILITY OK"
+"#;
+    std::fs::write(project.join("main.coal"), program).unwrap();
+
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["run", "main.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("MATRIX/STATS/PROBABILITY OK"));
+}
+
 #[cfg(unix)]
 #[test]
 fn pkg_list_piped_to_head_does_not_panic() {

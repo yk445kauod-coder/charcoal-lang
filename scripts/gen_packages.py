@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Generate the CharCoal package catalog from reviewed category templates.
 
-Each package gets ten public functions. Function names are prefixed with the
-package name so any combination of imports stays collision-free.
+Each package gets the category template plus optional package-specific extras.
+Function names are prefixed with the package name so any combination of imports
+stays collision-free. The ai_* packages are hand-written and are catalogued but
+never overwritten by this generator.
 """
 from pathlib import Path
 
@@ -10,6 +12,19 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ROOT / "packages"
 CATALOG = PACKAGES / "catalog.tsv"
 VERSION = "0.1.0"
+HAND_WRITTEN = {"ai_vector", "ai_linear", "ai_knn", "ai_metrics", "ai_nlp"}
+PACKAGE_VERSIONS = {package: "0.2.0" for package in HAND_WRITTEN}
+PACKAGE_VERSIONS.update({
+    "stats_correlation": "0.2.0",
+    "stats_moving": "0.2.0",
+    "stats_outlier": "0.2.0",
+    "matrix_stats": "0.2.0",
+    "matrix_transform": "0.2.0",
+    "probability_basic": "0.2.0",
+    "probability_dist": "0.2.0",
+    "probability_odds": "0.2.0",
+    "probability_sampling": "0.2.0",
+})
 
 CATEGORIES = {}
 
@@ -257,11 +272,11 @@ CATEGORIES["ai"] = {
     "ar": "الذكاء الاصطناعي",
     "en": "AI and machine learning",
     "packages": [
-        ("ai_vector", "المتجهات", "Vectors"),
-        ("ai_linear", "الانحدار الخطي", "Linear models"),
-        ("ai_knn", "أقرب الجيران", "Nearest neighbours"),
-        ("ai_metrics", "مقاييس النماذج", "Model metrics"),
-        ("ai_nlp", "معالجة اللغة", "NLP helpers"),
+        ("ai_vector", "عمليات المتجهات والمسافات", "Vector operations and distances"),
+        ("ai_linear", "انحدار خطي بسيط", "Simple linear regression"),
+        ("ai_knn", "تصنيف بأقرب الجيران", "k-NN classification"),
+        ("ai_metrics", "مقاييس التصنيف والانحدار", "Classification and regression metrics"),
+        ("ai_nlp", "معالجة نصوص وتمثيل كلمات", "Text processing and bag-of-words"),
     ],
     "functions": [
         ("dot", "a b", 'set total to 0\nfor i from 0 to len(a) - 1 {\n  set total to total + a[i] * b[i]\n}\nreturn total'),
@@ -493,6 +508,57 @@ CATEGORIES["system"] = {
     ],
 }
 
+# Purpose-specific additions for packages whose category template is too generic.
+EXTRAS = {
+    "stats_correlation": [
+        ("covariance", "xs ys", 'set n to len(xs)\nif n is 0 {\n  return 0\n}\nset mx to {p}_mean(xs)\nset my to {p}_mean(ys)\nset total to 0\nfor i from 0 to n - 1 {\n  set total to total + (xs[i] - mx) * (ys[i] - my)\n}\nreturn total / n'),
+        ("pearson", "xs ys", 'set sx to {p}_stddev(xs)\nset sy to {p}_stddev(ys)\nif sx is 0 or sy is 0 {\n  return 0\n}\nreturn {p}_covariance(xs, ys) / (sx * sy)'),
+        ("ranks", "xs", 'set n to len(xs)\nset out to []\nfor i from 0 to n - 1 {\n  set rank to 0\n  for j from 0 to n - 1 {\n    if xs[j] < xs[i] {\n      set rank to rank + 1\n    }\n  }\n  set out to push(out, rank)\n}\nreturn out'),
+        ("spearman", "xs ys", 'return {p}_pearson({p}_ranks(xs), {p}_ranks(ys))'),
+    ],
+    "stats_moving": [
+        ("sma", "xs window", 'set out to []\nif window <= 0 or len(xs) < window {\n  return out\n}\nfor i from 0 to len(xs) - window {\n  set total to 0\n  for j from i to i + window - 1 {\n    set total to total + xs[j]\n  }\n  set out to push(out, total / window)\n}\nreturn out'),
+        ("ema", "xs alpha", 'set out to []\nif len(xs) is 0 {\n  return out\n}\nset prev to xs[0]\nset out to push(out, prev)\nfor i from 1 to len(xs) - 1 {\n  set prev to alpha * xs[i] + (1 - alpha) * prev\n  set out to push(out, prev)\n}\nreturn out'),
+    ],
+    "stats_outlier": [
+        ("quartiles", "xs", 'set s to sort(xs)\nset n to len(s)\nif n is 0 {\n  return [0, 0, 0]\n}\nreturn [s[n // 4], {p}_median(s), s[(3 * n) // 4]]'),
+        ("iqr_bounds", "xs", 'set q to {p}_quartiles(xs)\nset iqr to q[2] - q[0]\nreturn [q[0] - 1.5 * iqr, q[2] + 1.5 * iqr]'),
+        ("outliers", "xs", 'set bounds to {p}_iqr_bounds(xs)\nset out to []\nfor each x in xs {\n  if x < bounds[0] or x > bounds[1] {\n    set out to push(out, x)\n  }\n}\nreturn out'),
+        ("zscore_outliers", "xs threshold", 'set out to []\nfor each x in xs {\n  if abs({p}_zscore(xs, x)) > threshold {\n    set out to push(out, x)\n  }\n}\nreturn out'),
+    ],
+    "matrix_stats": [
+        ("sum", "m", 'set total to 0\nfor each row in m {\n  for each x in row {\n    set total to total + x\n  }\n}\nreturn total'),
+        ("mean", "m", 'set count to {p}_rows(m) * {p}_cols(m)\nif count is 0 {\n  return 0\n}\nreturn {p}_sum(m) / count'),
+        ("row_sums", "m", 'set out to []\nfor each row in m {\n  set out to push(out, sum_list(row))\n}\nreturn out'),
+        ("col_sums", "m", 'set out to []\nif {p}_cols(m) is 0 {\n  return out\n}\nfor c from 0 to {p}_cols(m) - 1 {\n  set total to 0\n  for r from 0 to {p}_rows(m) - 1 {\n    set total to total + m[r][c]\n  }\n  set out to push(out, total)\n}\nreturn out'),
+        ("trace", "m", 'set n to {p}_rows(m)\nif {p}_cols(m) < n {\n  set n to {p}_cols(m)\n}\nset total to 0\nfor i from 0 to n - 1 {\n  set total to total + m[i][i]\n}\nreturn total'),
+    ],
+    "matrix_transform": [
+        ("rotation", "angle", 'set r to rad(angle)\nset c to cos(r)\nset s to sin(r)\nreturn [[c, 0 - s], [s, c]]'),
+        ("scaling", "sx sy", 'return [[sx, 0], [0, sy]]'),
+        ("translation", "tx ty", 'return [[1, 0, tx], [0, 1, ty], [0, 0, 1]]'),
+        ("apply", "m v", 'if {p}_rows(m) is 3 {\n  return {p}_multiply(m, [[v[0]], [v[1]], [1]])\n}\nreturn {p}_multiply(m, [[v[0]], [v[1]]])'),
+    ],
+    "probability_basic": [
+        ("expected", "values probabilities", 'set total to 0\nfor i from 0 to len(values) - 1 {\n  set total to total + values[i] * probabilities[i]\n}\nreturn total'),
+    ],
+    "probability_dist": [
+        ("erf", "x", 'set sign to 1\nif x < 0 {\n  set sign to -1\n  set x to 0 - x\n}\nset t to 1 / (1 + 0.3275911 * x)\nset y to 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(0 - x * x)\nreturn sign * y'),
+        ("normal_cdf", "x mean sd", 'if sd is 0 {\n  return 0\n}\nreturn 0.5 * (1 + {p}_erf((x - mean) / sd / sqrt(2)))'),
+        ("binomial_pmf", "n k p", 'return {p}_combinations(n, k) * (p ** k) * ((1 - p) ** (n - k))'),
+        ("binomial_cdf", "n k p", 'set total to 0\nfor i from 0 to k {\n  set total to total + {p}_binomial_pmf(n, i, p)\n}\nreturn total'),
+    ],
+    "probability_odds": [
+        ("from_odds", "o", 'if o < 0 {\n  return 0\n}\nreturn o / (1 + o)'),
+        ("log_odds", "p", 'if p <= 0 or p >= 1 {\n  return null\n}\nreturn log(p / (1 - p))'),
+    ],
+    "probability_sampling": [
+        ("shuffle", "xs", 'set out to slice(xs, 0, len(xs))\nif len(out) > 1 {\n  for i from len(out) - 1 to 1 {\n    set j to random_int(0, i)\n    set t to out[i]\n    set out[i] to out[j]\n    set out[j] to t\n  }\n}\nreturn out'),
+        ("sample", "xs n", 'set pool to {p}_shuffle(xs)\nif n >= len(pool) {\n  return pool\n}\nreturn slice(pool, 0, n)'),
+        ("weighted_choice", "values weights", 'set total to sum_list(weights)\nif total <= 0 {\n  return values[0]\n}\nset r to random() * total\nset acc to 0\nfor i from 0 to len(values) - 1 {\n  set acc to acc + weights[i]\n  if r <= acc {\n    return values[i]\n  }\n}\nreturn values[len(values) - 1]'),
+    ],
+}
+
 SEEDS = [
     ("std", "core", "نواة اللغة", "Core runtime"),
     ("mathx", "math", "رياضيات متقدمة", "Advanced math"),
@@ -503,9 +569,9 @@ SEEDS = [
 ]
 
 
-def render(package, category, functions):
+def render(package, category, functions, version):
     lines = [
-        f"# {package} {VERSION} — {category}",
+        f"# {package} {version} — {category}",
         f"# category: {category}",
         "",
     ]
@@ -525,11 +591,17 @@ def main():
     functions = 0
     for category, spec in CATEGORIES.items():
         for package, desc_ar, desc_en in spec["packages"]:
-            source = render(package, category, spec["functions"])
-            (PACKAGES / f"{package}.coal").write_text(source)
-            rows.append((package, VERSION, category, desc_ar, desc_en))
-            generated += 1
-            functions += len(spec["functions"])
+            version = PACKAGE_VERSIONS.get(package, VERSION)
+            if package in HAND_WRITTEN:
+                if not (PACKAGES / f"{package}.coal").exists():
+                    raise SystemExit(f"hand-written package missing: {package}")
+            else:
+                package_functions = spec["functions"] + EXTRAS.get(package, [])
+                source = render(package, category, package_functions, version)
+                (PACKAGES / f"{package}.coal").write_text(source)
+                generated += 1
+                functions += len(package_functions)
+            rows.append((package, version, category, desc_ar, desc_en))
     for package, category, desc_ar, desc_en in SEEDS:
         if not (PACKAGES / f"{package}.coal").exists():
             raise SystemExit(f"seed package missing: {package}")

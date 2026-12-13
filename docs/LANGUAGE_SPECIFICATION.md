@@ -283,7 +283,7 @@ catch err:
 
 ## 12. Standard library
 
-The core registers 126 native functions, including `len`, `str`, `int`, `float`,
+The core registers 130 native functions, including `len`, `str`, `int`, `float`,
 `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`,
 `replace`, `assert`, `assert_eq`, `pending` and `cancel`. Collections, math, text and encoding
 helpers are registered from `charcoal-std`.

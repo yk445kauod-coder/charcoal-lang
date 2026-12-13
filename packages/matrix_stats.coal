@@ -1,4 +1,4 @@
-# matrix_stats 0.1.0 — matrix
+# matrix_stats 0.2.0 — matrix
 # category: matrix
 
 func matrix_stats_rows m {
@@ -95,4 +95,57 @@ func matrix_stats_multiply a b {
     set out to push(out, row)
   }
   return out
+}
+
+func matrix_stats_sum m {
+  set total to 0
+  for each row in m {
+    for each x in row {
+      set total to total + x
+    }
+  }
+  return total
+}
+
+func matrix_stats_mean m {
+  set count to matrix_stats_rows(m) * matrix_stats_cols(m)
+  if count is 0 {
+    return 0
+  }
+  return matrix_stats_sum(m) / count
+}
+
+func matrix_stats_row_sums m {
+  set out to []
+  for each row in m {
+    set out to push(out, sum_list(row))
+  }
+  return out
+}
+
+func matrix_stats_col_sums m {
+  set out to []
+  if matrix_stats_cols(m) is 0 {
+    return out
+  }
+  for c from 0 to matrix_stats_cols(m) - 1 {
+    set total to 0
+    for r from 0 to matrix_stats_rows(m) - 1 {
+      set total to total + m[r][c]
+    }
+    set out to push(out, total)
+  }
+  return out
+}
+
+func matrix_stats_trace m {
+  set n to matrix_stats_rows(m)
+  if matrix_stats_cols(m) < n {
+    set n to matrix_stats_cols(m)
+  }
+  set total to 0
+  for i from 0 to n - 1 {
+    set total to total + m[i][i]
+  }
+  return total
 }

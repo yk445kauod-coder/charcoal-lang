@@ -1,4 +1,4 @@
-# stats_moving 0.1.0 — stats
+# stats_moving 0.2.0 — stats
 # category: stats
 
 func stats_moving_sum xs {
@@ -72,4 +72,33 @@ func stats_moving_zscore xs x {
     return 0
   }
   return (x - stats_moving_mean(xs)) / s
+}
+
+func stats_moving_sma xs window {
+  set out to []
+  if window <= 0 or len(xs) < window {
+    return out
+  }
+  for i from 0 to len(xs) - window {
+    set total to 0
+    for j from i to i + window - 1 {
+      set total to total + xs[j]
+    }
+    set out to push(out, total / window)
+  }
+  return out
+}
+
+func stats_moving_ema xs alpha {
+  set out to []
+  if len(xs) is 0 {
+    return out
+  }
+  set prev to xs[0]
+  set out to push(out, prev)
+  for i from 1 to len(xs) - 1 {
+    set prev to alpha * xs[i] + (1 - alpha) * prev
+    set out to push(out, prev)
+  }
+  return out
 }

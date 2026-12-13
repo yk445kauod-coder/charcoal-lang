@@ -1,4 +1,4 @@
-# stats_outlier 0.1.0 — stats
+# stats_outlier 0.2.0 — stats
 # category: stats
 
 func stats_outlier_sum xs {
@@ -72,4 +72,40 @@ func stats_outlier_zscore xs x {
     return 0
   }
   return (x - stats_outlier_mean(xs)) / s
+}
+
+func stats_outlier_quartiles xs {
+  set s to sort(xs)
+  set n to len(s)
+  if n is 0 {
+    return [0, 0, 0]
+  }
+  return [s[n // 4], stats_outlier_median(s), s[(3 * n) // 4]]
+}
+
+func stats_outlier_iqr_bounds xs {
+  set q to stats_outlier_quartiles(xs)
+  set iqr to q[2] - q[0]
+  return [q[0] - 1.5 * iqr, q[2] + 1.5 * iqr]
+}
+
+func stats_outlier_outliers xs {
+  set bounds to stats_outlier_iqr_bounds(xs)
+  set out to []
+  for each x in xs {
+    if x < bounds[0] or x > bounds[1] {
+      set out to push(out, x)
+    }
+  }
+  return out
+}
+
+func stats_outlier_zscore_outliers xs threshold {
+  set out to []
+  for each x in xs {
+    if abs(stats_outlier_zscore(xs, x)) > threshold {
+      set out to push(out, x)
+    }
+  }
+  return out
 }

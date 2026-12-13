@@ -1,4 +1,4 @@
-# probability_dist 0.1.0 — probability
+# probability_dist 0.2.0 — probability
 # category: probability
 
 func probability_dist_factorial n {
@@ -59,4 +59,34 @@ func probability_dist_odds p {
     return null
   }
   return p / (1 - p)
+}
+
+func probability_dist_erf x {
+  set sign to 1
+  if x < 0 {
+    set sign to -1
+    set x to 0 - x
+  }
+  set t to 1 / (1 + 0.3275911 * x)
+  set y to 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(0 - x * x)
+  return sign * y
+}
+
+func probability_dist_normal_cdf x mean sd {
+  if sd is 0 {
+    return 0
+  }
+  return 0.5 * (1 + probability_dist_erf((x - mean) / sd / sqrt(2)))
+}
+
+func probability_dist_binomial_pmf n k p {
+  return probability_dist_combinations(n, k) * (p ** k) * ((1 - p) ** (n - k))
+}
+
+func probability_dist_binomial_cdf n k p {
+  set total to 0
+  for i from 0 to k {
+    set total to total + probability_dist_binomial_pmf(n, i, p)
+  }
+  return total
 }

@@ -60,13 +60,13 @@ mathx	0.1.0	math	رياضيات متقدمة	Advanced math
 matrix_basic	0.1.0	matrix	أساسيات المصفوفات	Basic matrices
 matrix_ops	0.1.0	matrix	عمليات المصفوفات	Matrix operations
 matrix_sparse	0.1.0	matrix	المصفوفات المتفرقة	Sparse matrices
-matrix_stats	0.1.0	matrix	إحصاء المصفوفات	Matrix statistics
-matrix_transform	0.1.0	matrix	التحويلات	Transforms
-probability_basic	0.1.0	probability	أساسيات الاحتمال	Basic probability
+matrix_stats	0.2.0	matrix	إحصاء المصفوفات	Matrix statistics
+matrix_transform	0.2.0	matrix	التحويلات	Transforms
+probability_basic	0.2.0	probability	أساسيات الاحتمال	Basic probability
 probability_bayes	0.1.0	probability	قاعدة بايز	Bayes
-probability_dist	0.1.0	probability	التوزيعات	Distributions
-probability_odds	0.1.0	probability	الاحتمالات والفرص	Odds
-probability_sampling	0.1.0	probability	العينات	Sampling
+probability_dist	0.2.0	probability	التوزيعات	Distributions
+probability_odds	0.2.0	probability	الاحتمالات والفرص	Odds
+probability_sampling	0.2.0	probability	العينات	Sampling
 robot_control	0.1.0	robot	التحكم العام	Control helpers
 robot_kinematics	0.1.0	robot	حركية الروبوت	Kinematics
 robot_motor	0.1.0	robot	المحركات	Motors
@@ -74,10 +74,10 @@ robot_pid	0.1.0	robot	التحكم PID	PID control
 robot_sensor	0.1.0	robot	الحساسات	Sensors
 robotics	0.1.0	hardware	حركية الروبوتات	Robotics helpers
 stats_basic	0.1.0	stats	إحصاءات أساسية	Basic statistics
-stats_correlation	0.1.0	stats	الارتباط	Correlation
+stats_correlation	0.2.0	stats	الارتباط	Correlation
 stats_describe	0.1.0	stats	وصف البيانات	Describe data
-stats_moving	0.1.0	stats	المتوسطات المتحركة	Moving averages
-stats_outlier	0.1.0	stats	كشف الشواذ	Outlier detection
+stats_moving	0.2.0	stats	المتوسطات المتحركة	Moving averages
+stats_outlier	0.2.0	stats	كشف الشواذ	Outlier detection
 std	0.1.0	core	نواة اللغة	Core runtime
 system_cli	0.1.0	system	سطر الأوامر	CLI
 system_env	0.1.0	system	البيئة	Environment

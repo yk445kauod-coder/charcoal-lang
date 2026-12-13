@@ -1,4 +1,4 @@
-# probability_odds 0.1.0 — probability
+# probability_odds 0.2.0 — probability
 # category: probability
 
 func probability_odds_factorial n {
@@ -59,4 +59,18 @@ func probability_odds_odds p {
     return null
   }
   return p / (1 - p)
+}
+
+func probability_odds_from_odds o {
+  if o < 0 {
+    return 0
+  }
+  return o / (1 + o)
+}
+
+func probability_odds_log_odds p {
+  if p <= 0 or p >= 1 {
+    return null
+  }
+  return log(p / (1 - p))
 }

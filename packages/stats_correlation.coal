@@ -1,4 +1,4 @@
-# stats_correlation 0.1.0 — stats
+# stats_correlation 0.2.0 — stats
 # category: stats
 
 func stats_correlation_sum xs {
@@ -72,4 +72,46 @@ func stats_correlation_zscore xs x {
     return 0
   }
   return (x - stats_correlation_mean(xs)) / s
+}
+
+func stats_correlation_covariance xs ys {
+  set n to len(xs)
+  if n is 0 {
+    return 0
+  }
+  set mx to stats_correlation_mean(xs)
+  set my to stats_correlation_mean(ys)
+  set total to 0
+  for i from 0 to n - 1 {
+    set total to total + (xs[i] - mx) * (ys[i] - my)
+  }
+  return total / n
+}
+
+func stats_correlation_pearson xs ys {
+  set sx to stats_correlation_stddev(xs)
+  set sy to stats_correlation_stddev(ys)
+  if sx is 0 or sy is 0 {
+    return 0
+  }
+  return stats_correlation_covariance(xs, ys) / (sx * sy)
+}
+
+func stats_correlation_ranks xs {
+  set n to len(xs)
+  set out to []
+  for i from 0 to n - 1 {
+    set rank to 0
+    for j from 0 to n - 1 {
+      if xs[j] < xs[i] {
+        set rank to rank + 1
+      }
+    }
+    set out to push(out, rank)
+  }
+  return out
+}
+
+func stats_correlation_spearman xs ys {
+  return stats_correlation_pearson(stats_correlation_ranks(xs), stats_correlation_ranks(ys))
 }
