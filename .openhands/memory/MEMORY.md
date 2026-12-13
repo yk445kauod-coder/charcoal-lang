@@ -214,3 +214,20 @@
   (no `'static` inside).
 - Still deferred: closures, async scheduler, resource caps, package signing.
 - Gate now: **258 tests**, fmt + clippy clean.
+
+## Closures + numeric literals (2026-12-13)
+- Closures: nested functions allowed one level deep inside functions/methods;
+  capture enclosing locals **by reference** via `Object::Cell` (shared cells),
+  so counters, rebinding, self-recursion, captured `me`, and async nested
+  functions work. Deeper nesting is `CHC204`.
+- Ops: `GetCell(u16)`, `MakeCell(u16)`, `MakeClosure(u32,u16)`,
+  `MakeAsyncClosure(u32,u16)`; bytecode tags 48-51. `GetLocal` derefs cells,
+  `SetLocal` writes through cells. GC traces cells and closure captures.
+- Compiler free-var analysis: `collect_all_locals`, `collect_used_names`,
+  `closure_captures`, `captured_locals`, `prepare_cells`; captured non-param
+  locals are declared+`MakeCell` at entry, captured params wrapped at entry.
+- Capture must use `GetCell`, not `GetLocal`: `GetLocal` derefs the cell, which
+  would copy the value per closure and break counters/recursion.
+- Numeric literals: decimal exponents (`1e3`), `0x/0b/0o`, `_` separators.
+- Full suite: **265 tests**, clippy `-D warnings`, fmt clean. Built executables
+  deserialize the new ops correctly.
