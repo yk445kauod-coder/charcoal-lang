@@ -64,3 +64,71 @@ fn braces_ignore_mixed_indentation() {
     let out = lex("if true {\n\t show 1\n  }\n", 0);
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
 }
+
+#[test]
+fn lexes_float_exponents() {
+    let out = lex("1e3 1.5e-2 2E+4\n", 0);
+    let floats: Vec<f64> = out
+        .tokens
+        .iter()
+        .filter_map(|t| match t.kind {
+            TokenKind::Float(value) => Some(value),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(floats, vec![1000.0, 0.015, 20000.0]);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
+#[test]
+fn exponent_without_digits_is_not_consumed() {
+    let out = lex("1e\n", 0);
+    assert!(out.tokens.iter().any(|t| t.kind == TokenKind::Int(1)));
+    assert!(
+        out.tokens
+            .iter()
+            .any(|t| matches!(&t.kind, TokenKind::Ident(name) if name == "e"))
+    );
+}
+
+#[test]
+fn lexes_radix_integer_literals() {
+    let out = lex("0xFF 0b1010 0o17\n", 0);
+    let ints: Vec<i64> = out
+        .tokens
+        .iter()
+        .filter_map(|t| match t.kind {
+            TokenKind::Int(value) => Some(value),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ints, vec![255, 10, 15]);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
+#[test]
+fn lexes_underscore_separators() {
+    let out = lex("1_000_000 1_0.5_0 0x_FF\n", 0);
+    let values: Vec<String> = out
+        .tokens
+        .iter()
+        .filter_map(|t| match &t.kind {
+            TokenKind::Int(value) => Some(value.to_string()),
+            TokenKind::Float(value) => Some(value.to_string()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(values, vec!["1000000", "10.5", "255"]);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
+#[test]
+fn rejects_malformed_radix_literals() {
+    for source in ["0x\n", "0b102\n", "0o\n"] {
+        let out = lex(source, 0);
+        assert!(
+            out.diagnostics.iter().any(|d| d.code == "CHC001"),
+            "expected CHC001 for {source:?}"
+        );
+    }
+}

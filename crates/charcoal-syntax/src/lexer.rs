@@ -232,31 +232,135 @@ impl Lexer<'_> {
 
     fn number_token(&mut self, start: usize, line_end: usize) -> usize {
         let mut cursor = start;
+        let mut text = String::new();
+        let mut is_float = false;
+
+        if self.source.as_bytes().get(start) == Some(&b'0') && start + 1 < line_end {
+            let radix = match self.source.as_bytes()[start + 1] {
+                b'x' | b'X' => Some(16u32),
+                b'b' | b'B' => Some(2u32),
+                b'o' | b'O' => Some(8u32),
+                _ => None,
+            };
+            if let Some(radix) = radix {
+                cursor = start + 2;
+                let mut digits = String::new();
+                let mut invalid = false;
+                while cursor < line_end {
+                    let ch = self.source[cursor..].chars().next().unwrap();
+                    if ch == '_' {
+                        cursor += 1;
+                    } else if ch.is_digit(radix) {
+                        digits.push(ch);
+                        cursor += 1;
+                    } else {
+                        if ch.is_ascii_alphanumeric() {
+                            invalid = true;
+                            while cursor < line_end {
+                                let ch = self.source[cursor..].chars().next().unwrap();
+                                if ch.is_ascii_alphanumeric() || ch == '_' {
+                                    cursor += 1;
+                                } else {
+                                    break;
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+                let kind = if invalid || digits.is_empty() {
+                    self.bad_number(start, cursor);
+                    TokenKind::Int(0)
+                } else {
+                    match i64::from_str_radix(&digits, radix) {
+                        Ok(value) => TokenKind::Int(value),
+                        Err(_) => {
+                            self.bad_number(start, cursor);
+                            TokenKind::Int(0)
+                        }
+                    }
+                };
+                self.tokens.push(Token::new(
+                    kind,
+                    Span {
+                        source: self.source_id,
+                        start: start as u32,
+                        end: cursor as u32,
+                    },
+                ));
+                return cursor;
+            }
+        }
+
         while cursor < line_end {
             let ch = self.source[cursor..].chars().next().unwrap();
             if ch.is_ascii_digit() {
+                text.push(ch);
+                cursor += 1;
+            } else if ch == '_' {
                 cursor += 1;
             } else {
                 break;
             }
         }
-        let mut is_float = false;
         if cursor + 1 < line_end
             && self.source.as_bytes()[cursor] == b'.'
             && self.source.as_bytes()[cursor + 1].is_ascii_digit()
         {
             is_float = true;
+            text.push('.');
             cursor += 1;
             while cursor < line_end {
                 let ch = self.source[cursor..].chars().next().unwrap();
                 if ch.is_ascii_digit() {
+                    text.push(ch);
+                    cursor += 1;
+                } else if ch == '_' {
                     cursor += 1;
                 } else {
                     break;
                 }
             }
         }
-        let text = &self.source[start..cursor];
+        if cursor < line_end {
+            let ch = self.source[cursor..].chars().next().unwrap();
+            if ch == 'e' || ch == 'E' {
+                let mut probe = cursor + 1;
+                let mut sign = None;
+                if probe < line_end {
+                    let candidate = self.source[probe..].chars().next().unwrap();
+                    if candidate == '+' || candidate == '-' {
+                        sign = Some(candidate);
+                        probe += 1;
+                    }
+                }
+                if probe < line_end
+                    && self.source[probe..]
+                        .chars()
+                        .next()
+                        .unwrap()
+                        .is_ascii_digit()
+                {
+                    is_float = true;
+                    text.push('e');
+                    if let Some(sign) = sign {
+                        text.push(sign);
+                    }
+                    cursor = probe;
+                    while cursor < line_end {
+                        let ch = self.source[cursor..].chars().next().unwrap();
+                        if ch.is_ascii_digit() {
+                            text.push(ch);
+                            cursor += 1;
+                        } else if ch == '_' {
+                            cursor += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         let kind = if is_float {
             match text.parse::<f64>() {
                 Ok(value) => TokenKind::Float(value),

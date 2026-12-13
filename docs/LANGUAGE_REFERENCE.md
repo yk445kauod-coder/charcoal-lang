@@ -16,8 +16,8 @@ is the normative description, including edge cases and known limitations.
 | --- | --- |
 | `null` | Absence of a value |
 | boolean | `true`, `false` |
-| integer | Checked signed 64-bit; overflow is `CHC301` |
-| float | IEEE-754 binary64 |
+| integer | Checked signed 64-bit; `0x`/`0b`/`0o` prefixes and `_` separators; overflow is `CHC301` |
+| float | IEEE-754 binary64; decimal exponents (`1e3`, `1.5e-2`) and `_` separators |
 | string | Immutable UTF-8; indexing counts scalar values |
 | list | Ordered and mutable |
 | dictionary | Insertion-ordered and mutable |
