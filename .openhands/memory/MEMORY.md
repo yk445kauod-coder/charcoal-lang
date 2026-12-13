@@ -216,10 +216,10 @@
 - Gate now: **258 tests**, fmt + clippy clean.
 
 ## Closures + numeric literals (2026-12-13)
-- Closures: nested functions allowed one level deep inside functions/methods;
-  capture enclosing locals **by reference** via `Object::Cell` (shared cells),
-  so counters, rebinding, self-recursion, captured `me`, and async nested
-  functions work. Deeper nesting is `CHC204`.
+- Closures: nested functions are allowed at any depth inside functions/methods
+  (64-level guard); free variables propagate through intermediate functions.
+  Capture is **by reference** via `Object::Cell` (shared cells), so counters,
+  rebinding, self-recursion, captured `me`, and async nested functions work.
 - Ops: `GetCell(u16)`, `MakeCell(u16)`, `MakeClosure(u32,u16)`,
   `MakeAsyncClosure(u32,u16)`; bytecode tags 48-51. `GetLocal` derefs cells,
   `SetLocal` writes through cells. GC traces cells and closure captures.
@@ -231,3 +231,20 @@
 - Numeric literals: decimal exponents (`1e3`), `0x/0b/0o`, `_` separators.
 - Full suite: **265 tests**, clippy `-D warnings`, fmt clean. Built executables
   deserialize the new ops correctly.
+
+## 1.1.0 release + cross-platform CI (2026-12-13)
+- `v1.1.0` tag points at `8381448`; release workflow builds five targets and
+  publishes with `gh release create ... --repo "$GITHUB_REPOSITORY"` (the
+  publish job has no checkout, so `--repo` is required).
+- Windows CI hung in `charcoal-ide` `android_scaffold_contains_web_assets_and_activity`
+  because Gradle is installed on the runner and the test ran `gradle assembleDebug`.
+  `build_apk(..., run_gradle)` now lets tests pass `false`; production passes `true`.
+- macOS tempdirs live under `/var` but canonicalize to `/private/var`; Windows
+  canonicalize returns `\\?\` verbatim paths. Canonicalize project roots and DAP
+  breakpoint paths before comparing, and normalize test-runner output to `/`.
+- Windows checkouts may convert conformance fixtures to CRLF: normalize `\r\n`
+  in expected files and keep `tests/conformance/** -text` in `.gitattributes`.
+- `cargo-deny`: allow `Zlib` and `CDLA-Permissive-2.0`; internal path deps need
+  explicit `version = "1.1.0"` because wildcards are denied.
+- Final gate: **265 tests**, clippy `-D warnings`, fmt, acceptance, bench max
+  1.26x; CI (Linux/macOS/Windows/deny/fuzz) all green on `8381448`.
