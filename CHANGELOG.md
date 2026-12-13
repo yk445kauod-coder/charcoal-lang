@@ -51,6 +51,11 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 ### Fixed
 
+- Cross-platform paths: project roots, test-runner output, DAP breakpoint
+  matching and conformance newlines now behave consistently on macOS and
+  Windows.
+- The Android scaffold test no longer runs Gradle, and the release workflow
+  publishes assets without requiring a local checkout.
 - `charcoal pkg list | head` and other early-closed pipes exit quietly instead of panicking.
 - Implicit function and main returns no longer map to the last source line, so
   breakpoints, logpoints and stepping do not fire a second time at function or

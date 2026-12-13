@@ -138,7 +138,7 @@ pub async fn build(
         "exe" | "linux" | "macapp" => build_native(target, &dist, &app_name, &bytecode),
         "wasm" => build_wasm(&dist, &app_name, &bytecode),
         "web" => build_web(&dist, &display_name, &bytecode, None),
-        "apk" => build_apk(&dist, &app_name, &display_name, &bytecode),
+        "apk" => build_apk(&dist, &app_name, &display_name, &bytecode, true),
         _ => unreachable!(),
     }?;
     Ok(Json(result))
@@ -256,6 +256,7 @@ fn build_apk(
     app_name: &str,
     title: &str,
     bytecode: &[u8],
+    run_gradle: bool,
 ) -> ApiResult<BuildResponse> {
     let output_dir = dist.join("android");
     let assets = output_dir.join("app/src/main/assets/web");
@@ -263,7 +264,7 @@ fn build_apk(
     write_android_project(&output_dir, app_name)?;
     let mut log = String::new();
     let mut apk = None;
-    if Command::new("gradle").arg("--version").output().is_ok() {
+    if run_gradle && Command::new("gradle").arg("--version").output().is_ok() {
         let output = Command::new("gradle")
             .arg("-p")
             .arg(&output_dir)
@@ -538,7 +539,7 @@ mod tests {
     fn android_scaffold_contains_web_assets_and_activity() {
         let dir = tempfile::tempdir().unwrap();
         let bytecode = b"fake-bytecode";
-        let result = build_apk(dir.path(), "demo", "Demo", bytecode).unwrap();
+        let result = build_apk(dir.path(), "demo", "Demo", bytecode, false).unwrap();
         assert!(result.ok);
         let root = dir.path().join("android");
         assert!(root.join("settings.gradle").is_file());
