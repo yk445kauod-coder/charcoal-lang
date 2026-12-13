@@ -46,14 +46,14 @@ Node, Python or any other language runtime on the target machine.
 Linux and macOS:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
+curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o install.sh https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
 bash install.sh --version 1.0.0 --add-to-path
 ```
 
 Windows PowerShell:
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
 ```
 

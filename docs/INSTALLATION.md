@@ -33,7 +33,7 @@ Each asset has a matching `.sha256` file.
 ### Linux and macOS
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
+curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o install.sh https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
 less install.sh
 bash install.sh --version 1.0.0 --add-to-path
 ```
@@ -65,7 +65,7 @@ installer verifies the SHA-256 checksum, installs under
 PATH.
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
 ```
 
