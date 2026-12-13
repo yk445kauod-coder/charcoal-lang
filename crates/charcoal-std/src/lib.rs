@@ -4,6 +4,7 @@ use charcoal_vm::{NativeFn, Object, RuntimeError, Value, Vm};
 
 mod collections;
 mod encoding;
+mod io;
 mod math;
 mod text;
 mod time;
@@ -24,6 +25,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("max", 2, native_max),
     ("range", 2, native_range),
     ("print", 1, native_print),
+    ("read_line", 0, io::read_line),
     ("matches", 2, native_matches),
     ("find", 2, native_find),
     ("replace", 3, native_replace),

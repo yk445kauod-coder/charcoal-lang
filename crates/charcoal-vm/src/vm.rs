@@ -295,6 +295,10 @@ impl Vm {
             .collect()
     }
 
+    pub fn read_line(&mut self, prompt: &str) -> Option<String> {
+        self.host.read_line(prompt)
+    }
+
     pub fn alloc_string(&mut self, text: String) -> Value {
         Value::Obj(self.alloc(Object::Str(text)))
     }
@@ -1621,7 +1625,7 @@ impl Vm {
         }
     }
 
-    fn mul(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+    fn mul(&mut self, left: Value, right: Value) -> Result<Value, RuntimeError> {
         match (left, right) {
             (Value::Int(a), Value::Int(b)) => a
                 .checked_mul(b)
@@ -1630,8 +1634,30 @@ impl Vm {
             (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 * b)),
             (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a * b as f64)),
             (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a * b)),
+            (Value::Obj(id), Value::Int(count)) => self.repeat_string(id, count),
+            (Value::Int(count), Value::Obj(id)) => self.repeat_string(id, count),
             _ => Err(self.type_error("cannot multiply these values")),
         }
+    }
+
+    fn repeat_string(&mut self, id: ObjId, count: i64) -> Result<Value, RuntimeError> {
+        let text = match self.heap_get(id) {
+            Object::Str(text) => text.clone(),
+            _ => return Err(self.type_error("cannot multiply these values")),
+        };
+        if !(0..=1_000_000).contains(&count) {
+            return Err(self.type_error("string repeat count is out of range"));
+        }
+        let total = text
+            .len()
+            .checked_mul(count as usize)
+            .filter(|length| *length <= 64 * 1024 * 1024)
+            .ok_or_else(|| self.type_error("string repeat result is too large"))?;
+        let mut result = String::with_capacity(total);
+        for _ in 0..count {
+            result.push_str(&text);
+        }
+        Ok(self.alloc_string(result))
     }
 
     fn div(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {

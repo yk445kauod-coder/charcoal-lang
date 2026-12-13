@@ -446,7 +446,7 @@ fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
     };
     if let Ok(project) = Project::open(&path) {
         let label = project.relative(&path).display().to_string();
-        return match project.run_source(&source, &label) {
+        return match project.run_source_stdin(&source, &label) {
             Ok(result) => {
                 print!("{}", result.output);
                 0

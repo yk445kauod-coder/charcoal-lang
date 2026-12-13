@@ -63,6 +63,8 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 
 - Integers are checked signed 64-bit values. Overflow is `CHC301`.
 - `+`, `-`, `*`, `//` and `%` preserve integers when both operands are integers.
+- `*` also repeats text: `"ab" * 3` is `"ababab"`. The count is capped at
+  1,000,000 and the result at 64 MiB (`CHC301`).
 - `/` always produces a float. `4 / 2` prints `2` but `type 4 / 2` is `float`.
 - `//` is floor division: `-5 // 2` is `-3`.
 - `%` uses the same sign convention as floor division: `-5 % 2` is `1`.
@@ -283,12 +285,15 @@ catch err:
 
 ## 12. Standard library
 
-The core registers 130 native functions, including `len`, `str`, `int`, `float`,
-`bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `matches`, `find`,
-`replace`, `assert`, `assert_eq`, `pending` and `cancel`. Collections, math, text and encoding
-helpers are registered from `charcoal-std`.
+The core registers 131 native functions, including `len`, `str`, `int`, `float`,
+`bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `read_line`, `matches`,
+`find`, `replace`, `assert`, `assert_eq`, `pending` and `cancel`. Collections,
+math, text and encoding helpers are registered from `charcoal-std`.
 
-The package catalog contains 106 packages with 1,012 exported functions. A
+**LIMITATION:** on `wasm32` there is no system clock; `now_ms()` and `now_s()`
+return `0` instead of panicking. Measure elapsed time from the host.
+
+The package catalog contains 106 packages with 1,035 exported functions. A
 package is a normal `.coal` module installed into `packages/`.
 
 **LIMITATION:** not every function has a written contract and edge-case test.
@@ -344,4 +349,4 @@ remaining language-level gaps are async scheduling/rejection and
 classes/instances as ordered values. Control-flow
 verification, structural collection equality, dictionary `for` iteration,
 multi-line collection/call/parenthesized expressions, and stdin-backed `input`
-are implemented.
+and `read_line()` are implemented.

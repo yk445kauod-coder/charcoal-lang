@@ -44,6 +44,8 @@ From lowest to highest precedence:
 - `/` always returns a float; `//` is floor division.
 - Comparison chains evaluate each operand once and short-circuit.
 - `not a == b` means `not (a == b)`.
+- `*` repeats text when one operand is text and the other is an integer
+  (`"ab" * 3`); the count is capped at 1,000,000 and the result at 64 MiB.
 - Lists and dictionaries compare structurally with a cycle guard. Classes,
   instances, functions and bound methods compare by identity.
 
@@ -202,5 +204,6 @@ Dots map to directories (`use text.case` loads `text/case.coal`). See
 - Collections are capped at 1,000,000 items.
 - Text values are capped at 64 MiB.
 - The VM has heap-object and string budgets.
-- `input` reads real stdin in CLI file runs and standalone builds; REPL and
-  IDE capture input instead.
+- `input` and `read_line()` read real stdin in CLI project runs
+  (`charcoal run`, `charcoal run main.coal`) and standalone builds; the REPL
+  and IDE capture input instead.

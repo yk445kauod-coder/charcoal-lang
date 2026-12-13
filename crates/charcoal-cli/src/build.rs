@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use clap::ValueEnum;
 
 use crate::bundle;
+use charcoal_engine::Project;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum BuildFormat {
@@ -20,6 +21,18 @@ pub fn build_file(source: &Path, output: Option<&Path>, format: BuildFormat, qui
         }
     };
     let name = source.display().to_string();
+    let text = if let Ok(project) = Project::open(source) {
+        let label = project.relative(source).display().to_string();
+        match project.expand_source(&text, &label) {
+            Ok(expanded) => expanded.source,
+            Err(error) => {
+                eprintln!("charcoal: {error}");
+                return 1;
+            }
+        }
+    } else {
+        text
+    };
     let module = match charcoal_runtime::compile_source(&text, &name) {
         Ok(module) => module,
         Err(diagnostics) => {

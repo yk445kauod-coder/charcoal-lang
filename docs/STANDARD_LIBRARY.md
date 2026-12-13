@@ -20,6 +20,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `print(value)` | Write a value without a trailing newline |
 | `assert(condition)` | Raise `CHC306` when the condition is false |
 | `assert_eq(left, right)` | Raise `CHC306` when the values differ |
+| `read_line()` | Read one line from stdin; `null` at end of input |
 
 `show value` is the statement form of printing with a newline.
 
@@ -58,7 +59,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `capitalize`, `title` | Word capitalization |
 | `camel`, `snake`, `kebab`, `slug` | Identifier and URL styles |
 | `starts_with`, `ends_with` | Prefix and suffix tests |
-| `repeat_text(text, count)` | Repeat text; bounded result |
+| `repeat_text(text, count)` | Repeat text; bounded result (also `text * count`) |
 | `ord`, `chr` | Code point conversion |
 | `char_at`, `char_code_at`, `code_point_count` | Character access |
 | `is_digit`, `is_alpha`, `is_space` | Character-class tests |
@@ -122,6 +123,9 @@ Dictionary index assignment (`dict[key] = value`) mutates the dictionary.
 | --- | --- |
 | `now_ms` | Milliseconds since the Unix epoch |
 | `now_s` | Seconds since the Unix epoch |
+
+**LIMITATION:** on wasm32 `now_ms()` and `now_s()` return `0`; the browser has
+no system clock. Measure elapsed time from the host instead.
 
 ## Packages
 

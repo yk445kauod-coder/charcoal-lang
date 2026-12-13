@@ -58,7 +58,8 @@ impl Parser {
             }
             if self.diagnostics.len() > errors {
                 self.synchronize();
-            } else if self.pos == before {
+            }
+            if self.pos == before {
                 self.advance();
             }
         }
@@ -450,7 +451,7 @@ impl Parser {
 
     fn parse_func(&mut self, is_async: bool) -> Stmt {
         let start = self.previous_span().start;
-        let name = match self.expect_ident("expected function name") {
+        let name = match self.expect_function_name() {
             Some(name) => name,
             None => {
                 return Stmt::Expr {
@@ -510,7 +511,8 @@ impl Parser {
                 }
                 if self.diagnostics.len() > errors {
                     self.synchronize();
-                } else if self.pos == before {
+                }
+                if self.pos == before {
                     self.advance();
                 }
             }
@@ -535,7 +537,8 @@ impl Parser {
             }
             if self.diagnostics.len() > errors {
                 self.synchronize();
-            } else if self.pos == before {
+            }
+            if self.pos == before {
                 self.advance();
             }
             self.skip_layout();
@@ -824,7 +827,7 @@ impl Parser {
         let mut expr = self.parse_primary();
         loop {
             if self.eat_op(Op::Dot) {
-                let name = match self.expect_ident("expected member name") {
+                let name = match self.expect_member_name("expected member name") {
                     Some(name) => name,
                     None => break,
                 };
@@ -1101,6 +1104,33 @@ impl Parser {
         }
     }
 
+    fn expect_member_name(&mut self, message: &'static str) -> Option<String> {
+        match self.peek().kind.clone() {
+            TokenKind::Ident(name) => {
+                self.advance();
+                Some(name)
+            }
+            TokenKind::Keyword(keyword) => {
+                self.advance();
+                Some(keyword.as_str().to_string())
+            }
+            _ => {
+                let span = self.peek().span;
+                self.diagnostics
+                    .push(Diagnostic::error("CHC002", message, "متوقع اسم", span));
+                None
+            }
+        }
+    }
+
+    fn expect_function_name(&mut self) -> Option<String> {
+        if matches!(self.peek().kind, TokenKind::Keyword(Keyword::At)) {
+            self.advance();
+            return Some("at".to_string());
+        }
+        self.expect_ident("expected function name")
+    }
+
     fn expect_ident(&mut self, message: &'static str) -> Option<String> {
         match self.peek().kind.clone() {
             TokenKind::Ident(name) => {
@@ -1122,4 +1152,25 @@ fn is_callable(expr: &Expr) -> bool {
         expr,
         Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. } | Expr::Call { .. }
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexer::lex;
+
+    #[test]
+    fn stray_brace_terminates_with_diagnostics() {
+        let lexed = lex("}\n", 0);
+        let parsed = parse(lexed.tokens, 0);
+        assert!(!parsed.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn reserved_at_is_a_function_and_member_name() {
+        let source = "class P {\n  func at {\n    return 7\n  }\n}\np = P()\nshow p.at()\n";
+        let lexed = lex(source, 0);
+        let parsed = parse(lexed.tokens, 0);
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    }
 }

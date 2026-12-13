@@ -1418,6 +1418,80 @@ show "ALL AI PACKAGES OK"
 }
 
 #[test]
+fn project_run_reads_stdin_and_build_expands_imports() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    std::fs::write(
+        project.join("helpers.coal"),
+        "func greet name {\n  return \"hi \" + name\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        project.join("main.coal"),
+        "use helpers\ninput first\nsecond = read_line()\nshow greet(first)\nshow greet(second)\n",
+    )
+    .unwrap();
+
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["run", "main.coal"])
+        .write_stdin("Ali\nSara\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hi Ali"))
+        .stdout(predicate::str::contains("hi Sara"));
+
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["build", "main.coal", "--bytecode"])
+        .assert()
+        .success();
+    assert!(project.join("main.coalc").is_file());
+
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["run", "main.coalc"])
+        .write_stdin("Omar\nLina\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hi Omar"))
+        .stdout(predicate::str::contains("hi Lina"));
+}
+
+#[test]
+fn stdlib_string_repeat_clamp_and_at_member_work() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    std::fs::write(
+        project.join("main.coal"),
+        "assert_eq(type(clamp_num(5, 0, 3)), \"int\")\nassert_eq(clamp_num(5, 0, 3), 3)\nassert_eq(clamp_num(5.5, 0, 3), 3.0)\nassert_eq(\"ab\" * 3, \"ababab\")\nassert_eq(3 * \"x\", \"xxx\")\nclass P {\n  func at {\n    return 7\n  }\n}\np = P()\nassert_eq(p.at(), 7)\nshow \"stdlib ok\"\n",
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["run", "main.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("stdlib ok"));
+}
+
+#[test]
 fn ml_examples_run() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     for example in ["ml_linear.coal", "ml_knn.coal"] {

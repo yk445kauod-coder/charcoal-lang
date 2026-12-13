@@ -296,3 +296,19 @@
   a file outside a project stays single-file.
 - `docs/AI_GUIDE.md`, `examples/ml_linear.coal`, `examples/ml_knn.coal`; 278
   tests; bench ~1.0x. README/spec now say 130 natives, 53 conformance cases.
+
+## Tooling fixes from a real app (2026-12-13)
+- Parser hang root cause: the statement loops used `else if pos == before
+  { advance }`, so after a diagnostic `synchronize()` could stop at `}`
+  without consuming it -> infinite loop/OOM. Always advance when
+  `pos == before`, even after `synchronize`.
+- Keywords are valid member names after `.` (`Keyword::as_str`) and `at` is a
+  function name, so `p.at()` works.
+- `charcoal build` expands `use` via `Project::expand_source`;
+  `Project::run_source_stdin` and the CLI project run use the stdin host, so
+  `input`/`read_line()` work with `charcoal run [main.coal]`.
+- `now_ms`/`now_s` return 0 on wasm32 (no panic); Node wasm check:
+  `0\n0\nababab\n`. Rebuild `charcoal_wasm.wasm` after VM/std changes.
+- `clamp_num` keeps ints; `*` repeats strings; `read_line()` native; 131
+  natives, 1,035 package functions, 106 packages.
+- Remaining app gaps: file I/O, argv, O(n) `push`, generic Arabic messages.

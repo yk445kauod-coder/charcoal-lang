@@ -22,6 +22,7 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   hand-written `ai_*` packages.
 - CLI regression tests for the new matrix/statistics/probability functions and
   for the ML examples.
+- `read_line()` native, the expression form of the `input` statement.
 
 ### Fixed
 
@@ -29,7 +30,16 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   bare relative name, so `use` imports resolve (`find_root` no longer returns
   an empty root for a file with no directory component).
 - The README documents the cooperative scheduler, memory limits, signed
-  registries and the AI packages; the specification lists 130 natives.
+  registries and the AI packages; the specification lists 131 natives.
+- The parser always advances after a diagnostic, so a stray `}` or a reserved
+  word in a name position no longer loops or exhausts memory.
+- Keywords are valid member names after `.` and `at` is a valid function name,
+  so `p.at()` works.
+- `charcoal build` expands `use` imports for multi-file projects.
+- Project `run` uses the stdin host, so `input` and `read_line()` work with
+  `charcoal run` and `charcoal run main.coal`.
+- `now_ms()`/`now_s()` return 0 on wasm32 instead of panicking.
+- `clamp_num` preserves integers; `*` repeats strings (`"ab" * 3`).
 
 ## 1.2.0 - 2026-12-13
 

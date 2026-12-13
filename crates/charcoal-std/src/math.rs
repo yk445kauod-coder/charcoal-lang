@@ -245,6 +245,9 @@ pub fn rad(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 pub fn clamp_num(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    if let [Value::Int(value), Value::Int(low), Value::Int(high)] = args {
+        return Ok(Value::Int((*value).clamp(*low, *high)));
+    }
     let value = number(vm, args, 0, "clamp_num")?;
     let low = number(vm, args, 1, "clamp_num")?;
     let high = number(vm, args, 2, "clamp_num")?;

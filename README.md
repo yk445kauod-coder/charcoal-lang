@@ -25,7 +25,7 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **cooperative async**,
 - `try`/`catch` exception handling with `throw`/`raise`
 - `match` statements with literal patterns and an optional `else`/`_` arm
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
-- 130 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time and math
+- 131 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time and math
 - 64 MiB heap cap with byte accounting and a fuel budget (`CHC301`/`CHC310`)
 - Ed25519-signed registry indexes and package signature verification
 - AI/ML packages: vectors, linear models, k-NN, metrics, NLP, matrices, statistics and probability

@@ -1,21 +1,25 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use charcoal_vm::{RuntimeError, Value, Vm};
 
-pub fn now_ms(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
-    let _ = vm;
-    let millis = SystemTime::now()
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[cfg(not(target_arch = "wasm32"))]
+fn now_millis() -> i64 {
+    SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)
-        .unwrap_or(0);
-    Ok(Value::Int(millis))
+        .unwrap_or(0)
 }
 
-pub fn now_s(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
-    let _ = vm;
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs() as i64)
-        .unwrap_or(0);
-    Ok(Value::Int(seconds))
+#[cfg(target_arch = "wasm32")]
+fn now_millis() -> i64 {
+    0
+}
+
+pub fn now_ms(_vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(now_millis()))
+}
+
+pub fn now_s(_vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(now_millis() / 1000))
 }
