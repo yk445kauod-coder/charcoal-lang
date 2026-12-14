@@ -442,3 +442,30 @@ kbd { background: var(--surface-3); border: 1px solid var(--border-strong); bord
   .titlebar-project { display: none; }
   .settings-grid { grid-template-columns: 1fr; }
 }
+
+.welcome-ascii {
+  white-space: pre;
+  direction: ltr;
+  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-size: 7px;
+  line-height: 1.05;
+  margin: 2px 0 0;
+  color: var(--ember);
+  overflow: hidden;
+  max-width: 100%;
+  opacity: 0.92;
+  text-shadow: 0 0 18px rgba(251, 146, 60, 0.25);
+}
+@media (max-width: 760px) {
+  .welcome-ascii { display: none; }
+}
+.about-modal {
+  max-width: 660px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.about-logo { width: 64px; height: 64px; }
+.about-ascii { font-size: 6px; }

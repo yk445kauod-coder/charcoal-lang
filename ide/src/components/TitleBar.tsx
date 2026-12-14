@@ -1,4 +1,4 @@
-import { Check, Play, Settings, Sparkles } from 'lucide-react'
+import { Check, Info, Play, Settings, Sparkles } from 'lucide-react'
 
 type Props = {
   project: string
@@ -7,6 +7,7 @@ type Props = {
   onRun: () => void
   onCheck: () => void
   onSettings: () => void
+  onAbout: () => void
 }
 
 export function TitleBar({
@@ -16,6 +17,7 @@ export function TitleBar({
   onRun,
   onCheck,
   onSettings,
+  onAbout,
 }: Props) {
   return (
     <header className="titlebar">
@@ -41,6 +43,9 @@ export function TitleBar({
         <button className="btn btn-run" onClick={onRun} disabled={running}>
           <Play size={16} fill="currentColor" />
           {running ? 'بيشغّل…' : 'تشغيل'}
+        </button>
+        <button className="icon-btn" onClick={onAbout} title="حول CharCoal">
+          <Info size={18} />
         </button>
         <button className="icon-btn" onClick={onSettings} title="الإعدادات">
           <Settings size={18} />

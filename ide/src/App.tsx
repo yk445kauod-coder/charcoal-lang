@@ -4,6 +4,8 @@ import type { editor } from 'monaco-editor'
 import { Bot, Files, Hammer, Layers, Package, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, problemSummary } from './api'
+import charcoalLogo from './assets/charcoal-logo.txt?raw'
+import { AboutModal } from './components/AboutModal'
 import { AssistantPanel } from './components/AssistantPanel'
 import { BottomPanel } from './components/BottomPanel'
 import { BuildPanel } from './components/BuildPanel'
@@ -75,6 +77,7 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [aiBusy, setAiBusy] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
   const [toast, setToast] = useState('')
   const [cursor, setCursor] = useState({ line: 1, column: 1 })
   const [connectionError, setConnectionError] = useState('')
@@ -488,6 +491,7 @@ export default function App() {
         onRun={() => void runActive()}
         onCheck={() => void checkActive()}
         onSettings={() => setSettingsOpen(true)}
+        onAbout={() => setAboutOpen(true)}
       />
 
       {connectionError && (
@@ -663,6 +667,9 @@ export default function App() {
               <div className="welcome">
                 <img src="/logo-light.svg" alt="" className="welcome-logo" />
                 <h1>CharCoal</h1>
+                <pre className="welcome-ascii" aria-hidden="true">
+                  {charcoalLogo}
+                </pre>
                 <p>
                   لغة برمجة كاملة بأدوات أصلية: محرر، رانتايم، حزم، بناء، ومساعد
                   موديلات.
@@ -679,6 +686,15 @@ export default function App() {
                     onClick={() => void openFile('main.coal')}
                   >
                     افتح main.coal
+                  </button>
+                  <button
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      setOutput(`${charcoalLogo}\nCharCoal ${health?.version ?? ''}`)
+                      setBottomTab('output')
+                    }}
+                  >
+                    الشعار
                   </button>
                 </div>
                 <div className="welcome-grid">
@@ -737,6 +753,13 @@ export default function App() {
         packages={installedCount}
         version={health?.version ?? '0.1.0'}
         model={model}
+      />
+
+      <AboutModal
+        open={aboutOpen}
+        version={health?.version}
+        logo={charcoalLogo}
+        onClose={() => setAboutOpen(false)}
       />
 
       <SettingsModal
