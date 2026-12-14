@@ -214,6 +214,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
 static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("pad_left", 2, 3, text::pad_left),
     ("pad_right", 2, 3, text::pad_right),
+    ("exit", 0, 1, io::exit),
 ];
 
 impl Stdlib {

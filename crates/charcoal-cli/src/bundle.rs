@@ -56,13 +56,24 @@ pub fn run_bundle_if_present() -> Option<i32> {
             return Some(1);
         }
     };
-    match charcoal_runtime::run_module_stdin(module) {
+    let options = charcoal_runtime::RunOptions {
+        args: std::env::args().skip(1).collect(),
+        ..charcoal_runtime::RunOptions::default()
+    };
+    match charcoal_runtime::run_module_stdin_with(module, options) {
         Ok(result) => {
             print!("{}", result.output);
             Some(0)
         }
         Err(failure) => {
             print!("{}", failure.output);
+            if let Some(exit) = failure
+                .diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.code == charcoal_vm::EXIT_CODE)
+            {
+                return Some(exit.message_en.trim().parse().unwrap_or(1));
+            }
             print_bundle_diagnostics(&failure.diagnostics);
             Some(1)
         }

@@ -69,3 +69,21 @@ pub fn sleep(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     vm.host().sleep_ms(ms);
     Ok(Value::Null)
 }
+
+pub fn exit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let code = match args.first() {
+        None => 0,
+        Some(Value::Int(value)) => *value as i32,
+        Some(Value::Float(value)) => *value as i32,
+        Some(_) => return Err(type_error(vm, "exit expects a number")),
+    };
+    vm.host().set_exit_code(code);
+    Err(RuntimeError {
+        code: charcoal_vm::EXIT_CODE,
+        message_en: code.to_string(),
+        message_ar: String::new(),
+        line: 0,
+        stack: Vec::new(),
+        payload: None,
+    })
+}

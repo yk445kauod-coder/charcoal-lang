@@ -36,6 +36,13 @@ pub trait Host {
         Vec::new()
     }
 
+    /// Exit status requested by the program via `exit(code)`.
+    fn exit_code(&self) -> Option<i32> {
+        None
+    }
+
+    fn set_exit_code(&mut self, _code: i32) {}
+
     #[cfg(not(target_arch = "wasm32"))]
     fn sleep_ms(&mut self, ms: u64) {
         std::thread::sleep(std::time::Duration::from_millis(ms));
@@ -1392,6 +1399,9 @@ impl Vm {
     }
 
     fn handle_exception(&mut self, error: &RuntimeError) -> bool {
+        if error.code == crate::error::EXIT_CODE {
+            return false;
+        }
         let Some(index) = self
             .handlers
             .iter()

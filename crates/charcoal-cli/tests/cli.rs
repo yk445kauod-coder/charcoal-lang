@@ -102,6 +102,16 @@ fn check_reports_json_diagnostic_and_exit_one() {
 }
 
 #[test]
+fn exit_native_sets_process_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("bye.coal");
+    std::fs::write(&src, "show \"bye\"\nexit(3)\nshow \"unreachable\"\n").unwrap();
+    let mut run = Command::cargo_bin("charcoal").unwrap();
+    run.args(["run", src.to_str().unwrap()]);
+    run.assert().code(3).stdout("bye\n");
+}
+
+#[test]
 fn build_command_produces_standalone_executable() {
     let dir = tempfile::tempdir().unwrap();
     let src = dir.path().join("hello.coal");

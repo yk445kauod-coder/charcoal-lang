@@ -1,5 +1,8 @@
 use crate::value::Value;
 
+/// Sentinel error code raised by `exit(code)` to stop the program.
+pub const EXIT_CODE: &str = "CHC000";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuntimeError {
     pub code: &'static str,

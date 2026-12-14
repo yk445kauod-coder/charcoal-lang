@@ -10,7 +10,7 @@ pub mod vm;
 
 pub use canvas::Canvas;
 pub use charcoal_graphics::Graphics;
-pub use error::RuntimeError;
+pub use error::{EXIT_CODE, RuntimeError};
 pub use heap::Heap;
 pub use value::{FunctionValue, ObjId, Object, Value};
 pub use vm::{Host, NativeFn, Vm};

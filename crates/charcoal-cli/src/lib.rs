@@ -1859,6 +1859,12 @@ fn report_located(diagnostics: &[LocatedDiagnostic], root: &Path, json: bool) ->
 }
 
 fn report(diagnostics: &[Diagnostic], source: Option<&str>, name: &str, json: bool) -> i32 {
+    if let Some(exit) = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code == charcoal_vm::EXIT_CODE)
+    {
+        return exit.message_en.trim().parse().unwrap_or(1);
+    }
     if json {
         match serde_json::to_string(diagnostics) {
             Ok(text) => println!("{text}"),
