@@ -6,6 +6,6 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-charcoal-vm = { path = "../charcoal-vm", version = "3.0.0" }
+charcoal-vm = { path = "../charcoal-vm", version = "3.0.1" }
 regex = "1"
 serde_json.workspace = true

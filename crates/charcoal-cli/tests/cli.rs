@@ -1756,6 +1756,32 @@ show "io ok"
 }
 
 #[test]
+fn templates_scaffold_update_and_run() {
+    for name in ["blank", "cli", "web", "ai", "robotics", "game"] {
+        let dir = tempfile::tempdir().unwrap();
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .current_dir(dir.path())
+            .args(["new", "app", "--template", name])
+            .assert()
+            .success();
+        let project = dir.path().join("app");
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .current_dir(&project)
+            .args(["pkg", "update"])
+            .assert()
+            .success();
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .current_dir(&project)
+            .args(["run", "main.coal"])
+            .assert()
+            .success();
+    }
+}
+
+#[test]
 fn catalog_packages_have_behavior_cases() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let cases = std::fs::read_to_string(root.join("packages/behavior.tsv")).unwrap();
@@ -1785,13 +1811,28 @@ fn catalog_packages_have_behavior_cases() {
             format!("use {package}\nshow {expression}\n"),
         )
         .unwrap();
-        Command::cargo_bin("charcoal")
+        let output = Command::cargo_bin("charcoal")
             .unwrap()
             .current_dir(&project)
             .args(["run", "main.coal"])
-            .assert()
-            .success()
-            .stdout(predicate::str::contains(expected));
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{package}: run failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let actual = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if let (Ok(actual_number), Ok(expected_number)) =
+            (actual.parse::<f64>(), expected.parse::<f64>())
+        {
+            assert!(
+                (actual_number - expected_number).abs() < 1e-6,
+                "{package}: {expression} expected {expected}, got {actual}"
+            );
+        } else {
+            assert_eq!(actual, expected, "{package}: {expression}");
+        }
     }
 }
 

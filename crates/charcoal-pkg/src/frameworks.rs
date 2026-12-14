@@ -55,7 +55,7 @@ pub fn frameworks() -> &'static [FrameworkTemplate] {
             version: "0.1.0",
             description_ar: "قالب للويب وHTTP",
             description_en: "Web and HTTP helpers",
-            dependencies: &["web_url", "web_http", "web_headers"],
+            dependencies: &["web_url"],
             files: &[
                 (
                     "framework.toml",
@@ -89,7 +89,7 @@ pub fn frameworks() -> &'static [FrameworkTemplate] {
             version: "0.1.0",
             description_ar: "قالب للروبوتات والتحكم",
             description_en: "Robotics and control helpers",
-            dependencies: &["robot_kinematics", "robot_pid"],
+            dependencies: &["robot_kinematics"],
             files: &[
                 (
                     "framework.toml",
@@ -106,7 +106,7 @@ pub fn frameworks() -> &'static [FrameworkTemplate] {
             version: "0.1.0",
             description_ar: "قالب للألعاب والشبكات",
             description_en: "Game grids and scoring",
-            dependencies: &["game_grid", "game_score"],
+            dependencies: &["game_grid"],
             files: &[
                 (
                     "framework.toml",

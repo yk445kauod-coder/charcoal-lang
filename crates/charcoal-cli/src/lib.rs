@@ -217,8 +217,8 @@ enum PkgCommand {
     },
     /// Install one or more packages into the current project.
     Install {
-        /// Package names to install.
-        #[arg(required = true, num_args = 1..)]
+        /// Package names to install (no names installs charcoal.toml dependencies).
+        #[arg(num_args = 0..)]
         names: Vec<String>,
         /// Registry index URL (defaults to CHARCOAL_REGISTRY).
         #[arg(long)]
@@ -1008,6 +1008,21 @@ fn package_command(command: PkgCommand) -> i32 {
                 eprintln!("charcoal: --version requires --registry or CHARCOAL_REGISTRY");
                 return 1;
             }
+            if names.is_empty() {
+                return match manager.update_lock() {
+                    Ok(lockfile) => {
+                        println!(
+                            "installed {} dependency package(s) from {MANIFEST_FILE}",
+                            lockfile.packages.len()
+                        );
+                        0
+                    }
+                    Err(error) => {
+                        eprintln!("charcoal: {error}");
+                        1
+                    }
+                };
+            }
             for name in &names {
                 let installed = match &registry {
                     Some(url) => manager.install_from_registry(name, version.as_deref(), url),
@@ -1557,6 +1572,22 @@ fn doctor(path: Option<PathBuf>, json: bool) -> i32 {
                 checks.push(("entry", "ok", entry.display().to_string()));
             } else {
                 checks.push(("entry", "error", format!("missing {}", entry.display())));
+            }
+            for name in manifest.dependencies.keys() {
+                let flat = root.join("packages").join(format!("{name}.coal"));
+                let nested = root
+                    .join("packages")
+                    .join(name.replace('.', "/"))
+                    .join("main.coal");
+                if flat.is_file() || nested.is_file() {
+                    checks.push(("dependency", "ok", name.clone()));
+                } else {
+                    checks.push((
+                        "dependency",
+                        "error",
+                        format!("missing {name}; run `charcoal pkg update`"),
+                    ));
+                }
             }
             Some(manifest)
         }

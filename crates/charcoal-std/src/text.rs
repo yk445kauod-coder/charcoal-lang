@@ -63,13 +63,23 @@ pub fn repeat_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "repeat_text")?;
     let count = int_arg(vm, args, 1, "repeat_text")?;
     if !(0..=1_000_000).contains(&count) {
-        return Err(type_error(vm, "repeat_text count is out of range"));
+        return Err(vm.runtime_error(
+            "CHC301",
+            "repeat_text count must be between 0 and 1000000",
+            "عدد التكرار غير صالح",
+        ));
     }
     let total = text
         .len()
         .checked_mul(count as usize)
         .filter(|length| *length <= 64 * 1024 * 1024)
-        .ok_or_else(|| type_error(vm, "repeat_text result is too large"))?;
+        .ok_or_else(|| {
+            vm.runtime_error(
+                "CHC301",
+                "repeat_text result is too large",
+                "الناتج كبير جدًا",
+            )
+        })?;
     let mut result = String::with_capacity(total);
     for _ in 0..count {
         result.push_str(&text);
@@ -184,12 +194,22 @@ pub fn pad_left(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn repeat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "repeat")?;
-    let count = int_arg(vm, args, 1, "repeat")?.max(0) as usize;
+    let count = int_arg(vm, args, 1, "repeat")?;
+    if !(0..=1_000_000).contains(&count) {
+        return Err(vm.runtime_error(
+            "CHC301",
+            "repeat count must be between 0 and 1000000",
+            "عدد التكرار غير صالح",
+        ));
+    }
+    let count = count as usize;
     let total = text
         .len()
         .checked_mul(count)
         .filter(|length| *length <= crate::MAX_TEXT_BYTES)
-        .ok_or_else(|| type_error(vm, "repeat result is too large"))?;
+        .ok_or_else(|| {
+            vm.runtime_error("CHC301", "repeat result is too large", "الناتج كبير جدًا")
+        })?;
     let mut result = String::with_capacity(total);
     for _ in 0..count {
         result.push_str(&text);

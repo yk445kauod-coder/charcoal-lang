@@ -191,6 +191,20 @@
   Cargo never garbage-collects `target/`; there is no automatic cleaner.
 - Gate: 303 tests, clippy `-D warnings`, fmt clean.
 
+## 3.0.1 audit fixes (2026-12-14)
+- Templates `web`/`robotics`/`game` depend only on existing packages
+  (`web_url`, `robot_kinematics`, `game_grid`); `templates_scaffold_update_and_run`
+  covers all six templates.
+- `doctor` verifies every `charcoal.toml` dependency is installed; `pkg install`
+  with no names runs `update_lock`; behavior tests compare exactly (floats 1e-6).
+- `repeat`/`repeat_text` cap 0..=1,000,000 and report `CHC301`;
+  `replace_literal` with an empty `from` is a no-op; `file_exists` includes dirs.
+- Release notes come from the CHANGELOG section (`awk` in release.yml);
+  `docs/MIGRATION.md` covers 2.0.0 removals and 3.0.x.
+- Disk: the 25G `/workspace` fills with `target/`; build with
+  `CARGO_TARGET_DIR=/tmp/charcoal-target` (overlay has 40G+). `ld` dies with
+  `Bus error (signal 7)` when the volume is full.
+
 ## DAP / LSP (2026-12-12)
 - `charcoal dap`: conditional breakpoints, hit conditions, logpoints, `setVariable`,
   `evaluate` (globals/`local_N`/literals/operators), real `stepIn`/`stepOut`, and

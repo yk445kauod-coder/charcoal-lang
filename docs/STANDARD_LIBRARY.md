@@ -59,7 +59,8 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `capitalize`, `title` | Word capitalization |
 | `camel`, `snake`, `kebab`, `slug` | Identifier and URL styles (camelCase-aware) |
 | `starts_with`, `ends_with` | Prefix and suffix tests |
-| `repeat_text(text, count)` | Repeat text; bounded result (also `text * count`) |
+| `repeat`, `repeat_text(text, count)` | Repeat text; count 0..=1,000,000, result ≤64 MiB (also `text * count`) |
+| `replace_literal(text, from, to)` | Literal replacement; an empty `from` returns the text unchanged |
 | `ord`, `chr` | Code point conversion |
 | `char_at`, `char_code_at`, `code_point_count` | Character access |
 | `is_digit`, `is_alpha`, `is_space` | Character-class tests |
@@ -116,6 +117,7 @@ Dictionary index assignment (`dict[key] = value`) mutates the dictionary.
 | `html_escape`, `html_unescape` | HTML entities |
 | `json_escape`, `json_unescape` | JSON string escaping |
 | `json_parse`, `json_stringify` | JSON values |
+| `json_string(text)` | In the `json` package (`use json`): quoted JSON string |
 
 ## Time
 
@@ -154,7 +156,7 @@ See [Canvas and graphics](CANVAS.md).
 | --- | --- | --- |
 | `read_file(path)` | string | UTF-8 contents; `CHC311` on failure |
 | `write_file(path, text)` | null | Creates or overwrites; `CHC311` |
-| `file_exists(path)` | bool | Existing file |
+| `file_exists(path)` | bool | Existing file or directory |
 | `env(name)` | string or null | Environment variable |
 | `args()` | list | Program arguments after the source file |
 | `sleep(seconds)` | null | Blocks natively; no-op in the browser |

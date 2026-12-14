@@ -4,6 +4,37 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## 3.0.1 - 2026-12-14
+
+### Fixed
+
+- Templates `web`, `robotics` and `game` no longer reference packages removed
+  in 2.0.0 (`web_headers`, `robot_pid`, `game_score`); `charcoal new` followed
+  by `charcoal pkg update` works for every template. A CI test now scaffolds,
+  updates and runs all six templates.
+- `charcoal doctor` checks that every `charcoal.toml` dependency is installed
+  and reports the missing ones with the `pkg update` hint instead of
+  "all checks passed".
+- `charcoal pkg install` with no names installs the manifest dependencies.
+
+### Changed
+
+- Behavior tests compare exactly (numbers within 1e-6) instead of substring
+  matching, and the expected values are corrected (identity matrices, quoted
+  JSON strings, accuracy, wheel turns).
+- `repeat` and `repeat_text` enforce the documented `0..=1,000,000` count and
+  report the result limit as `CHC301`.
+- `replace_literal` returns the text unchanged for an empty `from` instead of
+  inserting between characters.
+- `file_exists` is true for directories as well as files.
+- Docs: `repeat` cap, `replace_literal`, `json_string` (package function),
+  `file_exists` and the `int(float("nan"))` wording.
+
+### Migration
+
+See [docs/MIGRATION.md](docs/MIGRATION.md) for the 2.0.0 catalog removals, the
+3.0.0 graphics changes and the 3.0.1 fixes.
+
 ## 3.0.0 - 2026-12-13
 
 ### Added
@@ -69,7 +100,7 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 - The `json` package no longer shadows `json_escape` with a broken regex;
   `json_string` works.
-- `int(NaN)` and `int(infinity)` raise `CHC302` instead of returning 0.
+- `int(float("nan"))` and `int(float("inf"))` raise `CHC302` instead of returning 0.
 - `text_basic_repeat` works (the `repeat` native now exists).
 
 ## 1.4.0 - 2026-12-13

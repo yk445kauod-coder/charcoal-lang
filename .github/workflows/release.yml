@@ -124,6 +124,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -135,5 +136,6 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$GITHUB_REF_NAME" artifacts/* --title "CharCoal $GITHUB_REF_NAME" --generate-notes --repo "$GITHUB_REPOSITORY"
+            awk '/^## /{n++} n==1' CHANGELOG.md > release-notes.md
+            gh release create "$GITHUB_REF_NAME" artifacts/* --title "CharCoal $GITHUB_REF_NAME" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
           fi

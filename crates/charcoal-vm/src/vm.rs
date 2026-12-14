@@ -25,7 +25,7 @@ pub trait Host {
     }
 
     fn file_exists(&self, path: &str) -> bool {
-        std::path::Path::new(path).is_file()
+        std::path::Path::new(path).exists()
     }
 
     fn env(&self, name: &str) -> Option<String> {

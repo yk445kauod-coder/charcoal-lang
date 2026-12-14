@@ -440,6 +440,9 @@ fn native_replace_literal(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeE
     let text = text_arg(vm, args, 0, "replace_literal")?;
     let from = text_arg(vm, args, 1, "replace_literal")?;
     let to = text_arg(vm, args, 2, "replace_literal")?;
+    if from.is_empty() {
+        return Ok(vm.alloc_string(text));
+    }
     let result = text.replace(&from, &to);
     check_text_size(vm, &result, "replace_literal")?;
     Ok(vm.alloc_string(result))
