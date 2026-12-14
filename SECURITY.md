@@ -22,11 +22,18 @@ artifacts.
 Trust boundaries:
 
 - The CLI runs with the user's privileges. `charcoal run` is not a sandbox by
-  default; set `CHARCOAL_SANDBOX_ROOT` to jail `read_file`, `write_file` and
-  `file_exists` to a project tree.
+  default; pass `--sandbox` (root defaults to the project directory) or
+  `--sandbox-root DIR`, or set `CHARCOAL_SANDBOX_ROOT`, to jail `read_file`,
+  `write_file` and `file_exists` to a project tree.
 - The IDE API binds to `127.0.0.1` by default. Every `/api/*` route except
   `/api/health` and `/api/token` requires the per-session `x-charcoal-token`
-  header. CORS is disabled unless `CHARCOAL_IDE_ORIGINS` lists exact origins.
+  header. Requests with a foreign `Origin`, a non-loopback `Host` (unless
+  listed in `CHARCOAL_IDE_HOSTS`), or `Sec-Fetch-Site: cross-site` are
+  rejected, including on `/api/run`, even with a valid token. `/api/token`
+  only answers same-origin, allowlisted (`CHARCOAL_IDE_ORIGINS`) or loopback
+  callers. Local processes running as the user can still read the token; the
+  browser origin/host checks are the boundary against web attackers and DNS
+  rebinding.
 - `/api/run` executes in a child `charcoal` process with
   `CHARCOAL_SANDBOX_ROOT` set to the project root, a 10 second timeout, and a
   `/api/run/stop` endpoint.

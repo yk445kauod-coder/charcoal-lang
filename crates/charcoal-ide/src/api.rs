@@ -69,11 +69,69 @@ fn token_matches(provided: Option<&str>, token: &str) -> bool {
     provided.is_some_and(|value| value == token)
 }
 
-fn origin_allowed(origin: &str, host: &str, allowlist: Option<&str>) -> bool {
-    if origin == format!("http://{host}") || origin == format!("https://{host}") {
+fn host_name(host: &str) -> &str {
+    if let Some(rest) = host.strip_prefix('[') {
+        if let Some(end) = rest.find(']') {
+            return &rest[..end];
+        }
+    }
+    host.rsplit_once(':').map(|(name, _)| name).unwrap_or(host)
+}
+
+fn configured_hosts() -> Vec<String> {
+    std::env::var("CHARCOAL_IDE_HOSTS")
+        .ok()
+        .map(|list| {
+            list.split(',')
+                .map(|entry| entry.trim().to_string())
+                .filter(|entry| !entry.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn host_allowed(host: &str) -> bool {
+    let name = host_name(host);
+    if matches!(name, "localhost" | "127.0.0.1" | "::1") {
         return true;
     }
+    configured_hosts()
+        .iter()
+        .any(|allowed| allowed == host || allowed == name)
+}
+
+fn explicitly_allowlisted(origin: &str, allowlist: Option<&str>) -> bool {
     allowlist.is_some_and(|list| list.split(',').any(|entry| entry.trim() == origin))
+}
+
+fn origin_allowed(origin: &str, host: &str, allowlist: Option<&str>) -> bool {
+    if host_allowed(host)
+        && (origin == format!("http://{host}") || origin == format!("https://{host}"))
+    {
+        return true;
+    }
+    explicitly_allowlisted(origin, allowlist)
+}
+
+fn header_str<'a>(headers: &'a HeaderMap, name: &header::HeaderName) -> Option<&'a str> {
+    headers.get(name).and_then(|value| value.to_str().ok())
+}
+
+fn request_trusted(headers: &HeaderMap) -> bool {
+    let host = header_str(headers, &header::HOST).unwrap_or_default();
+    let allowlist = std::env::var("CHARCOAL_IDE_ORIGINS").ok();
+    let origin = header_str(headers, &header::ORIGIN);
+    if origin.is_some_and(|origin| explicitly_allowlisted(origin, allowlist.as_deref())) {
+        return true;
+    }
+    if header_str(headers, &header::HeaderName::from_static("sec-fetch-site")) == Some("cross-site")
+    {
+        return false;
+    }
+    match origin {
+        Some(origin) => origin_allowed(origin, host, allowlist.as_deref()),
+        None => host_allowed(host),
+    }
 }
 
 pub async fn authorize(
@@ -88,6 +146,13 @@ pub async fn authorize(
         || request.method() == Method::OPTIONS
     {
         return next.run(request).await;
+    }
+    if !request_trusted(request.headers()) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({ "error": "cross-origin request rejected" })),
+        )
+            .into_response();
     }
     let provided = request
         .headers()
@@ -105,23 +170,17 @@ pub async fn authorize(
 }
 
 pub async fn token(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if let Some(origin) = headers
-        .get(header::ORIGIN)
-        .and_then(|value| value.to_str().ok())
-    {
-        let host = headers
-            .get(header::HOST)
-            .and_then(|value| value.to_str().ok())
-            .unwrap_or_default();
-        let allowlist = std::env::var("CHARCOAL_IDE_ORIGINS").ok();
-        if !origin_allowed(origin, host, allowlist.as_deref()) {
-            return (StatusCode::FORBIDDEN, "cross-origin token request").into_response();
-        }
+    if !request_trusted(&headers) {
+        return (StatusCode::FORBIDDEN, "untrusted origin or host").into_response();
     }
     let mut response = Json(json!({ "token": state.token })).into_response();
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response.headers_mut().insert(
+        header::HeaderName::from_static("x-content-type-options"),
+        HeaderValue::from_static("nosniff"),
+    );
     response
 }
 
@@ -202,9 +261,11 @@ pub async fn run(
         std::process::id()
     ));
     if let Err(error) = tokio::fs::write(&file, &request.source).await {
-        return Json(project_error_response(
+        return Json(error_response(
             &name,
             format!("cannot stage source: {error}"),
+            "تعذر تجهيز الشيفرة للتشغيل",
+            None,
         ));
     }
     let binary = charcoal_binary();
@@ -222,9 +283,11 @@ pub async fn run(
         Ok(child) => child,
         Err(error) => {
             let _ = tokio::fs::remove_file(&file).await;
-            return Json(project_error_response(
+            return Json(error_response(
                 &name,
                 format!("cannot start {}: {error}", binary.display()),
+                "تعذر تشغيل البرنامج",
+                None,
             ));
         }
     };
@@ -267,13 +330,17 @@ pub async fn run(
                 diagnostics,
             })
         }
-        Ok(Err(error)) => Json(project_error_response(
+        Ok(Err(error)) => Json(error_response(
             &name,
             format!("run failed: {error}"),
+            "تعذر تشغيل البرنامج",
+            None,
         )),
-        Err(_) => Json(project_error_response(
+        Err(_) => Json(error_response(
             &name,
             "run timed out after 10s".into(),
+            "انتهت مهلة التشغيل بعد 10 ثوانٍ",
+            None,
         )),
     }
 }
@@ -321,7 +388,12 @@ pub async fn check(
     }
 }
 
-fn project_error_response(name: &str, message: String) -> RunResponse {
+fn error_response(
+    name: &str,
+    message_en: String,
+    message_ar: &str,
+    hint: Option<&str>,
+) -> RunResponse {
     RunResponse {
         ok: false,
         output: String::new(),
@@ -329,15 +401,24 @@ fn project_error_response(name: &str, message: String) -> RunResponse {
         diagnostics: vec![DiagnosticDto {
             code: "CHC100",
             severity: "error",
-            message_ar: "تعذر تحميل المشروع أو إحدى الحزم".into(),
-            message_en: message,
+            message_ar: message_ar.into(),
+            message_en,
             file: name.into(),
             line: 1,
             column: 1,
             end_column: 2,
-            hint: Some("ثبّت الحزمة من لوحة الحزم أو راجع charcoal.toml".into()),
+            hint: hint.map(str::to_string),
         }],
     }
+}
+
+fn project_error_response(name: &str, message: String) -> RunResponse {
+    error_response(
+        name,
+        message,
+        "تعذر تحميل المشروع أو إحدى الحزم",
+        Some("ثبّت الحزمة من لوحة الحزم أو راجع charcoal.toml"),
+    )
 }
 
 fn diagnostic_dto(diagnostic: &LocatedDiagnostic) -> DiagnosticDto {
@@ -359,7 +440,9 @@ fn diagnostic_dto(diagnostic: &LocatedDiagnostic) -> DiagnosticDto {
 
 #[cfg(test)]
 mod tests {
-    use super::{origin_allowed, session_token, token_matches};
+    use super::{
+        error_response, host_allowed, host_name, origin_allowed, session_token, token_matches,
+    };
 
     #[test]
     fn tokens_must_match_exactly() {
@@ -390,5 +473,44 @@ mod tests {
             "localhost:12001",
             Some("http://localhost:12000")
         ));
+    }
+
+    #[test]
+    fn host_names_strip_ports_and_ipv6_brackets() {
+        assert_eq!(host_name("localhost:12001"), "localhost");
+        assert_eq!(host_name("127.0.0.1:12001"), "127.0.0.1");
+        assert_eq!(host_name("[::1]:12001"), "::1");
+        assert_eq!(host_name("localhost"), "localhost");
+    }
+
+    #[test]
+    fn only_loopback_hosts_are_trusted() {
+        assert!(host_allowed("localhost:12001"));
+        assert!(host_allowed("127.0.0.1:12001"));
+        assert!(host_allowed("[::1]:12001"));
+        assert!(!host_allowed("evil.example:12001"));
+    }
+
+    #[test]
+    fn dns_rebinding_hosts_are_rejected_even_when_origin_matches() {
+        assert!(!origin_allowed(
+            "http://evil.example:12001",
+            "evil.example:12001",
+            None
+        ));
+    }
+
+    #[test]
+    fn timeout_reports_a_timeout_in_arabic() {
+        let response = error_response(
+            "<test>",
+            "run timed out after 10s".into(),
+            "انتهت مهلة التشغيل بعد 10 ثوانٍ",
+            None,
+        );
+        assert_eq!(
+            response.diagnostics[0].message_ar,
+            "انتهت مهلة التشغيل بعد 10 ثوانٍ"
+        );
     }
 }

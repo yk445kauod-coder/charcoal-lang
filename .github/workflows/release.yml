@@ -92,6 +92,10 @@ jobs:
               [[ -f "dist/$asset" ]] && (cd dist && shasum -a 256 "$asset" > "$asset.sha256")
             done
           fi
+      - name: Note unsigned release
+        if: env.CHARCOAL_SIGNING_KEY == ''
+        shell: bash
+        run: echo "::warning::CHARCOAL_SIGNING_KEY is not set; release assets will be unsigned. Add the secret to enable CI signing."
       - name: Sign release assets
         if: env.CHARCOAL_SIGNING_KEY != ''
         shell: bash

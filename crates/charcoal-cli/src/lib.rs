@@ -52,6 +52,12 @@ enum Command {
         /// Open a native window and present the canvas each frame.
         #[arg(long)]
         window: bool,
+        /// Confine read_file/write_file/file_exists to the project directory.
+        #[arg(long)]
+        sandbox: bool,
+        /// Explicit sandbox root; implies --sandbox.
+        #[arg(long, value_name = "DIR")]
+        sandbox_root: Option<PathBuf>,
         /// Arguments passed to the program (`args()`).
         #[arg(trailing_var_arg = true)]
         program_args: Vec<String>,
@@ -283,11 +289,31 @@ pub fn run_cli() -> i32 {
             fuel,
             heap,
             window,
+            sandbox,
+            sandbox_root,
             program_args,
         } => {
+            let source = resolve_source(file);
+            if sandbox || sandbox_root.is_some() {
+                let root = sandbox_root
+                    .or_else(|| {
+                        source.as_ref().ok().map(|path| {
+                            Project::open(path)
+                                .map(|project| project.root().to_path_buf())
+                                .unwrap_or_else(|_| {
+                                    path.parent()
+                                        .filter(|parent| !parent.as_os_str().is_empty())
+                                        .map(Path::to_path_buf)
+                                        .unwrap_or_else(|| PathBuf::from("."))
+                                })
+                        })
+                    })
+                    .unwrap_or_else(|| PathBuf::from("."));
+                charcoal_vm::sandbox::set_root(root);
+            }
             let defaults = RunOptions::default();
             run_file(
-                resolve_source(file),
+                source,
                 json,
                 RunOptions {
                     fuel: fuel.unwrap_or(defaults.fuel),

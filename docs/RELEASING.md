@@ -123,7 +123,9 @@ charcoal keygen --out .keys
 Store the contents of `.keys/charcoal-signing.key` in the repository secret
 `CHARCOAL_SIGNING_KEY`; publish `.keys/charcoal-signing.pub` so users can pin
 it. The release workflow signs every asset when the secret is present and
-uploads a matching `.sig` file.
+uploads a matching `.sig` file. If the secret is absent the build job emits a
+warning and publishes unsigned assets, so check the run before announcing a
+release.
 
 Verify a downloaded asset against the published public key:
 

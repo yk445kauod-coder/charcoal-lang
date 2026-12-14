@@ -209,6 +209,41 @@ fn sandbox_allows_reads_inside_the_project_root() {
 }
 
 #[test]
+fn sandbox_flag_blocks_reads_outside_the_project_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("secret.txt");
+    std::fs::write(&secret, "top secret").unwrap();
+    let secret_path = secret.display().to_string().replace('\\', "/");
+    std::fs::write(
+        dir.path().join("main.coal"),
+        format!("show read_file(\"{secret_path}\")\n"),
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .args(["run", "--sandbox", "main.coal"]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("sandbox"));
+}
+
+#[test]
+fn sandbox_flag_allows_reads_inside_the_project_root() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("data.txt"), "inside").unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "show read_file(\"data.txt\")\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .args(["run", "--sandbox", "main.coal"]);
+    cmd.assert().success().stdout("inside\n");
+}
+
+#[test]
 fn every_framework_scaffolds_and_runs() {
     let frameworks = [
         ("blank", "Hello from {project}!"),

@@ -1,13 +1,26 @@
 //! Optional project-root jail for the host file functions.
 //!
-//! Set `CHARCOAL_SANDBOX_ROOT` to a directory to confine `read_file`,
-//! `write_file` and `file_exists` to that tree. The IDE and the `--sandbox`
-//! runner set it; a plain `charcoal run` keeps full host access.
+//! Set `CHARCOAL_SANDBOX_ROOT`, or call [`set_root`] from the CLI `--sandbox`
+//! flag, to confine `read_file`, `write_file` and `file_exists` to that tree.
+//! The IDE and the `--sandbox` runner use it; a plain `charcoal run` keeps full
+//! host access.
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
+
+static OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Pin the sandbox root for this process. The first call wins, so an explicit
+/// CLI choice overrides the environment.
+pub fn set_root(path: PathBuf) {
+    let _ = OVERRIDE.set(path);
+}
 
 pub fn root() -> Option<PathBuf> {
-    std::env::var_os("CHARCOAL_SANDBOX_ROOT").map(PathBuf::from)
+    OVERRIDE
+        .get()
+        .cloned()
+        .or_else(|| std::env::var_os("CHARCOAL_SANDBOX_ROOT").map(PathBuf::from))
 }
 
 fn jail(root: &Path) -> Result<PathBuf, String> {
