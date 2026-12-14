@@ -1,0 +1,40 @@
+                        ⣀⡸⠿⠿⠿⠿⣀⡀ ⣿⡇    ⣿⡇ ⣀⡸⠿⠿⠿⠿⣀⡀ ⣿⡿⠿⠿⠿⠿⣀⡀ ⣀⡸⠿⠿⠿⠿⣀⡀ ⣀⡸⠿⠿⠿⠿⣀⡀ ⣀⡸⠿⠿⠿⠿⣀⡀ ⣿⡇                               
+                        ⣿⡇    ⠛⠃ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇    ⠛⠃ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇                               
+                        ⣿⡇       ⣿⣷⣶⣶⣶⣶⣿⡇ ⣿⣷⣶⣶⣶⣶⣿⡇ ⣿⣷⣶⣶⣶⣶⠉⠁ ⣿⡇       ⣿⡇    ⣿⡇ ⣿⣷⣶⣶⣶⣶⣿⡇ ⣿⡇                               
+                        ⣿⡇    ⣀⡀ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇ ⠿⢇⣀   ⣿⡇    ⣀⡀ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇                               
+                        ⠛⢣⣤⣤⣤⣤⠛⠃ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇  ⠘⠛⣤⡄ ⠛⢣⣤⣤⣤⣤⠛⠃ ⠛⢣⣤⣤⣤⣤⠛⠃ ⣿⡇    ⣿⡇ ⣿⣧⣤⣤⣤⣤⣤⡄                         
+                         ⠈⠉⠉⠉⠉   ⠉⠁    ⠉⠁ ⠉⠁    ⠉⠁ ⠉⠁    ⠉⠁  ⠈⠉⠉⠉⠉    ⠈⠉⠉⠉⠉   ⠉⠁    ⠉⠁ ⠉⠉⠉⠉⠉⠉⠉⠁                         
+                                            CharCoal 3.1.0 · scratch session                                            
+   1 REPL   2 Packages   3 Frameworks   4 Plugins                                                                       
+  ◇  …ace/project/charcoal-lang/crates/charcoal-cli  ·  entry main.coal                                                 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+╭  Output  ────────────────────────────────────────────────────────────────────────────╮╭  Session  ───────────────────╮
+│CharCoal 3.1.0 · native REPL · type :help for commands                                ││  PROJECT                     │
+│Enter runs · Ctrl+J inserts a newline · F1 opens help                                 ││  name      scratch           │
+│                                                                                      ││  root                        │
+│                                                                                      ││…coal-lang/crates/charcoal-cli│
+│                                                                                      ││  entry     main.coal         │
+│                                                                                      ││  packages  0                 │
+│                                                                                      ││                              │
+│                                                                                      ││  COMMANDS                    │
+│                                                                                      ││  :help       this panel      │
+│                                                                                      ││  :clear      clear output    │
+│                                                                                      ││  :project    project details │
+│                                                                                      ││  :packages   package catalog │
+│                                                                                      ││  :frameworks framework       │
+│                                                                                      ││catalog                       │
+│                                                                                      ││  :plugins    plugin catalog  │
+│                                                                                      ││  :load <file>open a source   │
+│                                                                                      ││file                          │
+│                                                                                      ││  :quit       leave the REPL  │
+│                                                                                      ││                              │
+│                                                                                      ││  KEYS                        │
+│                                                                                      ││  Enter       run source      │
+│                                                                                      ││  Ctrl+J      new line        │
+╰──────────────────────────────────────────────────────────────────────────────────────╯│  Up/Down     history         │
+╭  Source  ────────────────────────────────────────────────────────────────────────────╮│  PgUp/PgDn   scroll          │
+│                                                                                      ││  F1          help            │
+│                                                                                      ││  F2/F3       next/previous   │
+│                                                                                      ││tab                           │
+╰ Enter run · Ctrl+J newline ──────────────────────────────────────────────────────────╯╰──────────────────────────────╯
+ Ctrl+C quit   F1 help   F2/F3 tabs   F4 header   Ctrl+L clear   status: ready                                          

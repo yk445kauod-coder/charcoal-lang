@@ -1851,6 +1851,31 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "writes preview snapshots"]
+    fn write_preview_snapshots() {
+        for (width, height, name) in [
+            (120u16, 40u16, "tui-large.txt"),
+            (80, 24, "tui-compact.txt"),
+        ] {
+            let backend = TestBackend::new(width, height);
+            let mut terminal = Terminal::new(backend).unwrap();
+            let mut app = App::new();
+            terminal.draw(|frame| ui(frame, &mut app)).unwrap();
+            let buffer = terminal.backend().buffer();
+            let mut out = String::new();
+            for row in buffer.content().chunks(width as usize) {
+                for cell in row {
+                    out.push_str(cell.symbol());
+                }
+                out.push('\n');
+            }
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../preview");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(name), out).unwrap();
+        }
+    }
+
+    #[test]
     fn detects_open_blocks() {
         assert!(needs_more_input("func add a b:"));
         assert!(needs_more_input("if true {"));

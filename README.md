@@ -142,8 +142,13 @@ Inside the UI:
 | `Up` / `Down` | Walk through submitted history |
 | `PgUp` / `PgDn` | Scroll output |
 | `F1` | Toggle the help panel |
+| `F4` | Toggle the large / compact header |
 | `Ctrl+L` | Clear output |
 | `Ctrl+C` | Quit (or clear the current input) |
+
+On terminals at least 90 columns wide and 32 rows tall the header shows the
+Braille **CHARCOAL** wordmark; smaller terminals get the compact four-line
+header. `:logo` reprints the wordmark and `F4` / `:header` toggles the header.
 
 The UI has four tabs: **REPL**, **Packages**, **Frameworks** and **Plugins**. Press `F2` /
 `F3` to move between them, `Ctrl+1` … `Ctrl+4` to jump directly, or `Tab` / `Shift+Tab`
@@ -154,8 +159,8 @@ In **Packages**, press `/` to filter the 38-package catalog, `↑` / `↓` to se
 the command to create one. **Plugins** shows `format`, `lint` and `trace`; `a` adds one,
 `r` removes it and `t` toggles it.
 
-Commands start with `:`: `:help`, `:clear`, `:project`, `:packages`, `:frameworks`,
-`:plugins`, `:load <file>` and `:quit`. If stdin/stdout is not a terminal, CharCoal automatically falls back to the plain
+Commands start with `:`: `:help`, `:clear`, `:logo`, `:header`, `:project`,
+`:packages`, `:frameworks`, `:plugins`, `:load <file>` and `:quit`. If stdin/stdout is not a terminal, CharCoal automatically falls back to the plain
 REPL.
 
 ## Engineering status
@@ -326,6 +331,18 @@ binary, so the archive runs from any directory. The AI assistant uses an OpenAI-
 `CHARCOAL_AI_API_KEY` (or `OPENAI_API_KEY`) is set, and falls back to a local explainer
 when no key is configured.
 
+The welcome screen shows the Braille **CHARCOAL** wordmark under the logo, and
+the Info button opens an About panel with the same wordmark and version.
+
+### VS Code
+
+`editors/vscode` is a full extension: a language client for `charcoal lsp`, the
+`charcoal dap` debugger, a `CharCoal: Show Logo` webview, and run/check
+commands. Package it with `npx @vscode/vsce package`; a prebuilt
+`charcoal-language-0.2.0.vsix` ships in that folder. `editors/vscode-oss`
+contains an idempotent Code-OSS branding kit (`apply-branding.sh` + `build.sh`)
+for a CharCoal-branded distribution.
+
 ## Build targets in the IDE
 
 The IDE builds complete applications for several platforms. Choose the hammer
@@ -361,6 +378,17 @@ charcoal run dist/hello.coalc
 
 `charcoalc build --bytecode` remains available as a compatibility alias for
 building a standalone executable.
+
+## ASCII-LOGO example
+
+`examples/ascii_logo` converts a PNG/JPG to ASCII, Unicode blocks or Braille in
+pure CharCoal (the shell launcher only forwards arguments):
+
+```bash
+./examples/ascii_logo/ascii-logo examples/ascii_logo/logo.png --braille --width 40
+./examples/ascii_logo/ascii-logo examples/ascii_logo/logo.jpg --width 60 --out logo.txt
+./scripts/package-ascii-logo.sh   # deterministic archives + SHA-256
+```
 
 ## Tests
 

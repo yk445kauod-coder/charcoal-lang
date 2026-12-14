@@ -4,6 +4,28 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## Unreleased
+
+### Added
+
+- **ASCII-LOGO app** (`examples/ascii_logo`): a CharCoal-only PNG/JPG to
+  ASCII / Unicode blocks / Braille converter with `--width`, `--aspect`,
+  `--chars`, `--threshold`, `--invert`, `--slogan` and `--out`; a one-line
+  launcher, sample assets, tests, and deterministic archives with SHA-256.
+- **TUI large header**: the Braille wordmark at >=90x32, `:logo` to reprint it,
+  and `:header` / `F4` to toggle large/compact. The plain REPL prints a compact
+  banner.
+- **IDE welcome**: Braille wordmark, an About modal, and a logo button.
+- **VS Code extension**: language client for `charcoal lsp`, `Show Logo`
+  webview, run/check/restart commands, settings and a packaged `.vsix`.
+- **Code-OSS branding kit** (`editors/vscode-oss`): idempotent
+  `apply-branding.sh`, `build.sh`, platform icons and a trademark notice.
+- `exit(code)` native; the process status reflects it and it cannot be caught.
+
+### Fixed
+
+- Standalone bundles now forward their program arguments to `args()`.
+
 ## 3.1.0 - 2026-12-14
 
 ### Added

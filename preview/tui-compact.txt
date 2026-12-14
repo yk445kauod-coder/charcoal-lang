@@ -1,0 +1,24 @@
+  CharCoal  native tools    scratch session                                     
+   1 REPL   2 Packages   3 Frameworks   4 Plugins                               
+  ◇  …ace/project/charcoal-lang/crates/charcoal-cli  ·  entry main.coal         
+────────────────────────────────────────────────────────────────────────────────
+╭  Output  ──────────────────────────────────────────────╮╭  Session  ─────────╮
+│CharCoal 3.1.0 · native REPL · type :help for commands  ││  PROJECT           │
+│Enter runs · Ctrl+J inserts a newline · F1 opens help   ││  name      scratch │
+│                                                        ││  root              │
+│                                                        ││…coal-lang/crates/ch│
+│                                                        ││arcoal-cli          │
+│                                                        ││  entry             │
+│                                                        ││main.coal           │
+│                                                        ││  packages  0       │
+│                                                        ││                    │
+│                                                        ││  COMMANDS          │
+│                                                        ││  :help       this  │
+│                                                        ││panel               │
+╰────────────────────────────────────────────────────────╯│  :clear      clear │
+╭  Source  ──────────────────────────────────────────────╮│output              │
+│                                                        ││  :project          │
+│                                                        ││project details     │
+│                                                        ││  :packages         │
+╰ Enter run · Ctrl+J newline ────────────────────────────╯╰────────────────────╯
+ Ctrl+C quit   F1 help   F2/F3 tabs   F4 header   Ctrl+L clear   status: ready  

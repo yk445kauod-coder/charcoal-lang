@@ -81,3 +81,25 @@ Copy this into an image model:
   surfaces. Ember is a UI action accent only.
 - Use the supplied horizontal lockup when the wordmark is needed; use the square
   icon when space is tight.
+
+## Text and terminal surfaces
+
+The approved mark is monochrome, but text UIs need a font-independent lockup.
+`crates/charcoal-cli/assets/charcoal-logo.txt` holds the **Braille wordmark**
+(`CHARCOAL`, 6 rows by 71 columns) rendered from a 5x7 grid. It is reused by:
+
+- `charcoal repl` / `charcoal tui` (large header at >=90x32, `:logo`).
+- `charcoal-ide` welcome screen and About modal (`ide/src/assets/`).
+- `editors/vscode` logo webview and README (`editors/vscode/charcoal-logo.txt`).
+- `editors/vscode-oss/branding/charcoal-logo.txt`.
+
+Rules for the text lockup:
+
+- Render it in monospace with `direction: ltr`, preserving every space; never
+  re-wrap it. Use the ember accent for color, not the facets.
+- Keep it at or below ~72 columns so it fits an 80-column terminal; hide it
+  below 760px in the IDE.
+- It is a wordmark, not the icon: do not use it as a favicon or app icon. Use
+  `charcoal-256.png` / `charcoal.ico` / `charcoal.icns` for those.
+- `examples/ascii_logo` is a demo of the same rendering idea for arbitrary
+  images; it is not part of the brand system.
