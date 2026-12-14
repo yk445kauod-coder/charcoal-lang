@@ -12,7 +12,7 @@ pub mod sign;
 pub mod tui;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use charcoal_engine::{LocatedDiagnostic, Project, RunFailureOrProjectError};
 use charcoal_pkg::{
@@ -1347,6 +1347,33 @@ fn run_plugin_hook(root: &Path, hook: &str) -> i32 {
 
 fn new_project(name: &str, framework_name: &str) -> i32 {
     let directory = Path::new(name);
+    if name.trim().is_empty()
+        || directory.is_absolute()
+        || directory.components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        eprintln!("charcoal: project path must be relative and stay inside the current directory");
+        return 1;
+    }
+    if let Ok(cwd) = std::env::current_dir().and_then(fs::canonicalize) {
+        let mut ancestor = directory;
+        while !ancestor.exists() {
+            ancestor = match ancestor.parent() {
+                Some(parent) if !parent.as_os_str().is_empty() => parent,
+                _ => Path::new("."),
+            };
+        }
+        if let Ok(canonical) = fs::canonicalize(ancestor) {
+            if !canonical.starts_with(&cwd) {
+                eprintln!("charcoal: project path must stay inside the current directory");
+                return 1;
+            }
+        }
+    }
     if directory.exists() {
         eprintln!("charcoal: '{}' already exists", directory.display());
         return 1;

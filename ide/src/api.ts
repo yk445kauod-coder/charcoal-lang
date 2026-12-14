@@ -13,9 +13,27 @@ import type {
   TreeNode,
 } from './types'
 
+let tokenPromise: Promise<string> | null = null
+
+async function sessionToken(): Promise<string> {
+  if (!tokenPromise) {
+    tokenPromise = fetch('/api/token', { cache: 'no-store' })
+      .then(async (response) =>
+        response.ok ? ((await response.json()) as { token: string }).token : '',
+      )
+      .catch(() => '')
+  }
+  return tokenPromise
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const token = await sessionToken()
   const response = await fetch(url, {
-    headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { 'x-charcoal-token': token } : {}),
+      ...(init?.headers ?? {}),
+    },
     ...init,
   })
   const text = await response.text()

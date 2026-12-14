@@ -13,3 +13,4 @@ charcoal-graphics = { path = "../charcoal-graphics", version = "3.2.0" }
 [dev-dependencies]
 charcoal-runtime = { path = "../charcoal-runtime", version = "3.2.0" }
 charcoal-std = { path = "../charcoal-std", version = "3.2.0" }
+tempfile.workspace = true

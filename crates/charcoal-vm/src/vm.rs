@@ -17,15 +17,30 @@ pub trait Host {
     fn read_line(&mut self, prompt: &str) -> Option<String>;
 
     fn read_file(&mut self, path: &str) -> Result<String, String> {
-        std::fs::read_to_string(path).map_err(|error| error.to_string())
+        match crate::sandbox::root() {
+            Some(root) => {
+                let resolved = crate::sandbox::resolve_read(&root, path)?;
+                std::fs::read_to_string(resolved).map_err(|error| error.to_string())
+            }
+            None => std::fs::read_to_string(path).map_err(|error| error.to_string()),
+        }
     }
 
     fn write_file(&mut self, path: &str, contents: &str) -> Result<(), String> {
-        std::fs::write(path, contents).map_err(|error| error.to_string())
+        match crate::sandbox::root() {
+            Some(root) => {
+                let resolved = crate::sandbox::resolve_write(&root, path)?;
+                std::fs::write(resolved, contents).map_err(|error| error.to_string())
+            }
+            None => std::fs::write(path, contents).map_err(|error| error.to_string()),
+        }
     }
 
     fn file_exists(&self, path: &str) -> bool {
-        std::path::Path::new(path).exists()
+        match crate::sandbox::root() {
+            Some(root) => crate::sandbox::exists(&root, path),
+            None => std::path::Path::new(path).exists(),
+        }
     }
 
     fn env(&self, name: &str) -> Option<String> {

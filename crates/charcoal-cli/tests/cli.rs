@@ -159,6 +159,53 @@ fn new_project_creates_runnable_main() {
 }
 
 #[test]
+fn new_project_rejects_parent_directory_traversal() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut new = Command::cargo_bin("charcoal").unwrap();
+    new.current_dir(dir.path()).args(["new", "../escape"]);
+    new.assert()
+        .failure()
+        .stderr(predicate::str::contains("must be relative"));
+    assert!(!dir.path().parent().unwrap().join("escape").exists());
+}
+
+#[test]
+fn sandbox_blocks_reads_outside_the_project_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("secret.txt");
+    std::fs::write(&secret, "top secret").unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        format!("show read_file(\"{}\")\n", secret.display()),
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .env("CHARCOAL_SANDBOX_ROOT", dir.path())
+        .args(["run", "main.coal"]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("sandbox"));
+}
+
+#[test]
+fn sandbox_allows_reads_inside_the_project_root() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("data.txt"), "inside").unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "show read_file(\"data.txt\")\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .env("CHARCOAL_SANDBOX_ROOT", dir.path())
+        .args(["run", "main.coal"]);
+    cmd.assert().success().stdout("inside\n");
+}
+
+#[test]
 fn every_framework_scaffolds_and_runs() {
     let frameworks = [
         ("blank", "Hello from {project}!"),

@@ -170,7 +170,7 @@ const env = {
     const value = localStorage.getItem(str(keyPointer, keyLength));
     if (value === null) return -1;
     const bytes = enc.encode(value);
-    if (bytes.length > cap) return -1;
+    if (bytes.length > cap) return bytes.length;
     new Uint8Array(memory.buffer, out, bytes.length).set(bytes);
     return bytes.length;
   },

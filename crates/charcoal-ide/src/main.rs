@@ -10,11 +10,14 @@ use std::fs;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
 
 use axum::Router;
+use axum::http::{HeaderValue, Method, header};
+use axum::middleware;
 use axum::routing::{get, post};
 use charcoal_engine::Project;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::TraceLayer;
 
 use api::AppState;
@@ -35,10 +38,13 @@ async fn main() {
     let state = Arc::new(AppState {
         root: root.clone(),
         client: reqwest::Client::new(),
+        token: api::session_token(),
+        running: Arc::new(AtomicU32::new(0)),
     });
 
     let app = Router::new()
         .route("/api/health", get(api::health))
+        .route("/api/token", get(api::token))
         .route("/api/tree", get(files::tree))
         .route(
             "/api/file",
@@ -54,6 +60,7 @@ async fn main() {
         .route("/api/build/targets", get(build::list_targets))
         .route("/api/build", post(build::build))
         .route("/api/run", post(api::run))
+        .route("/api/run/stop", post(api::stop))
         .route("/api/check", post(api::check))
         .route("/api/packages", get(packages::list))
         .route("/api/packages/install", post(packages::install))
@@ -64,11 +71,36 @@ async fn main() {
         .route("/api/plugins/remove", post(ecosystem::remove_plugin))
         .route("/api/ai/models", get(ai::models))
         .route("/api/ai/chat", post(ai::chat))
-        .with_state(state)
+        .with_state(state.clone())
         .layer(TraceLayer::new_for_http())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            api::authorize,
+        ))
         .fallback(get(assets::serve));
-    let app = if std::env::var("CHARCOAL_IDE_CORS").as_deref() == Ok("1") {
-        app.layer(CorsLayer::permissive())
+    let cors = std::env::var("CHARCOAL_IDE_ORIGINS")
+        .ok()
+        .and_then(|origins| {
+            let values: Vec<HeaderValue> = origins
+                .split(',')
+                .filter_map(|origin| origin.trim().parse().ok())
+                .collect();
+            if values.is_empty() {
+                None
+            } else {
+                Some(
+                    CorsLayer::new()
+                        .allow_origin(AllowOrigin::list(values))
+                        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
+                        .allow_headers([
+                            header::CONTENT_TYPE,
+                            axum::http::HeaderName::from_static("x-charcoal-token"),
+                        ]),
+                )
+            }
+        });
+    let app = if let Some(cors) = cors {
+        app.layer(cors)
     } else {
         app
     };

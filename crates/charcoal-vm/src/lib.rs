@@ -5,6 +5,7 @@ pub mod error;
 pub mod frame;
 pub mod gc;
 pub mod heap;
+pub mod sandbox;
 pub mod value;
 pub mod vm;
 

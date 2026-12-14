@@ -4,6 +4,27 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## [Unreleased]
+
+### Security
+
+- `charcoal new` rejects absolute paths and `..` traversal outside the target
+  directory (H-01).
+- `read_file`, `write_file` and `file_exists` honor `CHARCOAL_SANDBOX_ROOT` and
+  reject `..`, absolute escapes and symlinks that leave the project root.
+- The IDE API now requires a per-session `x-charcoal-token` on every `/api/*`
+  route except `/api/health` and `/api/token`; CORS is opt-in through
+  `CHARCOAL_IDE_ORIGINS` instead of a permissive switch.
+- The IDE runs programs in a sandboxed child process with a 10 second timeout
+  and `/api/run/stop`.
+- Web storage grows dynamically up to 1 MiB instead of failing above 4 KiB.
+
+### Added
+
+- `SECURITY.md` with the threat model and reporting process.
+- CI: secret scan (gitleaks), fuzz smoke (parser, VM) and SBOM jobs.
+
+
 ## [3.2.0] - 2026-12-14
 
 ### Added

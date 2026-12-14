@@ -118,15 +118,10 @@ impl Host for CaptureHost {
     fn web_storage_get(&self, key: &str) -> Option<String> {
         #[cfg(target_arch = "wasm32")]
         {
-            let mut buffer = vec![0u8; 4096];
-            let len = unsafe {
+            let bytes = read_with_capacity(|buffer| unsafe {
                 js_web_storage_get(key.as_ptr(), key.len(), buffer.as_mut_ptr(), buffer.len())
-            };
-            if len < 0 || len as usize > buffer.len() {
-                return None;
-            }
-            buffer.truncate(len as usize);
-            String::from_utf8(buffer).ok()
+            })?;
+            String::from_utf8(bytes).ok()
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -454,5 +449,62 @@ mod tests {
     #[test]
     fn reports_invalid_bytecode() {
         assert!(!run_bytes(&[0, 1, 2]).is_empty());
+    }
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn read_with_capacity<F>(mut fetch: F) -> Option<Vec<u8>>
+where
+    F: FnMut(&mut [u8]) -> i32,
+{
+    const MAX: usize = 1 << 20;
+    let mut capacity = 4096;
+    loop {
+        let mut buffer = vec![0u8; capacity];
+        let length = fetch(&mut buffer);
+        if length < 0 {
+            return None;
+        }
+        let length = length as usize;
+        if length <= buffer.len() {
+            buffer.truncate(length);
+            return Some(buffer);
+        }
+        if length > MAX {
+            return None;
+        }
+        capacity = length;
+    }
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::read_with_capacity;
+
+    #[test]
+    fn grows_to_the_required_size() {
+        let value = vec![b'x'; 64 * 1024];
+        let mut calls = 0;
+        let bytes = read_with_capacity(|buffer| {
+            calls += 1;
+            if buffer.len() < value.len() {
+                return value.len() as i32;
+            }
+            buffer.copy_from_slice(&value);
+            value.len() as i32
+        })
+        .expect("64 KiB value");
+        assert_eq!(bytes.len(), 64 * 1024);
+        assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn missing_keys_return_none() {
+        assert!(read_with_capacity(|_| -1).is_none());
+    }
+
+    #[test]
+    fn refuses_oversized_values() {
+        assert!(read_with_capacity(|_| (1 << 20) + 1).is_none());
     }
 }

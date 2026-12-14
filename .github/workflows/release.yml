@@ -111,6 +111,20 @@ jobs:
               "target/release/charcoal$EXE" sign "dist/$ASSET" --key signing.key --output "dist/$ASSET.sig"
             fi
           done
+      - name: Verify release signatures
+        if: env.CHARCOAL_SIGNING_KEY != ''
+        shell: bash
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          TARGET="${{ matrix.target }}"
+          EXE=""
+          case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
+          for ext in tar.gz zip; do
+            ASSET="dist/charcoal-$VERSION-$TARGET.$ext"
+            if [[ -f "dist/$ASSET.sig" ]]; then
+              "target/release/charcoal$EXE" verify "dist/$ASSET" --signature "dist/$ASSET.sig"
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: charcoal-${{ matrix.target }}

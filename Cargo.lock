@@ -453,6 +453,7 @@ dependencies = [
  "charcoal-runtime",
  "charcoal-std",
  "charcoal-syntax",
+ "tempfile",
 ]
 
 [[package]]
