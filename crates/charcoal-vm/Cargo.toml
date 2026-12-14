@@ -6,6 +6,6 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-charcoal-syntax = { path = "../charcoal-syntax", version = "3.0.1" }
-charcoal-bytecode = { path = "../charcoal-bytecode", version = "3.0.1" }
-charcoal-graphics = { path = "../charcoal-graphics", version = "3.0.1" }
+charcoal-syntax = { path = "../charcoal-syntax", version = "3.0.2" }
+charcoal-bytecode = { path = "../charcoal-bytecode", version = "3.0.2" }
+charcoal-graphics = { path = "../charcoal-graphics", version = "3.0.2" }

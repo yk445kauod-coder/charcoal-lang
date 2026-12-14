@@ -12,7 +12,7 @@ toml.workspace = true
 blake3.workspace = true
 ring.workspace = true
 ureq.workspace = true
-charcoal-syntax = { path = "../charcoal-syntax", version = "3.0.1" }
+charcoal-syntax = { path = "../charcoal-syntax", version = "3.0.2" }
 
 [dev-dependencies]
 tempfile.workspace = true

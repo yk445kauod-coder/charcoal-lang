@@ -4,6 +4,14 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## 3.0.2 - 2026-12-14
+
+### Fixed
+
+- Linux release binaries are built on Ubuntu 22.04 (glibc 2.35) instead of the
+  rolling `ubuntu-latest`, so they run on older distributions. The 3.0.0 and
+  3.0.1 Linux tarballs required GLIBC 2.43.
+
 ## 3.0.1 - 2026-12-14
 
 ### Fixed

@@ -300,7 +300,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-bytecode"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "blake3",
  "charcoal-syntax",
@@ -308,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-cli"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "assert_cmd",
  "blake3",
@@ -332,7 +332,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-conformance"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "charcoal-runtime",
  "tempfile",
@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-engine"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "charcoal-pkg",
  "charcoal-runtime",
@@ -350,11 +350,11 @@ dependencies = [
 
 [[package]]
 name = "charcoal-ffi"
-version = "3.0.1"
+version = "3.0.2"
 
 [[package]]
 name = "charcoal-graphics"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "cosmic-text",
  "image",
@@ -363,7 +363,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-ide"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "axum",
  "charcoal-bytecode",
@@ -381,7 +381,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-lsp"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "charcoal-runtime",
  "charcoal-syntax",
@@ -391,7 +391,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-pkg"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "blake3",
  "charcoal-syntax",
@@ -405,11 +405,11 @@ dependencies = [
 
 [[package]]
 name = "charcoal-robotics"
-version = "3.0.1"
+version = "3.0.2"
 
 [[package]]
 name = "charcoal-runtime"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "charcoal-bytecode",
  "charcoal-semantic",
@@ -420,14 +420,14 @@ dependencies = [
 
 [[package]]
 name = "charcoal-semantic"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "charcoal-syntax",
 ]
 
 [[package]]
 name = "charcoal-std"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "charcoal-vm",
  "regex",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-syntax"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -444,7 +444,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-vm"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "charcoal-bytecode",
  "charcoal-graphics",
@@ -453,7 +453,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-wasm"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "charcoal-bytecode",
  "charcoal-runtime",
