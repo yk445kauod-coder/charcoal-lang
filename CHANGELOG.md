@@ -4,7 +4,7 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
-## Unreleased
+## [3.2.0] - 2026-12-14
 
 ### Added
 

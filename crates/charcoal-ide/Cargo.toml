@@ -16,12 +16,12 @@ tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde.workspace = true
 serde_json.workspace = true
-charcoal-engine = { version = "3.1.0", path = "../charcoal-engine" }
-charcoal-bytecode = { version = "3.1.0", path = "../charcoal-bytecode" }
-charcoal-pkg = { version = "3.1.0", path = "../charcoal-pkg" }
-charcoal-runtime = { version = "3.1.0", path = "../charcoal-runtime" }
-charcoal-web = { version = "3.1.0", path = "../charcoal-web" }
-charcoal-syntax = { version = "3.1.0", path = "../charcoal-syntax" }
+charcoal-engine = { version = "3.2.0", path = "../charcoal-engine" }
+charcoal-bytecode = { version = "3.2.0", path = "../charcoal-bytecode" }
+charcoal-pkg = { version = "3.2.0", path = "../charcoal-pkg" }
+charcoal-runtime = { version = "3.2.0", path = "../charcoal-runtime" }
+charcoal-web = { version = "3.2.0", path = "../charcoal-web" }
+charcoal-syntax = { version = "3.2.0", path = "../charcoal-syntax" }
 
 [dev-dependencies]
 tempfile.workspace = true
