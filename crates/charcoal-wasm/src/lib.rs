@@ -14,6 +14,22 @@ use std::sync::Mutex;
 use charcoal_std::Stdlib;
 use charcoal_vm::{Canvas, Host, RuntimeError, Vm};
 
+#[cfg(target_arch = "wasm32")]
+#[link(wasm_import_module = "env")]
+unsafe extern "C" {
+    fn js_web_render(pointer: *const u8, len: usize);
+    fn js_web_title(pointer: *const u8, len: usize);
+    fn js_web_css(pointer: *const u8, len: usize);
+    fn js_web_route(out: *mut u8, cap: usize) -> usize;
+    fn js_web_storage_get(key: *const u8, key_len: usize, out: *mut u8, cap: usize) -> i32;
+    fn js_web_storage_set(key: *const u8, key_len: usize, value: *const u8, value_len: usize);
+    fn js_web_fetch(url: *const u8, url_len: usize, handler: *const u8, handler_len: usize);
+}
+
+thread_local! {
+    static SESSION: RefCell<Option<(Vm, Rc<RefCell<String>>)>> = const { RefCell::new(None) };
+}
+
 struct CaptureHost {
     out: Rc<RefCell<String>>,
     input: Rc<RefCell<VecDeque<String>>>,
@@ -49,6 +65,97 @@ impl Host for CaptureHost {
     }
 
     fn sleep_ms(&mut self, _ms: u64) {}
+
+    fn web_render(&mut self, html: &str) {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            js_web_render(html.as_ptr(), html.len());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = html;
+        }
+    }
+
+    fn web_title(&mut self, title: &str) {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            js_web_title(title.as_ptr(), title.len());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = title;
+        }
+    }
+
+    fn web_css(&mut self, css: &str) {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            js_web_css(css.as_ptr(), css.len());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = css;
+        }
+    }
+
+    fn web_route(&self) -> String {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut buffer = [0u8; 1024];
+            let len = unsafe { js_web_route(buffer.as_mut_ptr(), buffer.len()) };
+            if len > buffer.len() {
+                return String::new();
+            }
+            String::from_utf8_lossy(&buffer[..len]).into_owned()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            String::new()
+        }
+    }
+
+    fn web_storage_get(&self, key: &str) -> Option<String> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut buffer = vec![0u8; 4096];
+            let len = unsafe {
+                js_web_storage_get(key.as_ptr(), key.len(), buffer.as_mut_ptr(), buffer.len())
+            };
+            if len < 0 || len as usize > buffer.len() {
+                return None;
+            }
+            buffer.truncate(len as usize);
+            String::from_utf8(buffer).ok()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = key;
+            None
+        }
+    }
+
+    fn web_storage_set(&mut self, key: &str, value: &str) {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            js_web_storage_set(key.as_ptr(), key.len(), value.as_ptr(), value.len());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (key, value);
+        }
+    }
+
+    fn web_fetch(&mut self, url: &str, handler: &str) {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            js_web_fetch(url.as_ptr(), url.len(), handler.as_ptr(), handler.len());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (url, handler);
+        }
+    }
 }
 
 static OUTPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
@@ -108,7 +215,11 @@ fn run_bytes_full(bytes: &[u8], input: VecDeque<String>) -> (String, Option<Canv
             text
         }
     };
-    (text, vm.canvas())
+    let canvas = vm.canvas();
+    SESSION.with(|cell| {
+        *cell.borrow_mut() = Some((vm, output));
+    });
+    (text, canvas)
 }
 
 fn format_error(error: &RuntimeError) -> String {
@@ -178,6 +289,55 @@ pub unsafe extern "C" fn charcoal_run(pointer: *const u8, len: usize) -> i32 {
     0
 }
 
+/// Dispatches a DOM event to a top-level CharCoal function.
+///
+/// # Safety
+///
+/// Both pointers must point to at least their stated lengths.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn charcoal_dispatch(
+    handler_pointer: *const u8,
+    handler_len: usize,
+    payload_pointer: *const u8,
+    payload_len: usize,
+) -> i32 {
+    if handler_pointer.is_null() {
+        return 1;
+    }
+    let handler_bytes = unsafe { std::slice::from_raw_parts(handler_pointer, handler_len) };
+    let Ok(handler) = std::str::from_utf8(handler_bytes) else {
+        return 1;
+    };
+    let payload = if payload_pointer.is_null() || payload_len == 0 {
+        String::new()
+    } else {
+        let bytes = unsafe { std::slice::from_raw_parts(payload_pointer, payload_len) };
+        String::from_utf8_lossy(bytes).into_owned()
+    };
+    SESSION.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let Some((vm, output)) = guard.as_mut() else {
+            return 1;
+        };
+        let value = vm.alloc_string(payload);
+        let status = match vm.call_named(handler, &[value]) {
+            Ok(_) => 0,
+            Err(error) => {
+                let mut text = output.borrow().clone();
+                if !text.is_empty() && !text.ends_with('\n') {
+                    text.push('\n');
+                }
+                text.push_str(&format_error(&error));
+                *output.borrow_mut() = text;
+                1
+            }
+        };
+        *OUTPUT.lock().expect("output lock") = output.borrow().clone().into_bytes();
+        *CANVAS.lock().expect("canvas lock") = vm.canvas();
+        status
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn charcoal_output_ptr() -> *const u8 {
     OUTPUT.lock().expect("output lock").as_ptr()
@@ -230,7 +390,7 @@ pub extern "C" fn charcoal_canvas_height() -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{run_bytes, run_bytes_full, run_bytes_with_input};
+    use super::{OUTPUT, charcoal_dispatch, run_bytes, run_bytes_full, run_bytes_with_input};
     use std::collections::VecDeque;
 
     #[test]
@@ -275,6 +435,20 @@ mod tests {
         assert_eq!((canvas.width, canvas.height), (2, 2));
         assert_eq!(canvas.get(0, 0), Some([0, 0, 0, 255]));
         assert_eq!(canvas.get(1, 1), Some([255, 0, 0, 255]));
+    }
+
+    #[test]
+    fn dispatches_dom_events_to_named_functions() {
+        let module =
+            charcoal_runtime::compile_source("func handler text { show text }\n", "test.coal")
+                .expect("compile");
+        let bytes = charcoal_bytecode::serialize(&module);
+        let (text, _) = run_bytes_full(&bytes, VecDeque::new());
+        assert_eq!(text, "");
+        let status = unsafe { charcoal_dispatch(b"handler".as_ptr(), 7, b"hello".as_ptr(), 5) };
+        assert_eq!(status, 0);
+        let output = String::from_utf8(OUTPUT.lock().unwrap().clone()).unwrap();
+        assert_eq!(output, "hello\n");
     }
 
     #[test]

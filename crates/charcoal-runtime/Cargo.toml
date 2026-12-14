@@ -6,8 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-charcoal-syntax = { path = "../charcoal-syntax", version = "3.0.2" }
-charcoal-semantic = { path = "../charcoal-semantic", version = "3.0.2" }
-charcoal-bytecode = { path = "../charcoal-bytecode", version = "3.0.2" }
-charcoal-vm = { path = "../charcoal-vm", version = "3.0.2" }
-charcoal-std = { path = "../charcoal-std", version = "3.0.2" }
+charcoal-syntax = { path = "../charcoal-syntax", version = "3.1.0" }
+charcoal-semantic = { path = "../charcoal-semantic", version = "3.1.0" }
+charcoal-bytecode = { path = "../charcoal-bytecode", version = "3.1.0" }
+charcoal-vm = { path = "../charcoal-vm", version = "3.1.0" }
+charcoal-std = { path = "../charcoal-std", version = "3.1.0" }

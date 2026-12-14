@@ -252,7 +252,7 @@ Built-in templates (starting points, not full frameworks):
 | --- | --- |
 | `blank` | Minimal CharCoal program |
 | `cli` | Command-line application |
-| `web` | URL, HTTP and header helpers |
+| `web` | Web pages: HTML, CSS and DOM events |
 | `ai` | Vectors and model metrics |
 | `robotics` | Kinematics and PID control |
 | `game` | Grids and scoring |

@@ -1,0 +1,6 @@
+title = "CharCoal web app"
+description = "A small CharCoal website rendered in the browser."
+lang = "en"
+dir = "ltr"
+theme_color = "#0f766e"
+background = "#f8f7f4"

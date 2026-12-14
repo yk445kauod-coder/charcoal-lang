@@ -6,13 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-charcoal-engine = { path = "../charcoal-engine", version = "3.0.2" }
-charcoal-runtime = { path = "../charcoal-runtime", version = "3.0.2" }
-charcoal-syntax = { path = "../charcoal-syntax", version = "3.0.2" }
-charcoal-vm = { path = "../charcoal-vm", version = "3.0.2" }
-charcoal-bytecode = { path = "../charcoal-bytecode", version = "3.0.2" }
-charcoal-pkg = { path = "../charcoal-pkg", version = "3.0.2" }
-charcoal-lsp = { path = "../charcoal-lsp", version = "3.0.2" }
+charcoal-engine = { path = "../charcoal-engine", version = "3.1.0" }
+charcoal-runtime = { path = "../charcoal-runtime", version = "3.1.0" }
+charcoal-syntax = { path = "../charcoal-syntax", version = "3.1.0" }
+charcoal-vm = { path = "../charcoal-vm", version = "3.1.0" }
+charcoal-bytecode = { path = "../charcoal-bytecode", version = "3.1.0" }
+charcoal-web = { path = "../charcoal-web", version = "3.1.0" }
+charcoal-pkg = { path = "../charcoal-pkg", version = "3.1.0" }
+charcoal-lsp = { path = "../charcoal-lsp", version = "3.1.0" }
 clap.workspace = true
 serde_json.workspace = true
 ratatui.workspace = true

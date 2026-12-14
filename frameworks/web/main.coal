@@ -1,3 +1,19 @@
+# A small CharCoal website: real HTML and CSS rendered into the page.
+# Build it for the browser:  charcoal build main.coal --emit web
+
 use web_url
+
 show "Web framework ready"
-show web_url_url_join("https://example.com", "api")
+
+func page {
+  link = web_url_url_join("https://example.com", "docs")
+  return "<header class='top'><h1>Hello from CharCoal</h1><p>This page is real HTML rendered by CharCoal code in the browser.</p><p><a class='btn' href='" + link + "'>Documentation</a></p><button id='greet' data-charcoal-on='click:greet'>Click me</button></header>"
+}
+
+func greet payload {
+  web_render("<header class='top'><h1>It works</h1><p>Clicking the button called a CharCoal function. Events, state and re-rendering all happen in the page.</p><p><a class='btn' href='#/'>Back</a></p></header>")
+}
+
+web_title("CharCoal web app")
+web_css("body{margin:0;font-family:system-ui,sans-serif;background:#f8f7f4;color:#1c1917}.top{max-width:680px;margin:0 auto;padding:72px 24px;text-align:center}.top h1{font-size:clamp(2rem,6vw,3rem);margin:0 0 .4em}.top p{color:#57534e;line-height:1.7}.btn,button{display:inline-block;margin-top:16px;padding:12px 20px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-weight:700;text-decoration:none;cursor:pointer}button:hover,.btn:hover{background:#115e59}")
+web_render(page())

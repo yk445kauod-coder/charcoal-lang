@@ -1,0 +1,107 @@
+# The CharCoal web target
+
+CharCoal programs ship as real websites. `charcoal build main.coal --emit web`
+writes three files into `dist/web/` (or the `--output DIR` you pass):
+
+| File | Purpose |
+| --- | --- |
+| `index.html` | The page shell: semantic HTML, the CSS hook, the WASM loader, the event bridge. |
+| `charcoal.wasm` | The CharCoal runtime (VM + stdlib). |
+| `app.coalc` | Your compiled program. |
+
+Serve the folder from any static server:
+
+```bash
+charcoal build main.coal --emit web
+python3 -m http.server -d dist/web 8080
+```
+
+There is no canvas fallback: pages are DOM and CSS.
+
+## Rendering HTML
+
+`web_render(html)` replaces the contents of the page mount point:
+
+```coal
+func page {
+  return "<h1>Hello</h1><p>This is real HTML.</p>"
+}
+
+web_render(page())
+```
+
+`web_css(css)` installs a stylesheet, `web_title(text)` sets `document.title`,
+and `html_escape(text)` escapes text before you interpolate it into HTML.
+
+## Events
+
+Mark any element with `data-charcoal-on` and name a CharCoal function:
+
+```coal
+func page {
+  return "<button data-charcoal-on='click:greet'>Click me</button>"
+}
+
+func greet payload {
+  web_render("<p>You clicked it.</p>")
+}
+
+web_render(page())
+```
+
+`data-charcoal-on="submit:save"` on a `<form>` sends the form fields as JSON;
+`click`, `input`, `change` and `keydown` work too. Handlers receive the payload:
+
+```coal
+func save form {
+  data = json_parse(form)
+  web_storage_set("name", data["name"])
+  web_render("<p>Saved, " + html_escape(data["name"]) + ".</p>")
+}
+```
+
+## Routing
+
+`web_route()` returns the current hash path without `#` (`#/menu` → `/menu`).
+Export `__route__(path)` to receive navigation:
+
+```coal
+func __route__ path {
+  render(path)
+}
+
+render(web_route())
+```
+
+## Storage and HTTP
+
+- `web_storage_set(key, value)` / `web_storage_get(key)` — `localStorage`.
+- `web_fetch(url, handler)` — `GET`, then calls `handler(json_text)`.
+
+## Page metadata
+
+A project may include `web.toml` next to `charcoal.toml`:
+
+```toml
+title = "EMBER & OAK"
+description = "A wood-fired restaurant in Cairo."
+lang = "en"
+dir = "ltr"
+theme_color = "#c2410c"
+background = "#f7f1e6"
+```
+
+`lang`/`dir` drive RTL/LTR layout; `theme_color`/`background` style the browser
+chrome. Without a project the title comes from the file name, and programs can
+still call `web_title`.
+
+## Example
+
+`examples/site/` is a complete restaurant site: navigation, a menu grid, a
+reservation form with validation, contact links, hash routing and localStorage.
+
+## Limits
+
+- The runtime is ~5 MB; `wasm-opt` and a smaller stdlib are future work.
+- Rendering is client-side: crawlers see the shell, not the rendered HTML.
+- Images and fonts are plain HTML/CSS; there is no asset pipeline yet.

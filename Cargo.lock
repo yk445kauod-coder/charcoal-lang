@@ -319,6 +319,7 @@ dependencies = [
  "charcoal-runtime",
  "charcoal-syntax",
  "charcoal-vm",
+ "charcoal-web",
  "clap",
  "crossterm",
  "minifb",
@@ -371,6 +372,7 @@ dependencies = [
  "charcoal-pkg",
  "charcoal-runtime",
  "charcoal-syntax",
+ "charcoal-web",
  "reqwest",
  "serde",
  "serde_json",
@@ -448,6 +450,8 @@ version = "3.0.2"
 dependencies = [
  "charcoal-bytecode",
  "charcoal-graphics",
+ "charcoal-runtime",
+ "charcoal-std",
  "charcoal-syntax",
 ]
 
@@ -459,6 +463,13 @@ dependencies = [
  "charcoal-runtime",
  "charcoal-std",
  "charcoal-vm",
+]
+
+[[package]]
+name = "charcoal-web"
+version = "3.0.2"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]

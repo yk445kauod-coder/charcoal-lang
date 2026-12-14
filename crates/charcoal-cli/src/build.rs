@@ -10,6 +10,7 @@ use charcoal_engine::Project;
 pub enum BuildFormat {
     Exe,
     Bytecode,
+    Web,
 }
 
 pub fn build_file(source: &Path, output: Option<&Path>, format: BuildFormat, quiet: bool) -> i32 {
@@ -73,6 +74,21 @@ pub fn build_file(source: &Path, output: Option<&Path>, format: BuildFormat, qui
             let bytes = charcoal_bytecode::serialize(&module);
             bundle::append_bundle(&launcher, &bytes, &output)
         }
+        BuildFormat::Web => {
+            let meta = match Project::open(source) {
+                Ok(project) => {
+                    charcoal_web::WebMeta::from_project(project.root(), &project.manifest().name)
+                }
+                Err(_) => charcoal_web::WebMeta::from_title(
+                    source
+                        .file_stem()
+                        .and_then(|stem| stem.to_str())
+                        .unwrap_or("CharCoal"),
+                ),
+            };
+            let bytes = charcoal_bytecode::serialize(&module);
+            charcoal_web::write_web(&output, &meta, &bytes).map(|_| ())
+        }
     };
 
     match result {
@@ -93,6 +109,11 @@ fn default_output(source: &Path, format: BuildFormat) -> PathBuf {
     match format {
         BuildFormat::Exe => output_path(&source.with_extension("")),
         BuildFormat::Bytecode => source.with_extension("coalc"),
+        BuildFormat::Web => source
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("dist")
+            .join("web"),
     }
 }
 

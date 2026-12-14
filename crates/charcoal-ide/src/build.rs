@@ -8,9 +8,10 @@ use axum::extract::State;
 use charcoal_engine::Project;
 use serde::{Deserialize, Serialize};
 
+use charcoal_web::{WASM_RUNTIME, WebMeta, web_index};
+
 use crate::api::{ApiError, ApiResult, AppState};
 
-const WASM_RUNTIME: &[u8] = include_bytes!("../assets/charcoal_wasm.wasm");
 const BUNDLE_MAGIC: &[u8; 16] = b"CHARCOALBUNDLE\0\0";
 
 #[derive(Serialize)]
@@ -137,7 +138,12 @@ pub async fn build(
     let result = match target {
         "exe" | "linux" | "macapp" => build_native(target, &dist, &app_name, &bytecode),
         "wasm" => build_wasm(&dist, &app_name, &bytecode),
-        "web" => build_web(&dist, &display_name, &bytecode, None),
+        "web" => build_web(
+            &dist,
+            &WebMeta::from_project(project.root(), &display_name),
+            &bytecode,
+            None,
+        ),
         "apk" => build_apk(&dist, &app_name, &display_name, &bytecode, true),
         _ => unreachable!(),
     }?;
@@ -219,7 +225,7 @@ fn build_wasm(dist: &Path, app_name: &str, bytecode: &[u8]) -> ApiResult<BuildRe
 
 fn build_web(
     dist: &Path,
-    title: &str,
+    meta: &WebMeta,
     bytecode: &[u8],
     base: Option<&Path>,
 ) -> ApiResult<BuildResponse> {
@@ -235,7 +241,7 @@ fn build_web(
     fs::write(&app, bytecode)
         .map_err(|error| ApiError::internal(format!("تعذر كتابة bytecode: {error}")))?;
     let html = output_dir.join("index.html");
-    fs::write(&html, web_index(title))
+    fs::write(&html, web_index(meta))
         .map_err(|error| ApiError::internal(format!("تعذر كتابة HTML: {error}")))?;
     Ok(BuildResponse {
         ok: true,
@@ -260,7 +266,7 @@ fn build_apk(
 ) -> ApiResult<BuildResponse> {
     let output_dir = dist.join("android");
     let assets = output_dir.join("app/src/main/assets/web");
-    build_web(dist, title, bytecode, Some(&assets))?;
+    build_web(dist, &WebMeta::from_title(title), bytecode, Some(&assets))?;
     write_android_project(&output_dir, app_name)?;
     let mut log = String::new();
     let mut apk = None;
@@ -386,86 +392,6 @@ fn write_android_project(root: &Path, app_name: &str) -> ApiResult<()> {
     Ok(())
 }
 
-fn web_index(title: &str) -> String {
-    let title = html_escape(title);
-    format!(
-        r#"<!doctype html>
-<html lang="ar" dir="rtl">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title} — CharCoal</title>
-<style>
-:root {{ color-scheme: dark; --bg:#0b0d10; --panel:#15191e; --text:#f4f1ea; --muted:#9aa4af; --ember:#f97316; }}
-* {{ box-sizing:border-box }}
-body {{ margin:0; min-height:100vh; background:radial-gradient(circle at 80% 0%,#2a160b,var(--bg) 55%); color:var(--text); font:16px/1.7 system-ui,sans-serif; display:grid; place-items:center; padding:24px }}
-main {{ width:min(760px,100%); background:var(--panel); border:1px solid #2a313a; border-radius:18px; padding:24px; box-shadow:0 20px 80px #0008 }}
-h1 {{ margin:0 0 4px; font-size:1.4rem }} p {{ color:var(--muted); margin:0 0 18px }}
-button {{ background:var(--ember); color:#160b04; border:0; border-radius:10px; padding:10px 18px; font-weight:700; cursor:pointer }}
-button:disabled {{ opacity:.6; cursor:wait }}
-#screen {{ display:none; max-width:100%; image-rendering:pixelated; border:1px solid #2a313a; border-radius:12px; margin-top:18px; background:#000 }}
-pre {{ margin:18px 0 0; min-height:120px; max-height:50vh; overflow:auto; background:#090b0e; border:1px solid #262c34; border-radius:12px; padding:14px; white-space:pre-wrap; color:#d7e0ea }}
-small {{ color:var(--muted) }}
-</style>
-<main>
-<h1>{title}</h1>
-<p>تطبيق CharCoal — يعمل داخل المتصفح عبر WebAssembly، بدون أي لغة أو runtime خارجي.</p>
-<button id="run">تشغيل</button>
-<canvas id="screen"></canvas>
-<pre id="out" dir="auto">جاهز.</pre>
-<small>CharCoal VM · WASM</small>
-</main>
-<script>
-const out = document.getElementById('out');
-document.getElementById('run').onclick = async () => {{
-  const button = document.getElementById('run');
-  button.disabled = true; out.textContent = '...';
-  try {{
-    const [wasm, bytecode] = await Promise.all([
-      fetch('charcoal.wasm').then(r => r.arrayBuffer()),
-      fetch('app.coalc').then(r => r.arrayBuffer()),
-    ]);
-    const {{ instance }} = await WebAssembly.instantiate(wasm, {{}});
-    const e = instance.exports;
-    const bytes = new Uint8Array(bytecode);
-    const ptr = e.charcoal_alloc(bytes.length);
-    new Uint8Array(e.memory.buffer, ptr, bytes.length).set(bytes);
-    e.charcoal_run(ptr, bytes.length);
-    const start = e.charcoal_output_ptr();
-    const len = e.charcoal_output_len();
-    const text = new TextDecoder().decode(new Uint8Array(e.memory.buffer, start, len)) || '(no output)';
-    const width = e.charcoal_canvas_width();
-    const height = e.charcoal_canvas_height();
-    if (width > 0 && height > 0) {{
-      const pixels = new Uint8ClampedArray(e.memory.buffer, e.charcoal_canvas_ptr(), e.charcoal_canvas_len()).slice();
-      const screen = document.getElementById('screen');
-      screen.width = width; screen.height = height; screen.style.display = 'block';
-      screen.getContext('2d').putImageData(new ImageData(pixels, width, height), 0, 0);
-      out.style.display = 'none';
-      out.textContent = text;
-    }} else {{
-      document.getElementById('screen').style.display = 'none';
-      out.style.display = 'block';
-      out.textContent = text;
-    }}
-    e.charcoal_dealloc(ptr, bytes.length);
-  }} catch (error) {{
-    out.textContent = 'خطأ: ' + error;
-  }} finally {{ button.disabled = false; }}
-}};
-</script>
-</html>
-"#
-    )
-}
-
-fn html_escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
 fn render_diagnostics(diagnostics: &[charcoal_syntax::Diagnostic]) -> String {
     diagnostics
         .iter()
@@ -539,7 +465,7 @@ mod tests {
     fn web_bundle_contains_a_loader_and_runtime() {
         let dir = tempfile::tempdir().unwrap();
         let bytecode = b"fake-bytecode";
-        let result = build_web(dir.path(), "Demo", bytecode, None).unwrap();
+        let result = build_web(dir.path(), &WebMeta::from_title("Demo"), bytecode, None).unwrap();
         assert!(result.ok);
         let html = fs::read_to_string(dir.path().join("web/index.html")).unwrap();
         assert!(html.contains("charcoal.wasm"));

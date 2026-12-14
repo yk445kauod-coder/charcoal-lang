@@ -4,6 +4,33 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## 3.1.0 - 2026-12-14
+
+### Added
+
+- **Real web target.** `charcoal build main.coal --emit web` now produces a
+  DOM/CSS website (`index.html`, `charcoal.wasm`, `app.coalc`) instead of a
+  pixel canvas. Pages are semantic HTML styled with CSS and are interactive.
+- Web runtime: `web_render`, `web_title`, `web_css`, `web_route`,
+  `web_storage_get`/`web_storage_set`, `web_fetch` and `html_escape`.
+- DOM events: `data-charcoal-on="click:fn"` (also `submit`, `input`, `change`,
+  `keydown`) call CharCoal functions with a JSON payload; `__route__(path)`
+  receives hash navigation.
+- `web.toml` page metadata (`title`, `description`, `lang`, `dir`,
+  `theme_color`, `background`), including RTL support.
+- `charcoal-web` crate shared by the CLI and the IDE Studio build targets.
+- `examples/site/` — a complete restaurant site (menu, reservation form,
+  routing, localStorage).
+
+### Changed
+
+- The `web` framework template is a real page using the web API; `charcoal new
+  --template web` also scaffolds `web.toml`.
+
+### Docs
+
+- `docs/WEB.md` documents the API, events, routing, metadata and limits.
+
 ## 3.0.2 - 2026-12-14
 
 ### Fixed

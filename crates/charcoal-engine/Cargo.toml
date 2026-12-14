@@ -6,9 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-charcoal-pkg = { version = "3.0.2", path = "../charcoal-pkg" }
-charcoal-runtime = { version = "3.0.2", path = "../charcoal-runtime" }
-charcoal-syntax = { version = "3.0.2", path = "../charcoal-syntax" }
+charcoal-pkg = { version = "3.1.0", path = "../charcoal-pkg" }
+charcoal-runtime = { version = "3.1.0", path = "../charcoal-runtime" }
+charcoal-syntax = { version = "3.1.0", path = "../charcoal-syntax" }
 
 [dev-dependencies]
 tempfile.workspace = true

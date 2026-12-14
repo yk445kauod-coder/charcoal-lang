@@ -76,6 +76,25 @@ pub trait Host {
     fn mouse_wheel(&self) -> f32 {
         0.0
     }
+
+    /// Replaces the web page's application HTML (browser host only).
+    fn web_render(&mut self, _html: &str) {}
+
+    fn web_title(&mut self, _title: &str) {}
+
+    fn web_css(&mut self, _css: &str) {}
+
+    fn web_route(&self) -> String {
+        String::new()
+    }
+
+    fn web_storage_get(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn web_storage_set(&mut self, _key: &str, _value: &str) {}
+
+    fn web_fetch(&mut self, _url: &str, _handler: &str) {}
 }
 
 pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;
@@ -510,6 +529,65 @@ impl Vm {
             locals: vec![Value::Null; locals],
             constructor: false,
         });
+        loop {
+            match self.run_active() {
+                ActiveOutcome::MainDone(value) => {
+                    self.drain_tasks()?;
+                    if let Some(payload) = self.unobserved.values().next().copied() {
+                        return Err(self.throw_error(payload));
+                    }
+                    return Ok(value);
+                }
+                ActiveOutcome::Error(error) => return Err(error),
+                ActiveOutcome::TaskDone
+                | ActiveOutcome::TaskFailed
+                | ActiveOutcome::TaskCancelled
+                | ActiveOutcome::Suspended => {}
+            }
+            let Some(index) = self.next_task() else {
+                if self.has_pending_tasks() {
+                    return Err(self.error(
+                        "CHC309",
+                        "async deadlock: no runnable tasks",
+                        "حالة توقف تام في المهام غير المتزامنة",
+                    ));
+                }
+                return Err(self.error("CHC302", "no active task", "لا توجد مهمة نشطة"));
+            };
+            if let Some(ActiveOutcome::Error(error)) = self.resume_task(index)? {
+                return Err(error);
+            }
+        }
+    }
+
+    /// Calls a top-level function by name after the program has run.
+    ///
+    /// The web host uses this to dispatch DOM events; the global state and the
+    /// heap are preserved between calls.
+    pub fn call_named(&mut self, name: &str, args: &[Value]) -> Result<Value, RuntimeError> {
+        let index = self
+            .module
+            .functions
+            .iter()
+            .position(|function| function.name == name)
+            .ok_or_else(|| {
+                self.error(
+                    "CHC003",
+                    format!("unknown function `{name}`"),
+                    "دالة غير معروفة",
+                )
+            })?;
+        if !self.frames.is_empty() {
+            return Err(self.error(
+                "CHC302",
+                "cannot dispatch an event while running",
+                "لا يمكن إرسال حدث أثناء التنفيذ",
+            ));
+        }
+        self.call_proto(index as u32, None, args.to_vec(), false, Vec::new())?;
+        self.active_future = None;
+        self.active_task = None;
+        self.active_cancelled = false;
         loop {
             match self.run_active() {
                 ActiveOutcome::MainDone(value) => {

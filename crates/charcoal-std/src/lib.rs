@@ -9,6 +9,7 @@ mod io;
 mod math;
 mod text;
 mod time;
+mod web;
 
 pub struct Stdlib;
 
@@ -33,6 +34,13 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("env", 1, io::env),
     ("args", 0, io::args),
     ("sleep", 1, io::sleep),
+    ("web_render", 1, web::render),
+    ("web_title", 1, web::title),
+    ("web_css", 1, web::css),
+    ("web_route", 0, web::route),
+    ("web_storage_get", 1, web::storage_get),
+    ("web_storage_set", 2, web::storage_set),
+    ("web_fetch", 2, web::fetch),
     ("matches", 2, native_matches),
     ("find", 2, native_find),
     ("replace", 3, native_replace),

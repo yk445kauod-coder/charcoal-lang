@@ -53,14 +53,15 @@ pub fn frameworks() -> &'static [FrameworkTemplate] {
         FrameworkTemplate {
             name: "web",
             version: "0.1.0",
-            description_ar: "قالب للويب وHTTP",
-            description_en: "Web and HTTP helpers",
+            description_ar: "قالب لصفحات الويب (HTML/CSS)",
+            description_en: "Web pages (HTML/CSS/DOM)",
             dependencies: &["web_url"],
             files: &[
                 (
                     "framework.toml",
                     include_str!("../../../frameworks/web/framework.toml"),
                 ),
+                ("web.toml", include_str!("../../../frameworks/web/web.toml")),
                 (
                     "main.coal",
                     include_str!("../../../frameworks/web/main.coal"),
