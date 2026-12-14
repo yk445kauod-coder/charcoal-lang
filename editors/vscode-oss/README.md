@@ -57,3 +57,14 @@ as `CharCoal-linux-x64`.
   from the same emblem; replace them with platform-native art if needed.
 
 See `NOTICE.md` for trademark and licensing rules.
+
+## Verified build
+
+The kit was built end to end with Node 24.22.3 and pnpm 12.26.0:
+
+- `pnpm install` (~3 min), `pnpm gulp compile` (~1.3 min),
+  `pnpm gulp vscode-linux-x64-min` (~3.7 min).
+- Output: `VSCode-linux-x64/` (1.3 GB), binary `bin/charcoal-oss`, which
+  reports version 1.152.0.
+- The built-in `extensions/charcoal` uses the bundled `dist/extension.js`
+  (esbuild), because Code-OSS rejects built-ins with production dependencies.

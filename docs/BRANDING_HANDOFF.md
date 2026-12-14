@@ -41,12 +41,31 @@ Built with the local debug `charcoal` runtime:
 a6679b9390056b9c415c5fe24e561807a51098edfcf35ac34e3035fde131e016  ascii-logo-1.2.0-source.tar.gz
 ```
 
+## Real builds (verified)
+
+- **VSIX**: installed into a portable VS Code with
+  `code --install-extension charcoal-language-0.2.0.vsix`; it registers as
+  `charcoal-lang.charcoal-language@0.2.0`.
+- **Code-OSS**: `apply-branding.sh` + `pnpm install` (3m) + `pnpm gulp compile`
+  (1.3m) + `pnpm gulp vscode-linux-x64-min` (3.7m) produced a 1.3 GB
+  `VSCode-linux-x64`. The binary is `bin/charcoal-oss`; `--version` reports
+  `1.152.0`. `product.json` is branded (`CharCoal`, `charcoal-oss`,
+  `.charcoal-oss`, telemetry off), the Linux icon is in place, and
+  `extensions/charcoal/dist/extension.js` is bundled.
+- Code-OSS refuses built-in extensions with production dependencies, so the
+  extension is bundled with esbuild into `dist/extension.js` (no runtime
+  `node_modules`). `apply-branding.sh` rebuilds it if missing.
+- Toolchain used: Node 24.22.3 (matches Code-OSS `.nvmrc`), pnpm 12.26.0 (from
+  `packageManager`), and `build-essential libx11-dev libxkbfile-dev
+  libsecret-1-dev libkrb5-dev pkg-config`.
+
 ## What remains
 
-- A real Code-OSS build (`build.sh`) needs the Code-OSS toolchain and several
-  GB of dependencies; the kit and instructions are delivered, no binary is
-  fabricated.
-- The VSIX is committed for convenience; rebuild it with `npx @vscode/vsce
-  package` after changing the extension.
+- The Code-OSS output was built in `/workspace/build` and is not committed
+  (1.3 GB). Rebuild with `editors/vscode-oss/build.sh` or the commands above.
+- Platform-native icons (ICO/ICNS) are generated from the same emblem; replace
+  them with platform art if desired.
 - Braille rendering depends on the terminal font; the wordmark targets ~80
   columns and is hidden in narrow IDE windows.
+- A desktop screenshot of `charcoal-oss` needs a display server (Xvfb/Wayland);
+  the headless `--version`, `product.json` and icon checks are the evidence.
