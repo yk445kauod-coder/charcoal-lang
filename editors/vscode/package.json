@@ -1,8 +1,8 @@
 {
   "name": "charcoal-language",
   "displayName": "CharCoal",
-  "description": "Syntax highlighting for the CharCoal programming language",
-  "version": "0.1.0",
+  "description": "CharCoal language support: syntax, language server, debugger and brand.",
+  "version": "0.2.0",
   "publisher": "charcoal-lang",
   "license": "MIT OR Apache-2.0",
   "engines": {
@@ -14,7 +14,9 @@
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onDebugResolve:charcoal"
+    "onLanguage:charcoal",
+    "onDebugResolve:charcoal",
+    "onCommand:charcoal.showLogo"
   ],
   "contributes": {
     "languages": [
@@ -91,6 +93,50 @@
           }
         ]
       }
-    ]
+    ],
+    "commands": [
+      {
+        "command": "charcoal.showLogo",
+        "title": "CharCoal: Show Logo"
+      },
+      {
+        "command": "charcoal.runFile",
+        "title": "CharCoal: Run File"
+      },
+      {
+        "command": "charcoal.checkFile",
+        "title": "CharCoal: Check File"
+      },
+      {
+        "command": "charcoal.restartLanguageServer",
+        "title": "CharCoal: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "title": "CharCoal",
+      "properties": {
+        "charcoal.path": {
+          "type": "string",
+          "default": "charcoal",
+          "description": "Path to the charcoal executable."
+        },
+        "charcoal.lsp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start charcoal lsp for .charcoal files."
+        }
+      }
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yk445kauod-coder/charcoal-lang"
+  },
+  "icon": "./icon.png",
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "scripts": {
+    "package": "vsce package"
   }
 }
