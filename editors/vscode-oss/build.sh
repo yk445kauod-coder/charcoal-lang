@@ -13,11 +13,12 @@ fi
 bash "$here/apply-branding.sh" "$work/charcoal-ide"
 
 cd charcoal-ide
-if ! command -v yarn >/dev/null 2>&1; then
-  echo "yarn is required; run: corepack enable && corepack prepare yarn@1 --activate" >&2
+corepack enable >/dev/null 2>&1 || true
+if ! command -v pnpm >/dev/null 2>&1; then
+  echo "pnpm is required; run: corepack enable (the version comes from packageManager)" >&2
   exit 1
 fi
-yarn
-yarn gulp compile
-yarn gulp vscode-linux-x64-min
+pnpm install
+pnpm gulp compile
+pnpm gulp vscode-linux-x64-min
 echo "CharCoal OSS build written next to $work/charcoal-ide (VSCode-linux-x64)"

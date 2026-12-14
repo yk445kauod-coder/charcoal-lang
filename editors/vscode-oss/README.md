@@ -6,10 +6,10 @@ CharCoal extension as a built-in, and documents the build.
 
 ## Prerequisites
 
-- Node.js 20+ and yarn 1.x (`corepack enable && corepack prepare yarn@1 --activate`)
+- Node.js from `.nvmrc` and pnpm via `corepack enable` (the version is pinned by `packageManager`)
 - A Code-OSS checkout: `git clone --depth 1 https://github.com/microsoft/vscode.git`
-- Linux build dependencies for Code-OSS (gcc, g++, libx11-dev, libxkbfile-dev,
-  libsecret-1-dev, pkg-config, python3, make).
+- Linux build dependencies: `build-essential libx11-dev libxkbfile-dev
+  libsecret-1-dev libkrb5-dev pkg-config`.
 
 ## Quick start
 
@@ -25,9 +25,10 @@ Manual steps:
 git clone --depth 1 https://github.com/microsoft/vscode.git charcoal-ide
 cd charcoal-ide
 bash ../editors/vscode-oss/apply-branding.sh .
-yarn
-yarn gulp compile
-yarn gulp vscode-linux-x64-min
+corepack enable
+pnpm install
+pnpm gulp compile
+pnpm gulp vscode-linux-x64-min
 ```
 
 The output is `VSCode-linux-x64/` next to the checkout. Rename or repackage it
