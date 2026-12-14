@@ -30,8 +30,8 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 - CI is green again: the standalone `fuzz` workspace no longer pins stale
   `2.0.0` crate versions, fuzz smoke runs under the nightly toolchain that
-  `cargo-fuzz` requires, and the Windows sandbox-escape test builds a
-  platform-safe path.
+  `cargo-fuzz` requires, the Windows sandbox-escape test builds a platform-safe
+  path, and the macOS leg uses the Intel image to avoid the arm64 runner queue.
 - Parser: a stray `}` inside an indented `match` arm could stall error
   recovery and exhaust memory (found by fuzz smoke); the match arm loops now
   guarantee forward progress.
