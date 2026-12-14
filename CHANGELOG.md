@@ -6,6 +6,23 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 ## [Unreleased]
 
+## [3.2.2] - 2026-12-14
+
+### Fixed
+
+- `charcoal run --sandbox` now exists (previously only `CHARCOAL_SANDBOX_ROOT`
+  worked); `--sandbox-root DIR` selects an explicit root. The default root is
+  the project directory.
+- The IDE `/api/token` endpoint validates the `Host` header and rejects
+  `Sec-Fetch-Site: cross-site`, closing token theft through DNS rebinding.
+- Every IDE `/api/*` route, including `/api/run`, rejects requests whose
+  `Origin` is neither same-origin nor listed in `CHARCOAL_IDE_ORIGINS`, even
+  when the request carries a valid token.
+- The IDE timeout diagnostic now reports `انتهت مهلة التشغيل بعد 10 ثوانٍ`
+  instead of the package-loading message.
+- The release workflow warns when `CHARCOAL_SIGNING_KEY` is absent instead of
+  silently skipping signing.
+
 ## [3.2.1] - 2026-12-14
 
 ### Security

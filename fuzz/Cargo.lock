@@ -103,7 +103,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "charcoal-bytecode"
-version = "3.2.1"
+version = "3.2.2"
 dependencies = [
  "blake3",
  "charcoal-syntax",
@@ -121,7 +121,7 @@ dependencies = [
 
 [[package]]
 name = "charcoal-graphics"
-version = "3.2.1"
+version = "3.2.2"
 dependencies = [
  "cosmic-text",
  "image",
@@ -130,14 +130,14 @@ dependencies = [
 
 [[package]]
 name = "charcoal-syntax"
-version = "3.2.1"
+version = "3.2.2"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "charcoal-vm"
-version = "3.2.1"
+version = "3.2.2"
 dependencies = [
  "charcoal-bytecode",
  "charcoal-graphics",
