@@ -33,6 +33,11 @@ Object.assign(product, {
   reportIssueUrl: "https://github.com/yk445kauod-coder/charcoal-lang/issues",
   enableTelemetry: false,
 });
+if (Array.isArray(product.builtInExtensions)) {
+  product.builtInExtensions = product.builtInExtensions.filter(
+    (entry) => !/copilot/i.test(entry.name || ""),
+  );
+}
 fs.writeFileSync(file, JSON.stringify(product, null, "\t") + "\n");
 NODE
 
@@ -42,6 +47,10 @@ cp "$here/branding/charcoal.ico" "$target/resources/win32/code.ico"
 if [ -f "$here/branding/charcoal.icns" ]; then
   cp "$here/branding/charcoal.icns" "$target/resources/darwin/code.icns"
 fi
+
+# Drop Microsoft service extensions (Copilot) so the product ships without
+# Microsoft sign-in or marketplace surfaces.
+rm -rf "$target/extensions/copilot" "$target/extensions/copilot-chat"
 
 ext="$target/extensions/charcoal"
 rm -rf "$ext"
