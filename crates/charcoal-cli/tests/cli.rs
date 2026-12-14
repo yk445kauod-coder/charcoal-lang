@@ -175,9 +175,12 @@ fn sandbox_blocks_reads_outside_the_project_root() {
     let outside = tempfile::tempdir().unwrap();
     let secret = outside.path().join("secret.txt");
     std::fs::write(&secret, "top secret").unwrap();
+    // Forward slashes keep the literal valid on Windows, where backslashes
+    // would be consumed as escape sequences by the CharCoal lexer.
+    let secret_path = secret.display().to_string().replace('\\', "/");
     std::fs::write(
         dir.path().join("main.coal"),
-        format!("show read_file(\"{}\")\n", secret.display()),
+        format!("show read_file(\"{secret_path}\")\n"),
     )
     .unwrap();
     let mut cmd = Command::cargo_bin("charcoal").unwrap();

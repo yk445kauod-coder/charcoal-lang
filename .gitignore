@@ -3,6 +3,7 @@
 .superpowers/
 
 /fuzz/target
+/fuzz/corpus
 
 __pycache__/
 *.pyc

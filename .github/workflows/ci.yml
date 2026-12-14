@@ -44,12 +44,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   fuzz-smoke:
     runs-on: ubuntu-latest
+    env:
+      # rust-toolchain.toml pins stable; override so cargo-fuzz's -Z flags work.
+      RUSTUP_TOOLCHAIN: nightly
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
       - run: cargo install cargo-fuzz --locked
-      - run: cargo fuzz run parser -- -max_total_time=60
-      - run: cargo fuzz run vm -- -max_total_time=60
+      - run: cargo +nightly fuzz run parser -- -max_total_time=60
+      - run: cargo +nightly fuzz run vm -- -max_total_time=60
   sbom:
     runs-on: ubuntu-latest
     steps:
