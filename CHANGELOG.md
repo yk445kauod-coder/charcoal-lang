@@ -6,6 +6,8 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-14
+
 ### Security
 
 - `charcoal new` rejects absolute paths and `..` traversal outside the target
@@ -23,6 +25,13 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 - `SECURITY.md` with the threat model and reporting process.
 - CI: secret scan (gitleaks), fuzz smoke (parser, VM) and SBOM jobs.
+
+### Fixed
+
+- CI is green again: the standalone `fuzz` workspace no longer pins stale
+  `2.0.0` crate versions, fuzz smoke runs under the nightly toolchain that
+  `cargo-fuzz` requires, and the Windows sandbox-escape test builds a
+  platform-safe path.
 
 
 ## [3.2.0] - 2026-12-14
