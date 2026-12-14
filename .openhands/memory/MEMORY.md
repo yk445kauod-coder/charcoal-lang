@@ -451,3 +451,19 @@
   same name exists; reads see the global. Don't test mutation via functions.
 - IDE tests need `ide/dist`: `npm --prefix ide ci && npm --prefix ide run build`.
 - `charcoal-vm` now dev-depends on charcoal-runtime/charcoal-std (test cycle OK).
+
+## Branding + ASCII + editors (PR #1, 2026-12-14)
+- `feature/charcoal-branding` is cut from `main` (v3.1.0), not `v3.0.1`, and is
+  PR #1. Braille wordmark: `crates/charcoal-cli/assets/charcoal-logo.txt`
+  (6x71 `CHARCOAL`); copies in `ide/src/assets/`, `editors/vscode/`,
+  `editors/vscode-oss/branding/`.
+- TUI: large header at >=90x32 (capped at 40%), `:logo`, `:header`/F4; plain
+  REPL banner. IDE: `.welcome-ascii` (LTR, `<pre>`, hidden <760px), AboutModal,
+  `الشعار` button. TestBackend snapshots via ignored `write_preview_snapshots`.
+- `examples/ascii_logo` is CharCoal-only (ASCII/blocks/Braille, PNG+JPG);
+  `scripts/package-ascii-logo.sh` makes deterministic archives + SHA-256.
+  `exit(code)` is a native sentinel that `try/catch` cannot catch; bundles
+  forward `args()`.
+- VS Code: `vscode-languageclient` stdio + Show Logo webview, `.vsix` committed;
+  `editors/vscode-oss/apply-branding.sh` is idempotent. Gates: 326 tests,
+  fmt/clippy clean, `node --check` + `vsce package` OK.
