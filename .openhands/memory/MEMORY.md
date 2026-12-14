@@ -205,6 +205,12 @@
   `CARGO_TARGET_DIR=/tmp/charcoal-target` (overlay has 40G+). `ld` dies with
   `Bus error (signal 7)` when the volume is full.
 
+## 3.0.2 portability (2026-12-14)
+- Linux release binaries are built on `ubuntu-22.04` (glibc 2.35). Building on
+  `ubuntu-latest` produced binaries requiring GLIBC 2.43, which fail on
+  Debian 13 (glibc 2.41) and older. Always verify a released tarball runs
+  (`./bin/charcoal --version`) before calling it done.
+
 ## DAP / LSP (2026-12-12)
 - `charcoal dap`: conditional breakpoints, hit conditions, logpoints, `setVariable`,
   `evaluate` (globals/`local_N`/literals/operators), real `stepIn`/`stepOut`, and
