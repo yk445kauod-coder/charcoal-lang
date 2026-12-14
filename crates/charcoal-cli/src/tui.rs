@@ -30,6 +30,9 @@ const BORDER: Color = Color::Rgb(72, 58, 48);
 const EMBER: Color = Color::Rgb(251, 146, 60);
 const TEXT: Color = Color::Rgb(231, 229, 228);
 const MUTED: Color = Color::Rgb(168, 162, 158);
+
+const LOGO: &str = include_str!("../assets/charcoal-logo.txt");
+const COMPACT_HEADER_HEIGHT: u16 = 4;
 const GREEN: Color = Color::Rgb(134, 239, 172);
 const CYAN: Color = Color::Rgb(103, 232, 249);
 const RED: Color = Color::Rgb(252, 165, 165);
@@ -179,6 +182,7 @@ struct App {
     project: ProjectInfo,
     status: String,
     help: bool,
+    header_large: bool,
     quit: bool,
     tab: Tab,
     package_filter: String,
@@ -202,6 +206,7 @@ impl App {
             project,
             status: "ready".into(),
             help: false,
+            header_large: true,
             quit: false,
             tab: Tab::Repl,
             package_filter: String::new(),
@@ -318,6 +323,21 @@ impl App {
                 self.scroll = 0;
                 self.status = "cleared".into();
             }
+            "logo" => {
+                for line in logo_lines() {
+                    self.push_info(line.to_string());
+                }
+                self.push_info(format!("CharCoal {}", env!("CARGO_PKG_VERSION")));
+                self.status = "logo".into();
+            }
+            "header" => {
+                self.header_large = !self.header_large;
+                self.status = if self.header_large {
+                    "header: large".into()
+                } else {
+                    "header: compact".into()
+                };
+            }
             "quit" | "q" | "exit" => {
                 self.status = "bye".into();
                 self.quit = true;
@@ -357,7 +377,7 @@ impl App {
             other => {
                 self.push(OutputKind::Error, format!("unknown command :{other}"));
                 self.push_info(
-                    "commands: :help :clear :project :packages :frameworks :plugins :load <file> :quit",
+                    "commands: :help :clear :logo :header :project :packages :frameworks :plugins :load <file> :quit",
                 );
                 self.status = "error".into();
             }
@@ -521,6 +541,10 @@ impl App {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         if key.code == KeyCode::F(1) {
             self.help = !self.help;
+            return true;
+        }
+        if key.code == KeyCode::F(4) {
+            self.header_large = !self.header_large;
             return true;
         }
         if self.help {
@@ -761,15 +785,17 @@ impl App {
 fn ui(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     frame.render_widget(Block::default().style(Style::default().bg(BG)), area);
+    let header = header_height(area.width, area.height, app.header_large);
+    let large_header = header > COMPACT_HEADER_HEIGHT;
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(4),
+            Constraint::Length(header),
             Constraint::Min(0),
             Constraint::Length(1),
         ])
         .split(area);
-    render_header(frame, chunks[0], app);
+    render_header(frame, chunks[0], app, large_header);
     match app.tab {
         Tab::Repl => {
             let body = Layout::default()
@@ -795,18 +821,55 @@ fn ui(frame: &mut Frame, app: &mut App) {
     }
 }
 
-fn render_header(frame: &mut Frame, area: Rect, app: &App) {
+fn render_header(frame: &mut Frame, area: Rect, app: &App, large: bool) {
     let block = Block::default()
         .borders(Borders::BOTTOM)
         .border_style(Style::default().fg(BORDER))
         .style(Style::default().bg(PANEL));
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let project = if app.project.found {
+    frame.render_widget(
+        Paragraph::new(Text::from(header_lines(app, large, inner.width))),
+        inner,
+    );
+}
+
+fn logo_lines() -> Vec<&'static str> {
+    LOGO.lines()
+        .map(str::trim_end)
+        .filter(|line| !line.trim().is_empty())
+        .collect()
+}
+
+/// Height of the header in rows. Large only when the terminal is wide/tall
+/// enough and the logo never takes more than ~40% of the screen.
+fn header_height(width: u16, height: u16, prefer_large: bool) -> u16 {
+    if !prefer_large || width < 90 || height < 32 {
+        return COMPACT_HEADER_HEIGHT;
+    }
+    let wanted = logo_lines().len() as u16 + 4;
+    let cap = (height * 40 / 100).max(COMPACT_HEADER_HEIGHT);
+    if wanted <= cap {
+        wanted
+    } else {
+        COMPACT_HEADER_HEIGHT
+    }
+}
+
+fn centered(text: &str, width: u16) -> String {
+    let pad = (width as usize).saturating_sub(text.chars().count()) / 2;
+    format!("{}{text}", " ".repeat(pad))
+}
+
+fn project_label(app: &App) -> String {
+    if app.project.found {
         format!("{} · v{}", app.project.name, app.project.version)
     } else {
         "scratch session".into()
-    };
+    }
+}
+
+fn tab_spans(app: &App) -> Vec<Span<'static>> {
     let mut tabs = vec![Span::raw("  ")];
     for (index, tab) in Tab::ALL.iter().enumerate() {
         let active = *tab == app.tab;
@@ -823,31 +886,66 @@ fn render_header(frame: &mut Frame, area: Rect, app: &App) {
         ));
         tabs.push(Span::raw(" "));
     }
-    let lines = Text::from(vec![
-        Line::from(vec![
-            Span::styled(
-                "  CharCoal",
-                Style::default().fg(EMBER).add_modifier(Modifier::BOLD),
+    tabs
+}
+
+fn header_lines(app: &App, large: bool, width: u16) -> Vec<Line<'static>> {
+    let project = project_label(app);
+    let tabs = tab_spans(app);
+    let project_line = Line::from(vec![
+        Span::styled("  ", Style::default()),
+        Span::styled("◇", Style::default().fg(EMBER)),
+        Span::styled(
+            format!(
+                "  {}  ·  entry {}",
+                ellipsize(&app.project.root, 46),
+                app.project.entry
             ),
-            Span::styled("  native tools", Style::default().fg(MUTED)),
-            Span::raw("    "),
-            Span::styled(project, Style::default().fg(TEXT)),
-        ]),
-        Line::from(tabs),
-        Line::from(vec![
-            Span::styled("  ", Style::default()),
-            Span::styled("◇", Style::default().fg(EMBER)),
-            Span::styled(
-                format!(
-                    "  {}  ·  entry {}",
-                    ellipsize(&app.project.root, 46),
-                    app.project.entry
-                ),
-                Style::default().fg(MUTED),
-            ),
-        ]),
+            Style::default().fg(MUTED),
+        ),
     ]);
-    frame.render_widget(Paragraph::new(lines), inner);
+    if large {
+        let logo = logo_lines();
+        let logo_width = logo
+            .iter()
+            .map(|line| line.chars().count())
+            .max()
+            .unwrap_or(0);
+        let pad = (width as usize).saturating_sub(logo_width) / 2;
+        let mut lines: Vec<Line<'static>> = logo
+            .iter()
+            .map(|line| {
+                Line::from(Span::styled(
+                    format!("{}{}", " ".repeat(pad), line),
+                    Style::default().fg(EMBER).add_modifier(Modifier::BOLD),
+                ))
+            })
+            .collect();
+        lines.push(Line::from(Span::styled(
+            centered(
+                &format!("CharCoal {} · {}", env!("CARGO_PKG_VERSION"), project),
+                width,
+            ),
+            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+        )));
+        lines.push(Line::from(tabs));
+        lines.push(project_line);
+        lines
+    } else {
+        vec![
+            Line::from(vec![
+                Span::styled(
+                    "  CharCoal",
+                    Style::default().fg(EMBER).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled("  native tools", Style::default().fg(MUTED)),
+                Span::raw("    "),
+                Span::styled(project, Style::default().fg(TEXT)),
+            ]),
+            Line::from(tabs),
+            project_line,
+        ]
+    }
 }
 
 fn render_output(frame: &mut Frame, area: Rect, app: &mut App) {
@@ -1304,6 +1402,8 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled("help  ", Style::default().fg(MUTED)),
         Span::styled(" F2/F3 ", key_style()),
         Span::styled("tabs  ", Style::default().fg(MUTED)),
+        Span::styled(" F4 ", key_style()),
+        Span::styled("header  ", Style::default().fg(MUTED)),
         Span::styled(format!(" {hint} "), Style::default().fg(CYAN)),
         Span::styled("  status: ", Style::default().fg(MUTED)),
         Span::styled(
@@ -1339,6 +1439,7 @@ fn render_help(frame: &mut Frame, area: Rect) {
         Line::from(""),
         section("TABS"),
         command_line("F2 / F3", "next / previous tab"),
+        command_line("F4", "toggle large / compact header"),
         command_line("Ctrl+1..4", "jump to a tab"),
         command_line("Ctrl+R/P/F/G", "REPL / packages / frameworks / plugins"),
         command_line("Tab / Shift+Tab", "cycle tabs outside the REPL"),
@@ -1347,6 +1448,8 @@ fn render_help(frame: &mut Frame, area: Rect) {
         section("COMMANDS"),
         command_line(":help", "show this panel"),
         command_line(":clear", "clear the output pane"),
+        command_line(":logo", "reprint the wordmark"),
+        command_line(":header", "toggle large / compact header"),
         command_line(":project", "show project metadata"),
         command_line(":packages", "open the package catalog"),
         command_line(":frameworks", "open the framework catalog"),
@@ -1682,6 +1785,69 @@ mod tests {
         assert_eq!(app.tab, Tab::Plugins);
         app.handle_key(KeyEvent::new(KeyCode::F(3), KeyModifiers::NONE));
         assert_eq!(app.tab, Tab::Frameworks);
+    }
+
+    fn buffer_text(terminal: &Terminal<TestBackend>) -> String {
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect()
+    }
+
+    fn has_braille(text: &str) -> bool {
+        text.chars().any(|c| ('\u{2800}'..='\u{28ff}').contains(&c))
+    }
+
+    #[test]
+    fn header_is_large_only_when_it_fits() {
+        assert_eq!(super::header_height(120, 40, true), 10);
+        assert_eq!(super::header_height(80, 24, true), 4);
+        assert_eq!(super::header_height(120, 40, false), 4);
+        assert_eq!(super::header_height(120, 20, true), 4);
+    }
+
+    #[test]
+    fn renders_large_logo_at_120x40() {
+        let backend = TestBackend::new(120, 40);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new();
+        terminal.draw(|frame| ui(frame, &mut app)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(
+            has_braille(&text),
+            "large header shows the Braille wordmark"
+        );
+        assert!(text.contains("CharCoal"));
+        assert!(text.contains("Packages"));
+        app.handle_key(KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE));
+        assert_eq!(app.tab, Tab::Packages);
+    }
+
+    #[test]
+    fn falls_back_to_compact_header_at_80x24() {
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new();
+        terminal.draw(|frame| ui(frame, &mut app)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(!has_braille(&text), "compact header hides the wordmark");
+        assert!(text.contains("native tools"));
+        assert!(text.contains("Packages"));
+    }
+
+    #[test]
+    fn logo_and_header_commands_and_f4() {
+        let mut app = App::new();
+        app.command("logo");
+        assert!(app.output.iter().any(|line| has_braille(&line.text)));
+        let before = app.header_large;
+        app.command("header");
+        assert_eq!(app.header_large, !before);
+        app.handle_key(KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE));
+        assert_eq!(app.header_large, before);
     }
 
     #[test]

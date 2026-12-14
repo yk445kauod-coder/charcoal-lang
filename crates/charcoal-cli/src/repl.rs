@@ -12,7 +12,18 @@ pub fn start(plain: bool) {
     start_plain();
 }
 
+fn print_banner() {
+    println!(
+        "  \u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}  CharCoal {} · native REPL",
+        env!("CARGO_PKG_VERSION")
+    );
+    println!("  \u{2588}\u{2588}      type :help for commands");
+    println!("  \u{2588}\u{2588}      exit to quit");
+    println!("  \u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}");
+}
+
 fn start_plain() {
+    print_banner();
     let stdin = io::stdin();
     let mut buffer = String::new();
     let mut collecting = false;
