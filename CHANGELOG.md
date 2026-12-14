@@ -32,6 +32,9 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   `2.0.0` crate versions, fuzz smoke runs under the nightly toolchain that
   `cargo-fuzz` requires, and the Windows sandbox-escape test builds a
   platform-safe path.
+- Parser: a stray `}` inside an indented `match` arm could stall error
+  recovery and exhaust memory (found by fuzz smoke); the match arm loops now
+  guarantee forward progress.
 
 
 ## [3.2.0] - 2026-12-14

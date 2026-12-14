@@ -302,19 +302,22 @@ impl Parser {
         if self.eat_op(Op::LBrace) {
             self.skip_layout();
             while !matches!(self.peek().kind, TokenKind::Op(Op::RBrace) | TokenKind::Eof) {
+                let before = self.pos;
                 if self.eat_kw(Keyword::Else) || self.eat_ident_named("_") {
                     else_body = Some(self.parse_block());
                     self.skip_layout();
                     break;
                 }
-                let Some(pattern) = self.parse_match_pattern() else {
+                if let Some(pattern) = self.parse_match_pattern() {
+                    self.expect_op(Op::Colon, "expected ':' after match pattern");
+                    arms.push((pattern, self.parse_block()));
+                } else {
                     self.synchronize();
-                    self.skip_layout();
-                    continue;
-                };
-                self.expect_op(Op::Colon, "expected ':' after match pattern");
-                arms.push((pattern, self.parse_block()));
+                }
                 self.skip_layout();
+                if self.pos == before {
+                    self.advance();
+                }
             }
             if !self.eat_op(Op::RBrace) {
                 let span = self.peek().span;
@@ -337,9 +340,16 @@ impl Parser {
                         span,
                     ));
                 }
-                while !matches!(self.peek().kind, TokenKind::Dedent | TokenKind::Eof) {
+                while !matches!(
+                    self.peek().kind,
+                    TokenKind::Dedent | TokenKind::Op(Op::RBrace) | TokenKind::Eof
+                ) {
+                    let before = self.pos;
                     self.skip_newlines();
-                    if matches!(self.peek().kind, TokenKind::Dedent | TokenKind::Eof) {
+                    if matches!(
+                        self.peek().kind,
+                        TokenKind::Dedent | TokenKind::Op(Op::RBrace) | TokenKind::Eof
+                    ) {
                         break;
                     }
                     if self.eat_kw(Keyword::Else) || self.eat_ident_named("_") {
@@ -347,12 +357,15 @@ impl Parser {
                         self.skip_newlines();
                         break;
                     }
-                    let Some(pattern) = self.parse_match_pattern() else {
+                    if let Some(pattern) = self.parse_match_pattern() {
+                        self.expect_op(Op::Colon, "expected ':' after match pattern");
+                        arms.push((pattern, self.parse_block()));
+                    } else {
                         self.synchronize();
-                        continue;
-                    };
-                    self.expect_op(Op::Colon, "expected ':' after match pattern");
-                    arms.push((pattern, self.parse_block()));
+                    }
+                    if self.pos == before {
+                        self.advance();
+                    }
                 }
                 self.eat_kind(TokenKind::Dedent);
             } else {

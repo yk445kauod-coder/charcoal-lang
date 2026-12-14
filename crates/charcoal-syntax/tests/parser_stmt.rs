@@ -202,3 +202,12 @@ fn parses_negative_and_literal_match_patterns() {
     };
     assert_eq!(arms.len(), 4);
 }
+
+#[test]
+fn stray_brace_in_match_arm_does_not_loop() {
+    // Fuzzer regression: `synchronize()` stalls on `}` inside an indented
+    // match arm, which used to spin forever and exhaust memory.
+    let src = "\u{1}/\n\nmatch\n\n\n\n\n\n\n//\n////}";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(!out.diagnostics.is_empty());
+}
