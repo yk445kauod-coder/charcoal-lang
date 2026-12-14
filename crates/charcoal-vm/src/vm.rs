@@ -14,6 +14,34 @@ use crate::value::{
 pub trait Host {
     fn write(&mut self, text: &str);
     fn read_line(&mut self, prompt: &str) -> Option<String>;
+
+    fn read_file(&mut self, path: &str) -> Result<String, String> {
+        std::fs::read_to_string(path).map_err(|error| error.to_string())
+    }
+
+    fn write_file(&mut self, path: &str, contents: &str) -> Result<(), String> {
+        std::fs::write(path, contents).map_err(|error| error.to_string())
+    }
+
+    fn file_exists(&self, path: &str) -> bool {
+        std::path::Path::new(path).is_file()
+    }
+
+    fn env(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+
+    fn args(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sleep_ms(&mut self, ms: u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn sleep_ms(&mut self, _ms: u64) {}
 }
 
 pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;
@@ -297,6 +325,10 @@ impl Vm {
                 )
             })
             .collect()
+    }
+
+    pub fn host(&mut self) -> &mut dyn Host {
+        self.host.as_mut()
     }
 
     pub fn read_line(&mut self, prompt: &str) -> Option<String> {

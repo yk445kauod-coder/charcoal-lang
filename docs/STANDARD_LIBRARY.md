@@ -140,6 +140,19 @@ and `input` consume them in order.
 
 See [Canvas and graphics](CANVAS.md).
 
+## Host I/O
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `read_file(path)` | string | UTF-8 contents; `CHC311` on failure |
+| `write_file(path, text)` | null | Creates or overwrites; `CHC311` |
+| `file_exists(path)` | bool | Existing file |
+| `env(name)` | string or null | Environment variable |
+| `args()` | list | Program arguments after the source file |
+| `sleep(seconds)` | null | Blocks natively; no-op in the browser |
+
+See [Host I/O](HOST_IO.md).
+
 ## Packages
 
 The catalog contains 36 packages. Inspect them with:

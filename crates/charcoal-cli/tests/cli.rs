@@ -1730,6 +1730,72 @@ show "text ok"
 }
 
 #[test]
+fn host_io_roundtrip() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("io.coal"),
+        r#"write_file("out.txt", "hello")
+assert_eq(read_file("out.txt"), "hello")
+assert_eq(file_exists("out.txt"), true)
+assert_eq(file_exists("missing.txt"), false)
+assert_eq(env("CHARCOAL_TEST_ENV"), "value")
+assert_eq(args(), ["a", "b"])
+sleep(0.01)
+show "io ok"
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .env("CHARCOAL_TEST_ENV", "value")
+        .args(["run", "io.coal", "a", "b"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("io ok"));
+}
+
+#[test]
+fn catalog_packages_have_behavior_cases() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cases = std::fs::read_to_string(root.join("packages/behavior.tsv")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    for line in cases.lines().skip(1) {
+        let mut parts = line.splitn(3, '\t');
+        let (Some(package), Some(expression), Some(expected)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .current_dir(&project)
+            .args(["pkg", "install", package])
+            .assert()
+            .success();
+        std::fs::write(
+            project.join("main.coal"),
+            format!("use {package}\nshow {expression}\n"),
+        )
+        .unwrap();
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .current_dir(&project)
+            .args(["run", "main.coal"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(expected));
+    }
+}
+
+#[test]
 fn ml_examples_run() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     for example in ["ml_linear.coal", "ml_knn.coal", "gui_mandelbrot.coal"] {

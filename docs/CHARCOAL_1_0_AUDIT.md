@@ -7,7 +7,7 @@
 > chained comparisons, async `await` validation, integer `repeat` counts and GC
 > cycle stress tests. See `CHANGELOG.md` and `docs/CHARCOAL_1_0_ROADMAP.md`.
 
-> **Status update (2026-12-13, 2.0.0):** async is now a cooperative scheduler
+> **Status update (2026-12-13, 2.1.0):** async is now a cooperative scheduler
 > with suspend/resume, `pending()`/`cancel()`, rejection and deadlock
 > diagnostics; the VM enforces a 64 MiB heap cap with byte accounting and
 > charges native work to fuel; registry indexes and packages can be verified
@@ -87,7 +87,7 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 | Classes / inheritance | VERIFIED | `me`, `init`, single inheritance, method override; conformance cases pass. |
 | Async/await | PARTIAL | `async func` and `await` work. Futures are eager: the body runs at call time and `await` unwraps one level. No scheduler, rejection state, or async validation. |
 | Exceptions | VERIFIED | `try`/`catch`/`throw`, nested handlers, return/break/continue through `try`; conformance covers these. Fuel exhaustion is not catchable. |
-| Standard library | PARTIAL | 143 native registrations plus 36 package modules / 353 functions. Not every function has a documented contract or edge-case test. Mixed-type `sort` is now rejected. |
+| Standard library | PARTIAL | 149 native registrations plus 36 package modules / 353 functions. Not every function has a documented contract or edge-case test. Mixed-type `sort` is now rejected. |
 | Modules | PARTIAL | `use` is a project-loader textual expansion (`charcoal-engine`), not an AST/module system. Depth 16, duplicate imports skipped, caller line numbers preserved. |
 | Package manager | PARTIAL | 36 packages install, manifest/lockfile written, BLAKE3 checksum. A checksum is integrity-against-accident, not authenticity; no registry, signatures, or conflict solver. |
 | CLI | VERIFIED | `new`, `run`, `check`, `build`, `test`, `repl`, `pkg` (including `verify`), `framework`, `plugin`, `ide`; exit codes 0/1/2; acceptance script passes. |

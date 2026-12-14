@@ -208,5 +208,5 @@ and package browser. `--no-open` is useful on a remote machine.
 - [CLI_REFERENCE.md](CLI_REFERENCE.md) — every command and option.
 - [LANGUAGE_SPECIFICATION.md](LANGUAGE_SPECIFICATION.md) — grammar and semantics.
 - [MODULES_AND_PACKAGES.md](MODULES_AND_PACKAGES.md) — imports, packages,
-  plugins and frameworks.
+  plugins and templates.
 - [CHARCOAL_1_0_ROADMAP.md](CHARCOAL_1_0_ROADMAP.md) — current release work.

@@ -13,7 +13,7 @@
 - User errors exit with `1`. A missing launcher or another tool failure exits
   with `2`.
 
-## `charcoal run [FILE] [--json]`
+## `charcoal run [FILE] [--json] [--fuel N] [--heap BYTES] [ARGS...]`
 
 Runs a `.coal` source file or a compiled `.coalc` module.
 
@@ -21,12 +21,16 @@ Runs a `.coal` source file or a compiled `.coalc` module.
 - A standalone `.coal` file runs without a project.
 - A directory uses its manifest entry.
 - `--json` prints diagnostics as JSON.
+- `--fuel N` sets the VM instruction budget (default 100000000).
+- `--heap BYTES` sets the heap limit (default 67108864).
+- Arguments after the file are exposed to the program as `args()`.
 
 ```bash
 charcoal run
 charcoal run main.coal
 charcoal run my-project
 charcoal run build/app.coalc
+charcoal run app.coal alpha beta
 ```
 
 ## `charcoal check [FILE] [--json]`
@@ -153,7 +157,7 @@ charcoal version --json
 {"name":"charcoal","version":"1.0.0","bytecode_format":1}
 ```
 
-## `charcoal new NAME [--framework NAME]`
+## `charcoal new NAME [--framework NAME] [--template NAME]`
 
 Creates a project directory containing `charcoal.toml`, `main.coal` and, for
 non-blank frameworks, package dependencies and starter code. The directory
@@ -283,13 +287,15 @@ charcoal plugin run on_build
 
 ## `charcoal framework <command>`
 
-Inspects the built-in application frameworks. `list` prints all frameworks;
-`info NAME` prints its dependencies and starter files. Scaffolding happens
-through `charcoal new --framework`.
+Inspects the built-in application templates (also available as
+`charcoal template`). `list` prints all templates; `info NAME` prints its
+dependencies and starter files. Scaffolding happens through
+`charcoal new --template` (or the `--framework` alias).
 
 ```bash
 charcoal framework list
 charcoal framework info web
+charcoal new my-app --template web
 ```
 
 ## Environment

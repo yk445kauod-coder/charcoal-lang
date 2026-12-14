@@ -4,6 +4,20 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## 2.1.0 - 2026-12-13
+
+### Added
+
+- Host I/O natives: `read_file`, `write_file`, `file_exists`, `env`, `args`,
+  `sleep`. `Host` gains default implementations (filesystem, environment,
+  arguments, thread sleep); the WASM host reports file I/O as unavailable and
+  returns null/empty. `CHC311` reports host I/O failures.
+- `charcoal run <file> <args...>` forwards program arguments to `args()`.
+- `packages/behavior.tsv` plus a test that runs one behavior case for every
+  catalog package.
+- Templates: `charcoal framework` gains a `template` alias, `new --template`,
+  and the descriptions call them templates.
+
 ## 2.0.0 - 2026-12-13
 
 ### Breaking

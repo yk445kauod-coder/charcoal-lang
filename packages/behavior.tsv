@@ -1,0 +1,37 @@
+package	expression	expected
+ai_knn	ai_knn_euclidean([0, 0], [3, 4])	5
+ai_linear	ai_linear_mean([1, 2, 3])	2
+ai_metrics	ai_metrics_accuracy([1, 0, 1], [1, 0, 0])	0.66
+ai_nlp	ai_nlp_tokenize("a b c")	[a, b, c]
+ai_vector	ai_vector_dot([1, 2], [3, 4])	11
+algo_search	algo_search_linear_search([1, 2, 3], 2)	1
+crypto_caesar	crypto_caesar_caesar("abc", 1)	bcd
+data_list	data_list_head([1, 2, 3])	1
+encoding_hex	encoding_hex_hex_encode("A")	41
+finance_basic	finance_basic_percent_of(200, 10)	20
+game_grid	game_grid_manhattan([0, 0], [1, 1])	2
+geometry_plane	geometry_plane_area_rect(2, 3)	6
+io_text	io_text_words("a b")	[a, b]
+json	json_string("a\"b")	a\"b
+list_basic	list_basic_sort([3, 1, 2])	[1, 2, 3]
+math_basic	math_basic_abs(-3)	3
+mathx	sum([1, 2, 3])	6
+matrix_basic	matrix_basic_identity(2)	1
+matrix_stats	matrix_stats_sum([[1, 2], [3, 4]])	10
+matrix_transform	matrix_transform_rotation(0)	1
+probability_basic	probability_basic_combinations(5, 2)	10
+probability_dist	probability_dist_combinations(5, 2)	10
+probability_odds	probability_odds_from_odds(1)	0.5
+probability_sampling	len(probability_sampling_sample([1, 2, 3], 2))	2
+robot_kinematics	robot_kinematics_wheel_turns(6.283185307179586, 1)	1
+robotics	wheel_turns(6.283185307179586, 1)	1
+stats_basic	stats_basic_mean([1, 2, 3])	2
+stats_correlation	stats_correlation_covariance([1, 2], [1, 2])	0.25
+stats_moving	stats_moving_mean([1, 2, 3])	2
+stats_outlier	stats_outlier_mean([1, 2, 3])	2
+system_path	system_path_basename("a/b.txt")	b.txt
+testkit	assert_between(5, 1, 10)	5
+text_basic	text_basic_upper("ab")	AB
+time_basic	time_basic_minutes(2)	120
+validate_core	validate_core_is_number(3)	true
+web_url	web_url_url_join("https://a", "b")	https://a/b

@@ -53,7 +53,7 @@ pub fn frameworks() -> &'static [FrameworkTemplate] {
         FrameworkTemplate {
             name: "web",
             version: "0.1.0",
-            description_ar: "إطار عمل للويب وHTTP",
+            description_ar: "قالب للويب وHTTP",
             description_en: "Web and HTTP helpers",
             dependencies: &["web_url", "web_http", "web_headers"],
             files: &[
@@ -70,7 +70,7 @@ pub fn frameworks() -> &'static [FrameworkTemplate] {
         FrameworkTemplate {
             name: "ai",
             version: "0.1.0",
-            description_ar: "إطار عمل للذكاء الاصطناعي والمتجهات",
+            description_ar: "قالب للذكاء الاصطناعي والمتجهات",
             description_en: "AI and machine-learning helpers",
             dependencies: &["ai_vector", "ai_linear", "ai_knn", "ai_metrics"],
             files: &[
@@ -87,7 +87,7 @@ pub fn frameworks() -> &'static [FrameworkTemplate] {
         FrameworkTemplate {
             name: "robotics",
             version: "0.1.0",
-            description_ar: "إطار عمل للروبوتات والتحكم",
+            description_ar: "قالب للروبوتات والتحكم",
             description_en: "Robotics and control helpers",
             dependencies: &["robot_kinematics", "robot_pid"],
             files: &[
@@ -104,7 +104,7 @@ pub fn frameworks() -> &'static [FrameworkTemplate] {
         FrameworkTemplate {
             name: "game",
             version: "0.1.0",
-            description_ar: "إطار عمل للألعاب والشبكات",
+            description_ar: "قالب للألعاب والشبكات",
             description_en: "Game grids and scoring",
             dependencies: &["game_grid", "game_score"],
             files: &[

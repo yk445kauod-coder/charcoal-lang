@@ -47,6 +47,9 @@ enum Command {
         /// Heap limit in bytes (default 67108864).
         #[arg(long = "heap")]
         heap: Option<usize>,
+        /// Arguments passed to the program (`args()`).
+        #[arg(trailing_var_arg = true)]
+        program_args: Vec<String>,
     },
     /// Check a source file without running it.
     Check {
@@ -67,8 +70,8 @@ enum Command {
     /// Create a new CharCoal project.
     New {
         name: String,
-        /// Framework to scaffold: blank, cli, web, ai, robotics, game.
-        #[arg(long, default_value = "blank")]
+        /// Template to scaffold: blank, cli, web, ai, robotics, game.
+        #[arg(long, default_value = "blank", visible_alias = "template")]
         framework: String,
     },
     /// Manage packages from the bundled CharCoal catalog.
@@ -77,6 +80,8 @@ enum Command {
         command: PkgCommand,
     },
     /// Inspect and scaffold application frameworks.
+    /// Manage application templates.
+    #[command(alias = "template")]
     Framework {
         #[command(subcommand)]
         command: FrameworkCommand,
@@ -244,9 +249,9 @@ enum PkgCommand {
 
 #[derive(Subcommand)]
 enum FrameworkCommand {
-    /// List built-in frameworks.
+    /// List built-in templates.
     List,
-    /// Show framework details.
+    /// Show template details.
     Info { name: String },
 }
 
@@ -272,6 +277,7 @@ pub fn run_cli() -> i32 {
             json,
             fuel,
             heap,
+            program_args,
         } => {
             let defaults = RunOptions::default();
             run_file(
@@ -280,6 +286,7 @@ pub fn run_cli() -> i32 {
                 RunOptions {
                     fuel: fuel.unwrap_or(defaults.fuel),
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
+                    args: program_args,
                 },
             )
         }
@@ -1078,7 +1085,7 @@ fn new_project(name: &str, framework_name: &str) -> i32 {
         return 1;
     }
     eprintln!(
-        "Created {} with the {framework_name} framework",
+        "Created {} with the {framework_name} template",
         directory.display()
     );
     eprintln!("Next: charcoal run {}", directory.display());

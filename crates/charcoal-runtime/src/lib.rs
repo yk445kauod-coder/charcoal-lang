@@ -29,10 +29,11 @@ pub struct CheckResult {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct RunOptions {
     pub fuel: u64,
     pub max_heap_bytes: usize,
+    pub args: Vec<String>,
 }
 
 impl Default for RunOptions {
@@ -40,6 +41,7 @@ impl Default for RunOptions {
         Self {
             fuel: 100_000_000,
             max_heap_bytes: 64 * 1024 * 1024,
+            args: Vec::new(),
         }
     }
 }
@@ -62,6 +64,7 @@ impl Host for CaptureHost {
 #[derive(Clone, Default)]
 struct StdinHost {
     out: Rc<RefCell<String>>,
+    args: Vec<String>,
 }
 
 impl Host for StdinHost {
@@ -79,6 +82,10 @@ impl Host for StdinHost {
             Ok(0) | Err(_) => None,
             Ok(_) => Some(line.trim_end_matches(['\r', '\n']).to_string()),
         }
+    }
+
+    fn args(&self) -> Vec<String> {
+        self.args.clone()
     }
 }
 
@@ -137,7 +144,10 @@ pub fn run_module_stdin_with(
     module: charcoal_bytecode::Module,
     options: RunOptions,
 ) -> Result<RunResult, RunFailure> {
-    let host = StdinHost::default();
+    let host = StdinHost {
+        args: options.args.clone(),
+        ..StdinHost::default()
+    };
     let capture = host.out.clone();
     run_module_with_host_options(module, None, Box::new(host), capture, options)
 }

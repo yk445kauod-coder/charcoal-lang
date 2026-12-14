@@ -25,8 +25,9 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **cooperative async**,
 - `try`/`catch` exception handling with `throw`/`raise`
 - `match` statements with literal patterns and an optional `else`/`_` arm
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
-- 143 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time, math and an RGBA canvas
+- 149 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time, math and an RGBA canvas
 - 64 MiB heap cap with byte accounting and a fuel budget (`CHC301`/`CHC310`)
+- Host I/O: `read_file`, `write_file`, `file_exists`, `env`, `args` and `sleep` (native), with clear errors in the browser
 - Ed25519-signed registry indexes and package signature verification
 - AI/ML packages: vectors, linear models, k-NN, metrics, NLP, matrices, statistics and probability
 - `charcoal new`, `run`, `check`, `build`, `test`, `repl`, `pkg`, `framework` and `plugin`
@@ -50,7 +51,7 @@ Linux and macOS:
 
 ```bash
 curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o install.sh https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
-bash install.sh --version 2.0.0 --add-to-path
+bash install.sh --version 2.1.0 --add-to-path
 ```
 
 Windows PowerShell:
@@ -158,9 +159,9 @@ REPL.
 
 ## Engineering status
 
-CharCoal **2.0.0** is tagged and released. Prebuilt archives for Linux
+CharCoal **2.1.0** is tagged and released. Prebuilt archives for Linux
 (x86_64 and aarch64), Windows and macOS (Intel and Apple Silicon) are on the
-[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v2.0.0).
+[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v2.1.0).
 
 The audit, release gate and language specification are in:
 
@@ -241,10 +242,10 @@ Frameworks are project templates with a manifest contract and preinstalled depen
 ```bash
 charcoal framework list
 charcoal framework info web
-charcoal new my-app --framework web
+charcoal new my-app --template web
 ```
 
-Built-in frameworks:
+Built-in templates (starting points, not full frameworks):
 
 | Name | Purpose |
 | --- | --- |
@@ -255,7 +256,7 @@ Built-in frameworks:
 | `robotics` | Kinematics and PID control |
 | `game` | Grids and scoring |
 
-A scaffolded project records the framework in `charcoal.toml`:
+A scaffolded project records the template in `charcoal.toml`:
 
 ```toml
 [framework]
@@ -315,7 +316,7 @@ Build a redistributable IDE package:
 
 ```bash
 ./scripts/package-ide.sh
-# dist/charcoal-2.0.0.tar.gz
+# dist/charcoal-2.1.0.tar.gz
 ```
 
 The archive contains `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`

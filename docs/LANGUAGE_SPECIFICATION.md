@@ -285,7 +285,7 @@ catch err:
 
 ## 12. Standard library
 
-The core registers 143 native functions, including `len`, `str`, `int`, `float`,
+The core registers 149 native functions, including `len`, `str`, `int`, `float`,
 `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `read_line`, `matches`,
 `find`, `replace`, `assert`, `assert_eq`, `pending` and `cancel`. Collections,
 math, text and encoding helpers are registered from `charcoal-std`.
@@ -298,6 +298,13 @@ at most 64 MiB). `canvas_width`/`canvas_height` report its size;
 `canvas_fill_rect` and `canvas_circle` draw into it. Colors are 0-255
 integers. The framebuffer is host-visible; the web build renders it into
 `<canvas>`.
+
+### Host I/O
+
+`read_file`/`write_file`/`file_exists`/`env`/`args`/`sleep` call the host. The
+native host uses the filesystem, environment, process arguments and thread
+sleep; the browser host reports file I/O as unavailable (`CHC311`) and returns
+null/empty for the rest.
 
 `input name` reads a line into a variable. `input` is also accepted as a
 parameter name and as an identifier in expressions; only a statement that
@@ -335,6 +342,7 @@ Stable diagnostic families:
 - `CHC308` cancelled future
 - `CHC309` async deadlock
 - `CHC310` heap byte limit
+- `CHC311` host I/O (`read_file`/`write_file`)
 
 Runtime limits:
 

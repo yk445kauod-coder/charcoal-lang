@@ -27,6 +27,28 @@ impl Host for CaptureHost {
     fn read_line(&mut self, _prompt: &str) -> Option<String> {
         self.input.borrow_mut().pop_front()
     }
+
+    fn read_file(&mut self, _path: &str) -> Result<String, String> {
+        Err("file I/O is not available in the browser".to_string())
+    }
+
+    fn write_file(&mut self, _path: &str, _contents: &str) -> Result<(), String> {
+        Err("file I/O is not available in the browser".to_string())
+    }
+
+    fn file_exists(&self, _path: &str) -> bool {
+        false
+    }
+
+    fn env(&self, _name: &str) -> Option<String> {
+        None
+    }
+
+    fn args(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn sleep_ms(&mut self, _ms: u64) {}
 }
 
 static OUTPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
@@ -228,6 +250,15 @@ mod tests {
         let bytes = charcoal_bytecode::serialize(&module);
         let input = VecDeque::from(["Ali".to_string()]);
         assert_eq!(run_bytes_with_input(&bytes, input), "Ali\n");
+    }
+
+    #[test]
+    fn file_io_is_unavailable_on_the_web() {
+        let module = charcoal_runtime::compile_source("read_file(\"x.txt\")\n", "test.coal")
+            .expect("compile");
+        let bytes = charcoal_bytecode::serialize(&module);
+        let (text, _) = run_bytes_full(&bytes, VecDeque::new());
+        assert!(text.contains("file I/O is not available"));
     }
 
     #[test]

@@ -355,3 +355,17 @@
 - 287 tests; bench ~1.0x; tag `v1.4.0` at `6721e3c`.
 - A native window host (egui/minifb) is still future work (v3 spec); the canvas
   API is host-agnostic and the web build is the GUI host.
+
+## v2.0.0 curated catalog + fixes (2026-12-13)
+- Catalog 106 -> 36: 67 generated clones plus empty `std` and `http` stub
+  removed. Kept: first package per category, `EXTRAS` packages, 5 `ai_*`,
+  `mathx`/`json`/`robotics`/`testkit`. `scripts/gen_packages.py` keeps index 0
+  per group + EXTRAS + HAND_WRITTEN, deletes orphan `.coal` files; catalog.tsv
+  has 36 rows / 353 functions.
+- Fixes: `json` package uses native `json_escape`; `int(NaN/inf)` -> CHC302;
+  `repeat` native + contextual `Keyword::Repeat` in `parse_primary`;
+  `replace_literal`; `charcoal run --fuel/--heap` via `RunOptions`
+  (`Vm::set_memory_limit`, not set_max_heap_bytes).
+- 293 tests; bench ~1.0x; tag `v2.0.0` at `5e643a5`.
+- Gotcha: bumping the workspace to 2.0.0 required internal path dep versions
+  `^1.0.0` -> `2.0.0` in crates/*/Cargo.toml and fuzz/Cargo.toml.
