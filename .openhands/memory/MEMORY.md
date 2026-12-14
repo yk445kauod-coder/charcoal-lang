@@ -452,18 +452,21 @@
 - IDE tests need `ide/dist`: `npm --prefix ide ci && npm --prefix ide run build`.
 - `charcoal-vm` now dev-depends on charcoal-runtime/charcoal-std (test cycle OK).
 
-## Branding + ASCII + editors (PR #1, 2026-12-14)
-- `feature/charcoal-branding` is cut from `main` (v3.1.0), not `v3.0.1`, and is
-  PR #1. Braille wordmark: `crates/charcoal-cli/assets/charcoal-logo.txt`
-  (6x71 `CHARCOAL`); copies in `ide/src/assets/`, `editors/vscode/`,
+## Branding + ASCII + editors (2026-12-14)
+- **User policy: never open PRs.** Merge/push directly to `main` (explicit
+  request after PR #1 was closed). `main` holds the work (af179a8).
+- Braille wordmark: `crates/charcoal-cli/assets/charcoal-logo.txt` (6x71
+  `CHARCOAL`); copies in `ide/src/assets/`, `editors/vscode/`,
   `editors/vscode-oss/branding/`.
-- TUI: large header at >=90x32 (capped at 40%), `:logo`, `:header`/F4; plain
-  REPL banner. IDE: `.welcome-ascii` (LTR, `<pre>`, hidden <760px), AboutModal,
-  `الشعار` button. TestBackend snapshots via ignored `write_preview_snapshots`.
-- `examples/ascii_logo` is CharCoal-only (ASCII/blocks/Braille, PNG+JPG);
-  `scripts/package-ascii-logo.sh` makes deterministic archives + SHA-256.
-  `exit(code)` is a native sentinel that `try/catch` cannot catch; bundles
-  forward `args()`.
-- VS Code: `vscode-languageclient` stdio + Show Logo webview, `.vsix` committed;
-  `editors/vscode-oss/apply-branding.sh` is idempotent. Gates: 326 tests,
-  fmt/clippy clean, `node --check` + `vsce package` OK.
+- TUI large header at >=90x32 (cap 40%), `:logo`, `:header`/F4; IDE
+  `.welcome-ascii` + AboutModal; ASCII app `examples/ascii_logo` +
+  `scripts/package-ascii-logo.sh`.
+- VS Code extension is **esbuild-bundled** to `editors/vscode/dist/extension.js`
+  (committed with `git add -f`; root `.gitignore` has `dist/`). Code-OSS
+  rejects built-ins with production deps, so `dependencies` must stay empty.
+- Code-OSS uses **pnpm** (packageManager) and Node 24.22.3 (`.nvmrc`); build:
+  `apply-branding.sh`, `pnpm install`, `pnpm gulp compile`,
+  `pnpm gulp vscode-linux-x64-min` (~8 min). Binary `bin/charcoal-oss`
+  (v1.152.0). Verified in `/workspace/build`.
+- VSIX installs into real VS Code (`code --install-extension`). Sandbox
+  restarts wipe `/tmp`; keep big builds under `/workspace`.
