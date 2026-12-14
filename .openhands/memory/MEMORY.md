@@ -425,3 +425,29 @@
 - `packages/behavior.tsv` (36 cases) + `catalog_packages_have_behavior_cases`.
 - Templates: descriptions "قالب", `charcoal template` alias, `new --template`.
 - 296 tests; bench ~1.0x; tag v2.1.0 at d4f1985.
+
+## Web target (3.1.0, 2026-12-14)
+- `charcoal build main.coal --emit web [--output DIR]` writes `index.html` +
+  `charcoal.wasm` + `app.coalc` (default `dist/web`). Real DOM/CSS, no canvas.
+- Shared crate `charcoal-web`: `WebMeta`, `WEB_TEMPLATE`, `web_index`,
+  `WASM_RUNTIME`, `write_web`. CLI and IDE both use it; wasm asset lives at
+  `crates/charcoal-web/assets/charcoal_wasm.wasm` (moved out of charcoal-ide).
+- Natives: `web_render`, `web_title`, `web_css`, `web_route`,
+  `web_storage_get/set`, `web_fetch`, `html_escape`. `Vm::call_named(name,args)`
+  runs a function in the live VM; globals persist across calls.
+- Events: `data-charcoal-on="click:fn"` (`submit`/`input`/`change`/`keydown`)
+  call `charcoal_dispatch(name, payload)`; `__route__(path)` receives the hash
+  path without `#`. JS strips `#` before dispatching.
+- `web.toml` (project root): title/description/lang/dir/theme_color/background.
+- Example: `examples/site/` (charcoal.toml + web.toml + main.coal).
+- Release 3.1.0 verified end-to-end: the downloaded tarball builds the site.
+
+## Gotchas (additions)
+- wasm32 link needs `-C link-arg=--allow-undefined` in `.cargo/config.toml` for
+  the `js_web_*` imports, plus `#[link(wasm_import_module = "env")]`.
+- `charcoal.toml` is flat (`name`, `version`, `entry`) — not `[package]`.
+- CharCoal functions: `func name p1 p2 { }` (no parentheses); calls use `()`.
+- Assigning a name inside a function creates a local even if a global of the
+  same name exists; reads see the global. Don't test mutation via functions.
+- IDE tests need `ide/dist`: `npm --prefix ide ci && npm --prefix ide run build`.
+- `charcoal-vm` now dev-depends on charcoal-runtime/charcoal-std (test cycle OK).
