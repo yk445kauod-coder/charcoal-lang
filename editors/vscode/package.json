@@ -12,7 +12,7 @@
     "Programming Languages",
     "Debuggers"
   ],
-  "main": "./extension.js",
+  "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:charcoal",
     "onDebugResolve:charcoal",
@@ -133,10 +133,13 @@
     "url": "https://github.com/yk445kauod-coder/charcoal-lang"
   },
   "icon": "./icon.png",
-  "dependencies": {
-    "vscode-languageclient": "^9.0.1"
-  },
   "scripts": {
-    "package": "vsce package"
+    "build": "node esbuild.mjs",
+    "package": "npm run build && vsce package"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "vscode-languageclient": "^9.0.1"
   }
 }

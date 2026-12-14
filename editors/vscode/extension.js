@@ -2,7 +2,12 @@ const fs = require("fs");
 const path = require("path");
 const vscode = require("vscode");
 
-const LOGO = fs.readFileSync(path.join(__dirname, "charcoal-logo.txt"), "utf8");
+function logoPath() {
+  const beside = path.join(__dirname, "charcoal-logo.txt");
+  return fs.existsSync(beside) ? beside : path.join(__dirname, "..", "charcoal-logo.txt");
+}
+
+const LOGO = fs.readFileSync(logoPath(), "utf8");
 const EXTENSION_ID = "charcoal-lang.charcoal-language";
 
 let client;

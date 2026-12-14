@@ -50,9 +50,9 @@ cp -R "$here/../vscode/." "$ext/"
 rm -rf "$ext/node_modules" "$ext/.gitignore"
 find "$ext" -maxdepth 1 -name '*.vsix' -delete
 cp "$here/branding/charcoal-logo.txt" "$ext/charcoal-logo.txt"
-if command -v npm >/dev/null 2>&1; then
-  (cd "$ext" && npm install --omit=dev --no-audit --no-fund >/dev/null 2>&1) || \
-    echo "warning: npm install failed for the built-in extension; run it manually in $ext"
+if [ ! -f "$ext/dist/extension.js" ] && command -v npm >/dev/null 2>&1; then
+  (cd "$ext" && npm install --no-audit --no-fund >/dev/null 2>&1 && npm run build >/dev/null 2>&1) || \
+    echo "warning: could not build the bundled extension; run npm install && npm run build in $ext"
 fi
 
 cp "$here/branding/charcoal-logo.txt" "$target/charcoal-logo.txt"
