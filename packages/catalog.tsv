@@ -5,6 +5,7 @@ ai_metrics	0.2.0	ai	مقاييس التصنيف والانحدار	Classificatio
 ai_nlp	0.2.0	ai	معالجة نصوص وتمثيل كلمات	Text processing and bag-of-words
 ai_vector	0.2.0	ai	عمليات المتجهات والمسافات	Vector operations and distances
 algo_search	0.1.0	algo	خوارزميات البحث	Search algorithms
+chart	0.1.0	graphics	رسوم بيانية	Charts and plots
 crypto_caesar	0.1.0	crypto	شيفرة قيصر	Caesar
 data_list	0.1.0	data	بيانات القوائم	List data
 encoding_hex	0.1.0	encoding	ترميز سداسي	Hex encoding
@@ -33,5 +34,6 @@ system_path	0.1.0	system	المسارات	Paths
 testkit	0.1.0	tooling	أدوات الاختبار	Testing helpers
 text_basic	0.1.0	text	أساسيات النصوص	Basic text
 time_basic	0.1.0	time	أساسيات الوقت	Basic time
+ui	0.1.0	graphics	عناصر واجهة	UI widgets
 validate_core	0.1.0	validate	تحقق أساسي	Core validation
 web_url	0.1.0	web	عناوين URL	URLs

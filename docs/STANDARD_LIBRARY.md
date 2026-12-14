@@ -130,13 +130,21 @@ no system clock. Measure elapsed time from the host instead.
 On wasm32 the host queues input lines with `charcoal_push_input`; `read_line()`
 and `input` consume them in order.
 
-## Canvas
+## Canvas and graphics
 
-| Function | Description |
+The canvas is a real 2D surface: shapes are anti-aliased, text is shaped
+(Arabic included) and images are decoded/edited with the `image` crate.
+
+| Functions | Purpose |
 | --- | --- |
-| `canvas_new`, `canvas_width`, `canvas_height` | Framebuffer lifecycle |
+| `canvas_new`, `canvas_width`, `canvas_height` | Surface lifecycle |
 | `canvas_clear`, `canvas_pixel`, `canvas_get` | Pixels |
-| `canvas_line`, `canvas_rect`, `canvas_fill_rect`, `canvas_circle` | Shapes |
+| `canvas_line`, `canvas_rect`, `canvas_fill_rect`, `canvas_circle`, `canvas_fill_circle`, `canvas_ellipse`, `canvas_round_rect`, `canvas_polygon` | Shapes |
+| `canvas_text`, `canvas_text_width`, `canvas_text_height` | Shaped text |
+| `canvas_push`, `canvas_pop`, `canvas_translate`, `canvas_scale`, `canvas_rotate` | Transforms |
+| `canvas_path_begin`, `canvas_move_to`, `canvas_line_to`, `canvas_quad_to`, `canvas_cubic_to`, `canvas_path_close`, `canvas_fill`, `canvas_stroke` | Paths |
+| `canvas_image_load`, `canvas_image_from_base64`, `canvas_image_draw`, `canvas_image_draw_scaled`, `canvas_image_width`, `canvas_image_height`, `canvas_image_save`, `canvas_image_get`, `canvas_image_set`, `canvas_image_resize`, `canvas_image_grayscale`, `canvas_image_blur`, `canvas_image_crop` | Images |
+| `canvas_present`, `canvas_window_open`, `canvas_key_down`, `canvas_key_pressed`, `canvas_mouse_x`, `canvas_mouse_y`, `canvas_mouse_down`, `canvas_mouse_wheel` | Window and input |
 
 See [Canvas and graphics](CANVAS.md).
 

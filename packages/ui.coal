@@ -1,0 +1,53 @@
+# ui 0.1.0 — graphics
+# category: graphics
+# Immediate-mode UI widgets drawn on the CharCoal canvas. The program owns the
+# state (value/checked/click count) and passes the mouse state each frame.
+
+func ui_inside x y w h mx my {
+  return mx >= x and mx <= x + w and my >= y and my <= y + h
+}
+
+func ui_panel x y w h {
+  canvas_round_rect(x, y, w, h, 10, 245, 246, 250, 255)
+  canvas_rect(x, y, w, h, 210, 214, 222, 255)
+}
+
+func ui_label text x y size r g b a {
+  return canvas_text(text, x, y, size, r, g, b, a)
+}
+
+func ui_button x y w h label mx my pressed {
+  set hover to ui_inside(x, y, w, h, mx, my)
+  if hover {
+    canvas_round_rect(x, y, w, h, 8, 52, 112, 214, 255)
+  } else {
+    canvas_round_rect(x, y, w, h, 8, 76, 136, 230, 255)
+  }
+  canvas_text(label, x + 14, y + h / 2 + 5, 15, 255, 255, 255, 255)
+  return hover and pressed
+}
+
+func ui_slider x y w value minimum maximum mx my pressed {
+  set t to 0
+  if maximum > minimum { set t to (value - minimum) / (maximum - minimum) }
+  canvas_fill_rect(x, y + 6, w, 4, 200, 205, 214, 255)
+  canvas_fill_circle(x + t * w, y + 8, 8, 60, 120, 220, 255)
+  if pressed and ui_inside(x - 10, y - 10, w + 20, 36, mx, my) {
+    set t to (mx - x) / w
+    if t < 0 { set t to 0 }
+    if t > 1 { set t to 1 }
+    return minimum + t * (maximum - minimum)
+  }
+  return value
+}
+
+func ui_checkbox x y checked mx my pressed {
+  canvas_rect(x, y - 14, 18, 18, 80, 90, 110, 255)
+  if checked {
+    canvas_fill_rect(x + 3, y - 11, 12, 12, 60, 120, 220, 255)
+  }
+  if pressed and ui_inside(x, y - 14, 18, 18, mx, my) {
+    return not checked
+  }
+  return checked
+}

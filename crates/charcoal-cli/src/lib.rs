@@ -20,9 +20,11 @@ use charcoal_pkg::{
     scaffold,
 };
 use charcoal_runtime::{
-    RunOptions, check_source, run_module_stdin_with, run_source_capture, run_source_stdin_with,
+    RunOptions, check_source, run_module_stdin_with, run_module_with_host, run_source_capture,
+    run_source_stdin_with, run_source_with_host,
 };
 use charcoal_syntax::Diagnostic;
+use charcoal_vm::Host;
 use clap::{Parser, Subcommand};
 
 use build::{BuildFormat, build_file};
@@ -47,6 +49,9 @@ enum Command {
         /// Heap limit in bytes (default 67108864).
         #[arg(long = "heap")]
         heap: Option<usize>,
+        /// Open a native window and present the canvas each frame.
+        #[arg(long)]
+        window: bool,
         /// Arguments passed to the program (`args()`).
         #[arg(trailing_var_arg = true)]
         program_args: Vec<String>,
@@ -277,6 +282,7 @@ pub fn run_cli() -> i32 {
             json,
             fuel,
             heap,
+            window,
             program_args,
         } => {
             let defaults = RunOptions::default();
@@ -288,6 +294,7 @@ pub fn run_cli() -> i32 {
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
                     args: program_args,
                 },
+                window,
             )
         }
         Command::Check { file, json } => check_file(resolve_source(file), json),
@@ -442,11 +449,14 @@ fn read_source(path: &Path) -> Result<String, i32> {
     }
 }
 
-fn run_file(path: Result<PathBuf, i32>, json: bool, options: RunOptions) -> i32 {
+fn run_file(path: Result<PathBuf, i32>, json: bool, options: RunOptions, window: bool) -> i32 {
     let path = match path {
         Ok(path) => path,
         Err(code) => return code,
     };
+    if window {
+        return run_windowed(path, json, options);
+    }
     let name = path.display().to_string();
     if path.extension().and_then(|extension| extension.to_str()) == Some("coalc") {
         let bytes = match fs::read(&path) {
@@ -502,6 +512,256 @@ fn run_file(path: Result<PathBuf, i32>, json: bool, options: RunOptions) -> i32 
             print!("{}", failure.output);
             report(&failure.diagnostics, Some(&source), &name, json)
         }
+    }
+}
+
+fn run_windowed(path: PathBuf, json: bool, options: RunOptions) -> i32 {
+    let name = path.display().to_string();
+    if path.extension().and_then(|extension| extension.to_str()) == Some("coalc") {
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("charcoal: {}: {error}", path.display());
+                return 1;
+            }
+        };
+        let module = match charcoal_bytecode::deserialize(&bytes) {
+            Ok(module) => module,
+            Err(diagnostics) => return report(&diagnostics, None, &name, json),
+        };
+        let host = Box::new(WindowHost::new(options.args.clone()));
+        return match run_module_with_host(module, host, options) {
+            Ok(result) => {
+                print!("{}", result.output);
+                0
+            }
+            Err(failure) => {
+                print!("{}", failure.output);
+                report(&failure.diagnostics, None, &name, json)
+            }
+        };
+    }
+    let source = match read_source(&path) {
+        Ok(source) => source,
+        Err(code) => return code,
+    };
+    if let Ok(project) = Project::open(&path) {
+        let label = project.relative(&path).display().to_string();
+        let host = Box::new(WindowHost::new(options.args.clone()));
+        return match project.run_source_with_host(&source, &label, host, options) {
+            Ok(result) => {
+                print!("{}", result.output);
+                0
+            }
+            Err(RunFailureOrProjectError::Project(error)) => {
+                eprintln!("charcoal: {error}");
+                1
+            }
+            Err(RunFailureOrProjectError::Run(failure)) => {
+                print!("{}", failure.output);
+                report_located(&failure.diagnostics, project.root(), json)
+            }
+        };
+    }
+    let host = Box::new(WindowHost::new(options.args.clone()));
+    match run_source_with_host(&source, &name, host, options) {
+        Ok(result) => {
+            print!("{}", result.output);
+            0
+        }
+        Err(failure) => {
+            print!("{}", failure.output);
+            report(&failure.diagnostics, Some(&source), &name, json)
+        }
+    }
+}
+
+struct WindowHost {
+    window: Option<minifb::Window>,
+    closed: bool,
+    args: Vec<String>,
+    keys: Vec<minifb::Key>,
+    pressed: Vec<minifb::Key>,
+    mouse_x: f32,
+    mouse_y: f32,
+    buttons: [bool; 3],
+    wheel: f32,
+}
+
+impl WindowHost {
+    fn new(args: Vec<String>) -> Self {
+        Self {
+            window: None,
+            closed: false,
+            args,
+            keys: Vec::new(),
+            pressed: Vec::new(),
+            mouse_x: 0.0,
+            mouse_y: 0.0,
+            buttons: [false; 3],
+            wheel: 0.0,
+        }
+    }
+}
+
+fn key_of(name: &str) -> Option<minifb::Key> {
+    use minifb::Key;
+    Some(match name.to_ascii_lowercase().as_str() {
+        "left" => Key::Left,
+        "right" => Key::Right,
+        "up" => Key::Up,
+        "down" => Key::Down,
+        "space" => Key::Space,
+        "enter" | "return" => Key::Enter,
+        "escape" | "esc" => Key::Escape,
+        "tab" => Key::Tab,
+        "backspace" => Key::Backspace,
+        "delete" => Key::Delete,
+        "home" => Key::Home,
+        "end" => Key::End,
+        "pageup" | "page_up" => Key::PageUp,
+        "pagedown" | "page_down" => Key::PageDown,
+        "shift" => Key::LeftShift,
+        "ctrl" | "control" => Key::LeftCtrl,
+        "alt" => Key::LeftAlt,
+        "a" => Key::A,
+        "b" => Key::B,
+        "c" => Key::C,
+        "d" => Key::D,
+        "e" => Key::E,
+        "f" => Key::F,
+        "g" => Key::G,
+        "h" => Key::H,
+        "i" => Key::I,
+        "j" => Key::J,
+        "k" => Key::K,
+        "l" => Key::L,
+        "m" => Key::M,
+        "n" => Key::N,
+        "o" => Key::O,
+        "p" => Key::P,
+        "q" => Key::Q,
+        "r" => Key::R,
+        "s" => Key::S,
+        "t" => Key::T,
+        "u" => Key::U,
+        "v" => Key::V,
+        "w" => Key::W,
+        "x" => Key::X,
+        "y" => Key::Y,
+        "z" => Key::Z,
+        "0" => Key::Key0,
+        "1" => Key::Key1,
+        "2" => Key::Key2,
+        "3" => Key::Key3,
+        "4" => Key::Key4,
+        "5" => Key::Key5,
+        "6" => Key::Key6,
+        "7" => Key::Key7,
+        "8" => Key::Key8,
+        "9" => Key::Key9,
+        _ => return None,
+    })
+}
+
+impl Host for WindowHost {
+    fn write(&mut self, text: &str) {
+        use std::io::Write;
+        print!("{text}");
+        let _ = std::io::stdout().flush();
+    }
+
+    fn read_line(&mut self, _prompt: &str) -> Option<String> {
+        None
+    }
+
+    fn args(&self) -> Vec<String> {
+        self.args.clone()
+    }
+
+    fn present(&mut self, pixels: &[u8], width: u32, height: u32) -> bool {
+        if self.closed {
+            return false;
+        }
+        if width == 0 || height == 0 {
+            return true;
+        }
+        if self.window.is_none() {
+            let options = minifb::WindowOptions {
+                resize: false,
+                ..Default::default()
+            };
+            match minifb::Window::new("CharCoal", width as usize, height as usize, options) {
+                Ok(window) => self.window = Some(window),
+                Err(_) => {
+                    self.closed = true;
+                    return false;
+                }
+            }
+        }
+        let window = self.window.as_mut().unwrap();
+        let buffer: Vec<u32> = pixels
+            .chunks_exact(4)
+            .map(|p| ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32)
+            .collect();
+        if window
+            .update_with_buffer(&buffer, width as usize, height as usize)
+            .is_err()
+        {
+            self.closed = true;
+            return false;
+        }
+        self.keys = window.get_keys();
+        self.pressed = window.get_keys_pressed(minifb::KeyRepeat::No);
+        if let Some((x, y)) = window.get_mouse_pos(minifb::MouseMode::Discard) {
+            self.mouse_x = x;
+            self.mouse_y = y;
+        }
+        self.buttons = [
+            window.get_mouse_down(minifb::MouseButton::Left),
+            window.get_mouse_down(minifb::MouseButton::Right),
+            window.get_mouse_down(minifb::MouseButton::Middle),
+        ];
+        if let Some((_, y)) = window.get_scroll_wheel() {
+            self.wheel = y;
+        }
+        if !window.is_open() {
+            self.closed = true;
+            return false;
+        }
+        true
+    }
+
+    fn window_open(&self) -> bool {
+        !self.closed
+    }
+
+    fn key_down(&self, key: &str) -> bool {
+        key_of(key)
+            .map(|key| self.keys.contains(&key))
+            .unwrap_or(false)
+    }
+
+    fn key_pressed(&self, key: &str) -> bool {
+        key_of(key)
+            .map(|key| self.pressed.contains(&key))
+            .unwrap_or(false)
+    }
+
+    fn mouse_x(&self) -> f32 {
+        self.mouse_x
+    }
+
+    fn mouse_y(&self) -> f32 {
+        self.mouse_y
+    }
+
+    fn mouse_down(&self, button: u8) -> bool {
+        self.buttons.get(button as usize).copied().unwrap_or(false)
+    }
+
+    fn mouse_wheel(&self) -> f32 {
+        self.wheel
     }
 }
 

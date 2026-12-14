@@ -10,6 +10,7 @@ use crate::value::{
     BoundMethodValue, ClassValue, ClosureValue, FunctionValue, FutureState, FutureValue,
     InstanceValue, ObjId, Object, Value,
 };
+use charcoal_graphics::Graphics;
 
 pub trait Host {
     fn write(&mut self, text: &str);
@@ -42,6 +43,39 @@ pub trait Host {
 
     #[cfg(target_arch = "wasm32")]
     fn sleep_ms(&mut self, _ms: u64) {}
+
+    /// Presents a frame; returns whether the window is still open.
+    fn present(&mut self, _pixels: &[u8], _width: u32, _height: u32) -> bool {
+        true
+    }
+
+    fn window_open(&self) -> bool {
+        false
+    }
+
+    fn key_down(&self, _key: &str) -> bool {
+        false
+    }
+
+    fn key_pressed(&self, _key: &str) -> bool {
+        false
+    }
+
+    fn mouse_x(&self) -> f32 {
+        0.0
+    }
+
+    fn mouse_y(&self) -> f32 {
+        0.0
+    }
+
+    fn mouse_down(&self, _button: u8) -> bool {
+        false
+    }
+
+    fn mouse_wheel(&self) -> f32 {
+        0.0
+    }
 }
 
 pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;
@@ -78,7 +112,7 @@ pub struct Vm {
     active_task: Option<usize>,
     active_cancelled: bool,
     max_heap_bytes: usize,
-    canvas: Option<Canvas>,
+    graphics: Option<Graphics>,
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
@@ -151,7 +185,7 @@ impl Vm {
             active_task: None,
             active_cancelled: false,
             max_heap_bytes: 64 * 1024 * 1024,
-            canvas: None,
+            graphics: None,
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm
@@ -394,16 +428,25 @@ impl Vm {
         self.error(code, message_en, message_ar)
     }
 
-    pub fn canvas(&self) -> Option<&Canvas> {
-        self.canvas.as_ref()
+    pub fn graphics(&self) -> Option<&Graphics> {
+        self.graphics.as_ref()
     }
 
-    pub fn canvas_mut(&mut self) -> Option<&mut Canvas> {
-        self.canvas.as_mut()
+    pub fn graphics_mut(&mut self) -> Option<&mut Graphics> {
+        self.graphics.as_mut()
+    }
+
+    /// Snapshot of the current surface as straight RGBA, for hosts.
+    pub fn canvas(&self) -> Option<Canvas> {
+        self.graphics.as_ref().map(|graphics| Canvas {
+            width: graphics.width(),
+            height: graphics.height(),
+            pixels: graphics.pixels(),
+        })
     }
 
     pub fn canvas_new(&mut self, width: u32, height: u32) {
-        self.canvas = Some(Canvas::new(width, height));
+        self.graphics = Graphics::new(width, height);
     }
 
     pub fn register_native(&mut self, name: &'static str, arity: u8, function: NativeFn) {

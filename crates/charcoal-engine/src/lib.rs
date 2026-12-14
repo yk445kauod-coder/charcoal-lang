@@ -172,6 +172,29 @@ impl Project {
         }
     }
 
+    pub fn run_source_with_host(
+        &self,
+        source: &str,
+        name: &str,
+        host: Box<dyn charcoal_runtime::HostTrait>,
+        options: RunOptions,
+    ) -> Result<RunResult, RunFailureOrProjectError> {
+        let expanded = self
+            .expand_source(source, name)
+            .map_err(RunFailureOrProjectError::Project)?;
+        match charcoal_runtime::run_source_with_host(&expanded.source, name, host, options) {
+            Ok(result) => Ok(result),
+            Err(failure) => Err(RunFailureOrProjectError::Run(ProjectRunFailure {
+                output: failure.output,
+                diagnostics: failure
+                    .diagnostics
+                    .iter()
+                    .map(|diagnostic| locate(&expanded, diagnostic))
+                    .collect(),
+            })),
+        }
+    }
+
     pub fn expand_source(&self, source: &str, name: &str) -> Result<ExpandedSource, ProjectError> {
         let mut context = ExpandContext {
             root: &self.root,

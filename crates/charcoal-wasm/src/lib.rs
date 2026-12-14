@@ -108,7 +108,7 @@ fn run_bytes_full(bytes: &[u8], input: VecDeque<String>) -> (String, Option<Canv
             text
         }
     };
-    (text, vm.canvas().cloned())
+    (text, vm.canvas())
 }
 
 fn format_error(error: &RuntimeError) -> String {

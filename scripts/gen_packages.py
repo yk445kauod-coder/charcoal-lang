@@ -564,6 +564,8 @@ SEEDS = [
     ("json", "data", "أدوات JSON", "JSON helpers"),
     ("robotics", "hardware", "حركية الروبوتات", "Robotics helpers"),
     ("testkit", "tooling", "أدوات الاختبار", "Testing helpers"),
+    ("chart", "graphics", "رسوم بيانية", "Charts and plots"),
+    ("ui", "graphics", "عناصر واجهة", "UI widgets"),
 ]
 
 

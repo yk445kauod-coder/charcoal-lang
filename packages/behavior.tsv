@@ -35,3 +35,5 @@ text_basic	text_basic_upper("ab")	AB
 time_basic	time_basic_minutes(2)	120
 validate_core	validate_core_is_number(3)	true
 web_url	web_url_url_join("https://a", "b")	https://a/b
+chart	chart_bounds([1, 5, 3])	[1, 5]
+ui	ui_inside(0, 0, 10, 10, 5, 5)	true

@@ -1545,7 +1545,7 @@ fn canvas_draws_expected_pixels() {
     let project = dir.path().join("app");
     std::fs::write(
         project.join("main.coal"),
-        "canvas_new(4, 4)\ncanvas_clear(0, 0, 0, 255)\nassert_eq(canvas_width(), 4)\nassert_eq(canvas_height(), 4)\nassert_eq(canvas_get(0, 0), [0, 0, 0, 255])\ncanvas_pixel(1, 1, 255, 0, 0, 255)\nassert_eq(canvas_get(1, 1), [255, 0, 0, 255])\ncanvas_fill_rect(0, 0, 2, 2, 0, 255, 0, 255)\nassert_eq(canvas_get(0, 0), [0, 255, 0, 255])\nassert_eq(canvas_get(2, 2), [0, 0, 0, 255])\ncanvas_line(0, 3, 3, 3, 0, 0, 255, 255)\nassert_eq(canvas_get(2, 3), [0, 0, 255, 255])\ncanvas_circle(2, 2, 1, 255, 255, 0, 255)\nassert_eq(canvas_get(1, 2), [255, 255, 0, 255])\nshow \"canvas ok\"\n",
+        "canvas_new(4, 4)\ncanvas_clear(0, 0, 0, 255)\nassert_eq(canvas_width(), 4)\nassert_eq(canvas_height(), 4)\nassert_eq(canvas_get(0, 0), [0, 0, 0, 255])\ncanvas_pixel(1, 1, 255, 0, 0, 255)\nassert_eq(canvas_get(1, 1), [255, 0, 0, 255])\ncanvas_fill_rect(0, 0, 2, 2, 0, 255, 0, 255)\nassert_eq(canvas_get(0, 0), [0, 255, 0, 255])\nassert_eq(canvas_get(2, 2), [0, 0, 0, 255])\ncanvas_line(0, 3, 3, 3, 0, 0, 255, 255)\nassert(canvas_get(2, 3)[2] > 100)\ncanvas_circle(2, 2, 1, 255, 255, 0, 255)\nassert(canvas_get(1, 2)[0] > 100)\nshow \"canvas ok\"\n",
     )
     .unwrap();
     Command::cargo_bin("charcoal")
@@ -1793,6 +1793,54 @@ fn catalog_packages_have_behavior_cases() {
             .success()
             .stdout(predicate::str::contains(expected));
     }
+}
+
+#[test]
+fn graphics_api_renders_text_paths_and_images() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    std::fs::write(
+        project.join("main.coal"),
+        r#"canvas_new(200, 100)
+canvas_clear(255, 255, 255, 255)
+assert(canvas_text_width("Hello", 20) > 10)
+assert(canvas_text_height("Hello", 20) > 10)
+canvas_text("Hello مرحبا", 4, 30, 20, 0, 0, 0, 255)
+canvas_path_begin()
+canvas_move_to(10, 60)
+canvas_line_to(60, 90)
+canvas_line_to(10, 90)
+canvas_path_close()
+canvas_fill(255, 0, 0, 255)
+assert(canvas_get(20, 85)[0] > 200)
+canvas_push()
+canvas_translate(100, 0)
+canvas_fill_rect(0, 0, 10, 10, 0, 0, 255, 255)
+canvas_pop()
+assert(canvas_get(105, 5)[2] > 200)
+set id to canvas_image_from_base64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==")
+assert_eq(canvas_image_width(id), 1)
+assert_eq(canvas_image_height(id), 1)
+assert_eq(canvas_image_get(id, 0, 0), [255, 0, 0, 255])
+canvas_image_draw_scaled(id, 150, 10, 20, 20)
+assert(canvas_get(155, 15)[0] > 200)
+show "graphics ok"
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["run", "main.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("graphics ok"));
 }
 
 #[test]

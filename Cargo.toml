@@ -16,10 +16,11 @@ members = [
     "crates/charcoal-conformance",
     "crates/charcoal-lsp",
     "crates/charcoal-ide",
+    "crates/charcoal-graphics",
 ]
 
 [workspace.package]
-version = "2.1.0"
+version = "3.0.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"

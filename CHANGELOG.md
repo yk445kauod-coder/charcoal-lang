@@ -4,6 +4,36 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## 3.0.0 - 2026-12-13
+
+### Added
+
+- **Real 2D graphics engine** (`charcoal-graphics`): anti-aliased paths and
+  shapes via `tiny-skia`, text shaping (Arabic and Latin) via `cosmic-text`,
+  and PNG/JPEG decode/edit/save via `image`.
+- 41 new canvas natives (190 total): `canvas_fill_circle`, `canvas_ellipse`,
+  `canvas_round_rect`, `canvas_polygon`, `canvas_text`, `canvas_text_width`,
+  `canvas_text_height`, transforms (`canvas_push`/`pop`/`translate`/`scale`/
+  `rotate`), paths (`canvas_path_begin`/`move_to`/`line_to`/`quad_to`/
+  `cubic_to`/`path_close`/`fill`/`stroke`), images (`canvas_image_load`/
+  `from_base64`/`draw`/`draw_scaled`/`width`/`height`/`save`/`get`/`set`/
+  `resize`/`grayscale`/`blur`/`crop`), presentation and input
+  (`canvas_present`, `canvas_window_open`, `canvas_key_down`/`pressed`,
+  `canvas_mouse_*`).
+- Native window and input via `minifb`: `charcoal run --window FILE`.
+- `chart` package (line/bar/scatter charts) and `ui` package (panel, label,
+  button, slider, checkbox) — the catalog is now 38 packages / 364 functions.
+- `examples/chart.coal` and `examples/ui.coal`.
+
+### Changed
+
+- The canvas is backed by the new engine: shapes are anti-aliased, text is
+  shaped, and `canvas_get` returns the rendered pixels. `Vm::canvas()` now
+  returns an owned snapshot (`Option<Canvas>`); `Vm::graphics()` exposes the
+  engine.
+- The WASM runtime embeds the engine (~5.3 MB) so the browser preview renders
+  anti-aliased shapes, Arabic text and images.
+
 ## 2.1.0 - 2026-12-13
 
 ### Added

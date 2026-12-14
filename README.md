@@ -25,7 +25,8 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **cooperative async**,
 - `try`/`catch` exception handling with `throw`/`raise`
 - `match` statements with literal patterns and an optional `else`/`_` arm
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
-- 149 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time, math and an RGBA canvas
+- 190 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time, math, anti-aliased graphics (shapes, Arabic text, images) and a native window
+- `chart` and `ui` packages: line/bar/scatter charts and immediate-mode widgets (panel, label, button, slider, checkbox)
 - 64 MiB heap cap with byte accounting and a fuel budget (`CHC301`/`CHC310`)
 - Host I/O: `read_file`, `write_file`, `file_exists`, `env`, `args` and `sleep` (native), with clear errors in the browser
 - Ed25519-signed registry indexes and package signature verification
@@ -148,7 +149,7 @@ The UI has four tabs: **REPL**, **Packages**, **Frameworks** and **Plugins**. Pr
 `F3` to move between them, `Ctrl+1` … `Ctrl+4` to jump directly, or `Tab` / `Shift+Tab`
 outside the REPL.
 
-In **Packages**, press `/` to filter the 36-package catalog, `↑` / `↓` to select a package,
+In **Packages**, press `/` to filter the 38-package catalog, `↑` / `↓` to select a package,
 `i` to install it and `r` to remove it. **Frameworks** shows the six built-in scaffolds and
 the command to create one. **Plugins** shows `format`, `lint` and `trace`; `a` adds one,
 `r` removes it and `t` toggles it.
@@ -209,7 +210,7 @@ problems panel can jump to `packages/mathx.coal:12` directly.
 
 ## Package manager
 
-CharCoal ships with a bundled catalog of **36 packages** and **353 documented functions**.
+CharCoal ships with a bundled catalog of **38 packages** and **364 documented functions**.
 Packages are normal `.coal` modules, so installing one is just copying its source into
 `packages/` and recording it in `charcoal.toml`.
 

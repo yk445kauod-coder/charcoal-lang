@@ -9,6 +9,7 @@ pub mod value;
 pub mod vm;
 
 pub use canvas::Canvas;
+pub use charcoal_graphics::Graphics;
 pub use error::RuntimeError;
 pub use heap::Heap;
 pub use value::{FunctionValue, ObjId, Object, Value};

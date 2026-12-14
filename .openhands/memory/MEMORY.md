@@ -166,6 +166,31 @@
   `charcoal-ide`, `charcoal-lsp`; installer still accepts legacy
   `charcoal-studio-*` archives. Final gate: 236 tests, clippy clean,
   acceptance + bench pass.
+## Graphics & UI (3.0.0, 2026-12-13)
+- `charcoal-graphics` = tiny-skia 0.11 (AA shapes/paths) + cosmic-text 0.12
+  (`default-features = false, features = ["std","swash"]` to drop native
+  fontconfig and keep wasm working) + image 0.25 (png/jpeg). `Graphics` is the
+  VM surface; `Vm::canvas()` returns an owned `Canvas` snapshot and
+  `Vm::graphics()`/`graphics_mut()` expose the engine.
+- 51 canvas natives (190 total): shapes incl. ellipse/round_rect/polygon,
+  `canvas_text*` (Arabic shaping), push/pop/translate/scale/rotate, path
+  begin/move/line/quad/cubic/close/fill/stroke, image load/from_base64/draw/
+  scaled/save/get/set/resize/grayscale/blur/crop, `canvas_present`, window and
+  input (`canvas_key_down`/`pressed`, `canvas_mouse_*`). `Host` gained default
+  `present`, `window_open`, `key_down`/`pressed`, `mouse_*`.
+- `charcoal run --window FILE` uses minifb 0.27: window is created lazily on the
+  first `present`; headless creation failure closes the loop gracefully.
+- Packages `chart` (bounds/axes/line/bar/scatter) and `ui` (inside/panel/label/
+  button/slider/checkbox) → catalog 38 packages / 364 functions. Examples
+  `examples/chart.coal`, `examples/ui.coal` (standalone, no `use`).
+- WASM is ~5.3 MB (embeds the engine); web blits straight RGBA. Re-run
+  `scripts/build-wasm-runtime.sh` after VM/std changes.
+- Disk gotcha: `/workspace` is a 25G volume; `target/debug/incremental` can fill
+  it and the linker then dies with `Bus error (signal 7)`. Fix:
+  `rm -rf target/debug/incremental target/wasm32-unknown-unknown target/release`.
+  Cargo never garbage-collects `target/`; there is no automatic cleaner.
+- Gate: 303 tests, clippy `-D warnings`, fmt clean.
+
 ## DAP / LSP (2026-12-12)
 - `charcoal dap`: conditional breakpoints, hit conditions, logpoints, `setVariable`,
   `evaluate` (globals/`local_N`/literals/operators), real `stepIn`/`stepOut`, and
@@ -369,3 +394,14 @@
 - 293 tests; bench ~1.0x; tag `v2.0.0` at `5e643a5`.
 - Gotcha: bumping the workspace to 2.0.0 required internal path dep versions
   `^1.0.0` -> `2.0.0` in crates/*/Cargo.toml and fuzz/Cargo.toml.
+
+## v2.1.0 host I/O + behavior + templates (2026-12-13)
+- `Host` defaults: `read_file`/`write_file` (std::fs), `file_exists`, `env`
+  (std::env), `args` (empty), `sleep_ms` (thread sleep; wasm no-op).
+  `Vm::host()` accessor. WASM CaptureHost overrides file I/O with
+  Err("file I/O is not available in the browser"); CHC311.
+- std io natives: read_file, write_file, file_exists, env, args, sleep (149).
+  `charcoal run <file> <args...>` -> RunOptions.args -> StdinHost.args -> args().
+- `packages/behavior.tsv` (36 cases) + `catalog_packages_have_behavior_cases`.
+- Templates: descriptions "قالب", `charcoal template` alias, `new --template`.
+- 296 tests; bench ~1.0x; tag v2.1.0 at d4f1985.

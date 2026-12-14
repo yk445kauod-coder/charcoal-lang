@@ -12,6 +12,8 @@ use charcoal_syntax::parser::parse;
 use charcoal_syntax::{Diagnostic, Severity, Span};
 use charcoal_vm::{Host, RuntimeError, Value, Vm};
 
+pub use charcoal_vm::Host as HostTrait;
+
 #[derive(Debug)]
 pub struct RunResult {
     pub output: String,
@@ -150,6 +152,28 @@ pub fn run_module_stdin_with(
     };
     let capture = host.out.clone();
     run_module_with_host_options(module, None, Box::new(host), capture, options)
+}
+
+pub fn run_source_with_host(
+    source: &str,
+    name: &str,
+    host: Box<dyn Host>,
+    options: RunOptions,
+) -> Result<RunResult, RunFailure> {
+    let module = compile_source(source, name).map_err(|diagnostics| RunFailure {
+        output: String::new(),
+        diagnostics,
+    })?;
+    run_module_with_host(module, host, options)
+}
+
+pub fn run_module_with_host(
+    module: charcoal_bytecode::Module,
+    host: Box<dyn Host>,
+    options: RunOptions,
+) -> Result<RunResult, RunFailure> {
+    let capture = Rc::new(RefCell::new(String::new()));
+    run_module_with_host_options(module, None, host, capture, options)
 }
 
 pub fn run_source_capture(source: &str, name: &str) -> Result<RunResult, RunFailure> {
