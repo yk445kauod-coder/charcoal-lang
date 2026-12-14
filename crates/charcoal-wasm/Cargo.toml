@@ -9,9 +9,9 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-charcoal-bytecode = { path = "../charcoal-bytecode", version = "1.0.0" }
-charcoal-std = { path = "../charcoal-std", version = "1.0.0" }
-charcoal-vm = { path = "../charcoal-vm", version = "1.0.0" }
+charcoal-bytecode = { path = "../charcoal-bytecode", version = "2.0.0" }
+charcoal-std = { path = "../charcoal-std", version = "2.0.0" }
+charcoal-vm = { path = "../charcoal-vm", version = "2.0.0" }
 
 [dev-dependencies]
-charcoal-runtime = { path = "../charcoal-runtime", version = "1.0.0" }
+charcoal-runtime = { path = "../charcoal-runtime", version = "2.0.0" }

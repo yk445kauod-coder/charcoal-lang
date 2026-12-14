@@ -1,5 +1,0 @@
-# http 0.1.0 — network building blocks.
-# The native socket runtime is not enabled in this build yet.
-func http_get url {
-  throw "http package needs the network runtime: " + url
-}

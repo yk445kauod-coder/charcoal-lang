@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use charcoal_pkg::{MANIFEST_FILE, Manifest, ManifestError, find_root};
-use charcoal_runtime::{RunResult, check_source, run_source_capture, run_source_stdin};
+use charcoal_runtime::{
+    RunOptions, RunResult, check_source, run_source_capture, run_source_stdin_with,
+};
 use charcoal_syntax::Diagnostic;
 
 #[derive(Debug)]
@@ -145,10 +147,19 @@ impl Project {
         source: &str,
         name: &str,
     ) -> Result<RunResult, RunFailureOrProjectError> {
+        self.run_source_stdin_with(source, name, RunOptions::default())
+    }
+
+    pub fn run_source_stdin_with(
+        &self,
+        source: &str,
+        name: &str,
+        options: RunOptions,
+    ) -> Result<RunResult, RunFailureOrProjectError> {
         let expanded = self
             .expand_source(source, name)
             .map_err(RunFailureOrProjectError::Project)?;
-        match run_source_stdin(&expanded.source, name) {
+        match run_source_stdin_with(&expanded.source, name, options) {
             Ok(result) => Ok(result),
             Err(failure) => Err(RunFailureOrProjectError::Run(ProjectRunFailure {
                 output: failure.output,

@@ -957,6 +957,7 @@ impl Parser {
             TokenKind::Keyword(Keyword::False) => Expr::Bool(false),
             TokenKind::Keyword(Keyword::Null) => Expr::Null,
             TokenKind::Keyword(Keyword::Input) => Expr::Ident("input".to_string()),
+            TokenKind::Keyword(Keyword::Repeat) => Expr::Ident("repeat".to_string()),
             TokenKind::Op(Op::LParen) => {
                 self.skip_layout();
                 let expr = self.parse_expression();

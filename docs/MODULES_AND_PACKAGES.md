@@ -72,7 +72,7 @@ A missing or invalid import is a project error (`MissingModule` or
 ## Packages
 
 The bundled catalog is compiled into the `charcoal-pkg` crate. The catalog
-contains 106 packages with metadata, versions and exported functions. Package
+contains 36 packages with metadata, versions and exported functions. Package
 source is installed as `packages/<name>.coal`; `charcoal pkg info` shows the
 exported names.
 

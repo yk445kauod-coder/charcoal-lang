@@ -25,7 +25,7 @@ The **M1a native core**, **M1b classes**, **M2 modules**, **cooperative async**,
 - `try`/`catch` exception handling with `throw`/`raise`
 - `match` statements with literal patterns and an optional `else`/`_` arm
 - Natural-language aliases for comparisons, loops, assignment, functions and classes
-- 141 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time, math and an RGBA canvas
+- 143 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time, math and an RGBA canvas
 - 64 MiB heap cap with byte accounting and a fuel budget (`CHC301`/`CHC310`)
 - Ed25519-signed registry indexes and package signature verification
 - AI/ML packages: vectors, linear models, k-NN, metrics, NLP, matrices, statistics and probability
@@ -50,7 +50,7 @@ Linux and macOS:
 
 ```bash
 curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o install.sh https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
-bash install.sh --version 1.4.0 --add-to-path
+bash install.sh --version 2.0.0 --add-to-path
 ```
 
 Windows PowerShell:
@@ -147,7 +147,7 @@ The UI has four tabs: **REPL**, **Packages**, **Frameworks** and **Plugins**. Pr
 `F3` to move between them, `Ctrl+1` … `Ctrl+4` to jump directly, or `Tab` / `Shift+Tab`
 outside the REPL.
 
-In **Packages**, press `/` to filter the 106-package catalog, `↑` / `↓` to select a package,
+In **Packages**, press `/` to filter the 36-package catalog, `↑` / `↓` to select a package,
 `i` to install it and `r` to remove it. **Frameworks** shows the six built-in scaffolds and
 the command to create one. **Plugins** shows `format`, `lint` and `trace`; `a` adds one,
 `r` removes it and `t` toggles it.
@@ -158,9 +158,9 @@ REPL.
 
 ## Engineering status
 
-CharCoal **1.4.0** is tagged and released. Prebuilt archives for Linux
+CharCoal **2.0.0** is tagged and released. Prebuilt archives for Linux
 (x86_64 and aarch64), Windows and macOS (Intel and Apple Silicon) are on the
-[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v1.4.0).
+[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v2.0.0).
 
 The audit, release gate and language specification are in:
 
@@ -208,7 +208,7 @@ problems panel can jump to `packages/mathx.coal:12` directly.
 
 ## Package manager
 
-CharCoal ships with a bundled catalog of **106 packages** and **1,012 documented functions**.
+CharCoal ships with a bundled catalog of **36 packages** and **353 documented functions**.
 Packages are normal `.coal` modules, so installing one is just copying its source into
 `packages/` and recording it in `charcoal.toml`.
 
@@ -315,7 +315,7 @@ Build a redistributable IDE package:
 
 ```bash
 ./scripts/package-ide.sh
-# dist/charcoal-1.4.0.tar.gz
+# dist/charcoal-2.0.0.tar.gz
 ```
 
 The archive contains `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`

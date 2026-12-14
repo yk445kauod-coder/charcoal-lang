@@ -610,7 +610,7 @@ fn package_inspection_supports_json() {
         .unwrap();
     assert!(output.status.success());
     let catalog: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert!(catalog["packages"].as_array().unwrap().len() >= 100);
+    assert!(catalog["packages"].as_array().unwrap().len() >= 30);
 
     let mut search = Command::cargo_bin("charcoal").unwrap();
     let output = search
@@ -1555,6 +1555,178 @@ fn canvas_draws_expected_pixels() {
         .assert()
         .success()
         .stdout(predicate::str::contains("canvas ok"));
+}
+
+#[test]
+fn json_package_and_replace_literal_work() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["pkg", "install", "json"])
+        .assert()
+        .success();
+    std::fs::write(
+        project.join("main.coal"),
+        r#"use json
+assert_eq(json_string("a\"b"), "\"a\\\"b\"")
+assert_eq(replace_literal("a\\b", "\\", "\\\\"), "a\\\\b")
+show "json ok"
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["run", "main.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("json ok"));
+}
+
+#[test]
+fn int_rejects_nan() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("nan.coal"),
+        "show int(sqrt(0 - 1))
+",
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "nan.coal"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("int cannot convert"));
+}
+
+#[test]
+fn run_respects_fuel_and_heap_limits() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("loop.coal"),
+        r#"for i from 0 to 1000000 {
+  set x to i
+}
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "--fuel", "1000", "loop.coal"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("execution fuel exhausted"));
+    std::fs::write(
+        dir.path().join("big.coal"),
+        r#"set s to "x" * 100000
+show len(s)
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "--heap", "4096", "big.coal"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("heap memory limit exceeded"));
+}
+
+#[test]
+fn repeat_native_and_statement_work() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("repeat.coal"),
+        "show repeat(\"ab\", 3)\nrepeat 3 times { show \"x\" }\n",
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "repeat.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ababab"))
+        .stdout(predicate::str::contains("x"));
+}
+
+#[test]
+fn all_catalog_packages_compile() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = std::fs::read_to_string(root.join("packages/catalog.tsv")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    for line in catalog.lines().skip(1) {
+        let name = line.split('\t').next().unwrap();
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .current_dir(&project)
+            .args(["pkg", "install", name])
+            .assert()
+            .success();
+        std::fs::write(
+            project.join("main.coal"),
+            format!("use {name}\nshow \"ok\"\n"),
+        )
+        .unwrap();
+        Command::cargo_bin("charcoal")
+            .unwrap()
+            .current_dir(&project)
+            .args(["check", "main.coal"])
+            .assert()
+            .success();
+    }
+}
+
+#[test]
+fn text_basic_package_behaves() {
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["pkg", "install", "text_basic"])
+        .assert()
+        .success();
+    std::fs::write(
+        project.join("main.coal"),
+        r#"use text_basic
+assert_eq(text_basic_upper("ab"), "AB")
+assert_eq(text_basic_repeat("ab", 2), "abab")
+show "text ok"
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(&project)
+        .args(["run", "main.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("text ok"));
 }
 
 #[test]

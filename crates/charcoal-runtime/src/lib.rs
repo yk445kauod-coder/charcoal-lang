@@ -29,6 +29,21 @@ pub struct CheckResult {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct RunOptions {
+    pub fuel: u64,
+    pub max_heap_bytes: usize,
+}
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self {
+            fuel: 100_000_000,
+            max_heap_bytes: 64 * 1024 * 1024,
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 struct CaptureHost {
     out: Rc<RefCell<String>>,
@@ -99,17 +114,32 @@ pub fn run_source(source: &str, name: &str) -> Result<RunResult, Vec<Diagnostic>
 }
 
 pub fn run_source_stdin(source: &str, name: &str) -> Result<RunResult, RunFailure> {
+    run_source_stdin_with(source, name, RunOptions::default())
+}
+
+pub fn run_source_stdin_with(
+    source: &str,
+    name: &str,
+    options: RunOptions,
+) -> Result<RunResult, RunFailure> {
     let module = compile_source(source, name).map_err(|diagnostics| RunFailure {
         output: String::new(),
         diagnostics,
     })?;
-    run_module_stdin(module)
+    run_module_stdin_with(module, options)
 }
 
 pub fn run_module_stdin(module: charcoal_bytecode::Module) -> Result<RunResult, RunFailure> {
+    run_module_stdin_with(module, RunOptions::default())
+}
+
+pub fn run_module_stdin_with(
+    module: charcoal_bytecode::Module,
+    options: RunOptions,
+) -> Result<RunResult, RunFailure> {
     let host = StdinHost::default();
     let capture = host.out.clone();
-    run_module_with_host(module, None, Box::new(host), capture)
+    run_module_with_host_options(module, None, Box::new(host), capture, options)
 }
 
 pub fn run_source_capture(source: &str, name: &str) -> Result<RunResult, RunFailure> {
@@ -132,17 +162,26 @@ fn run_module_with_source(
     }
     let host = CaptureHost::default();
     let capture = host.out.clone();
-    run_module_with_host(module, source, Box::new(host), capture)
+    run_module_with_host_options(
+        module,
+        source,
+        Box::new(host),
+        capture,
+        RunOptions::default(),
+    )
 }
 
-fn run_module_with_host(
+fn run_module_with_host_options(
     module: charcoal_bytecode::Module,
     source: Option<&str>,
     host: Box<dyn Host>,
     capture: Rc<RefCell<String>>,
+    options: RunOptions,
 ) -> Result<RunResult, RunFailure> {
     let mut vm = Vm::new(module, host);
     Stdlib::install(&mut vm);
+    vm.set_fuel(options.fuel);
+    vm.set_memory_limit(options.max_heap_bytes);
     match vm.run() {
         Ok(value) => Ok(RunResult {
             output: capture.borrow().clone(),

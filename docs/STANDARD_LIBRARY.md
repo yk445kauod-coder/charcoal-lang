@@ -142,7 +142,7 @@ See [Canvas and graphics](CANVAS.md).
 
 ## Packages
 
-The catalog contains 106 packages. Inspect them with:
+The catalog contains 36 packages. Inspect them with:
 
 ```bash
 charcoal pkg list

@@ -1,10 +1,4 @@
-# json 0.1.0 — lightweight JSON string helpers.
-func json_escape text {
-  set escaped to replace(text, "\\", "\\\\")
-  set escaped to replace(escaped, "\"", "\\\"")
-  return escaped
-}
-
+# json 0.1.0 — quoted JSON string helper (native json_escape).
 func json_string text {
   return "\"" + json_escape(text) + "\""
 }

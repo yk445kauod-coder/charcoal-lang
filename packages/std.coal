@@ -1,2 +1,0 @@
-# std 0.1.0 — core helpers are built into the CharCoal runtime.
-# This module is intentionally empty; `use std` is a compatibility import.

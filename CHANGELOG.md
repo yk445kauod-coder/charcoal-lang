@@ -4,6 +4,30 @@ All notable changes to CharCoal are recorded here. CharCoal follows Semantic
 Versioning: `1.x` releases keep the documented language and bytecode
 compatibility contract; `2.0.0` is reserved for breaking changes.
 
+## 2.0.0 - 2026-12-13
+
+### Breaking
+
+- The package catalog is curated: **106 -> 36 packages**. The 67 generated
+  clones, the empty `std` package and the `http` stub are removed. The
+  canonical package per category plus the packages with real extra functions
+  (`ai_*`, `stats_correlation`/`moving`/`outlier`, `matrix_stats`/`transform`,
+  `probability_dist`/`odds`/`sampling`) remain.
+
+### Added
+
+- `repeat(text, count)` native, usable in expressions while `repeat n times`
+  remains a statement; `replace_literal(text, from, to)`.
+- `charcoal run --fuel <n>` and `charcoal run --heap <bytes>` override the VM
+  instruction and heap budgets (defaults 100000000 / 67108864).
+
+### Fixed
+
+- The `json` package no longer shadows `json_escape` with a broken regex;
+  `json_string` works.
+- `int(NaN)` and `int(infinity)` raise `CHC302` instead of returning 0.
+- `text_basic_repeat` works (the `repeat` native now exists).
+
 ## 1.4.0 - 2026-12-13
 
 ### Added

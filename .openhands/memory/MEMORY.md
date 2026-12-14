@@ -342,3 +342,16 @@
   `run_bytes` could drain `reads_queued_input`'s line -> `null`. Split into
   `run_bytes_with_input(bytes, VecDeque)` (explicit) and `run_bytes` (drains
   the global once). `v1.3.0` stays at `70b2cc9`; test fix `98e7dd6` on main.
+
+## v1.4.0 canvas graphics (2026-12-13)
+- `charcoal_vm::Canvas` (RGBA framebuffer) lives in the VM; 10 std natives:
+  `canvas_new`, `canvas_width/height`, `canvas_clear`, `canvas_pixel`,
+  `canvas_get`, `canvas_line`, `canvas_rect`, `canvas_fill_rect`,
+  `canvas_circle`. Colors clamp 0-255; 4096/side and 64 MiB limits; one canvas.
+- WASM exports `charcoal_canvas_ptr/len/width/height`; `run_bytes_full` returns
+  `(text, Option<Canvas>)` and `run_bytes_with_input` stores it in `CANVAS`.
+  The web template draws `ImageData` into `<canvas>` and hides text output.
+- `examples/gui_mandelbrot.coal` (200x150, ~2.4s debug); `docs/CANVAS.md`.
+- 287 tests; bench ~1.0x; tag `v1.4.0` at `6721e3c`.
+- A native window host (egui/minifb) is still future work (v3 spec); the canvas
+  API is host-agnostic and the web build is the GUI host.

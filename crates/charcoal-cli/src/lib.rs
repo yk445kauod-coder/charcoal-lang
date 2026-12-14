@@ -19,7 +19,9 @@ use charcoal_pkg::{
     LOCK_FILE, MANIFEST_FILE, Manifest, PackageManager, find_root, framework, frameworks, plugins,
     scaffold,
 };
-use charcoal_runtime::{check_source, run_module_stdin, run_source_capture, run_source_stdin};
+use charcoal_runtime::{
+    RunOptions, check_source, run_module_stdin_with, run_source_capture, run_source_stdin_with,
+};
 use charcoal_syntax::Diagnostic;
 use clap::{Parser, Subcommand};
 
@@ -39,6 +41,12 @@ enum Command {
         file: Option<PathBuf>,
         #[arg(long)]
         json: bool,
+        /// VM instruction budget (default 100000000).
+        #[arg(long)]
+        fuel: Option<u64>,
+        /// Heap limit in bytes (default 67108864).
+        #[arg(long = "heap")]
+        heap: Option<usize>,
     },
     /// Check a source file without running it.
     Check {
@@ -259,7 +267,22 @@ pub fn run_cli() -> i32 {
         .command
         .unwrap_or(Command::Repl { plain: false })
     {
-        Command::Run { file, json } => run_file(resolve_source(file), json),
+        Command::Run {
+            file,
+            json,
+            fuel,
+            heap,
+        } => {
+            let defaults = RunOptions::default();
+            run_file(
+                resolve_source(file),
+                json,
+                RunOptions {
+                    fuel: fuel.unwrap_or(defaults.fuel),
+                    max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
+                },
+            )
+        }
         Command::Check { file, json } => check_file(resolve_source(file), json),
         Command::Build {
             source,
@@ -412,7 +435,7 @@ fn read_source(path: &Path) -> Result<String, i32> {
     }
 }
 
-fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
+fn run_file(path: Result<PathBuf, i32>, json: bool, options: RunOptions) -> i32 {
     let path = match path {
         Ok(path) => path,
         Err(code) => return code,
@@ -430,7 +453,7 @@ fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
             Ok(module) => module,
             Err(diagnostics) => return report(&diagnostics, None, &name, json),
         };
-        return match run_module_stdin(module) {
+        return match run_module_stdin_with(module, options) {
             Ok(result) => {
                 print!("{}", result.output);
                 0
@@ -448,7 +471,7 @@ fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
     };
     if let Ok(project) = Project::open(&path) {
         let label = project.relative(&path).display().to_string();
-        return match project.run_source_stdin(&source, &label) {
+        return match project.run_source_stdin_with(&source, &label, options) {
             Ok(result) => {
                 print!("{}", result.output);
                 0
@@ -463,7 +486,7 @@ fn run_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
             }
         };
     }
-    match run_source_stdin(&source, &name) {
+    match run_source_stdin_with(&source, &name, options) {
         Ok(result) => {
             print!("{}", result.output);
             0

@@ -560,10 +560,8 @@ EXTRAS = {
 }
 
 SEEDS = [
-    ("std", "core", "نواة اللغة", "Core runtime"),
     ("mathx", "math", "رياضيات متقدمة", "Advanced math"),
     ("json", "data", "أدوات JSON", "JSON helpers"),
-    ("http", "network", "أدوات الشبكة", "Network helpers"),
     ("robotics", "hardware", "حركية الروبوتات", "Robotics helpers"),
     ("testkit", "tooling", "أدوات الاختبار", "Testing helpers"),
 ]
@@ -589,8 +587,11 @@ def main():
     rows = []
     generated = 0
     functions = 0
+    keep = set(EXTRAS) | HAND_WRITTEN
     for category, spec in CATEGORIES.items():
-        for package, desc_ar, desc_en in spec["packages"]:
+        for index, (package, desc_ar, desc_en) in enumerate(spec["packages"]):
+            if index != 0 and package not in keep:
+                continue
             version = PACKAGE_VERSIONS.get(package, VERSION)
             if package in HAND_WRITTEN:
                 if not (PACKAGES / f"{package}.coal").exists():
@@ -610,6 +611,10 @@ def main():
     lines = ["name\tversion\tcategory\tdesc_ar\tdesc_en"]
     lines.extend("\t".join(row) for row in rows)
     CATALOG.write_text("\n".join(lines) + "\n")
+    keep_names = {row[0] for row in rows}
+    for path in PACKAGES.glob("*.coal"):
+        if path.stem not in keep_names:
+            path.unlink()
     print(f"generated {generated} packages / {functions} functions")
     print(f"catalog has {len(rows)} packages")
 

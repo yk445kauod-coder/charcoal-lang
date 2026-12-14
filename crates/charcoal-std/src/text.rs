@@ -182,6 +182,21 @@ pub fn pad_left(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(vm.alloc_string(result))
 }
 
+pub fn repeat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "repeat")?;
+    let count = int_arg(vm, args, 1, "repeat")?.max(0) as usize;
+    let total = text
+        .len()
+        .checked_mul(count)
+        .filter(|length| *length <= crate::MAX_TEXT_BYTES)
+        .ok_or_else(|| type_error(vm, "repeat result is too large"))?;
+    let mut result = String::with_capacity(total);
+    for _ in 0..count {
+        result.push_str(&text);
+    }
+    text_result(vm, result, "repeat")
+}
+
 pub fn pad_right(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "pad_right")?;
     let width = int_arg(vm, args, 1, "pad_right")?.max(0) as usize;

@@ -285,7 +285,7 @@ catch err:
 
 ## 12. Standard library
 
-The core registers 141 native functions, including `len`, `str`, `int`, `float`,
+The core registers 143 native functions, including `len`, `str`, `int`, `float`,
 `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `read_line`, `matches`,
 `find`, `replace`, `assert`, `assert_eq`, `pending` and `cancel`. Collections,
 math, text and encoding helpers are registered from `charcoal-std`.
@@ -309,7 +309,7 @@ On `wasm32` the host queues lines with the `charcoal_push_input` export;
 **LIMITATION:** on `wasm32` there is no system clock; `now_ms()` and `now_s()`
 return `0` instead of panicking. Measure elapsed time from the host.
 
-The package catalog contains 106 packages with 1,035 exported functions. A
+The package catalog contains 36 packages with 353 exported functions. A
 package is a normal `.coal` module installed into `packages/`.
 
 **LIMITATION:** not every function has a written contract and edge-case test.

@@ -30,6 +30,8 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("matches", 2, native_matches),
     ("find", 2, native_find),
     ("replace", 3, native_replace),
+    ("replace_literal", 3, native_replace_literal),
+    ("repeat", 2, text::repeat),
     ("assert", 1, native_assert),
     ("assert_eq", 2, native_assert_eq),
     ("push", 2, collections::push),
@@ -231,7 +233,12 @@ fn native_str(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 fn native_int(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     match one(vm, args)? {
         Value::Int(value) => Ok(Value::Int(*value)),
-        Value::Float(value) => Ok(Value::Int(*value as i64)),
+        Value::Float(value) => {
+            if !value.is_finite() {
+                return Err(type_error(vm, "int cannot convert NaN or infinity"));
+            }
+            Ok(Value::Int(*value as i64))
+        }
         Value::Bool(value) => Ok(Value::Int(i64::from(*value))),
         Value::Obj(id) => match vm.heap_get(*id) {
             Object::Str(text) => text
@@ -379,6 +386,15 @@ fn native_replace(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let replacement = text_arg(vm, args, 2, "replace")?;
     let result = pattern.replace_all(&text, replacement.as_str()).to_string();
     check_text_size(vm, &result, "replace")?;
+    Ok(vm.alloc_string(result))
+}
+
+fn native_replace_literal(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "replace_literal")?;
+    let from = text_arg(vm, args, 1, "replace_literal")?;
+    let to = text_arg(vm, args, 2, "replace_literal")?;
+    let result = text.replace(&from, &to);
+    check_text_size(vm, &result, "replace_literal")?;
     Ok(vm.alloc_string(result))
 }
 
