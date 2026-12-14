@@ -58,6 +58,13 @@ a6679b9390056b9c415c5fe24e561807a51098edfcf35ac34e3035fde131e016  ascii-logo-1.2
 - Toolchain used: Node 24.22.3 (matches Code-OSS `.nvmrc`), pnpm 12.26.0 (from
   `packageManager`), and `build-essential libx11-dev libxkbfile-dev
   libsecret-1-dev libkrb5-dev pkg-config`.
+- **Screenshot**: `preview/code-oss-welcome.png` shows the built `charcoal-oss`
+  with `examples/ascii_logo/main.coal` open and language mode `CharCoal`.
+- Copilot built-ins are removed; `defaultChatAgent` is kept because removing it
+  blanked the workbench. Hide the chat panel with
+  `"chat.disableAIFeatures": true` if desired.
+- The OS/desktop icon is the CharCoal emblem; the in-title-bar glyph is a
+  workbench codicon (still VS Code), a deeper asset than `product.json`.
 
 ## What remains
 

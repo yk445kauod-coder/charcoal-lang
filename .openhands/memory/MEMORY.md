@@ -470,3 +470,6 @@
   (v1.152.0). Verified in `/workspace/build`.
 - VSIX installs into real VS Code (`code --install-extension`). Sandbox
   restarts wipe `/tmp`; keep big builds under `/workspace`.
+- Code-OSS screenshot: `preview/code-oss-welcome.png`. Remove `extensions/copilot`
+  (and filter `builtInExtensions`); do **not** delete `defaultChatAgent` (blanks
+  the workbench). Title-bar glyph is still VS Code's codicon.
