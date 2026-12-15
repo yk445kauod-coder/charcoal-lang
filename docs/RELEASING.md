@@ -47,7 +47,9 @@ option (`--add-to-path` on Unix, `-AddToPath` on Windows).
 Each archive has a matching `.sha256` file. The release job attaches all assets
 and generates release notes from commits. The Linux arm64 and macOS arm64 builds
 are cross-compiled; the workflow checks the ELF/Mach-O CPU type and skips the
-native smoke test for cross targets.
+native smoke test for cross targets. GitHub-hosted arm64 macOS runners are not
+available to this repository, so macOS arm64 runtime smoke requires an arm64
+Mac; CI only cross-builds and checks the Mach-O architecture.
 
 If GitHub-hosted runners are unavailable (for example, an exhausted Actions
 spending limit), the four build artifacts can be downloaded from a successful

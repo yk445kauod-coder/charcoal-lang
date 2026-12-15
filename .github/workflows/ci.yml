@@ -23,9 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-14 is arm64; macos-15-intel is x86_64. Arm64 runners can be
-        # capacity-constrained, so keep both legs independent.
-        os: [ubuntu-latest, windows-latest, macos-15-intel, macos-14]
+        # GitHub-hosted arm64 macOS runners are not available to this repo.
+        # macos-arm64 is cross-compiled and architecture-checked below.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +43,14 @@ jobs:
           mkdir -p smoke/tests
           for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.coal"; done
           "$BIN" test smoke
+  macos-arm64-build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup target add aarch64-apple-darwin
+      - run: cargo build --release --target aarch64-apple-darwin -p charcoal-cli --bin charcoal
+      - run: file target/aarch64-apple-darwin/release/charcoal | grep -q arm64
   linux-aarch64:
     # Match the release build's glibc baseline; ubuntu-latest is newer than
     # the arm64 container used for the smoke test.

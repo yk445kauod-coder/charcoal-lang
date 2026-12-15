@@ -20,8 +20,10 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 - `scripts/bench-for.sh` and a CI `perf` job enforce for-loop budgets.
 - `workflow_dispatch` build-only release runs for offline signing.
-- Cross-platform CI now covers macOS arm64 and Linux aarch64 (QEMU) and runs
-  the 22-file `charcoal test` smoke suite.
+- Cross-platform CI runs native smoke tests on Linux x86_64, Windows and
+  macOS x86_64, a QEMU arm64 Linux smoke test, and an arm64 macOS
+  cross-build/architecture check. The 22-file `charcoal test` runner is
+  exercised on every native leg.
 
 ### Changed
 
