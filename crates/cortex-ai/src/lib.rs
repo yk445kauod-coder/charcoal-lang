@@ -544,6 +544,11 @@ pub fn train_text(
             "steps, batch_size and seq_len must be positive".into(),
         ));
     }
+    if train.learning_rate <= 0.0 || !train.learning_rate.is_finite() {
+        return Err(AiError::Invalid(
+            "learning_rate must be positive and finite".into(),
+        ));
+    }
     fs::create_dir_all(out_dir)?;
     let tokenizer_path = out_dir.join(TOKENIZER_FILE);
     let tokenizer = if tokenizer_path.exists() {
