@@ -1,0 +1,29 @@
+[package]
+name = "cortex-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+cortex-engine = { path = "../cortex-engine", version = "4.0.0" }
+cortex-runtime = { path = "../cortex-runtime", version = "4.0.0" }
+cortex-syntax = { path = "../cortex-syntax", version = "4.0.0" }
+cortex-vm = { path = "../cortex-vm", version = "4.0.0" }
+cortex-bytecode = { path = "../cortex-bytecode", version = "4.0.0" }
+cortex-web = { path = "../cortex-web", version = "4.0.0" }
+cortex-pkg = { path = "../cortex-pkg", version = "4.0.0" }
+cortex-lsp = { path = "../cortex-lsp", version = "4.0.0" }
+clap.workspace = true
+serde_json.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+unicode-width.workspace = true
+blake3.workspace = true
+ring.workspace = true
+minifb = "0.27"
+
+[dev-dependencies]
+assert_cmd.workspace = true
+predicates.workspace = true
+tempfile.workspace = true

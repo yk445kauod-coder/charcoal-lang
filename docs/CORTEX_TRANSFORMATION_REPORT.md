@@ -1,8 +1,8 @@
 # Cortex Lang transformation report
 
-Status: **BLOCKED before Phase 1. This is an interim report, not a completion
-report.** No source, binary, package, extension, workflow or release asset has
-been renamed.
+Status: **Phase 1 complete in 4.0.0.** Phase 2 (AI-native stack) has not
+started. The Phase 0 measurements and risk notes below are kept as historical
+context.
 
 ## Baseline
 
@@ -29,8 +29,10 @@ been renamed.
 - Created `docs/CORTEX_TRANSFORMATION.md` and
   `docs/MIGRATION_CHARCOAL_TO_CORTEX.md`.
 
-No `charcoal` identifier was changed. There is no `cortex` binary, no
-`.cortex` fixture, no `CTX###` diagnostic and no migration tool in the tree.
+That was the state before Phase 1. The current tree has `cortex-*` crates, the
+`cortex` binary, `.cortex`/`.cortexc` fixtures, `CTX###` diagnostics and the
+`cortex migrate` tool. The only intentional old-brand references are migration
+fixtures, migration code, historical changelog entries and the migration guide.
 
 ## Old → new mapping
 

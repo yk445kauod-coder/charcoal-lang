@@ -31,7 +31,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     headers: {
       'content-type': 'application/json',
-      ...(token ? { 'x-charcoal-token': token } : {}),
+      ...(token ? { 'x-cortex-token': token } : {}),
       ...(init?.headers ?? {}),
     },
     ...init,

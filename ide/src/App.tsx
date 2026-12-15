@@ -4,7 +4,7 @@ import type { editor } from 'monaco-editor'
 import { Bot, Files, Hammer, Layers, Package, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, problemSummary } from './api'
-import charcoalLogo from './assets/charcoal-logo.txt?raw'
+import cortexLogo from './assets/cortex-logo.txt?raw'
 import { AboutModal } from './components/AboutModal'
 import { AssistantPanel } from './components/AssistantPanel'
 import { BottomPanel } from './components/BottomPanel'
@@ -15,7 +15,7 @@ import { PackagesPanel } from './components/PackagesPanel'
 import { SettingsModal } from './components/SettingsModal'
 import { StatusBar } from './components/StatusBar'
 import { TitleBar } from './components/TitleBar'
-import { registerCharcoal } from './lib/charcoalLanguage'
+import { registerCortex } from './lib/cortexLanguage'
 import type {
   BuildResult,
   BuildTarget,
@@ -34,7 +34,7 @@ type Sidebar = 'files' | 'packages' | 'ecosystem' | 'build' | 'assistant'
 type BottomTab = 'output' | 'problems'
 
 function languageFor(path: string) {
-  if (path.endsWith('.coal')) return 'charcoal'
+  if (path.endsWith('.cortex')) return 'cortex'
   if (path.endsWith('.toml')) return 'ini'
   if (path.endsWith('.json')) return 'json'
   if (path.endsWith('.md')) return 'markdown'
@@ -165,10 +165,10 @@ export default function App() {
           nextBuildTargets.find((target) => target.available)
         if (preferredTarget) setBuildTarget(preferredTarget.id)
         setModel(nextModels.models[0]?.id ?? 'local')
-        const entry = nextHealth.entry ?? 'main.coal'
+        const entry = nextHealth.entry ?? 'main.cortex'
         const path = findFile(nextTree, entry)
           ? entry
-          : findFile(nextTree, 'main.coal')?.path
+          : findFile(nextTree, 'main.cortex')?.path
         if (path) void openFile(path)
       })
       .catch((error) => {
@@ -185,7 +185,7 @@ export default function App() {
     if (!monaco || !model) return
     monaco.editor.setModelMarkers(
       model,
-      'charcoal',
+      'cortex',
       diagnostics.map((diagnostic) => ({
         startLineNumber: diagnostic.line,
         startColumn: diagnostic.column,
@@ -231,7 +231,7 @@ export default function App() {
   const runActive = useCallback(async () => {
     const file = openFiles.find((item) => item.path === activePath)
     if (!file) {
-      notify('افتح ملف CharCoal الأول')
+      notify('افتح ملف Cortex الأول')
       return
     }
     setRunning(true)
@@ -255,7 +255,7 @@ export default function App() {
   const checkActive = useCallback(async () => {
     const file = openFiles.find((item) => item.path === activePath)
     if (!file) {
-      notify('افتح ملف CharCoal الأول')
+      notify('افتح ملف Cortex الأول')
       return
     }
     setRunning(true)
@@ -282,7 +282,7 @@ export default function App() {
       notify(target?.requirement ?? 'هدف البناء غير متاح')
       return
     }
-    const file = activeFile?.path.endsWith('.coal') ? activeFile : undefined
+    const file = activeFile?.path.endsWith('.cortex') ? activeFile : undefined
     setBuildBusy(true)
     setBottomTab('output')
     setOutput(`بيبني ${target.label_ar}…\n`)
@@ -369,11 +369,11 @@ export default function App() {
     try {
       await api.installPackage(name)
       await Promise.all([refreshPackages(), refreshTree()])
-      if (openFiles.some((file) => file.path === 'charcoal.toml')) {
-        const manifest = await api.file('charcoal.toml')
+      if (openFiles.some((file) => file.path === 'cortex.toml')) {
+        const manifest = await api.file('cortex.toml')
         setOpenFiles((files) =>
           files.map((file) =>
-            file.path === 'charcoal.toml' && !file.dirty
+            file.path === 'cortex.toml' && !file.dirty
               ? { ...file, content: manifest.content }
               : file,
           ),
@@ -480,7 +480,7 @@ export default function App() {
   }
 
   const installedCount = packages.filter((item) => item.installed).length
-  const projectName = health?.project ?? 'charcoal-demo'
+  const projectName = health?.project ?? 'cortex-demo'
 
   return (
     <div className="app">
@@ -496,7 +496,7 @@ export default function App() {
 
       {connectionError && (
         <div className="connection-banner">
-          مش قادر أوصل لسيرفر CharCoal: {connectionError}
+          مش قادر أوصل لسيرفر Cortex: {connectionError}
         </div>
       )}
 
@@ -640,10 +640,10 @@ export default function App() {
               <Editor
                 path={activeFile.path}
                 language={languageFor(activeFile.path)}
-                theme="charcoal"
+                theme="cortex"
                 value={activeFile.content}
                 onChange={updateContent}
-                beforeMount={(monaco) => registerCharcoal(monaco)}
+                beforeMount={(monaco) => registerCortex(monaco)}
                 onMount={onMount}
                 options={{
                   minimap: { enabled: false },
@@ -666,9 +666,9 @@ export default function App() {
             ) : (
               <div className="welcome">
                 <img src="/logo-light.svg" alt="" className="welcome-logo" />
-                <h1>CharCoal</h1>
+                <h1>Cortex</h1>
                 <pre className="welcome-ascii" aria-hidden="true">
-                  {charcoalLogo}
+                  {cortexLogo}
                 </pre>
                 <p>
                   لغة برمجة كاملة بأدوات أصلية: محرر، رانتايم، حزم، بناء، ومساعد
@@ -683,14 +683,14 @@ export default function App() {
                   </button>
                   <button
                     className="btn btn-ghost"
-                    onClick={() => void openFile('main.coal')}
+                    onClick={() => void openFile('main.cortex')}
                   >
-                    افتح main.coal
+                    افتح main.cortex
                   </button>
                   <button
                     className="btn btn-ghost"
                     onClick={() => {
-                      setOutput(`${charcoalLogo}\nCharCoal ${health?.version ?? ''}`)
+                      setOutput(`${cortexLogo}\nCortex ${health?.version ?? ''}`)
                       setBottomTab('output')
                     }}
                   >
@@ -698,7 +698,7 @@ export default function App() {
                   </button>
                 </div>
                 <div className="welcome-grid">
-                  <span>Monaco + CharCoal syntax</span>
+                  <span>Monaco + Cortex syntax</span>
                   <span>Runtime diagnostics</span>
                   <span>Native builds</span>
                   <span>Web + WASM + APK</span>
@@ -758,7 +758,7 @@ export default function App() {
       <AboutModal
         open={aboutOpen}
         version={health?.version}
-        logo={charcoalLogo}
+        logo={cortexLogo}
         onClose={() => setAboutOpen(false)}
       />
 

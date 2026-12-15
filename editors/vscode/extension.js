@@ -3,22 +3,22 @@ const path = require("path");
 const vscode = require("vscode");
 
 function logoPath() {
-  const beside = path.join(__dirname, "charcoal-logo.txt");
-  return fs.existsSync(beside) ? beside : path.join(__dirname, "..", "charcoal-logo.txt");
+  const beside = path.join(__dirname, "cortex-logo.txt");
+  return fs.existsSync(beside) ? beside : path.join(__dirname, "..", "cortex-logo.txt");
 }
 
 const LOGO = fs.readFileSync(logoPath(), "utf8");
-const EXTENSION_ID = "charcoal-lang.charcoal-language";
+const EXTENSION_ID = "cortex-lang.cortex-language";
 
 let client;
 let statusBar;
 
 function config() {
-  return vscode.workspace.getConfiguration("charcoal");
+  return vscode.workspace.getConfiguration("cortex");
 }
 
-function charcoalPath() {
-  return config().get("path", "charcoal");
+function cortexPath() {
+  return config().get("path", "cortex");
 }
 
 function quote(value) {
@@ -38,26 +38,26 @@ async function startClient() {
   }
   try {
     const { LanguageClient } = require("vscode-languageclient/node");
-    const serverOptions = { command: charcoalPath(), args: ["lsp"] };
+    const serverOptions = { command: cortexPath(), args: ["lsp"] };
     const clientOptions = {
-      documentSelector: [{ scheme: "file", language: "charcoal" }],
+      documentSelector: [{ scheme: "file", language: "cortex" }],
       synchronize: {
-        fileEvents: vscode.workspace.createFileSystemWatcher("**/*.coal"),
+        fileEvents: vscode.workspace.createFileSystemWatcher("**/*.cortex"),
       },
     };
     client = new LanguageClient(
-      "charcoal",
-      "CharCoal Language Server",
+      "cortex",
+      "Cortex Language Server",
       serverOptions,
       clientOptions,
     );
     await client.start();
-    statusBar.tooltip = "CharCoal language server: running";
+    statusBar.tooltip = "Cortex language server: running";
   } catch (error) {
     client = undefined;
-    statusBar.tooltip = "CharCoal language server: unavailable";
+    statusBar.tooltip = "Cortex language server: unavailable";
     vscode.window.showWarningMessage(
-      `CharCoal language server unavailable: ${error.message}`,
+      `Cortex language server unavailable: ${error.message}`,
     );
   }
 }
@@ -72,8 +72,8 @@ async function stopClient() {
 
 function showLogo() {
   const panel = vscode.window.createWebviewPanel(
-    "charcoalLogo",
-    "CharCoal",
+    "cortexLogo",
+    "Cortex",
     vscode.ViewColumn.Active,
     { enableScripts: false },
   );
@@ -93,24 +93,24 @@ function showLogo() {
 </style>
 </head>
 <body>
-  <h1>CharCoal</h1>
+  <h1>Cortex</h1>
   <pre>${escapeHtml(LOGO)}</pre>
   <p>Version ${escapeHtml(version)} · Rust VM · WebAssembly · LSP · DAP</p>
 </body>
 </html>`;
 }
 
-function activeCharcoalFile() {
+function activeCortexFile() {
   const editor = vscode.window.activeTextEditor;
-  if (!editor || editor.document.languageId !== "charcoal") {
-    vscode.window.showWarningMessage("Open a CharCoal (.coal) file first.");
+  if (!editor || editor.document.languageId !== "cortex") {
+    vscode.window.showWarningMessage("Open a Cortex (.cortex) file first.");
     return undefined;
   }
   return editor.document.uri.fsPath;
 }
 
 async function runInTerminal(title, args) {
-  const file = activeCharcoalFile();
+  const file = activeCortexFile();
   if (!file) {
     return;
   }
@@ -120,20 +120,20 @@ async function runInTerminal(title, args) {
   }
   const terminal = vscode.window.createTerminal(title);
   terminal.show();
-  terminal.sendText(`${quote(charcoalPath())} ${args} ${quote(file)}`);
+  terminal.sendText(`${quote(cortexPath())} ${args} ${quote(file)}`);
 }
 
 async function restartLanguageServer() {
   await stopClient();
   await startClient();
-  vscode.window.showInformationMessage("CharCoal language server restarted.");
+  vscode.window.showInformationMessage("Cortex language server restarted.");
 }
 
 function activate(context) {
   context.subscriptions.push(
-    vscode.debug.registerDebugAdapterDescriptorFactory("charcoal", {
+    vscode.debug.registerDebugAdapterDescriptorFactory("cortex", {
       createDebugAdapterDescriptor() {
-        return new vscode.DebugAdapterExecutable(charcoalPath(), ["dap"]);
+        return new vscode.DebugAdapterExecutable(cortexPath(), ["dap"]);
       },
     }),
   );
@@ -142,22 +142,22 @@ function activate(context) {
     vscode.StatusBarAlignment.Left,
     100,
   );
-  statusBar.text = "$(flame) CharCoal";
-  statusBar.command = "charcoal.showLogo";
-  statusBar.tooltip = "CharCoal";
+  statusBar.text = "$(flame) Cortex";
+  statusBar.command = "cortex.showLogo";
+  statusBar.tooltip = "Cortex";
   statusBar.show();
   context.subscriptions.push(statusBar);
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("charcoal.showLogo", showLogo),
-    vscode.commands.registerCommand("charcoal.runFile", () =>
-      runInTerminal("CharCoal Run", "run"),
+    vscode.commands.registerCommand("cortex.showLogo", showLogo),
+    vscode.commands.registerCommand("cortex.runFile", () =>
+      runInTerminal("Cortex Run", "run"),
     ),
-    vscode.commands.registerCommand("charcoal.checkFile", () =>
-      runInTerminal("CharCoal Check", "check"),
+    vscode.commands.registerCommand("cortex.checkFile", () =>
+      runInTerminal("Cortex Check", "check"),
     ),
     vscode.commands.registerCommand(
-      "charcoal.restartLanguageServer",
+      "cortex.restartLanguageServer",
       restartLanguageServer,
     ),
     { dispose: () => void stopClient() },

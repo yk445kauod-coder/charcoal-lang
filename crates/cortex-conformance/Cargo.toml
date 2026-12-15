@@ -1,0 +1,12 @@
+[package]
+name = "cortex-conformance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+cortex-runtime = { path = "../cortex-runtime", version = "4.0.0" }
+
+[dev-dependencies]
+tempfile.workspace = true

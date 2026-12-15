@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// End-to-end check for the browser target: builds small CharCoal apps, serves
+// End-to-end check for the browser target: builds small Cortex apps, serves
 // them over HTTP, drives them in headless Chromium over the DevTools protocol,
 // and asserts that web_fetch really issues requests and reaches its handlers.
 //
-//   node scripts/e2e-web-fetch.mjs [--charcoal target/debug/charcoal]
+//   node scripts/e2e-web-fetch.mjs [--cortex target/debug/cortex]
 //                                  [--chrome /path/to/chrome] [--keep]
 //
 // Exits 0 with a "skipped" note when no Chromium is available, so local runs
@@ -20,7 +20,7 @@ const arg = (name, fallback) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : fallback;
 };
-const charcoal = resolve(arg('--charcoal', 'target/debug/charcoal'));
+const cortex = resolve(arg('--cortex', 'target/debug/cortex'));
 const keep = argv.includes('--keep');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -43,7 +43,7 @@ if (!chrome) {
   process.exit(0);
 }
 
-const root = mkdtempSync(join(tmpdir(), 'charcoal-web-e2e-'));
+const root = mkdtempSync(join(tmpdir(), 'cortex-web-e2e-'));
 const requests = [];
 const failures = [];
 const results = [];
@@ -140,7 +140,7 @@ function staticServer({ cors }) {
         html: 'text/html; charset=utf-8',
         wasm: 'application/wasm',
         json: 'application/json',
-        coalc: 'application/octet-stream',
+        cortexc: 'application/octet-stream',
       };
       res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream' });
       res.end(body);
@@ -155,9 +155,9 @@ function staticServer({ cors }) {
 function build(name, source, extra = {}) {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
-  const main = join(dir, 'main.coal');
+  const main = join(dir, 'main.cortex');
   writeFileSync(main, source);
-  execFileSync(charcoal, ['build', main, '--emit', 'web', '-o', join(dir, 'dist')], {
+  execFileSync(cortex, ['build', main, '--emit', 'web', '-o', join(dir, 'dist')], {
     stdio: 'inherit',
   });
   for (const [file, body] of Object.entries(extra)) {
@@ -261,7 +261,7 @@ try {
     ok: build('ok', `web_fetch("/data.json", "on_ok", "on_err")\n` + handlers),
     click:
       build('click', handlers + `func on_click id { web_fetch("/data.json", "on_ok", "on_err") }\n` +
-        `web_render("<button id='b' data-charcoal-on='click:on_click'>go</button>")\n`),
+        `web_render("<button id='b' data-cortex-on='click:on_click'>go</button>")\n`),
     missing: build('missing', `web_fetch("/missing.json", "on_ok", "on_err")\n` + handlers),
     rel: build('rel', `web_fetch("data.json", "on_ok", "on_err")\n` + handlers, {
       'data.json': '{"msg":"rel-ok"}',
@@ -271,7 +271,7 @@ try {
     storage: build('storage', `web_storage_set("k", "v")\nweb_render("<p id='out'>" + str(web_storage_get("k")) + "</p>")\n`),
     render: build('render', `web_render("<p id='out'>rendered</p>")\n`),
     events: build('events', `func on_click id { web_render("<p id='out'>clicked</p>") }\n` +
-      `web_render("<button id='b' data-charcoal-on='click:on_click'>go</button>")\n`),
+      `web_render("<button id='b' data-cortex-on='click:on_click'>go</button>")\n`),
     badhandler: build(
       'badhandler',
       `func got text { show text }\nfunc fail text { show text }\nweb_fetch("/data.json", got, fail)\n`,
@@ -356,8 +356,8 @@ try {
 
   const bad = await cdp(cdpPort, base + routes.badhandler, { selector: '#error' });
   check(
-    'non-string handlers show CHC302',
-    bad.out.includes('CHC302') && bad.out.includes('web_fetch expects strings'),
+    'non-string handlers show CTX302',
+    bad.out.includes('CTX302') && bad.out.includes('web_fetch expects strings'),
     JSON.stringify(bad),
   );
 

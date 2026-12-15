@@ -3,17 +3,17 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-CHARCOAL="${CHARCOAL:-target/release/charcoal}"
+CORTEX="${CORTEX:-target/release/cortex}"
 
-if [[ ! -x "$CHARCOAL" ]]; then
-  echo "bench-for: build the release CLI first: cargo build --release -p charcoal-cli --bin charcoal" >&2
+if [[ ! -x "$CORTEX" ]]; then
+  echo "bench-for: build the release CLI first: cargo build --release -p cortex-cli --bin cortex" >&2
   exit 1
 fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-cat > "$tmp/range100k.coal" <<'COAL'
+cat > "$tmp/range100k.cortex" <<'COAL'
 set start to now_ms()
 set total to 0
 for i from 1 to 100000 {
@@ -23,7 +23,7 @@ set elapsed to now_ms() - start
 show elapsed
 COAL
 
-cat > "$tmp/range1m.coal" <<'COAL'
+cat > "$tmp/range1m.cortex" <<'COAL'
 set start to now_ms()
 set total to 0
 for i from 1 to 1000000 {
@@ -33,7 +33,7 @@ set elapsed to now_ms() - start
 show elapsed
 COAL
 
-cat > "$tmp/each100k.coal" <<'COAL'
+cat > "$tmp/each100k.cortex" <<'COAL'
 set values to []
 set i to 1
 while i <= 100000 {
@@ -49,22 +49,22 @@ set elapsed to now_ms() - start
 show elapsed
 COAL
 
-python3 - "$CHARCOAL" "$tmp" <<'PY'
+python3 - "$CORTEX" "$tmp" <<'PY'
 import os
 import subprocess
 import sys
 
-charcoal, tmp = sys.argv[1], sys.argv[2]
+cortex, tmp = sys.argv[1], sys.argv[2]
 limits = {
-    "for range 100k": (float(os.environ.get("FOR_RANGE_100K_MS", "200")), "range100k.coal"),
-    "for each 100k": (float(os.environ.get("FOR_EACH_100K_MS", "200")), "each100k.coal"),
-    "for range 1M": (float(os.environ.get("FOR_RANGE_1M_MS", "2000")), "range1m.coal"),
+    "for range 100k": (float(os.environ.get("FOR_RANGE_100K_MS", "200")), "range100k.cortex"),
+    "for each 100k": (float(os.environ.get("FOR_EACH_100K_MS", "200")), "each100k.cortex"),
+    "for range 1M": (float(os.environ.get("FOR_RANGE_1M_MS", "2000")), "range1m.cortex"),
 }
 
 failed = False
 for name, (limit, filename) in limits.items():
     result = subprocess.run(
-        [charcoal, "run", os.path.join(tmp, filename)],
+        [cortex, "run", os.path.join(tmp, filename)],
         check=True,
         capture_output=True,
         text=True,

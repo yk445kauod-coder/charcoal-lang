@@ -299,183 +299,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "charcoal-bytecode"
-version = "3.2.4"
-dependencies = [
- "blake3",
- "charcoal-syntax",
-]
-
-[[package]]
-name = "charcoal-cli"
-version = "3.2.4"
-dependencies = [
- "assert_cmd",
- "blake3",
- "charcoal-bytecode",
- "charcoal-engine",
- "charcoal-lsp",
- "charcoal-pkg",
- "charcoal-runtime",
- "charcoal-syntax",
- "charcoal-vm",
- "charcoal-web",
- "clap",
- "crossterm",
- "minifb",
- "predicates",
- "ratatui",
- "ring",
- "serde_json",
- "tempfile",
- "unicode-width 0.2.0",
-]
-
-[[package]]
-name = "charcoal-conformance"
-version = "3.2.4"
-dependencies = [
- "charcoal-runtime",
- "tempfile",
-]
-
-[[package]]
-name = "charcoal-engine"
-version = "3.2.4"
-dependencies = [
- "charcoal-pkg",
- "charcoal-runtime",
- "charcoal-syntax",
- "tempfile",
-]
-
-[[package]]
-name = "charcoal-ffi"
-version = "3.2.4"
-
-[[package]]
-name = "charcoal-graphics"
-version = "3.2.4"
-dependencies = [
- "cosmic-text",
- "image",
- "tiny-skia",
-]
-
-[[package]]
-name = "charcoal-ide"
-version = "3.2.4"
-dependencies = [
- "axum",
- "charcoal-bytecode",
- "charcoal-engine",
- "charcoal-pkg",
- "charcoal-runtime",
- "charcoal-syntax",
- "charcoal-web",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower-http",
-]
-
-[[package]]
-name = "charcoal-lsp"
-version = "3.2.4"
-dependencies = [
- "charcoal-runtime",
- "charcoal-syntax",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "charcoal-pkg"
-version = "3.2.4"
-dependencies = [
- "blake3",
- "charcoal-syntax",
- "ring",
- "serde",
- "serde_json",
- "tempfile",
- "toml",
- "ureq",
-]
-
-[[package]]
-name = "charcoal-robotics"
-version = "3.2.4"
-
-[[package]]
-name = "charcoal-runtime"
-version = "3.2.4"
-dependencies = [
- "charcoal-bytecode",
- "charcoal-semantic",
- "charcoal-std",
- "charcoal-syntax",
- "charcoal-vm",
-]
-
-[[package]]
-name = "charcoal-semantic"
-version = "3.2.4"
-dependencies = [
- "charcoal-syntax",
-]
-
-[[package]]
-name = "charcoal-std"
-version = "3.2.4"
-dependencies = [
- "charcoal-vm",
- "regex",
- "serde_json",
- "unicode-segmentation",
- "unicode-width 0.2.0",
-]
-
-[[package]]
-name = "charcoal-syntax"
-version = "3.2.4"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "charcoal-vm"
-version = "3.2.4"
-dependencies = [
- "charcoal-bytecode",
- "charcoal-graphics",
- "charcoal-runtime",
- "charcoal-std",
- "charcoal-syntax",
- "tempfile",
-]
-
-[[package]]
-name = "charcoal-wasm"
-version = "3.2.4"
-dependencies = [
- "charcoal-bytecode",
- "charcoal-runtime",
- "charcoal-std",
- "charcoal-vm",
-]
-
-[[package]]
-name = "charcoal-web"
-version = "3.2.4"
-dependencies = [
- "tempfile",
-]
-
-[[package]]
 name = "clap"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -542,6 +365,183 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
 dependencies = [
  "rustversion",
+]
+
+[[package]]
+name = "cortex-bytecode"
+version = "4.0.0"
+dependencies = [
+ "blake3",
+ "cortex-syntax",
+]
+
+[[package]]
+name = "cortex-cli"
+version = "4.0.0"
+dependencies = [
+ "assert_cmd",
+ "blake3",
+ "clap",
+ "cortex-bytecode",
+ "cortex-engine",
+ "cortex-lsp",
+ "cortex-pkg",
+ "cortex-runtime",
+ "cortex-syntax",
+ "cortex-vm",
+ "cortex-web",
+ "crossterm",
+ "minifb",
+ "predicates",
+ "ratatui",
+ "ring",
+ "serde_json",
+ "tempfile",
+ "unicode-width 0.2.0",
+]
+
+[[package]]
+name = "cortex-conformance"
+version = "4.0.0"
+dependencies = [
+ "cortex-runtime",
+ "tempfile",
+]
+
+[[package]]
+name = "cortex-engine"
+version = "4.0.0"
+dependencies = [
+ "cortex-pkg",
+ "cortex-runtime",
+ "cortex-syntax",
+ "tempfile",
+]
+
+[[package]]
+name = "cortex-ffi"
+version = "4.0.0"
+
+[[package]]
+name = "cortex-graphics"
+version = "4.0.0"
+dependencies = [
+ "cosmic-text",
+ "image",
+ "tiny-skia",
+]
+
+[[package]]
+name = "cortex-ide"
+version = "4.0.0"
+dependencies = [
+ "axum",
+ "cortex-bytecode",
+ "cortex-engine",
+ "cortex-pkg",
+ "cortex-runtime",
+ "cortex-syntax",
+ "cortex-web",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower-http",
+]
+
+[[package]]
+name = "cortex-lsp"
+version = "4.0.0"
+dependencies = [
+ "cortex-runtime",
+ "cortex-syntax",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "cortex-pkg"
+version = "4.0.0"
+dependencies = [
+ "blake3",
+ "cortex-syntax",
+ "ring",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+ "ureq",
+]
+
+[[package]]
+name = "cortex-robotics"
+version = "4.0.0"
+
+[[package]]
+name = "cortex-runtime"
+version = "4.0.0"
+dependencies = [
+ "cortex-bytecode",
+ "cortex-semantic",
+ "cortex-std",
+ "cortex-syntax",
+ "cortex-vm",
+]
+
+[[package]]
+name = "cortex-semantic"
+version = "4.0.0"
+dependencies = [
+ "cortex-syntax",
+]
+
+[[package]]
+name = "cortex-std"
+version = "4.0.0"
+dependencies = [
+ "cortex-vm",
+ "regex",
+ "serde_json",
+ "unicode-segmentation",
+ "unicode-width 0.2.0",
+]
+
+[[package]]
+name = "cortex-syntax"
+version = "4.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cortex-vm"
+version = "4.0.0"
+dependencies = [
+ "cortex-bytecode",
+ "cortex-graphics",
+ "cortex-runtime",
+ "cortex-std",
+ "cortex-syntax",
+ "tempfile",
+]
+
+[[package]]
+name = "cortex-wasm"
+version = "4.0.0"
+dependencies = [
+ "cortex-bytecode",
+ "cortex-runtime",
+ "cortex-std",
+ "cortex-vm",
+]
+
+[[package]]
+name = "cortex-web"
+version = "4.0.0"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]

@@ -14,7 +14,7 @@ export function SettingsModal({ open, health, onClose }: Props) {
       <div className="modal" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <strong>إعدادات CharCoal IDE</strong>
+            <strong>إعدادات Cortex IDE</strong>
             <span>الران تايم، المشروع، والموديلات</span>
           </div>
           <button className="icon-btn" onClick={onClose}>
@@ -35,7 +35,7 @@ export function SettingsModal({ open, health, onClose }: Props) {
               <dt>المشروع</dt>
               <dd>{health?.project ?? '…'}</dd>
               <dt>ملف الدخول</dt>
-              <dd>{health?.entry ?? 'main.coal'}</dd>
+              <dd>{health?.entry ?? 'main.cortex'}</dd>
             </dl>
           </section>
 
@@ -45,7 +45,7 @@ export function SettingsModal({ open, health, onClose }: Props) {
             </h3>
             <code className="path-box">{health?.root ?? '…'}</code>
             <p className="muted small">
-              غيّر المسار من متغير <code>CHARCOAL_IDE_PROJECT</code> عند تشغيل
+              غيّر المسار من متغير <code>CORTEX_IDE_PROJECT</code> عند تشغيل
               السيرفر.
             </p>
           </section>
@@ -65,7 +65,7 @@ export function SettingsModal({ open, health, onClose }: Props) {
             <p className="muted small">
               لدعم موديلات OpenAI-compatible، شغّل السيرفر بـ{' '}
               <code>OPENAI_API_KEY</code> واختياري <code>OPENAI_BASE_URL</code> و{' '}
-              <code>CHARCOAL_AI_MODEL</code>.
+              <code>CORTEX_AI_MODEL</code>.
             </p>
           </section>
 

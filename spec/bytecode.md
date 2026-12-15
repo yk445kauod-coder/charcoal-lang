@@ -1,4 +1,4 @@
-# CharCoal Bytecode (M1a)
+# Cortex Bytecode (M1a)
 
 The VM is a stack machine. A module contains a global-name table and a list of
 function prototypes. `main` is one of those prototypes. Each prototype has its
@@ -6,10 +6,10 @@ own constant pool, code array, and line table.
 
 ## Container
 
-`.coalc` is little-endian and host-independent:
+`.cortexc` is little-endian and host-independent:
 
 ```
-magic      8 bytes   "CHARCOAL\x00\x00\x00\x01"
+magic      8 bytes   "CORTEX\x00\x00\x00\x01"
 version    u16       currently 1
 name_len   u32       UTF-8 byte length
 name       bytes
@@ -26,7 +26,7 @@ A prototype is `name`, `arity` (u8), `locals` (u16), `constants` (u32 count),
 The verifier runs before execution and after deserialization. It rejects stack
 underflow, stack leftovers at `Return`, jumps outside the code, local indexes at
 or above `locals`, constants at or above the pool, and a bad `main` index. A
-malformed container or a failed verification is `CHC204`.
+malformed container or a failed verification is `CTX204`.
 
 ## Instructions
 

@@ -18,7 +18,8 @@ jobs:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     env:
-      CHARCOAL_SIGNING_KEY: ${{ secrets.CHARCOAL_SIGNING_KEY }}
+      # Fall back to the pre-rename secret until the repository secret is rotated.
+      CORTEX_SIGNING_KEY: ${{ secrets.CORTEX_SIGNING_KEY || secrets.CHARCOAL_SIGNING_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,10 +55,10 @@ jobs:
         if: matrix.cross
         shell: bash
         run: rustup target add ${{ matrix.cargo_target }}
-      - name: Package CharCoal
+      - name: Package Cortex
         shell: bash
         env:
-          CHARCOAL_TARGET: ${{ matrix.cargo_target }}
+          CORTEX_TARGET: ${{ matrix.cargo_target }}
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
         run: bash scripts/package-ide.sh
       - name: Smoke test
@@ -67,27 +68,27 @@ jobs:
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           EXE=""
           case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
-          "dist/charcoal-$VERSION/bin/charcoal$EXE" version --json
+          "dist/cortex-$VERSION/bin/cortex$EXE" version --json
       - name: Verify cross-compiled architecture
         if: matrix.cross
         shell: bash
         run: |
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           if [[ "${{ matrix.target }}" == linux-* ]]; then
-            file "dist/charcoal-$VERSION/bin/charcoal" | grep -Eqi 'aarch64|arm64'
+            file "dist/cortex-$VERSION/bin/cortex" | grep -Eqi 'aarch64|arm64'
           else
-            file "dist/charcoal-$VERSION/bin/charcoal" | grep -q 'arm64'
+            file "dist/cortex-$VERSION/bin/cortex" | grep -q 'arm64'
           fi
       - name: Name release assets
         shell: bash
         run: |
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           TARGET="${{ matrix.target }}"
-          TAR="charcoal-$VERSION-$TARGET.tar.gz"
-          ZIP="charcoal-$VERSION-$TARGET.zip"
-          mv "dist/charcoal-$VERSION.tar.gz" "dist/$TAR"
-          if [[ -f "dist/charcoal-$VERSION.zip" ]]; then
-            mv "dist/charcoal-$VERSION.zip" "dist/$ZIP"
+          TAR="cortex-$VERSION-$TARGET.tar.gz"
+          ZIP="cortex-$VERSION-$TARGET.zip"
+          mv "dist/cortex-$VERSION.tar.gz" "dist/$TAR"
+          if [[ -f "dist/cortex-$VERSION.zip" ]]; then
+            mv "dist/cortex-$VERSION.zip" "dist/$ZIP"
           fi
           if command -v sha256sum >/dev/null 2>&1; then
             for asset in "$TAR" "$ZIP"; do
@@ -99,53 +100,53 @@ jobs:
             done
           fi
       - name: Require signing key
-        if: env.CHARCOAL_SIGNING_KEY == '' && (github.event_name == 'push' || (inputs.publish && github.ref_type == 'tag'))
+        if: env.CORTEX_SIGNING_KEY == '' && (github.event_name == 'push' || (inputs.publish && github.ref_type == 'tag'))
         shell: bash
         run: |
-          echo "::error::CHARCOAL_SIGNING_KEY is not set. A release must be signed; add the repository secret before tagging."
+          echo "::error::CORTEX_SIGNING_KEY is not set. A release must be signed; add the repository secret before tagging."
           exit 1
       - name: Build-only warning
-        if: env.CHARCOAL_SIGNING_KEY == '' && github.event_name == 'workflow_dispatch' && inputs.publish == false
+        if: env.CORTEX_SIGNING_KEY == '' && github.event_name == 'workflow_dispatch' && inputs.publish == false
         shell: bash
         run: |
           echo "::warning::Build-only run: artifacts are uploaded unsigned for local signing."
       - name: Sign release assets
-        if: env.CHARCOAL_SIGNING_KEY != ''
+        if: env.CORTEX_SIGNING_KEY != ''
         shell: bash
         run: |
           trap 'rm -f signing.key' EXIT
           if [[ "${{ matrix.cross }}" == "true" ]]; then
-            cargo build --release -p charcoal-cli --bin charcoal
+            cargo build --release -p cortex-cli --bin cortex
           fi
           TARGET="${{ matrix.target }}"
           EXE=""
           case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
-          printf '%s' "$CHARCOAL_SIGNING_KEY" > signing.key
-          for ASSET in dist/charcoal-*-"$TARGET"*; do
+          printf '%s' "$CORTEX_SIGNING_KEY" > signing.key
+          for ASSET in dist/cortex-*-"$TARGET"*; do
             [[ -f "$ASSET" ]] || continue
             [[ "$ASSET" == *.sig ]] && continue
-            "target/release/charcoal$EXE" sign "$ASSET" --key signing.key --output "$ASSET.sig"
+            "target/release/cortex$EXE" sign "$ASSET" --key signing.key --output "$ASSET.sig"
           done
       - name: Verify release signatures
-        if: env.CHARCOAL_SIGNING_KEY != ''
+        if: env.CORTEX_SIGNING_KEY != ''
         shell: bash
         run: |
           TARGET="${{ matrix.target }}"
           EXE=""
           case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
-          for ASSET in dist/charcoal-*-"$TARGET"*; do
+          for ASSET in dist/cortex-*-"$TARGET"*; do
             [[ -f "$ASSET" ]] || continue
             [[ "$ASSET" == *.sig ]] && continue
             if [[ ! -f "$ASSET.sig" ]]; then
               echo "::error::missing signature for $ASSET"
               exit 1
             fi
-            "target/release/charcoal$EXE" verify "$ASSET" --signature "$ASSET.sig"
+            "target/release/cortex$EXE" verify "$ASSET" --signature "$ASSET.sig"
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: charcoal-${{ matrix.target }}
-          path: dist/charcoal-*-${{ matrix.target }}.*
+          name: cortex-${{ matrix.target }}
+          path: dist/cortex-*-${{ matrix.target }}.*
           if-no-files-found: error
 
   release:
@@ -163,8 +164,8 @@ jobs:
       - name: Include signing public key
         shell: bash
         run: |
-          if [[ -f scripts/charcoal-signing.pub ]]; then
-            cp scripts/charcoal-signing.pub artifacts/charcoal-signing.pub
+          if [[ -f scripts/cortex-signing.pub ]]; then
+            cp scripts/cortex-signing.pub artifacts/cortex-signing.pub
           fi
       - name: Build-only summary
         if: github.event_name == 'workflow_dispatch' && inputs.publish == false
@@ -190,5 +191,5 @@ jobs:
             awk -v v="$VERSION" '
               /^## / { if (found) exit; if (index($0, "[" v "]")) found = 1 }
               found' CHANGELOG.md > release-notes.md
-            gh release create "$GITHUB_REF_NAME" artifacts/* --title "CharCoal $GITHUB_REF_NAME" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
+            gh release create "$GITHUB_REF_NAME" artifacts/* --title "Cortex $GITHUB_REF_NAME" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
           fi

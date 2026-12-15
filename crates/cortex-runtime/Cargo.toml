@@ -1,0 +1,13 @@
+[package]
+name = "cortex-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+cortex-syntax = { path = "../cortex-syntax", version = "4.0.0" }
+cortex-semantic = { path = "../cortex-semantic", version = "4.0.0" }
+cortex-bytecode = { path = "../cortex-bytecode", version = "4.0.0" }
+cortex-vm = { path = "../cortex-vm", version = "4.0.0" }
+cortex-std = { path = "../cortex-std", version = "4.0.0" }

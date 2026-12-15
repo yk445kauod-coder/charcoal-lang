@@ -1,0 +1,2580 @@
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+
+use cortex_bytecode::{Constant, Module, Op};
+
+use crate::Canvas;
+use crate::error::RuntimeError;
+use crate::frame::Frame;
+use crate::heap::Heap;
+use crate::value::{
+    BoundMethodValue, ClassValue, ClosureValue, FunctionValue, FutureState, FutureValue,
+    InstanceValue, ObjId, Object, Value,
+};
+use cortex_graphics::Graphics;
+
+/// Metadata returned by `stat`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileStat {
+    pub kind: String,
+    pub size: u64,
+    pub mtime: u64,
+}
+
+fn modified(metadata: &std::fs::Metadata) -> u64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+pub trait Host {
+    fn write(&mut self, text: &str);
+    fn read_line(&mut self, prompt: &str) -> Option<String>;
+
+    fn read_file(&mut self, path: &str) -> Result<String, String> {
+        match crate::sandbox::root() {
+            Some(root) => {
+                let resolved = crate::sandbox::resolve_read(&root, path)?;
+                std::fs::read_to_string(resolved).map_err(|error| error.to_string())
+            }
+            None => std::fs::read_to_string(path).map_err(|error| error.to_string()),
+        }
+    }
+
+    fn write_file(&mut self, path: &str, contents: &str) -> Result<(), String> {
+        match crate::sandbox::root() {
+            Some(root) => {
+                let resolved = crate::sandbox::resolve_write(&root, path)?;
+                std::fs::write(resolved, contents).map_err(|error| error.to_string())
+            }
+            None => std::fs::write(path, contents).map_err(|error| error.to_string()),
+        }
+    }
+
+    fn file_exists(&self, path: &str) -> bool {
+        match crate::sandbox::root() {
+            Some(root) => crate::sandbox::exists(&root, path),
+            None => std::path::Path::new(path).exists(),
+        }
+    }
+
+    /// Directory entry names, sorted, including dotfiles but not `.`/`..`.
+    fn read_dir(&mut self, path: &str) -> Result<Vec<String>, String> {
+        let directory = match crate::sandbox::root() {
+            Some(root) => crate::sandbox::resolve_read(&root, path)?,
+            None => PathBuf::from(path),
+        };
+        let entries = std::fs::read_dir(&directory)
+            .map_err(|error| format!("cannot read {path}: {error}"))?;
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|error| error.to_string())?;
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    /// `lstat`-style metadata: a symlink reports `kind = "symlink"`, while the
+    /// sandbox still refuses links that escape the root.
+    fn stat(&self, path: &str) -> Result<FileStat, String> {
+        let (candidate, resolved) = match crate::sandbox::root() {
+            Some(root) => {
+                let canonical = crate::sandbox::resolve_read(&root, path)?;
+                let candidate = if Path::new(path).is_absolute() {
+                    PathBuf::from(path)
+                } else {
+                    root.join(path)
+                };
+                (candidate, Some(canonical))
+            }
+            None => (PathBuf::from(path), None),
+        };
+        let link = std::fs::symlink_metadata(&candidate)
+            .map_err(|error| format!("cannot stat {path}: {error}"))?;
+        if link.file_type().is_symlink() {
+            if let Some(root) = crate::sandbox::root() {
+                let canonical = std::fs::canonicalize(&candidate)
+                    .map_err(|error| format!("cannot resolve {path}: {error}"))?;
+                let root = std::fs::canonicalize(&root)
+                    .map_err(|error| format!("sandbox root: {error}"))?;
+                if !canonical.starts_with(&root) {
+                    return Err(format!("path escapes the project sandbox: {path}"));
+                }
+            }
+            return Ok(FileStat {
+                kind: "symlink".into(),
+                size: link.len(),
+                mtime: modified(&link),
+            });
+        }
+        let metadata = match resolved {
+            Some(resolved) => std::fs::metadata(resolved),
+            None => std::fs::metadata(&candidate),
+        }
+        .map_err(|error| format!("cannot stat {path}: {error}"))?;
+        let kind = if metadata.is_dir() {
+            "dir"
+        } else if metadata.is_file() {
+            "file"
+        } else {
+            "other"
+        };
+        Ok(FileStat {
+            kind: kind.into(),
+            size: metadata.len(),
+            mtime: modified(&metadata),
+        })
+    }
+
+    fn env(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+
+    fn args(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Invocation name (argv[0]) when the host exposes one.
+    fn process_name(&self) -> Option<String> {
+        None
+    }
+
+    /// Exit status requested by the program via `exit(code)`.
+    fn exit_code(&self) -> Option<i32> {
+        None
+    }
+
+    fn set_exit_code(&mut self, _code: i32) {}
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sleep_ms(&mut self, ms: u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn sleep_ms(&mut self, _ms: u64) {}
+
+    /// Presents a frame; returns whether the window is still open.
+    fn present(&mut self, _pixels: &[u8], _width: u32, _height: u32) -> bool {
+        true
+    }
+
+    fn window_open(&self) -> bool {
+        false
+    }
+
+    fn key_down(&self, _key: &str) -> bool {
+        false
+    }
+
+    fn key_pressed(&self, _key: &str) -> bool {
+        false
+    }
+
+    fn mouse_x(&self) -> f32 {
+        0.0
+    }
+
+    fn mouse_y(&self) -> f32 {
+        0.0
+    }
+
+    fn mouse_down(&self, _button: u8) -> bool {
+        false
+    }
+
+    fn mouse_wheel(&self) -> f32 {
+        0.0
+    }
+
+    /// Replaces the web page's application HTML (browser host only).
+    fn web_render(&mut self, _html: &str) {}
+
+    fn web_title(&mut self, _title: &str) {}
+
+    fn web_css(&mut self, _css: &str) {}
+
+    fn web_route(&self) -> String {
+        String::new()
+    }
+
+    fn web_storage_get(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn web_storage_set(&mut self, _key: &str, _value: &str) {}
+
+    fn web_fetch(&mut self, _url: &str, _on_success: &str, _on_error: &str) {}
+
+    fn web_request(&mut self, _request: WebRequest<'_>) {}
+}
+
+pub struct WebRequest<'a> {
+    pub method: &'a str,
+    pub url: &'a str,
+    pub headers: &'a str,
+    pub body: &'a str,
+    pub timeout_ms: u32,
+    pub on_success: &'a str,
+    pub on_error: &'a str,
+}
+
+pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;
+
+#[derive(Clone, Copy)]
+struct Native {
+    min_arity: u8,
+    max_arity: u8,
+    function: NativeFn,
+}
+
+pub type DebugHook = Box<dyn FnMut(&mut Vm, u32, u32) -> bool>;
+
+pub struct Vm {
+    module: Module,
+    host: Box<dyn Host>,
+    heap: Heap,
+    globals: Vec<Option<Value>>,
+    stack: Vec<Value>,
+    frames: Vec<Frame>,
+    natives: HashMap<&'static str, Native>,
+    fuel: u64,
+    allocations: usize,
+    gc_threshold: usize,
+    handlers: Vec<Handler>,
+    exception: Option<Value>,
+    debug: Option<DebugHook>,
+    tasks: Vec<Task>,
+    run_queue: VecDeque<usize>,
+    future_waiters: HashMap<ObjId, Vec<usize>>,
+    future_owner: HashMap<ObjId, usize>,
+    unobserved: HashMap<ObjId, Value>,
+    active_future: Option<ObjId>,
+    active_task: Option<usize>,
+    active_cancelled: bool,
+    max_heap_bytes: usize,
+    graphics: Option<Graphics>,
+}
+
+const MAX_LIVE_OBJECTS: usize = 1_000_000;
+const MAX_COLLECTION_ITEMS: usize = 1_000_000;
+
+#[derive(Clone, Copy)]
+struct Handler {
+    frame_index: usize,
+    catch_ip: u32,
+    stack_len: usize,
+}
+
+enum Flow {
+    Continue,
+    Return(Value),
+    Suspend(ObjId),
+}
+
+#[derive(Clone, Copy)]
+enum Resume {
+    Value(Value),
+    Error(Value),
+    Cancelled,
+}
+
+#[derive(Default)]
+struct Task {
+    frames: Vec<Frame>,
+    stack: Vec<Value>,
+    handlers: Vec<Handler>,
+    exception: Option<Value>,
+    future: Option<ObjId>,
+    waiting_on: Option<ObjId>,
+    resume: Option<Resume>,
+    done: bool,
+}
+
+enum ActiveOutcome {
+    MainDone(Value),
+    TaskDone,
+    TaskFailed,
+    TaskCancelled,
+    Suspended,
+    Error(RuntimeError),
+}
+
+impl Vm {
+    pub fn new(module: Module, host: Box<dyn Host>) -> Self {
+        let globals = vec![None; module.globals.len()];
+        let mut vm = Self {
+            module,
+            host,
+            heap: Heap::new(),
+            globals,
+            stack: Vec::new(),
+            frames: Vec::new(),
+            natives: HashMap::new(),
+            fuel: 100_000_000,
+            allocations: 0,
+            gc_threshold: 4096,
+            handlers: Vec::new(),
+            exception: None,
+            debug: None,
+            tasks: Vec::new(),
+            run_queue: VecDeque::new(),
+            future_waiters: HashMap::new(),
+            future_owner: HashMap::new(),
+            unobserved: HashMap::new(),
+            active_future: None,
+            active_task: None,
+            active_cancelled: false,
+            max_heap_bytes: 64 * 1024 * 1024,
+            graphics: None,
+        };
+        let main = vm.module.main;
+        let bindings: Vec<(usize, String)> = vm
+            .module
+            .functions
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != main)
+            .map(|(index, proto)| (index, proto.name.clone()))
+            .collect();
+        for (index, name) in bindings {
+            if let Some(global) = vm.module.globals.iter().position(|item| item == &name) {
+                let value = Value::Obj(vm.heap.alloc(Object::Function(FunctionValue {
+                    proto: index as u32,
+                    is_async: false,
+                })));
+                vm.globals[global] = Some(value);
+            }
+        }
+        vm.register_native("len", 1, native_len);
+        vm
+    }
+
+    pub fn heap_get_mut(&mut self, id: ObjId) -> &mut Object {
+        self.heap.get_mut(id)
+    }
+
+    pub fn heap_get(&self, id: ObjId) -> &Object {
+        self.heap.get(id)
+    }
+
+    pub fn set_fuel(&mut self, fuel: u64) {
+        self.fuel = fuel;
+    }
+
+    pub fn set_memory_limit(&mut self, bytes: usize) {
+        self.max_heap_bytes = bytes;
+    }
+
+    pub fn heap_bytes(&self) -> usize {
+        self.heap.bytes()
+    }
+
+    pub fn charge(&mut self, units: u64) -> Result<(), RuntimeError> {
+        if self.fuel < units {
+            self.fuel = 0;
+            return Err(self.error(
+                "CTX301",
+                "execution fuel exhausted",
+                "تم استهلاك وقود التنفيذ",
+            ));
+        }
+        self.fuel -= units;
+        Ok(())
+    }
+
+    pub fn set_debug_hook(&mut self, hook: DebugHook) {
+        self.debug = Some(hook);
+    }
+
+    pub fn function_name(&self, function: u32) -> String {
+        self.module
+            .functions
+            .get(function as usize)
+            .map(|proto| proto.name.clone())
+            .unwrap_or_else(|| "?".into())
+    }
+
+    pub fn globals_snapshot(&self) -> Vec<(String, String)> {
+        self.globals_values_snapshot()
+            .into_iter()
+            .map(|(name, value)| (name, self.format_value(value, 0)))
+            .collect()
+    }
+
+    pub fn globals_values_snapshot(&self) -> Vec<(String, Value)> {
+        self.module
+            .globals
+            .iter()
+            .zip(self.globals.iter())
+            .filter_map(|(name, value)| value.map(|value| (name.clone(), value)))
+            .collect()
+    }
+
+    pub fn locals_snapshot(&self) -> Vec<(usize, String)> {
+        self.locals_values_snapshot()
+            .into_iter()
+            .map(|(index, value)| (index, self.format_value(value, 0)))
+            .collect()
+    }
+
+    pub fn locals_values_snapshot(&self) -> Vec<(usize, Value)> {
+        self.frames
+            .last()
+            .map(|frame| {
+                frame
+                    .locals
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .map(|(index, value)| (index, self.resolve_cell(value)))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn global_value(&self, name: &str) -> Option<Value> {
+        let index = self.module.globals.iter().position(|item| item == name)?;
+        self.globals.get(index).copied().flatten()
+    }
+
+    pub fn local_value(&self, index: usize) -> Option<Value> {
+        self.frames
+            .last()?
+            .locals
+            .get(index)
+            .copied()
+            .map(|value| self.resolve_cell(value))
+    }
+
+    pub fn set_global_value(&mut self, name: &str, value: Value) -> bool {
+        let Some(index) = self.module.globals.iter().position(|item| item == name) else {
+            return false;
+        };
+        let Some(slot) = self.globals.get_mut(index) else {
+            return false;
+        };
+        *slot = Some(value);
+        true
+    }
+
+    pub fn set_local_value(&mut self, index: usize, value: Value) -> bool {
+        let Some(slot) = self
+            .frames
+            .last()
+            .and_then(|frame| frame.locals.get(index).copied())
+        else {
+            return false;
+        };
+        if let Value::Obj(id) = slot {
+            if matches!(self.heap.get(id), Object::Cell(_)) {
+                self.heap.replace(id, Object::Cell(value));
+                return true;
+            }
+        }
+        let Some(frame) = self.frames.last_mut() else {
+            return false;
+        };
+        let Some(slot) = frame.locals.get_mut(index) else {
+            return false;
+        };
+        *slot = value;
+        true
+    }
+
+    pub fn frame_depth(&self) -> usize {
+        self.frames.len()
+    }
+
+    pub fn stack_snapshot(&self) -> Vec<String> {
+        self.stack
+            .iter()
+            .map(|value| self.format_value(*value, 0))
+            .collect()
+    }
+
+    pub fn backtrace(&self) -> Vec<String> {
+        self.frames
+            .iter()
+            .map(|frame| {
+                format!(
+                    "{} (instruction {})",
+                    self.function_name(frame.function),
+                    frame.ip
+                )
+            })
+            .collect()
+    }
+
+    pub fn host(&mut self) -> &mut dyn Host {
+        self.host.as_mut()
+    }
+
+    pub fn read_line(&mut self, prompt: &str) -> Option<String> {
+        self.host.read_line(prompt)
+    }
+
+    pub fn alloc_string(&mut self, text: String) -> Value {
+        Value::Obj(self.alloc(Object::Str(text)))
+    }
+
+    pub fn alloc_object_value(&mut self, object: Object) -> Value {
+        Value::Obj(self.alloc(object))
+    }
+
+    pub fn value_to_string(&self, value: Value) -> String {
+        self.format_value(value, 0)
+    }
+
+    fn resolve_cell(&self, value: Value) -> Value {
+        if let Value::Obj(id) = value {
+            if let Object::Cell(inner) = self.heap.get(id) {
+                return *inner;
+            }
+        }
+        value
+    }
+
+    pub fn type_name(&self, value: Value) -> &'static str {
+        match value {
+            Value::Null => "null",
+            Value::Bool(_) => "bool",
+            Value::Int(_) => "int",
+            Value::Float(_) => "float",
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Str(_) => "str",
+                Object::List(_) => "list",
+                Object::Dict(_) => "dict",
+                Object::Function(_) => "function",
+                Object::Closure(_) => "function",
+                Object::Cell(_) => "cell",
+                Object::Class(_) => "class",
+                Object::Instance(_) => "instance",
+                Object::BoundMethod(_) => "function",
+                Object::Future(_) => "future",
+            },
+        }
+    }
+
+    pub fn is_truthy(&self, value: Value) -> bool {
+        self.truthy(value)
+    }
+
+    pub fn write_output(&mut self, text: &str) {
+        self.host.write(text);
+    }
+
+    pub fn runtime_error(
+        &self,
+        code: &'static str,
+        message_en: impl Into<String>,
+        message_ar: impl Into<String>,
+    ) -> RuntimeError {
+        self.error(code, message_en, message_ar)
+    }
+
+    pub fn graphics(&self) -> Option<&Graphics> {
+        self.graphics.as_ref()
+    }
+
+    pub fn graphics_mut(&mut self) -> Option<&mut Graphics> {
+        self.graphics.as_mut()
+    }
+
+    /// Snapshot of the current surface as straight RGBA, for hosts.
+    pub fn canvas(&self) -> Option<Canvas> {
+        self.graphics.as_ref().map(|graphics| Canvas {
+            width: graphics.width(),
+            height: graphics.height(),
+            pixels: graphics.pixels(),
+        })
+    }
+
+    pub fn canvas_new(&mut self, width: u32, height: u32) {
+        self.graphics = Graphics::new(width, height);
+    }
+
+    pub fn register_native(&mut self, name: &'static str, arity: u8, function: NativeFn) {
+        self.insert_native(
+            name,
+            Native {
+                min_arity: arity,
+                max_arity: arity,
+                function,
+            },
+        );
+    }
+
+    pub fn register_native_range(
+        &mut self,
+        name: &'static str,
+        min_arity: u8,
+        max_arity: u8,
+        function: NativeFn,
+    ) {
+        self.insert_native(
+            name,
+            Native {
+                min_arity,
+                max_arity,
+                function,
+            },
+        );
+    }
+
+    fn insert_native(&mut self, name: &'static str, native: Native) {
+        self.natives.insert(name, native);
+        let value = Value::Obj(self.heap.alloc(Object::Str(name.to_string())));
+        if let Some(index) = self.module.globals.iter().position(|global| global == name) {
+            self.globals[index] = Some(value);
+        } else {
+            self.module.globals.push(name.to_string());
+            self.globals.push(Some(value));
+        }
+    }
+
+    pub fn run(&mut self) -> Result<Value, RuntimeError> {
+        let main = self.module.main;
+        let locals = match self.module.functions.get(main) {
+            Some(proto) => proto.locals as usize,
+            None => {
+                return Err(self.error(
+                    "CTX302",
+                    "module has no main function",
+                    "لا توجد دالة رئيسية",
+                ));
+            }
+        };
+        self.active_future = None;
+        self.active_task = None;
+        self.active_cancelled = false;
+        self.frames.push(Frame {
+            function: main as u32,
+            ip: 0,
+            base: 0,
+            locals: vec![Value::Null; locals],
+            constructor: false,
+        });
+        loop {
+            match self.run_active() {
+                ActiveOutcome::MainDone(value) => {
+                    self.drain_tasks()?;
+                    if let Some(payload) = self.unobserved.values().next().copied() {
+                        return Err(self.throw_error(payload));
+                    }
+                    return Ok(value);
+                }
+                ActiveOutcome::Error(error) => return Err(error),
+                ActiveOutcome::TaskDone
+                | ActiveOutcome::TaskFailed
+                | ActiveOutcome::TaskCancelled
+                | ActiveOutcome::Suspended => {}
+            }
+            let Some(index) = self.next_task() else {
+                if self.has_pending_tasks() {
+                    return Err(self.error(
+                        "CTX309",
+                        "async deadlock: no runnable tasks",
+                        "حالة توقف تام في المهام غير المتزامنة",
+                    ));
+                }
+                return Err(self.error("CTX302", "no active task", "لا توجد مهمة نشطة"));
+            };
+            if let Some(ActiveOutcome::Error(error)) = self.resume_task(index)? {
+                return Err(error);
+            }
+        }
+    }
+
+    /// Calls a top-level function by name after the program has run.
+    ///
+    /// The web host uses this to dispatch DOM events; the global state and the
+    /// heap are preserved between calls.
+    pub fn call_named(&mut self, name: &str, args: &[Value]) -> Result<Value, RuntimeError> {
+        let index = self
+            .module
+            .functions
+            .iter()
+            .position(|function| function.name == name)
+            .ok_or_else(|| {
+                self.error(
+                    "CTX003",
+                    format!("unknown function `{name}`"),
+                    "دالة غير معروفة",
+                )
+            })?;
+        if !self.frames.is_empty() {
+            return Err(self.error(
+                "CTX302",
+                "cannot dispatch an event while running",
+                "لا يمكن إرسال حدث أثناء التنفيذ",
+            ));
+        }
+        self.call_proto(index as u32, None, args.to_vec(), false, Vec::new())?;
+        self.active_future = None;
+        self.active_task = None;
+        self.active_cancelled = false;
+        loop {
+            match self.run_active() {
+                ActiveOutcome::MainDone(value) => {
+                    self.drain_tasks()?;
+                    if let Some(payload) = self.unobserved.values().next().copied() {
+                        return Err(self.throw_error(payload));
+                    }
+                    return Ok(value);
+                }
+                ActiveOutcome::Error(error) => return Err(error),
+                ActiveOutcome::TaskDone
+                | ActiveOutcome::TaskFailed
+                | ActiveOutcome::TaskCancelled
+                | ActiveOutcome::Suspended => {}
+            }
+            let Some(index) = self.next_task() else {
+                if self.has_pending_tasks() {
+                    return Err(self.error(
+                        "CTX309",
+                        "async deadlock: no runnable tasks",
+                        "حالة توقف تام في المهام غير المتزامنة",
+                    ));
+                }
+                return Err(self.error("CTX302", "no active task", "لا توجد مهمة نشطة"));
+            };
+            if let Some(ActiveOutcome::Error(error)) = self.resume_task(index)? {
+                return Err(error);
+            }
+        }
+    }
+
+    fn run_active(&mut self) -> ActiveOutcome {
+        loop {
+            if self.active_cancelled {
+                self.active_cancelled = false;
+                return ActiveOutcome::TaskCancelled;
+            }
+            if self.fuel == 0 {
+                let error = self.error(
+                    "CTX301",
+                    "execution fuel exhausted",
+                    "تم استهلاك وقود التنفيذ",
+                );
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return self.fail_active(error);
+            }
+            self.fuel -= 1;
+            if self.allocations >= self.gc_threshold || self.heap.bytes() > self.max_heap_bytes / 2
+            {
+                self.collect_gc();
+            }
+            if self.heap.live() >= MAX_LIVE_OBJECTS {
+                let error = self.error(
+                    "CTX301",
+                    "heap object limit exceeded",
+                    "تم تجاوز حد كائنات الذاكرة",
+                );
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return self.fail_active(error);
+            }
+            if self.heap.bytes() > self.max_heap_bytes {
+                let error = self.error(
+                    "CTX310",
+                    "heap memory limit exceeded",
+                    "تم تجاوز حد ذاكرة الكومة",
+                );
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return self.fail_active(error);
+            }
+            let frame_index = self.frames.len() - 1;
+            let function = self.frames[frame_index].function;
+            let ip = self.frames[frame_index].ip;
+            let code_len = self.module.functions[function as usize].code.len();
+            if ip >= code_len {
+                let error = self.error(
+                    "CTX302",
+                    "instruction pointer left the function",
+                    "مؤشر التعليمات خارج الدالة",
+                );
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return self.fail_active(error);
+            }
+            let line = self.module.functions[function as usize]
+                .lines
+                .get(ip)
+                .copied()
+                .unwrap_or(0);
+            if let Some(mut hook) = self.debug.take() {
+                let keep_running = hook(self, function, line);
+                self.debug = Some(hook);
+                if !keep_running {
+                    self.frames[frame_index].ip += 1;
+                    let error = self.error(
+                        "CTX303",
+                        "execution stopped by the debugger",
+                        "تم إيقاف التنفيذ بواسطة المنقح",
+                    );
+                    if self.handle_exception(&error) {
+                        continue;
+                    }
+                    return self.fail_active(error);
+                }
+            }
+            let op = self.module.functions[function as usize].code[ip];
+            self.frames[frame_index].ip += 1;
+            match self.execute_op(op, function) {
+                Ok(Flow::Continue) => {}
+                Ok(Flow::Return(value)) => return self.finish_active(value),
+                Ok(Flow::Suspend(future)) => {
+                    self.suspend_active(future);
+                    return ActiveOutcome::Suspended;
+                }
+                Err(error) => {
+                    if self.handle_exception(&error) {
+                        continue;
+                    }
+                    return self.fail_active(error);
+                }
+            }
+        }
+    }
+
+    fn finish_active(&mut self, value: Value) -> ActiveOutcome {
+        self.active_cancelled = false;
+        if let Some(future) = self.active_future.take() {
+            self.fulfill(future, value);
+            ActiveOutcome::TaskDone
+        } else {
+            ActiveOutcome::MainDone(value)
+        }
+    }
+
+    fn fail_active(&mut self, error: RuntimeError) -> ActiveOutcome {
+        let payload = match error.payload {
+            Some(value) => value,
+            None => self.alloc_string(format!("{}: {}", error.code, error.message_en)),
+        };
+        self.active_cancelled = false;
+        if let Some(future) = self.active_future.take() {
+            self.reject(future, payload);
+            ActiveOutcome::TaskFailed
+        } else {
+            ActiveOutcome::Error(error)
+        }
+    }
+
+    fn reject_active(&mut self, payload: Value) -> ActiveOutcome {
+        self.active_cancelled = false;
+        if let Some(future) = self.active_future.take() {
+            self.reject(future, payload);
+            ActiveOutcome::TaskFailed
+        } else {
+            ActiveOutcome::Error(self.throw_error(payload))
+        }
+    }
+
+    fn suspend_active(&mut self, future: ObjId) {
+        let task = Task {
+            frames: std::mem::take(&mut self.frames),
+            stack: std::mem::take(&mut self.stack),
+            handlers: std::mem::take(&mut self.handlers),
+            exception: self.exception.take(),
+            future: self.active_future.take(),
+            waiting_on: Some(future),
+            resume: None,
+            done: false,
+        };
+        let index = if let Some(index) = self.active_task.take() {
+            self.tasks[index] = task;
+            index
+        } else {
+            self.tasks.push(task);
+            self.tasks.len() - 1
+        };
+        self.future_waiters.entry(future).or_default().push(index);
+    }
+
+    fn resume_task(&mut self, index: usize) -> Result<Option<ActiveOutcome>, RuntimeError> {
+        let task = std::mem::replace(
+            &mut self.tasks[index],
+            Task {
+                done: true,
+                ..Task::default()
+            },
+        );
+        if task.done {
+            return Ok(Some(ActiveOutcome::TaskDone));
+        }
+        self.frames = task.frames;
+        self.stack = task.stack;
+        self.handlers = task.handlers;
+        self.exception = task.exception;
+        self.active_future = task.future;
+        self.active_task = Some(index);
+        self.active_cancelled = false;
+        match task.resume {
+            None => Ok(None),
+            Some(Resume::Value(value)) => {
+                self.stack.push(value);
+                Ok(None)
+            }
+            Some(Resume::Error(payload)) => {
+                let error = self.throw_error(payload);
+                if self.handle_exception(&error) {
+                    Ok(None)
+                } else {
+                    Ok(Some(self.reject_active(payload)))
+                }
+            }
+            Some(Resume::Cancelled) => {
+                let payload = self.alloc_string("future was cancelled".into());
+                let mut error = self.error("CTX308", "future was cancelled", "تم إلغاء المهمة");
+                error.payload = Some(payload);
+                if self.handle_exception(&error) {
+                    Ok(None)
+                } else {
+                    Ok(Some(self.reject_active(payload)))
+                }
+            }
+        }
+    }
+
+    fn fulfill(&mut self, id: ObjId, value: Value) {
+        if let Object::Future(future) = self.heap.get_mut(id) {
+            if matches!(future.state, FutureState::Pending) {
+                future.state = FutureState::Fulfilled(value);
+            }
+        }
+        self.unobserved.remove(&id);
+        self.future_owner.remove(&id);
+        self.wake(id, Resume::Value(value));
+    }
+
+    fn reject(&mut self, id: ObjId, payload: Value) {
+        if let Object::Future(future) = self.heap.get_mut(id) {
+            if matches!(future.state, FutureState::Pending) {
+                future.state = FutureState::Rejected(payload);
+            }
+        }
+        self.future_owner.remove(&id);
+        let has_waiters = self
+            .future_waiters
+            .get(&id)
+            .is_some_and(|waiters| !waiters.is_empty());
+        if !has_waiters {
+            self.unobserved.insert(id, payload);
+        }
+        self.wake(id, Resume::Error(payload));
+    }
+
+    fn wake(&mut self, id: ObjId, resume: Resume) {
+        let Some(waiters) = self.future_waiters.remove(&id) else {
+            return;
+        };
+        for index in waiters {
+            let Some(task) = self.tasks.get_mut(index) else {
+                continue;
+            };
+            if task.done {
+                continue;
+            }
+            task.resume = Some(resume);
+            task.waiting_on = None;
+            self.run_queue.push_back(index);
+        }
+    }
+
+    fn next_task(&mut self) -> Option<usize> {
+        while let Some(index) = self.run_queue.pop_front() {
+            if index < self.tasks.len() && !self.tasks[index].done {
+                return Some(index);
+            }
+        }
+        None
+    }
+
+    fn has_pending_tasks(&self) -> bool {
+        self.tasks
+            .iter()
+            .any(|task| !task.done && (task.waiting_on.is_some() || task.resume.is_some()))
+    }
+
+    fn drain_tasks(&mut self) -> Result<(), RuntimeError> {
+        loop {
+            let Some(index) = self.next_task() else {
+                if self.has_pending_tasks() {
+                    return Err(self.error(
+                        "CTX309",
+                        "async deadlock: no runnable tasks",
+                        "حالة توقف تام في المهام غير المتزامنة",
+                    ));
+                }
+                return Ok(());
+            };
+            if let Some(outcome) = self.resume_task(index)? {
+                if let ActiveOutcome::Error(error) = outcome {
+                    return Err(error);
+                }
+                continue;
+            }
+            if let ActiveOutcome::Error(error) = self.run_active() {
+                return Err(error);
+            }
+        }
+    }
+
+    fn spawn_task(
+        &mut self,
+        proto: u32,
+        receiver: Option<Value>,
+        args: Vec<Value>,
+        captures: Vec<Value>,
+    ) -> Result<(), RuntimeError> {
+        let (arity, locals_count) = {
+            let proto = &self.module.functions[proto as usize];
+            (proto.arity, proto.locals)
+        };
+        if args.len() != arity as usize {
+            return Err(self.error(
+                "CTX302",
+                "wrong number of arguments",
+                "عدد الوسائط غير صحيح",
+            ));
+        }
+        let mut locals = vec![Value::Null; locals_count as usize];
+        let offset = if let Some(receiver) = receiver {
+            locals[0] = receiver;
+            1
+        } else {
+            0
+        };
+        for (index, value) in args.into_iter().enumerate() {
+            locals[offset + index] = value;
+        }
+        let capture_start = offset + arity as usize;
+        for (index, capture) in captures.into_iter().enumerate() {
+            if let Some(slot) = locals.get_mut(capture_start + index) {
+                *slot = capture;
+            }
+        }
+        let future = self.alloc(Object::Future(FutureValue {
+            state: FutureState::Pending,
+        }));
+        let task = Task {
+            frames: vec![Frame {
+                function: proto,
+                ip: 0,
+                base: 0,
+                locals,
+                constructor: false,
+            }],
+            stack: Vec::new(),
+            handlers: Vec::new(),
+            exception: None,
+            future: Some(future),
+            waiting_on: None,
+            resume: None,
+            done: false,
+        };
+        let index = self.tasks.len();
+        self.tasks.push(task);
+        self.future_owner.insert(future, index);
+        self.run_queue.push_back(index);
+        self.stack.push(Value::Obj(future));
+        Ok(())
+    }
+
+    pub fn alloc_pending_future(&mut self) -> Value {
+        Value::Obj(self.alloc(Object::Future(FutureValue {
+            state: FutureState::Pending,
+        })))
+    }
+
+    pub fn cancel_future(&mut self, id: ObjId) -> bool {
+        let pending = matches!(
+            self.heap.get(id),
+            Object::Future(future) if matches!(future.state, FutureState::Pending)
+        );
+        if !pending {
+            return false;
+        }
+        if let Object::Future(future) = self.heap.get_mut(id) {
+            future.state = FutureState::Cancelled;
+        }
+        let mut cascade = None;
+        if let Some(index) = self.future_owner.remove(&id) {
+            if Some(index) == self.active_task {
+                self.active_cancelled = true;
+            } else if let Some(task) = self.tasks.get_mut(index) {
+                task.done = true;
+                if let Some(waiting) = task.waiting_on.take() {
+                    if let Some(waiters) = self.future_waiters.get_mut(&waiting) {
+                        waiters.retain(|waiter| *waiter != index);
+                    }
+                    cascade = Some(waiting);
+                }
+            }
+        }
+        self.wake(id, Resume::Cancelled);
+        if let Some(waiting) = cascade {
+            self.cancel_future(waiting);
+        }
+        true
+    }
+
+    fn execute_op(&mut self, op: Op, function: u32) -> Result<Flow, RuntimeError> {
+        match op {
+            Op::Const(index) => {
+                let value = self.constant_value(function, index)?;
+                self.stack.push(value);
+            }
+            Op::Null => self.stack.push(Value::Null),
+            Op::True => self.stack.push(Value::Bool(true)),
+            Op::False => self.stack.push(Value::Bool(false)),
+            Op::GetLocal(index) => {
+                let value = self
+                    .frames
+                    .last()
+                    .and_then(|frame| frame.locals.get(index as usize).copied());
+                let Some(value) = value else {
+                    return Err(self.error(
+                        "CTX302",
+                        "local index out of range",
+                        "فهرس متغير محلي غير صالح",
+                    ));
+                };
+                self.stack.push(self.resolve_cell(value));
+            }
+            Op::GetCell(index) => {
+                let value = self
+                    .frames
+                    .last()
+                    .and_then(|frame| frame.locals.get(index as usize).copied());
+                let Some(value) = value else {
+                    return Err(self.error(
+                        "CTX302",
+                        "local index out of range",
+                        "فهرس متغير محلي غير صالح",
+                    ));
+                };
+                self.stack.push(value);
+            }
+            Op::SetLocal(index) => {
+                let value = self.pop()?;
+                let len = self.frames.last().map_or(0, |frame| frame.locals.len());
+                if index as usize >= len {
+                    return Err(self.error(
+                        "CTX302",
+                        "local index out of range",
+                        "فهرس متغير محلي غير صالح",
+                    ));
+                }
+                let slot = self
+                    .frames
+                    .last()
+                    .and_then(|frame| frame.locals.get(index as usize).copied());
+                let mut stored = false;
+                if let Some(Value::Obj(id)) = slot {
+                    if matches!(self.heap.get(id), Object::Cell(_)) {
+                        self.heap.replace(id, Object::Cell(value));
+                        stored = true;
+                    }
+                }
+                if !stored {
+                    let frame = self.frames.last_mut().expect("frame");
+                    frame.locals[index as usize] = value;
+                }
+            }
+            Op::MakeCell(index) => {
+                let current = self
+                    .frames
+                    .last()
+                    .and_then(|frame| frame.locals.get(index as usize).copied());
+                let Some(current) = current else {
+                    return Err(self.error(
+                        "CTX302",
+                        "local index out of range",
+                        "فهرس متغير محلي غير صالح",
+                    ));
+                };
+                let cell = self.alloc(Object::Cell(current));
+                let frame = self.frames.last_mut().expect("frame");
+                frame.locals[index as usize] = Value::Obj(cell);
+            }
+            Op::GetGlobal(index) => {
+                let value = self.globals.get(index as usize).copied().flatten();
+                let Some(value) = value else {
+                    return Err(self.error("CTX003", "undefined name", "اسم غير معرّف"));
+                };
+                self.stack.push(value);
+            }
+            Op::SetGlobal(index) => {
+                let value = self.pop()?;
+                let len = self.globals.len();
+                if index as usize >= len {
+                    return Err(self.error(
+                        "CTX302",
+                        "global index out of range",
+                        "فهرس متغير عام غير صالح",
+                    ));
+                }
+                self.globals[index as usize] = Some(value);
+            }
+            Op::Pop => {
+                self.pop()?;
+            }
+            Op::Dup => {
+                let value = self.stack.last().copied();
+                let Some(value) = value else {
+                    return Err(self.error("CTX302", "stack underflow", "نقص في المكدس"));
+                };
+                self.stack.push(value);
+            }
+            Op::Add
+            | Op::Sub
+            | Op::Mul
+            | Op::Div
+            | Op::FloorDiv
+            | Op::Mod
+            | Op::Pow
+            | Op::Eq
+            | Op::Ne
+            | Op::Lt
+            | Op::Le
+            | Op::Gt
+            | Op::Ge => self.binary(op)?,
+            Op::Neg => {
+                let value = self.pop()?;
+                self.stack.push(self.neg(value)?);
+            }
+            Op::Not => {
+                let value = self.pop()?;
+                self.stack.push(Value::Bool(!self.truthy(value)));
+            }
+            Op::TryBegin(target) => {
+                let frame_index = self.frames.len() - 1;
+                self.handlers.push(Handler {
+                    frame_index,
+                    catch_ip: target,
+                    stack_len: self.stack.len(),
+                });
+            }
+            Op::TryEnd => {
+                let frame_index = self.frames.len().saturating_sub(1);
+                match self.handlers.last() {
+                    Some(handler) if handler.frame_index == frame_index => {
+                        self.handlers.pop();
+                    }
+                    _ => {
+                        return Err(self.error(
+                            "CTX204",
+                            "TryEnd without a handler in the current frame",
+                            "إنهاء try بدون معالج في الإطار الحالي",
+                        ));
+                    }
+                }
+            }
+            Op::Throw => {
+                let value = self.pop()?;
+                return Err(self.throw_error(value));
+            }
+            Op::CatchValue => {
+                let value = self.exception.take().unwrap_or(Value::Null);
+                self.stack.push(value);
+            }
+            Op::Jump(target) => {
+                self.frames.last_mut().expect("frame").ip = target as usize;
+            }
+            Op::JumpIfFalse(target) => {
+                let value = self.pop()?;
+                if !self.truthy(value) {
+                    self.frames.last_mut().expect("frame").ip = target as usize;
+                }
+            }
+            Op::JumpIfTrue(target) => {
+                let value = self.pop()?;
+                if self.truthy(value) {
+                    self.frames.last_mut().expect("frame").ip = target as usize;
+                }
+            }
+            Op::MakeFunction(index) | Op::MakeAsyncFunction(index) => {
+                let value = Value::Obj(self.alloc(Object::Function(FunctionValue {
+                    proto: index,
+                    is_async: matches!(op, Op::MakeAsyncFunction(_)),
+                })));
+                self.stack.push(value);
+            }
+            Op::MakeClosure(index, count) | Op::MakeAsyncClosure(index, count) => {
+                let count = count as usize;
+                if self.stack.len() < count {
+                    return Err(self.error(
+                        "CTX302",
+                        "not enough values for closure",
+                        "قيم غير كافية لإنشاء إغلاق",
+                    ));
+                }
+                let captures = self.stack.split_off(self.stack.len() - count);
+                let value = Value::Obj(self.alloc(Object::Closure(ClosureValue {
+                    proto: index,
+                    is_async: matches!(op, Op::MakeAsyncClosure(_, _)),
+                    captures,
+                })));
+                self.stack.push(value);
+            }
+            Op::Await => {
+                let value = self.pop()?;
+                let future = match value {
+                    Value::Obj(id) if matches!(self.heap.get(id), Object::Future(_)) => Some(id),
+                    _ => None,
+                };
+                let Some(id) = future else {
+                    self.stack.push(value);
+                    return Ok(Flow::Continue);
+                };
+                let state = match self.heap.get(id) {
+                    Object::Future(future) => future.state,
+                    _ => unreachable!(),
+                };
+                match state {
+                    FutureState::Fulfilled(value) => self.stack.push(value),
+                    FutureState::Rejected(payload) => {
+                        self.unobserved.remove(&id);
+                        return Err(self.throw_error(payload));
+                    }
+                    FutureState::Cancelled => {
+                        return Err(self.error(
+                            "CTX308",
+                            "future was cancelled",
+                            "تم إلغاء المهمة",
+                        ));
+                    }
+                    FutureState::Pending => return Ok(Flow::Suspend(id)),
+                }
+            }
+            Op::Iterate => {
+                let value = self.pop()?;
+                let values = self.iterate(value)?;
+                self.stack.push(values);
+            }
+            Op::CheckInt => {
+                if !matches!(self.stack.last(), Some(Value::Int(value)) if *value >= 0) {
+                    return Err(self.type_error("repeat count must be a non-negative integer"));
+                }
+            }
+            Op::MakeClass(name, count) => {
+                let class_name = self.prop_name(function, name)?;
+                let method_count = count as usize;
+                let needed = 1 + method_count * 2;
+                if self.stack.len() < needed {
+                    return Err(self.error(
+                        "CTX302",
+                        "not enough values for class",
+                        "قيم غير كافية لإنشاء الفئة",
+                    ));
+                }
+                let mut methods = Vec::with_capacity(method_count);
+                let values = self.stack.split_off(self.stack.len() - method_count * 2);
+                let mut iter = values.into_iter();
+                while let (Some(name_value), Some(method)) = (iter.next(), iter.next()) {
+                    let Value::Obj(name_id) = name_value else {
+                        return Err(self.type_error("method name must be a string"));
+                    };
+                    let name = match self.heap.get(name_id) {
+                        Object::Str(name) => name.clone(),
+                        _ => return Err(self.type_error("method name must be a string")),
+                    };
+                    methods.push((name, method));
+                }
+                let base = self.pop()?;
+                let base = match base {
+                    Value::Null => None,
+                    Value::Obj(id) => match self.heap.get(id) {
+                        Object::Class(_) => Some(id),
+                        _ => return Err(self.type_error("base must be a class")),
+                    },
+                    _ => return Err(self.type_error("base must be a class")),
+                };
+                let value = Value::Obj(self.alloc(Object::Class(ClassValue {
+                    name: class_name,
+                    base,
+                    methods,
+                })));
+                self.stack.push(value);
+            }
+            Op::Call(argc) => {
+                let count = argc as usize;
+                if self.stack.len() < count + 1 {
+                    return Err(self.error(
+                        "CTX302",
+                        "not enough values for call",
+                        "قيم غير كافية للاستدعاء",
+                    ));
+                }
+                let args = self.stack.split_off(self.stack.len() - count);
+                let callee = self.pop()?;
+                self.invoke(callee, args)?;
+            }
+            Op::Return => {
+                let value = self.pop()?;
+                let frame_index = self.frames.len() - 1;
+                self.handlers
+                    .retain(|handler| handler.frame_index < frame_index);
+                let frame = self.frames.pop().expect("frame");
+                self.stack.truncate(frame.base);
+                let result = if frame.constructor {
+                    frame.locals.first().copied().unwrap_or(Value::Null)
+                } else {
+                    value
+                };
+                if self.frames.is_empty() {
+                    return Ok(Flow::Return(result));
+                }
+                self.stack.push(result);
+            }
+            Op::MakeList(count) => {
+                let count = count as usize;
+                if self.stack.len() < count {
+                    return Err(self.error("CTX302", "stack underflow", "نقص في المكدس"));
+                }
+                let items = self.stack.split_off(self.stack.len() - count);
+                let value = Value::Obj(self.alloc(Object::List(items)));
+                self.stack.push(value);
+            }
+            Op::MakeDict(count) => {
+                let count = count as usize;
+                if self.stack.len() < count * 2 {
+                    return Err(self.error("CTX302", "stack underflow", "نقص في المكدس"));
+                }
+                let values = self.stack.split_off(self.stack.len() - count * 2);
+                let mut entries: Vec<(Value, Value)> = Vec::with_capacity(count);
+                let mut iter = values.into_iter();
+                while let (Some(key), Some(value)) = (iter.next(), iter.next()) {
+                    if let Some((_, slot)) = entries
+                        .iter_mut()
+                        .find(|(existing, _)| self.values_equal(*existing, key))
+                    {
+                        *slot = value;
+                    } else {
+                        entries.push((key, value));
+                    }
+                }
+                let value = Value::Obj(self.alloc(Object::Dict(entries)));
+                self.stack.push(value);
+            }
+            Op::Index => {
+                let index = self.pop()?;
+                let object = self.pop()?;
+                let value = self.index(object, index)?;
+                self.stack.push(value);
+            }
+            Op::SetIndex => {
+                let value = self.pop()?;
+                let index = self.pop()?;
+                let object = self.pop()?;
+                self.set_index(object, index, value)?;
+            }
+            Op::GetProp(name) => {
+                let object = self.pop()?;
+                let name = self.prop_name(function, name)?;
+                let value = self.get_prop(object, &name)?;
+                self.stack.push(value);
+            }
+            Op::SetProp(name) => {
+                let value = self.pop()?;
+                let object = self.pop()?;
+                let name = self.prop_name(function, name)?;
+                self.set_prop(object, &name, value)?;
+            }
+            Op::Show => {
+                let value = self.pop()?;
+                let mut text = self.format_value(value, 0);
+                text.push('\n');
+                self.host.write(&text);
+            }
+            Op::Input => {
+                let value = match self.host.read_line("") {
+                    Some(line) => Value::Obj(self.alloc(Object::Str(line))),
+                    None => Value::Null,
+                };
+                self.stack.push(value);
+            }
+        }
+        Ok(Flow::Continue)
+    }
+
+    fn throw_error(&self, value: Value) -> RuntimeError {
+        let mut error = self.error(
+            "CTX307",
+            self.value_to_string(value),
+            "خطأ مُطلق من البرنامج",
+        );
+        error.payload = Some(value);
+        error
+    }
+
+    fn handle_exception(&mut self, error: &RuntimeError) -> bool {
+        if error.code == crate::error::EXIT_CODE {
+            return false;
+        }
+        let Some(index) = self
+            .handlers
+            .iter()
+            .rposition(|handler| handler.frame_index < self.frames.len())
+        else {
+            return false;
+        };
+        let handler = self.handlers[index];
+        let payload = match error.payload {
+            Some(value) => value,
+            None => {
+                let text = format!("{}: {}", error.code, error.message_en);
+                self.alloc_string(text)
+            }
+        };
+        while self.frames.len() > handler.frame_index + 1 {
+            let frame = self.frames.pop().expect("frame");
+            self.stack.truncate(frame.base);
+        }
+        self.stack.truncate(handler.stack_len);
+        self.frames[handler.frame_index].ip = handler.catch_ip as usize;
+        self.exception = Some(payload);
+        self.handlers.truncate(index);
+        true
+    }
+
+    fn invoke(&mut self, callee: Value, args: Vec<Value>) -> Result<(), RuntimeError> {
+        match callee {
+            Value::Obj(id) => match self.heap.get(id).clone() {
+                Object::Function(function) => {
+                    if function.is_async {
+                        self.spawn_task(function.proto, None, args, Vec::new())
+                    } else {
+                        self.call_proto(function.proto, None, args, false, Vec::new())
+                    }
+                }
+                Object::Closure(closure) => {
+                    if closure.is_async {
+                        self.spawn_task(closure.proto, None, args, closure.captures)
+                    } else {
+                        self.call_proto(closure.proto, None, args, false, closure.captures)
+                    }
+                }
+                Object::Str(name) => self.invoke_native(&name, args),
+                Object::Class(_) => self.construct(id, args),
+                Object::BoundMethod(bound) => self.invoke_bound(bound, args),
+                _ => Err(self.error(
+                    "CTX302",
+                    "value is not callable",
+                    "القيمة غير قابلة للاستدعاء",
+                )),
+            },
+            _ => Err(self.error(
+                "CTX302",
+                "value is not callable",
+                "القيمة غير قابلة للاستدعاء",
+            )),
+        }
+    }
+
+    fn call_proto(
+        &mut self,
+        proto: u32,
+        receiver: Option<Value>,
+        args: Vec<Value>,
+        constructor: bool,
+        captures: Vec<Value>,
+    ) -> Result<(), RuntimeError> {
+        if self.frames.len() >= 1000 {
+            return Err(self.error(
+                "CTX303",
+                "maximum call depth exceeded; use iteration",
+                "تم تجاوز الحد الأقصى لعمق الاستدعاء؛ استخدم التكرار",
+            ));
+        }
+        let (arity, locals_count) = {
+            let proto = &self.module.functions[proto as usize];
+            (proto.arity, proto.locals)
+        };
+        if args.len() != arity as usize {
+            return Err(self.error(
+                "CTX302",
+                "wrong number of arguments",
+                "عدد الوسائط غير صحيح",
+            ));
+        }
+        let mut locals = vec![Value::Null; locals_count as usize];
+        let offset = if let Some(receiver) = receiver {
+            locals[0] = receiver;
+            1
+        } else {
+            0
+        };
+        for (index, value) in args.into_iter().enumerate() {
+            locals[offset + index] = value;
+        }
+        let capture_start = offset + arity as usize;
+        for (index, capture) in captures.into_iter().enumerate() {
+            if let Some(slot) = locals.get_mut(capture_start + index) {
+                *slot = capture;
+            }
+        }
+        let base = self.stack.len();
+        self.frames.push(Frame {
+            function: proto,
+            ip: 0,
+            base,
+            locals,
+            constructor,
+        });
+        Ok(())
+    }
+
+    fn construct(&mut self, class: ObjId, args: Vec<Value>) -> Result<(), RuntimeError> {
+        let init = self.lookup_method(class, "init");
+        if init.is_none() && !args.is_empty() {
+            return Err(self.error(
+                "CTX302",
+                "wrong number of arguments",
+                "عدد الوسائط غير صحيح",
+            ));
+        }
+        let instance = self.alloc(Object::Instance(InstanceValue {
+            class,
+            fields: Vec::new(),
+        }));
+        if let Some(method) = init {
+            let Value::Obj(method_id) = method else {
+                return Err(self.type_error("init is not callable"));
+            };
+            let Object::Function(function) = self.heap.get(method_id).clone() else {
+                return Err(self.type_error("init is not callable"));
+            };
+            self.call_proto(
+                function.proto,
+                Some(Value::Obj(instance)),
+                args,
+                true,
+                Vec::new(),
+            )
+        } else {
+            self.stack.push(Value::Obj(instance));
+            Ok(())
+        }
+    }
+
+    fn invoke_bound(
+        &mut self,
+        bound: BoundMethodValue,
+        args: Vec<Value>,
+    ) -> Result<(), RuntimeError> {
+        let Value::Obj(method_id) = bound.method else {
+            return Err(self.type_error("value is not callable"));
+        };
+        let Object::Function(function) = self.heap.get(method_id).clone() else {
+            return Err(self.type_error("value is not callable"));
+        };
+        if function.is_async {
+            self.spawn_task(
+                function.proto,
+                Some(Value::Obj(bound.receiver)),
+                args,
+                Vec::new(),
+            )
+        } else {
+            self.call_proto(
+                function.proto,
+                Some(Value::Obj(bound.receiver)),
+                args,
+                false,
+                Vec::new(),
+            )
+        }
+    }
+
+    fn class_name(&self, class: ObjId) -> String {
+        match self.heap.get(class) {
+            Object::Class(class) => class.name.clone(),
+            _ => "?".into(),
+        }
+    }
+
+    fn lookup_method(&self, class: ObjId, name: &str) -> Option<Value> {
+        let mut current = Some(class);
+        let mut depth = 0;
+        while let Some(id) = current {
+            if depth > 100 {
+                return None;
+            }
+            match self.heap.get(id) {
+                Object::Class(class) => {
+                    if let Some((_, method)) = class
+                        .methods
+                        .iter()
+                        .find(|(candidate, _)| candidate == name)
+                    {
+                        return Some(*method);
+                    }
+                    current = class.base;
+                }
+                _ => return None,
+            }
+            depth += 1;
+        }
+        None
+    }
+
+    fn invoke_native(&mut self, name: &str, args: Vec<Value>) -> Result<(), RuntimeError> {
+        let Some(native) = self.natives.get(name).copied() else {
+            return Err(self.error(
+                "CTX302",
+                format!("unknown function '{name}'"),
+                "دالة غير معروفة",
+            ));
+        };
+        if args.len() < native.min_arity as usize || args.len() > native.max_arity as usize {
+            return Err(self.error(
+                "CTX302",
+                "wrong number of arguments",
+                "عدد الوسائط غير صحيح",
+            ));
+        }
+        let cost = self.native_cost(name, &args);
+        self.charge(cost)?;
+        let value = (native.function)(self, &args)?;
+        self.stack.push(value);
+        Ok(())
+    }
+
+    fn native_cost(&self, name: &str, args: &[Value]) -> u64 {
+        let mut cost = 1u64;
+        for arg in args {
+            cost = cost.saturating_add(self.value_weight(*arg));
+        }
+        match (name, args) {
+            ("repeat_text", [Value::Obj(id), Value::Int(count)]) => {
+                if let Object::Str(text) = self.heap.get(*id) {
+                    cost = cost.saturating_add((*count).max(0) as u64 * text.len() as u64);
+                }
+            }
+            ("repeat_list", [Value::Obj(id), Value::Int(count)]) => {
+                if let Object::List(items) = self.heap.get(*id) {
+                    cost = cost.saturating_add((*count).max(0) as u64 * items.len() as u64);
+                }
+            }
+            ("range", [Value::Int(start), Value::Int(end)]) => {
+                cost = cost.saturating_add((end - start).max(0) as u64);
+            }
+            ("range_step", [Value::Int(start), Value::Int(end), Value::Int(step)])
+                if *step != 0 =>
+            {
+                cost = cost.saturating_add(((end - start).abs() / step.abs()).max(0) as u64);
+            }
+            // push/pop mutate the list in place, so the list's length must not
+            // be charged again; only the appended value contributes.
+            ("push", [Value::Obj(_), value]) => {
+                cost = 1u64.saturating_add(self.value_weight(*value));
+            }
+            ("pop", [Value::Obj(_)]) => {
+                cost = 1;
+            }
+            _ => {}
+        }
+        cost
+    }
+
+    fn value_weight(&self, value: Value) -> u64 {
+        match value {
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Str(text) => (text.len() as u64 / 4).saturating_add(1),
+                Object::List(items) => (items.len() as u64).saturating_add(1),
+                Object::Dict(entries) => (entries.len() as u64).saturating_mul(2).saturating_add(1),
+                Object::Class(class) => (class.methods.len() as u64).saturating_add(1),
+                Object::Instance(instance) => (instance.fields.len() as u64).saturating_add(1),
+                Object::Closure(closure) => (closure.captures.len() as u64).saturating_add(1),
+                _ => 1,
+            },
+            _ => 1,
+        }
+    }
+
+    fn iterate(&mut self, value: Value) -> Result<Value, RuntimeError> {
+        let Value::Obj(id) = value else {
+            return Err(self.type_error("for loop expects a list, string or dictionary"));
+        };
+        let chars = match self.heap.get(id) {
+            Object::Str(text) => Some(text.chars().collect::<Vec<_>>()),
+            _ => None,
+        };
+        if let Some(chars) = chars {
+            if chars.len() > MAX_COLLECTION_ITEMS {
+                return Err(self.error(
+                    "CTX301",
+                    "string iteration limit exceeded",
+                    "تم تجاوز حد تكرار النص",
+                ));
+            }
+            let values = chars
+                .into_iter()
+                .map(|ch| self.alloc_string(ch.to_string()))
+                .collect();
+            return Ok(Value::Obj(self.alloc(Object::List(values))));
+        }
+        let values: Vec<Value> = match self.heap.get(id) {
+            Object::List(items) => items.clone(),
+            Object::Dict(entries) => entries.iter().map(|(key, _)| *key).collect(),
+            _ => {
+                return Err(self.type_error("for loop expects a list, string or dictionary"));
+            }
+        };
+        Ok(Value::Obj(self.alloc(Object::List(values))))
+    }
+
+    fn pop(&mut self) -> Result<Value, RuntimeError> {
+        if let Some(value) = self.stack.pop() {
+            Ok(value)
+        } else {
+            Err(self.error("CTX302", "stack underflow", "نقص في المكدس"))
+        }
+    }
+
+    fn alloc(&mut self, object: Object) -> ObjId {
+        self.allocations += 1;
+        self.heap.alloc(object)
+    }
+
+    fn constant_value(&mut self, function: u32, index: u32) -> Result<Value, RuntimeError> {
+        let constant = self.module.functions[function as usize]
+            .constants
+            .get(index as usize)
+            .cloned()
+            .ok_or_else(|| {
+                self.error(
+                    "CTX302",
+                    "constant index out of range",
+                    "فهرس ثابت غير صالح",
+                )
+            })?;
+        Ok(match constant {
+            Constant::Int(value) => Value::Int(value),
+            Constant::Float(value) => Value::Float(value),
+            Constant::Str(value) => Value::Obj(self.alloc(Object::Str(value))),
+            Constant::Bool(value) => Value::Bool(value),
+            Constant::Null => Value::Null,
+        })
+    }
+
+    fn prop_name(&mut self, function: u32, index: u32) -> Result<String, RuntimeError> {
+        let constant = self.module.functions[function as usize]
+            .constants
+            .get(index as usize)
+            .cloned()
+            .ok_or_else(|| {
+                self.error("CTX302", "property name out of range", "اسم خاصية غير صالح")
+            })?;
+        match constant {
+            Constant::Str(name) => Ok(name),
+            _ => Err(self.error(
+                "CTX302",
+                "property name must be a string",
+                "اسم الخاصية يجب أن يكون نصًا",
+            )),
+        }
+    }
+
+    fn binary(&mut self, op: Op) -> Result<(), RuntimeError> {
+        let right = self.pop()?;
+        let left = self.pop()?;
+        let value = match op {
+            Op::Add => self.add(left, right)?,
+            Op::Sub => self.sub(left, right)?,
+            Op::Mul => self.mul(left, right)?,
+            Op::Div => self.div(left, right)?,
+            Op::FloorDiv => self.floor_div(left, right)?,
+            Op::Mod => self.modulo(left, right)?,
+            Op::Pow => self.pow(left, right)?,
+            Op::Eq => Value::Bool(self.values_equal(left, right)),
+            Op::Ne => Value::Bool(!self.values_equal(left, right)),
+            Op::Lt | Op::Le | Op::Gt | Op::Ge => self.compare(op, left, right)?,
+            _ => unreachable!(),
+        };
+        self.stack.push(value);
+        Ok(())
+    }
+
+    fn add(&mut self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => a
+                .checked_add(b)
+                .map(Value::Int)
+                .ok_or_else(|| self.overflow()),
+            (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 + b)),
+            (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a + b as f64)),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
+            (Value::Obj(a), Value::Obj(b)) => {
+                let left = match self.heap.get(a) {
+                    Object::Str(value) => value.clone(),
+                    _ => return Err(self.type_error("cannot add these values")),
+                };
+                let right = match self.heap.get(b) {
+                    Object::Str(value) => value.clone(),
+                    _ => return Err(self.type_error("cannot add these values")),
+                };
+                const MAX_STRING_BYTES: usize = 64 * 1024 * 1024;
+                let total = left
+                    .len()
+                    .checked_add(right.len())
+                    .filter(|length| *length <= MAX_STRING_BYTES)
+                    .ok_or_else(|| {
+                        self.error(
+                            "CTX301",
+                            "string size limit exceeded",
+                            "تم تجاوز حد حجم النص",
+                        )
+                    })?;
+                let mut combined = String::with_capacity(total);
+                combined.push_str(&left);
+                combined.push_str(&right);
+                let value = Value::Obj(self.alloc(Object::Str(combined)));
+                Ok(value)
+            }
+            _ => Err(self.type_error("cannot add these values")),
+        }
+    }
+
+    fn sub(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => a
+                .checked_sub(b)
+                .map(Value::Int)
+                .ok_or_else(|| self.overflow()),
+            (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 - b)),
+            (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a - b as f64)),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a - b)),
+            _ => Err(self.type_error("cannot subtract these values")),
+        }
+    }
+
+    fn mul(&mut self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => a
+                .checked_mul(b)
+                .map(Value::Int)
+                .ok_or_else(|| self.overflow()),
+            (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 * b)),
+            (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a * b as f64)),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a * b)),
+            (Value::Obj(id), Value::Int(count)) => self.repeat_string(id, count),
+            (Value::Int(count), Value::Obj(id)) => self.repeat_string(id, count),
+            _ => Err(self.type_error("cannot multiply these values")),
+        }
+    }
+
+    fn repeat_string(&mut self, id: ObjId, count: i64) -> Result<Value, RuntimeError> {
+        let text = match self.heap_get(id) {
+            Object::Str(text) => text.clone(),
+            _ => return Err(self.type_error("cannot multiply these values")),
+        };
+        if !(0..=1_000_000).contains(&count) {
+            return Err(self.type_error("string repeat count is out of range"));
+        }
+        let total = text
+            .len()
+            .checked_mul(count as usize)
+            .filter(|length| *length <= 64 * 1024 * 1024)
+            .ok_or_else(|| self.type_error("string repeat result is too large"))?;
+        let mut result = String::with_capacity(total);
+        for _ in 0..count {
+            result.push_str(&text);
+        }
+        Ok(self.alloc_string(result))
+    }
+
+    fn div(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        let (a, b) = self.numbers(left, right)?;
+        if b == 0.0 {
+            return Err(self.error("CTX301", "division by zero", "قسمة على صفر"));
+        }
+        Ok(Value::Float(a / b))
+    }
+
+    fn floor_div(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => {
+                if b == 0 {
+                    return Err(self.error("CTX301", "division by zero", "قسمة على صفر"));
+                }
+                let mut quotient = a.checked_div(b).ok_or_else(|| self.overflow())?;
+                let remainder = a.checked_rem(b).ok_or_else(|| self.overflow())?;
+                if remainder != 0 && (remainder < 0) != (b < 0) {
+                    quotient -= 1;
+                }
+                Ok(Value::Int(quotient))
+            }
+            _ => {
+                let (a, b) = self.numbers(left, right)?;
+                if b == 0.0 {
+                    return Err(self.error("CTX301", "division by zero", "قسمة على صفر"));
+                }
+                Ok(Value::Float((a / b).floor()))
+            }
+        }
+    }
+
+    fn modulo(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => {
+                if b == 0 {
+                    return Err(self.error("CTX301", "division by zero", "قسمة على صفر"));
+                }
+                let mut remainder = a.checked_rem(b).ok_or_else(|| self.overflow())?;
+                if remainder != 0 && (remainder < 0) != (b < 0) {
+                    remainder += b;
+                }
+                Ok(Value::Int(remainder))
+            }
+            _ => {
+                let (a, b) = self.numbers(left, right)?;
+                if b == 0.0 {
+                    return Err(self.error("CTX301", "division by zero", "قسمة على صفر"));
+                }
+                Ok(Value::Float(a - b * (a / b).floor()))
+            }
+        }
+    }
+
+    fn pow(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) if b >= 0 => {
+                let exponent = u32::try_from(b).map_err(|_| self.overflow())?;
+                a.checked_pow(exponent)
+                    .map(Value::Int)
+                    .ok_or_else(|| self.overflow())
+            }
+            _ => {
+                let (a, b) = self.numbers(left, right)?;
+                Ok(Value::Float(a.powf(b)))
+            }
+        }
+    }
+
+    fn neg(&self, value: Value) -> Result<Value, RuntimeError> {
+        match value {
+            Value::Int(value) => value
+                .checked_neg()
+                .map(Value::Int)
+                .ok_or_else(|| self.overflow()),
+            Value::Float(value) => Ok(Value::Float(-value)),
+            _ => Err(self.type_error("cannot negate this value")),
+        }
+    }
+
+    fn compare(&self, op: Op, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        let result = match (left, right) {
+            (Value::Int(a), Value::Int(b)) => compare_ordering(a.cmp(&b), op),
+            (Value::Int(a), Value::Float(b)) => compare_ordering(
+                (a as f64)
+                    .partial_cmp(&b)
+                    .ok_or_else(|| self.type_error("bad comparison"))?,
+                op,
+            ),
+            (Value::Float(a), Value::Int(b)) => compare_ordering(
+                a.partial_cmp(&(b as f64))
+                    .ok_or_else(|| self.type_error("bad comparison"))?,
+                op,
+            ),
+            (Value::Float(a), Value::Float(b)) => compare_ordering(
+                a.partial_cmp(&b)
+                    .ok_or_else(|| self.type_error("bad comparison"))?,
+                op,
+            ),
+            (Value::Obj(a), Value::Obj(b)) => {
+                let left = match self.heap.get(a) {
+                    Object::Str(value) => value.clone(),
+                    _ => return Err(self.type_error("cannot compare these values")),
+                };
+                let right = match self.heap.get(b) {
+                    Object::Str(value) => value.clone(),
+                    _ => return Err(self.type_error("cannot compare these values")),
+                };
+                compare_ordering(left.cmp(&right), op)
+            }
+            _ => return Err(self.type_error("cannot compare these values")),
+        };
+        Ok(Value::Bool(result))
+    }
+
+    fn numbers(&self, left: Value, right: Value) -> Result<(f64, f64), RuntimeError> {
+        match (left, right) {
+            (Value::Int(a), Value::Int(b)) => Ok((a as f64, b as f64)),
+            (Value::Int(a), Value::Float(b)) => Ok((a as f64, b)),
+            (Value::Float(a), Value::Int(b)) => Ok((a, b as f64)),
+            (Value::Float(a), Value::Float(b)) => Ok((a, b)),
+            _ => Err(self.type_error("expected numbers")),
+        }
+    }
+
+    pub fn values_equal(&self, left: Value, right: Value) -> bool {
+        self.values_equal_seen(left, right, &mut HashSet::new())
+    }
+
+    fn values_equal_seen(&self, left: Value, right: Value, seen: &mut HashSet<(u32, u32)>) -> bool {
+        match (left, right) {
+            (Value::Null, Value::Null) => true,
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Int(a), Value::Int(b)) => a == b,
+            (Value::Float(a), Value::Float(b)) => a == b,
+            (Value::Int(a), Value::Float(b)) => a as f64 == b,
+            (Value::Float(a), Value::Int(b)) => a == b as f64,
+            (Value::Obj(a), Value::Obj(b)) => {
+                if a == b {
+                    return true;
+                }
+                if !seen.insert((a.0, b.0)) {
+                    return true;
+                }
+                match (self.heap.get(a), self.heap.get(b)) {
+                    (Object::Str(a), Object::Str(b)) => a == b,
+                    (Object::List(a), Object::List(b)) => {
+                        a.len() == b.len()
+                            && a.iter()
+                                .zip(b.iter())
+                                .all(|(a, b)| self.values_equal_seen(*a, *b, seen))
+                    }
+                    (Object::Dict(a), Object::Dict(b)) => {
+                        a.len() == b.len()
+                            && a.iter().all(|(key, value)| {
+                                b.iter()
+                                    .find(|(candidate, _)| {
+                                        self.values_equal_seen(*key, *candidate, seen)
+                                    })
+                                    .is_some_and(|(_, candidate)| {
+                                        self.values_equal_seen(*value, *candidate, seen)
+                                    })
+                            })
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    fn index(&mut self, object: Value, index: Value) -> Result<Value, RuntimeError> {
+        let Value::Obj(id) = object else {
+            return Err(self.type_error("value is not indexable"));
+        };
+        let text = match self.heap.get(id) {
+            Object::Str(text) => {
+                let index = self.integer(index)?;
+                let index = normalize_index(index, text.chars().count());
+                Some(
+                    text.chars()
+                        .nth(index)
+                        .map(|ch| ch.to_string())
+                        .ok_or_else(|| self.index_error())?,
+                )
+            }
+            _ => None,
+        };
+        if let Some(text) = text {
+            return Ok(Value::Obj(self.alloc(Object::Str(text))));
+        }
+        match self.heap.get(id) {
+            Object::List(items) => {
+                let index = self.integer(index)?;
+                let index = normalize_index(index, items.len());
+                items.get(index).copied().ok_or_else(|| self.index_error())
+            }
+            Object::Dict(entries) => entries
+                .iter()
+                .find(|(key, _)| self.values_equal(*key, index))
+                .map(|(_, value)| *value)
+                .ok_or_else(|| self.index_error()),
+            _ => Err(self.type_error("value is not indexable")),
+        }
+    }
+
+    fn set_index(&mut self, object: Value, index: Value, value: Value) -> Result<(), RuntimeError> {
+        let Value::Obj(id) = object else {
+            return Err(self.type_error("value is not indexable"));
+        };
+        enum Target {
+            List(usize),
+            Dict(Option<usize>),
+        }
+        let target = match self.heap.get(id) {
+            Object::List(items) => {
+                let index = self.integer(index)?;
+                let position = normalize_index(index, items.len());
+                if position >= items.len() {
+                    return Err(self.index_error());
+                }
+                Target::List(position)
+            }
+            Object::Dict(entries) => Target::Dict(
+                entries
+                    .iter()
+                    .position(|(key, _)| self.values_equal(*key, index)),
+            ),
+            _ => return Err(self.type_error("value is not indexable")),
+        };
+        match (target, self.heap.get_mut(id)) {
+            (Target::List(position), Object::List(items)) => {
+                items[position] = value;
+                Ok(())
+            }
+            (Target::Dict(position), Object::Dict(entries)) => {
+                if let Some(position) = position {
+                    entries[position].1 = value;
+                } else {
+                    entries.push((index, value));
+                }
+                Ok(())
+            }
+            _ => unreachable!("heap object changed between lookup and update"),
+        }
+    }
+
+    fn get_prop(&mut self, object: Value, name: &str) -> Result<Value, RuntimeError> {
+        if name == "len" {
+            return match object {
+                Value::Obj(id) => match self.heap.get(id) {
+                    Object::List(items) => Ok(Value::Int(items.len() as i64)),
+                    Object::Dict(entries) => Ok(Value::Int(entries.len() as i64)),
+                    Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
+                    _ => Err(self.type_error("value has no length")),
+                },
+                _ => Err(self.type_error("value has no length")),
+            };
+        }
+        let Value::Obj(id) = object else {
+            return Err(self.type_error("value has no properties"));
+        };
+        let entries = match self.heap.get(id).clone() {
+            Object::Dict(entries) => entries,
+            Object::Instance(instance) => {
+                if let Some((_, value)) = instance
+                    .fields
+                    .iter()
+                    .find(|(candidate, _)| candidate == name)
+                {
+                    return Ok(*value);
+                }
+                if let Some(method) = self.lookup_method(instance.class, name) {
+                    return Ok(Value::Obj(self.alloc(Object::BoundMethod(
+                        BoundMethodValue {
+                            receiver: id,
+                            method,
+                        },
+                    ))));
+                }
+                return Err(self.error("CTX304", "property not found", "الخاصية غير موجودة"));
+            }
+            _ => return Err(self.type_error("value has no properties")),
+        };
+        let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
+        entries
+            .iter()
+            .find(|(candidate, _)| self.values_equal(*candidate, key))
+            .map(|(_, value)| *value)
+            .ok_or_else(|| self.error("CTX304", "property not found", "الخاصية غير موجودة"))
+    }
+
+    fn set_prop(&mut self, object: Value, name: &str, value: Value) -> Result<(), RuntimeError> {
+        let Value::Obj(id) = object else {
+            return Err(self.type_error("value has no properties"));
+        };
+        let Object::Dict(mut entries) = self.heap.get(id).clone() else {
+            if let Object::Instance(mut instance) = self.heap.get(id).clone() {
+                if let Some((_, slot)) = instance
+                    .fields
+                    .iter_mut()
+                    .find(|(candidate, _)| candidate == name)
+                {
+                    *slot = value;
+                } else {
+                    instance.fields.push((name.to_string(), value));
+                }
+                self.heap.replace(id, Object::Instance(instance));
+                return Ok(());
+            }
+            return Err(self.type_error("value has no properties"));
+        };
+        let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
+        if let Some((_, slot)) = entries
+            .iter_mut()
+            .find(|(candidate, _)| self.values_equal(*candidate, key))
+        {
+            *slot = value;
+        } else {
+            entries.push((key, value));
+        }
+        self.heap.replace(id, Object::Dict(entries));
+        Ok(())
+    }
+
+    fn integer(&self, value: Value) -> Result<i64, RuntimeError> {
+        match value {
+            Value::Int(value) => Ok(value),
+            _ => Err(self.type_error("index must be an integer")),
+        }
+    }
+
+    fn truthy(&self, value: Value) -> bool {
+        match value {
+            Value::Null => false,
+            Value::Bool(value) => value,
+            Value::Int(value) => value != 0,
+            Value::Float(value) => value != 0.0,
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Str(value) => !value.is_empty(),
+                Object::List(items) => !items.is_empty(),
+                Object::Dict(entries) => !entries.is_empty(),
+                Object::Function(_) => true,
+                Object::Closure(_) => true,
+                Object::Cell(_) => true,
+                Object::Class(_)
+                | Object::Instance(_)
+                | Object::BoundMethod(_)
+                | Object::Future(_) => true,
+            },
+        }
+    }
+
+    fn format_value(&self, value: Value, depth: usize) -> String {
+        if depth > 16 {
+            return "...".into();
+        }
+        match value {
+            Value::Null => "null".into(),
+            Value::Bool(true) => "true".into(),
+            Value::Bool(false) => "false".into(),
+            Value::Int(value) => value.to_string(),
+            Value::Float(value) => value.to_string(),
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Str(value) => value.clone(),
+                Object::List(items) => {
+                    let inner: Vec<String> = items
+                        .iter()
+                        .map(|item| self.format_value(*item, depth + 1))
+                        .collect();
+                    format!("[{}]", inner.join(", "))
+                }
+                Object::Dict(entries) => {
+                    let inner: Vec<String> = entries
+                        .iter()
+                        .map(|(key, value)| {
+                            format!(
+                                "{}: {}",
+                                self.format_value(*key, depth + 1),
+                                self.format_value(*value, depth + 1)
+                            )
+                        })
+                        .collect();
+                    format!("{{{}}}", inner.join(", "))
+                }
+                Object::Function(_) => "<function>".into(),
+                Object::Closure(_) => "<function>".into(),
+                Object::Cell(_) => "<cell>".into(),
+                Object::Class(class) => format!("<class {}>", class.name),
+                Object::Instance(instance) => {
+                    format!("<{} instance>", self.class_name(instance.class))
+                }
+                Object::BoundMethod(_) => "<bound method>".into(),
+                Object::Future(_) => "<future>".into(),
+            },
+        }
+    }
+
+    fn collect_gc(&mut self) {
+        let mut roots = self.stack.clone();
+        roots.extend(self.globals.iter().flatten().copied());
+        roots.extend(self.exception.iter().copied());
+        if let Some(future) = self.active_future {
+            roots.push(Value::Obj(future));
+        }
+        for frame in &self.frames {
+            roots.extend(frame.locals.iter().copied());
+        }
+        for task in &self.tasks {
+            if task.done {
+                continue;
+            }
+            roots.extend(task.stack.iter().copied());
+            roots.extend(task.exception.iter().copied());
+            if let Some(future) = task.future {
+                roots.push(Value::Obj(future));
+            }
+            if let Some(waiting) = task.waiting_on {
+                roots.push(Value::Obj(waiting));
+            }
+            for frame in &task.frames {
+                roots.extend(frame.locals.iter().copied());
+            }
+        }
+        for (id, payload) in &self.unobserved {
+            roots.push(Value::Obj(*id));
+            roots.push(*payload);
+        }
+        for id in self.future_waiters.keys() {
+            roots.push(Value::Obj(*id));
+        }
+        self.heap.collect(&roots);
+        self.allocations = 0;
+    }
+
+    fn current_line(&self) -> u32 {
+        let Some(frame) = self.frames.last() else {
+            return 0;
+        };
+        let ip = frame.ip.saturating_sub(1);
+        self.module
+            .functions
+            .get(frame.function as usize)
+            .and_then(|proto| proto.lines.get(ip).copied())
+            .unwrap_or(0)
+    }
+
+    fn trace(&self) -> Vec<String> {
+        self.frames
+            .iter()
+            .map(|frame| {
+                self.module
+                    .functions
+                    .get(frame.function as usize)
+                    .map(|proto| proto.name.clone())
+                    .unwrap_or_else(|| "?".into())
+            })
+            .collect()
+    }
+
+    fn error(
+        &self,
+        code: &'static str,
+        message_en: impl Into<String>,
+        message_ar: impl Into<String>,
+    ) -> RuntimeError {
+        RuntimeError {
+            code,
+            message_en: message_en.into(),
+            message_ar: message_ar.into(),
+            line: self.current_line(),
+            stack: self.trace(),
+            payload: None,
+        }
+    }
+
+    fn overflow(&self) -> RuntimeError {
+        self.error("CTX301", "integer overflow", "تجاوز سعة العدد الصحيح")
+    }
+
+    fn type_error(&self, message: &str) -> RuntimeError {
+        self.error("CTX302", message, "خطأ في نوع القيمة")
+    }
+
+    fn index_error(&self) -> RuntimeError {
+        self.error("CTX304", "index out of range", "الفهرس خارج النطاق")
+    }
+}
+
+fn compare_ordering(ordering: std::cmp::Ordering, op: Op) -> bool {
+    match op {
+        Op::Lt => ordering.is_lt(),
+        Op::Le => ordering.is_le(),
+        Op::Gt => ordering.is_gt(),
+        Op::Ge => ordering.is_ge(),
+        _ => unreachable!(),
+    }
+}
+
+fn normalize_index(index: i64, len: usize) -> usize {
+    let index = if index < 0 { len as i64 + index } else { index };
+    if index < 0 || index as usize >= len {
+        usize::MAX
+    } else {
+        index as usize
+    }
+}
+
+fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let Some(value) = args.first() else {
+        return Err(vm.error(
+            "CTX302",
+            "len expects one argument",
+            "len تتوقع وسيطًا واحدًا",
+        ));
+    };
+    match value {
+        Value::Obj(id) => match vm.heap.get(*id) {
+            Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
+            Object::List(items) => Ok(Value::Int(items.len() as i64)),
+            Object::Dict(entries) => Ok(Value::Int(entries.len() as i64)),
+            _ => Err(vm.type_error("len expects a string, list or dict")),
+        },
+        _ => Err(vm.type_error("len expects a string, list or dict")),
+    }
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::{FileStat, Host};
+    use std::fs;
+    use tempfile::TempDir;
+
+    struct NullHost;
+    impl Host for NullHost {
+        fn write(&mut self, _text: &str) {}
+        fn read_line(&mut self, _prompt: &str) -> Option<String> {
+            None
+        }
+    }
+
+    #[test]
+    fn read_dir_sorts_entries_and_keeps_hidden_files() {
+        let dir = TempDir::new().unwrap();
+        fs::write(dir.path().join("b.txt"), "b").unwrap();
+        fs::write(dir.path().join("a.txt"), "a").unwrap();
+        fs::write(dir.path().join(".hidden"), "h").unwrap();
+        let names = NullHost.read_dir(dir.path().to_str().unwrap()).unwrap();
+        assert_eq!(names, vec![".hidden", "a.txt", "b.txt"]);
+    }
+
+    #[test]
+    fn stat_reports_kind_size_and_mtime() {
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("a.txt");
+        fs::write(&file, "hello").unwrap();
+        let info: FileStat = NullHost.stat(file.to_str().unwrap()).unwrap();
+        assert_eq!(info.kind, "file");
+        assert_eq!(info.size, 5);
+        assert!(info.mtime > 0);
+        assert_eq!(
+            NullHost.stat(dir.path().to_str().unwrap()).unwrap().kind,
+            "dir"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stat_reports_symlink_kind() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let target = dir.path().join("target.txt");
+        fs::write(&target, "x").unwrap();
+        let link = dir.path().join("link.txt");
+        symlink(&target, &link).unwrap();
+        assert_eq!(
+            NullHost.stat(link.to_str().unwrap()).unwrap().kind,
+            "symlink"
+        );
+    }
+}

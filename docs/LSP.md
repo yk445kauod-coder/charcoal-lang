@@ -1,14 +1,14 @@
 # Language server
 
-`charcoal lsp` (or the `charcoal-lsp` binary) speaks the Language Server
+`cortex lsp` (or the `cortex-lsp` binary) speaks the Language Server
 Protocol over stdin/stdout. It is dependency-free and uses full-document
 synchronization.
 
 ## Capabilities
 
 - **Diagnostics** on open and change, produced by the real compiler pipeline
-  (lexer, parser, resolver, bytecode verifier) plus style checks CHC900–CHC903.
-  Compiler messages include the English and Arabic text and the `CHC` code;
+  (lexer, parser, resolver, bytecode verifier) plus style checks CTX900–CTX903.
+  Compiler messages include the English and Arabic text and the `CTX` code;
   style diagnostics are warnings.
 - **Completion** for keywords, core built-ins and identifiers already present
   in the document. The current word prefix filters the list.
@@ -23,7 +23,7 @@ synchronization.
 - **Rename** returns a `WorkspaceEdit` across the current file and imports;
   keywords and invalid identifiers are rejected.
 - **Formatting** returns a full-document edit using the same whitespace-only
-  formatter as `charcoal fmt`; already-clean documents return no edits.
+  formatter as `cortex fmt`; already-clean documents return no edits.
 - **Semantic tokens** classify keywords, declared function/class/property names,
   variables, builtins, strings, numbers and operators. Lengths use UTF-16 code
   units, as required by LSP.
@@ -43,11 +43,11 @@ Neovim 0.8+ has a built-in LSP client:
 
 ```lua
 vim.api.nvim_create_autocmd("FileType", {
-  pattern = "coal",
+  pattern = "cortex",
   callback = function()
     vim.lsp.start({
-      name = "charcoal",
-      cmd = { "charcoal", "lsp" },
+      name = "cortex",
+      cmd = { "cortex", "lsp" },
       root_dir = vim.fn.getcwd(),
     })
   end,
@@ -58,8 +58,8 @@ Install the syntax files from `editors/nvim` first.
 
 ## VS Code
 
-Use any generic LSP client extension and register `charcoal lsp` for the
-`charcoal` language. The bundled extension in `editors/vscode` provides syntax
+Use any generic LSP client extension and register `cortex lsp` for the
+`cortex` language. The bundled extension in `editors/vscode` provides syntax
 highlighting only; it does not start a language client.
 
 ## Sublime Text
@@ -69,9 +69,9 @@ With the LSP package installed, add to `LSP.sublime-settings`:
 ```json
 {
   "clients": {
-    "charcoal": {
-      "command": ["charcoal", "lsp"],
-      "selector": "source.charcoal"
+    "cortex": {
+      "command": ["cortex", "lsp"],
+      "selector": "source.cortex"
     }
   }
 }

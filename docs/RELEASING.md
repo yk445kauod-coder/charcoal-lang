@@ -25,21 +25,21 @@ Releases are produced from annotated tags by `.github/workflows/release.yml`.
 ## Tag and publish
 
 ```bash
-git tag -a v1.0.0 -m "CharCoal 1.0.0"
+git tag -a v1.0.0 -m "Cortex 1.0.0"
 git push origin v1.0.0
 ```
 
 The workflow builds five targets:
 
 ```
-charcoal-<version>-linux-x86_64.tar.gz   (+ .zip)
-charcoal-<version>-linux-aarch64.tar.gz  (+ .zip)
-charcoal-<version>-windows-x86_64.tar.gz (+ .zip)
-charcoal-<version>-macos-arm64.tar.gz    (+ .zip)
-charcoal-<version>-macos-x86_64.tar.gz   (+ .zip)
+cortex-<version>-linux-x86_64.tar.gz   (+ .zip)
+cortex-<version>-linux-aarch64.tar.gz  (+ .zip)
+cortex-<version>-windows-x86_64.tar.gz (+ .zip)
+cortex-<version>-macos-arm64.tar.gz    (+ .zip)
+cortex-<version>-macos-x86_64.tar.gz   (+ .zip)
 ```
 
-Every archive contains `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`,
+Every archive contains `bin/cortex`, `bin/cortex-ide`, `bin/cortex-lsp`,
 the documentation, `install.sh`/`uninstall.sh` and
 `install.ps1`/`uninstall.ps1`. The installers support an explicit add-to-PATH
 option (`--add-to-path` on Unix, `-AddToPath` on Windows).
@@ -57,7 +57,7 @@ build run and published with the GitHub CLI:
 
 ```bash
 gh release create v1.0.0 artifacts/* \
-  --verify-tag --title "CharCoal v1.0.0" --generate-notes
+  --verify-tag --title "Cortex v1.0.0" --generate-notes
 ```
 
 ## Manual release fallback
@@ -70,25 +70,25 @@ from a Linux workstation:
 rustup target add x86_64-pc-windows-gnu x86_64-apple-darwin aarch64-apple-darwin aarch64-unknown-linux-gnu
 cargo install cargo-zigbuild
 
-cargo zigbuild --release --target x86_64-pc-windows-gnu -p charcoal-cli --bin charcoal
-cargo zigbuild --release --target x86_64-pc-windows-gnu -p charcoal-ide -p charcoal-lsp
+cargo zigbuild --release --target x86_64-pc-windows-gnu -p cortex-cli --bin cortex
+cargo zigbuild --release --target x86_64-pc-windows-gnu -p cortex-ide -p cortex-lsp
 # repeat for aarch64-unknown-linux-gnu, x86_64-apple-darwin and aarch64-apple-darwin
 
-CHARCOAL_ASSET_SUFFIX=-windows-x86_64 \
-CHARCOAL_TARGET=x86_64-pc-windows-gnu \
-CHARCOAL_BIN_DIR=target/x86_64-pc-windows-gnu/release \
+CORTEX_ASSET_SUFFIX=-windows-x86_64 \
+CORTEX_TARGET=x86_64-pc-windows-gnu \
+CORTEX_BIN_DIR=target/x86_64-pc-windows-gnu/release \
 SKIP_NPM_INSTALL=1 SKIP_NPM_BUILD=1 SKIP_CARGO_BUILD=1 \
 bash scripts/package-ide.sh
 ```
 
-Use `CHARCOAL_ASSET_SUFFIX=-linux-x86_64`, `-linux-aarch64`,
+Use `CORTEX_ASSET_SUFFIX=-linux-x86_64`, `-linux-aarch64`,
 `-macos-x86_64` or `-macos-arm64` for the other targets. Then create the release
-and attach every `dist/charcoal-<version>-*` file:
+and attach every `dist/cortex-<version>-*` file:
 
 ```bash
-gh release create v1.0.0 dist/charcoal-1.0.0-* \
-  --repo yk445kauod-coder/charcoal-lang \
-  --title "CharCoal 1.0.0" --notes-file RELEASE_NOTES.md
+gh release create v1.0.0 dist/cortex-1.0.0-* \
+  --repo yk445kauod-coder/cortex-lang \
+  --title "Cortex 1.0.0" --notes-file RELEASE_NOTES.md
 ```
 
 The archive names are part of the installer contract; do not rename them.
@@ -96,14 +96,14 @@ The archive names are part of the installer contract; do not rename them.
 ## Verification
 
 ```bash
-curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz
-curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz.sha256
-curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz.sig
-sha256sum -c charcoal-<version>-linux-x86_64.tar.gz.sha256
+curl -fLO https://github.com/yk445kauod-coder/cortex-lang/releases/download/v<version>/cortex-<version>-linux-x86_64.tar.gz
+curl -fLO https://github.com/yk445kauod-coder/cortex-lang/releases/download/v<version>/cortex-<version>-linux-x86_64.tar.gz.sha256
+curl -fLO https://github.com/yk445kauod-coder/cortex-lang/releases/download/v<version>/cortex-<version>-linux-x86_64.tar.gz.sig
+sha256sum -c cortex-<version>-linux-x86_64.tar.gz.sha256
 ```
 
 Install with checksum and signature verification. `install.sh` uses the pinned
-`scripts/charcoal-signing.pub` unless `CHARCOAL_SIGNING_PUB` names another
+`scripts/cortex-signing.pub` unless `CORTEX_SIGNING_PUB` names another
 public key:
 
 ```bash
@@ -119,7 +119,7 @@ GH_TOKEN=... bash scripts/install.sh --version 3.2.3
 ```
 
 `install.ps1` accepts `-SigningKey <path>`; without it, it uses
-`charcoal-signing.pub` next to the script. The release workflow publishes that
+`cortex-signing.pub` next to the script. The release workflow publishes that
 public key as an asset.
 
 ## Signing
@@ -127,12 +127,12 @@ public key as an asset.
 Generate the release key once:
 
 ```bash
-charcoal keygen --out .keys
+cortex keygen --out .keys
 ```
 
-Store the contents of `.keys/charcoal-signing.key` in the repository secret
-`CHARCOAL_SIGNING_KEY`; commit `.keys/charcoal-signing.pub` as
-`scripts/charcoal-signing.pub` so users and installers can pin it. When the key
+Store the contents of `.keys/cortex-signing.key` in the repository secret
+`CORTEX_SIGNING_KEY`; commit `.keys/cortex-signing.pub` as
+`scripts/cortex-signing.pub` so users and installers can pin it. When the key
 is rotated, update that file and the release public-key asset together.
 
 The release workflow requires the secret: without it the build job fails
@@ -147,18 +147,18 @@ If the secret is unavailable, dispatch the workflow manually with
 gh workflow run Release --ref main -f publish=false
 ```
 
-Sign them locally with `charcoal sign` and attach them with
+Sign them locally with `cortex sign` and attach them with
 `gh release upload <tag> <files> --clobber`. Tag pushes still fail closed when
 the secret is missing, so a release is never published partially signed.
 
 Verify a downloaded asset against the published public key:
 
 ```bash
-charcoal verify charcoal-<version>-linux-x86_64.tar.gz \
-  --signature charcoal-<version>-linux-x86_64.tar.gz.sig \
-  --public-key charcoal-signing.pub
+cortex verify cortex-<version>-linux-x86_64.tar.gz \
+  --signature cortex-<version>-linux-x86_64.tar.gz.sig \
+  --public-key cortex-signing.pub
 ```
 
-SHA-256 checksums remain published for clients that do not have CharCoal
+SHA-256 checksums remain published for clients that do not have Cortex
 installed. Never publish an asset whose checksum file was generated on a
 different machine than the archive without re-verifying the archive bytes.

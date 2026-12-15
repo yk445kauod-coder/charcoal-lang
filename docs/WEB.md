@@ -1,18 +1,18 @@
-# The CharCoal web target
+# The Cortex web target
 
-CharCoal programs ship as real websites. `charcoal build main.coal --emit web`
+Cortex programs ship as real websites. `cortex build main.cortex --emit web`
 writes three files into `dist/web/` (or the `--output DIR` you pass):
 
 | File | Purpose |
 | --- | --- |
 | `index.html` | The page shell: semantic HTML, the CSS hook, the WASM loader, the event bridge. |
-| `charcoal.wasm` | The CharCoal runtime (VM + stdlib). |
-| `app.coalc` | Your compiled program. |
+| `cortex.wasm` | The Cortex runtime (VM + stdlib). |
+| `app.cortexc` | Your compiled program. |
 
 Serve the folder from any static server:
 
 ```bash
-charcoal build main.coal --emit web
+cortex build main.cortex --emit web
 python3 -m http.server -d dist/web 8080
 ```
 
@@ -22,7 +22,7 @@ There is no canvas fallback: pages are DOM and CSS.
 
 `web_render(html)` replaces the contents of the page mount point:
 
-```coal
+```cortex
 func page {
   return "<h1>Hello</h1><p>This is real HTML.</p>"
 }
@@ -35,11 +35,11 @@ and `html_escape(text)` escapes text before you interpolate it into HTML.
 
 ## Events
 
-Mark any element with `data-charcoal-on` and name a CharCoal function:
+Mark any element with `data-cortex-on` and name a Cortex function:
 
-```coal
+```cortex
 func page {
-  return "<button data-charcoal-on='click:greet'>Click me</button>"
+  return "<button data-cortex-on='click:greet'>Click me</button>"
 }
 
 func greet payload {
@@ -49,10 +49,10 @@ func greet payload {
 web_render(page())
 ```
 
-`data-charcoal-on="submit:save"` on a `<form>` sends the form fields as JSON;
+`data-cortex-on="submit:save"` on a `<form>` sends the form fields as JSON;
 `click`, `input`, `change` and `keydown` work too. Handlers receive the payload:
 
-```coal
+```cortex
 func save form {
   data = json_parse(form)
   web_storage_set("name", data["name"])
@@ -65,7 +65,7 @@ func save form {
 `web_route()` returns the current hash path without `#` (`#/menu` → `/menu`).
 Export `__route__(path)` to receive navigation:
 
-```coal
+```cortex
 func __route__ path {
   render(path)
 }
@@ -105,14 +105,14 @@ when the file sits next to `index.html`.
 
 Handlers are **string function names**, not function values:
 
-```coal
+```cortex
 web_fetch("data.json", "got", "fail")
 web_post("/api/items", "{\"name\":\"cow\"}", "got", "fail")
 web_request("PUT", "/api/items/1", "{\"content-type\":\"application/json\"}",
   "{\"name\":\"cow\"}", 2000, "got", "fail")
 ```
 
-Passing `got`/`fail` raises `CHC302` (`web_fetch expects strings`); the same
+Passing `got`/`fail` raises `CTX302` (`web_fetch expects strings`); the same
 applies to `web_post`, `web_request`, `web_render`, `web_title`, `web_css` and
 `web_storage_*`.
 
@@ -121,7 +121,7 @@ applies to `web_post`, `web_request`, `web_render`, `web_title`, `web_css` and
 `web_render` inserts the string as raw HTML by design. Do not interpolate
 untrusted API or user data directly; escape it first:
 
-```coal
+```cortex
 web_render("<p>" + html_escape(untrusted) + "</p>")
 ```
 
@@ -143,7 +143,7 @@ on its loading state, and the same applies to a failing event handler.
 
 ## Page metadata
 
-A project may include `web.toml` next to `charcoal.toml`:
+A project may include `web.toml` next to `cortex.toml`:
 
 ```toml
 title = "EMBER & OAK"

@@ -1,6 +1,25 @@
 # Production readiness report
 
-Date: 2026-12-15. Baseline: `v3.2.4`.
+Date: 2026-12-14. Baseline for the historical table: `v3.2.4`.
+
+## 4.0.0 rename gate (local)
+
+| Gate | Result |
+| --- | --- |
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 385 passed, 0 failed, 1 ignored |
+| `scripts/m1a-acceptance.sh` | passes |
+| `cargo check --manifest-path fuzz/Cargo.toml` | passes |
+| `npm --prefix ide run build` | passes |
+| `cargo build -p cortex-ide` | passes |
+| `scripts/build-wasm-runtime.sh` | passes |
+| VS Code extension `npm run build` + `vsce package` | passes |
+
+CI, the signed 4.0.0 release and the remote repository rename are not part of
+this local gate.
+
+## Historical v3.2.4 table
 
 ## Verified locally
 

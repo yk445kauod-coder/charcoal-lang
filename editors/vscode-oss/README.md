@@ -1,8 +1,8 @@
-# CharCoal OSS (Code-OSS branding kit)
+# Cortex OSS (Code-OSS branding kit)
 
-Build a **CharCoal-branded** editor from the open-source Code-OSS sources. This
+Build a **Cortex-branded** editor from the open-source Code-OSS sources. This
 is a kit, not a prebuilt binary: it patches a Code-OSS checkout, installs the
-CharCoal extension as a built-in, and documents the build.
+Cortex extension as a built-in, and documents the build.
 
 ## Prerequisites
 
@@ -22,8 +22,8 @@ bash editors/vscode-oss/build.sh /path/to/work
 Manual steps:
 
 ```bash
-git clone --depth 1 https://github.com/microsoft/vscode.git charcoal-ide
-cd charcoal-ide
+git clone --depth 1 https://github.com/microsoft/vscode.git cortex-ide
+cd cortex-ide
 bash ../editors/vscode-oss/apply-branding.sh .
 corepack enable
 pnpm install
@@ -32,26 +32,26 @@ pnpm gulp vscode-linux-x64-min
 ```
 
 The output is `VSCode-linux-x64/` next to the checkout. Rename or repackage it
-as `CharCoal-linux-x64`.
+as `Cortex-linux-x64`.
 
 ## What `apply-branding.sh` does
 
-- Merges CharCoal keys into `product.json`: `nameShort`, `nameLong`,
+- Merges Cortex keys into `product.json`: `nameShort`, `nameLong`,
   `applicationName`, `dataFolderName`, `urlProtocol`, `win32MutexName`,
   `win32DirName`, `win32NameVersion`, `win32RegValueName`, license/report URLs,
   and `enableTelemetry: false`.
-- Copies `branding/charcoal-256.png`, `charcoal.ico` and `charcoal.icns` into
+- Copies `branding/cortex-256.png`, `cortex.ico` and `cortex.icns` into
   `resources/{linux,win32,darwin}`.
-- Installs `editors/vscode` as a built-in extension under `extensions/charcoal`
+- Installs `editors/vscode` as a built-in extension under `extensions/cortex`
   and runs `npm install --omit=dev` for its language client.
-- Adds the Braille wordmark (`charcoal-logo.txt`).
+- Adds the Braille wordmark (`cortex-logo.txt`).
 - Is idempotent: re-running resets the built-in extension and rewrites keys.
 
 ## Limitations
 
 - No marketplace, no Microsoft services, no telemetry. The result is
-  **CharCoal OSS**, not "VS Code".
-- The `charcoal` binary must be on `PATH` (or set `charcoal.path`) for the
+  **Cortex OSS**, not "VS Code".
+- The `cortex` binary must be on `PATH` (or set `cortex.path`) for the
   language server, debugger and run/check commands.
 - Platform icons: PNG (Linux), ICO (Windows) and ICNS (macOS) are generated
   from the same emblem; replace them with platform-native art if needed.
@@ -64,7 +64,7 @@ The kit was built end to end with Node 24.22.3 and pnpm 12.26.0:
 
 - `pnpm install` (~3 min), `pnpm gulp compile` (~1.3 min),
   `pnpm gulp vscode-linux-x64-min` (~3.7 min).
-- Output: `VSCode-linux-x64/` (1.3 GB), binary `bin/charcoal-oss`, which
+- Output: `VSCode-linux-x64/` (1.3 GB), binary `bin/cortex-oss`, which
   reports version 1.152.0.
-- The built-in `extensions/charcoal` uses the bundled `dist/extension.js`
+- The built-in `extensions/cortex` uses the bundled `dist/extension.js`
   (esbuild), because Code-OSS rejects built-ins with production dependencies.

@@ -1,0 +1,507 @@
+#![forbid(unsafe_code)]
+
+use cortex_vm::{NativeFn, Object, RuntimeError, Value, Vm};
+
+mod canvas;
+mod collections;
+mod encoding;
+mod io;
+mod math;
+mod text;
+mod time;
+mod web;
+
+pub struct Stdlib;
+
+static NATIVES: &[(&str, u8, NativeFn)] = &[
+    ("len", 1, native_len),
+    ("pending", 0, native_pending),
+    ("cancel", 1, native_cancel),
+    ("str", 1, native_str),
+    ("int", 1, native_int),
+    ("float", 1, native_float),
+    ("bool", 1, native_bool),
+    ("type", 1, native_type),
+    ("abs", 1, native_abs),
+    ("min", 2, native_min),
+    ("max", 2, native_max),
+    ("range", 2, native_range),
+    ("print", 1, native_print),
+    ("read_line", 0, io::read_line),
+    ("read_file", 1, io::read_file),
+    ("write_file", 2, io::write_file),
+    ("file_exists", 1, io::file_exists),
+    ("read_dir", 1, io::read_dir),
+    ("stat", 1, io::stat),
+    ("argv0", 0, io::argv0),
+    ("process_name", 0, io::process_name),
+    ("env", 1, io::env),
+    ("args", 0, io::args),
+    ("sleep", 1, io::sleep),
+    ("web_render", 1, web::render),
+    ("web_title", 1, web::title),
+    ("web_css", 1, web::css),
+    ("web_route", 0, web::route),
+    ("web_storage_get", 1, web::storage_get),
+    ("web_storage_set", 2, web::storage_set),
+    ("matches", 2, native_matches),
+    ("find", 2, native_find),
+    ("replace", 3, native_replace),
+    ("replace_literal", 3, native_replace_literal),
+    ("repeat", 2, text::repeat),
+    ("display_width", 1, text::display_width),
+    ("grapheme_count", 1, text::grapheme_count),
+    ("assert", 1, native_assert),
+    ("assert_eq", 2, native_assert_eq),
+    ("push", 2, collections::push),
+    ("pop", 1, collections::pop),
+    ("first", 1, collections::first),
+    ("last", 1, collections::last),
+    ("concat", 2, collections::concat),
+    ("slice", 3, collections::slice),
+    ("reverse", 1, collections::reverse),
+    ("sort", 1, collections::sort),
+    ("sort_desc", 1, collections::sort_desc),
+    ("contains", 2, collections::contains),
+    ("index_of", 2, collections::index_of),
+    ("join", 2, collections::join),
+    ("split", 2, collections::split),
+    ("chars", 1, collections::chars),
+    ("keys", 1, collections::keys),
+    ("values", 1, collections::values),
+    ("has_key", 2, collections::has_key),
+    ("get", 3, collections::get),
+    ("unique", 1, collections::unique),
+    ("set_union", 2, collections::set_union),
+    ("set_intersect", 2, collections::set_intersect),
+    ("set_diff", 2, collections::set_diff),
+    ("zip", 2, collections::zip),
+    ("enumerate", 1, collections::enumerate),
+    ("flatten", 1, collections::flatten),
+    ("take", 2, collections::take),
+    ("drop", 2, collections::drop),
+    ("chunk", 2, collections::chunk),
+    ("range_step", 3, collections::range_step),
+    ("sum_list", 1, collections::sum_list),
+    ("min_list", 1, collections::min_list),
+    ("max_list", 1, collections::max_list),
+    ("repeat_list", 2, collections::repeat_list),
+    ("upper", 1, text::upper),
+    ("lower", 1, text::lower),
+    ("trim", 1, text::trim),
+    ("starts_with", 2, text::starts_with),
+    ("ends_with", 2, text::ends_with),
+    ("repeat_text", 2, text::repeat_text),
+    ("ord", 1, text::ord),
+    ("chr", 1, text::chr),
+    ("capitalize", 1, text::capitalize),
+    ("title", 1, text::title),
+    ("is_digit", 1, text::is_digit),
+    ("is_alpha", 1, text::is_alpha),
+    ("is_space", 1, text::is_space),
+    ("strip_prefix", 2, text::strip_prefix),
+    ("strip_suffix", 2, text::strip_suffix),
+    ("count_text", 2, text::count_text),
+    ("reverse_text", 1, text::reverse_text),
+    ("lines", 1, text::lines),
+    ("words", 1, text::words),
+    ("format", 2, text::format),
+    ("camel", 1, text::camel),
+    ("snake", 1, text::snake),
+    ("kebab", 1, text::kebab),
+    ("slug", 1, text::slug),
+    ("char_code_at", 2, text::char_code_at),
+    ("code_point_count", 1, text::code_point_count),
+    ("char_at", 2, text::char_at),
+    ("sqrt", 1, math::sqrt),
+    ("cbrt", 1, math::cbrt),
+    ("sin", 1, math::sin),
+    ("cos", 1, math::cos),
+    ("tan", 1, math::tan),
+    ("asin", 1, math::asin),
+    ("acos", 1, math::acos),
+    ("atan", 1, math::atan),
+    ("atan2", 2, math::atan2),
+    ("log", 1, math::log),
+    ("log10", 1, math::log10),
+    ("exp", 1, math::exp),
+    ("floor", 1, math::floor),
+    ("ceil", 1, math::ceil),
+    ("round", 1, math::round),
+    ("pi", 0, math::pi),
+    ("e", 0, math::e),
+    ("random", 0, math::random),
+    ("random_int", 2, math::random_int),
+    ("hypot", 2, math::hypot),
+    ("sign", 1, math::sign),
+    ("gcd", 2, math::gcd),
+    ("lcm", 2, math::lcm),
+    ("is_prime", 1, math::is_prime),
+    ("factorial", 1, math::factorial),
+    ("fib", 1, math::fib),
+    ("deg", 1, math::deg),
+    ("rad", 1, math::rad),
+    ("clamp_num", 3, math::clamp_num),
+    ("lerp", 3, math::lerp),
+    ("bit_xor", 2, math::bit_xor),
+    ("bit_and", 2, math::bit_and),
+    ("bit_or", 2, math::bit_or),
+    ("bit_not", 1, math::bit_not),
+    ("shift_left", 2, math::shift_left),
+    ("shift_right", 2, math::shift_right),
+    ("hex_encode", 1, encoding::hex_encode),
+    ("hex_decode", 1, encoding::hex_decode),
+    ("base64_encode", 1, encoding::base64_encode),
+    ("base64_decode", 1, encoding::base64_decode),
+    ("url_encode", 1, encoding::url_encode),
+    ("url_decode", 1, encoding::url_decode),
+    ("html_escape", 1, encoding::html_escape),
+    ("html_unescape", 1, encoding::html_unescape),
+    ("json_escape", 1, encoding::json_escape),
+    ("json_unescape", 1, encoding::json_unescape),
+    ("json_parse", 1, encoding::json_parse),
+    ("json_stringify", 1, encoding::json_stringify),
+    ("now_ms", 0, time::now_ms),
+    ("now_s", 0, time::now_s),
+    ("canvas_new", 2, canvas::new_canvas),
+    ("canvas_width", 0, canvas::width),
+    ("canvas_height", 0, canvas::height),
+    ("canvas_clear", 4, canvas::clear),
+    ("canvas_pixel", 6, canvas::pixel),
+    ("canvas_get", 2, canvas::get),
+    ("canvas_line", 8, canvas::line),
+    ("canvas_rect", 8, canvas::rect),
+    ("canvas_fill_rect", 8, canvas::fill_rect),
+    ("canvas_circle", 7, canvas::circle),
+    ("canvas_fill_circle", 7, canvas::fill_circle),
+    ("canvas_ellipse", 8, canvas::ellipse),
+    ("canvas_round_rect", 9, canvas::round_rect),
+    ("canvas_polygon", 5, canvas::polygon),
+    ("canvas_text", 8, canvas::text),
+    ("canvas_text_width", 2, canvas::text_width),
+    ("canvas_text_height", 2, canvas::text_height),
+    ("canvas_push", 0, canvas::push),
+    ("canvas_pop", 0, canvas::pop),
+    ("canvas_translate", 2, canvas::translate),
+    ("canvas_scale", 2, canvas::scale),
+    ("canvas_rotate", 1, canvas::rotate),
+    ("canvas_path_begin", 0, canvas::path_begin),
+    ("canvas_move_to", 2, canvas::move_to),
+    ("canvas_line_to", 2, canvas::line_to),
+    ("canvas_quad_to", 4, canvas::quad_to),
+    ("canvas_cubic_to", 6, canvas::cubic_to),
+    ("canvas_path_close", 0, canvas::path_close),
+    ("canvas_fill", 4, canvas::fill),
+    ("canvas_stroke", 5, canvas::stroke),
+    ("canvas_image_load", 1, canvas::image_load),
+    ("canvas_image_from_base64", 1, canvas::image_from_base64),
+    ("canvas_image_draw", 3, canvas::image_draw),
+    ("canvas_image_draw_scaled", 5, canvas::image_draw_scaled),
+    ("canvas_image_width", 1, canvas::image_width),
+    ("canvas_image_height", 1, canvas::image_height),
+    ("canvas_image_save", 2, canvas::image_save),
+    ("canvas_image_get", 3, canvas::image_get),
+    ("canvas_image_set", 7, canvas::image_set),
+    ("canvas_image_resize", 3, canvas::image_resize),
+    ("canvas_image_grayscale", 1, canvas::image_grayscale),
+    ("canvas_image_blur", 2, canvas::image_blur),
+    ("canvas_image_crop", 5, canvas::image_crop),
+    ("canvas_present", 0, canvas::present),
+    ("canvas_window_open", 0, canvas::window_open),
+    ("canvas_key_down", 1, canvas::key_down),
+    ("canvas_key_pressed", 1, canvas::key_pressed),
+    ("canvas_mouse_x", 0, canvas::mouse_x),
+    ("canvas_mouse_y", 0, canvas::mouse_y),
+    ("canvas_mouse_down", 1, canvas::mouse_down),
+    ("canvas_mouse_wheel", 0, canvas::mouse_wheel),
+];
+
+static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
+    ("pad_left", 2, 3, text::pad_left),
+    ("pad_right", 2, 3, text::pad_right),
+    ("exit", 0, 1, io::exit),
+    ("web_fetch", 2, 3, web::fetch),
+    ("web_post", 3, 4, web::post),
+    ("web_request", 6, 7, web::request),
+];
+
+impl Stdlib {
+    pub fn install(vm: &mut Vm) {
+        for (name, arity, function) in NATIVES {
+            vm.register_native(name, *arity, *function);
+        }
+        for (name, min, max, function) in OPTIONAL_NATIVES {
+            vm.register_native_range(name, *min, *max, *function);
+        }
+    }
+
+    pub fn native_names() -> impl Iterator<Item = &'static str> {
+        NATIVES
+            .iter()
+            .map(|(name, _, _)| *name)
+            .chain(OPTIONAL_NATIVES.iter().map(|(name, _, _, _)| *name))
+    }
+}
+
+pub(crate) const MAX_TEXT_BYTES: usize = 64 * 1024 * 1024;
+
+pub(crate) fn check_text_size(vm: &Vm, text: &str, name: &str) -> Result<(), RuntimeError> {
+    if text.len() > MAX_TEXT_BYTES {
+        return Err(vm.runtime_error(
+            "CTX301",
+            format!("{name} result is too large"),
+            "النتيجة كبيرة جدًا",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn type_error(vm: &Vm, message: &str) -> RuntimeError {
+    vm.runtime_error("CTX302", message, "خطأ في نوع القيمة")
+}
+
+pub(crate) fn one<'a>(vm: &Vm, args: &'a [Value]) -> Result<&'a Value, RuntimeError> {
+    args.first()
+        .ok_or_else(|| vm.runtime_error("CTX302", "expected one argument", "متوقع وسيط واحد"))
+}
+
+fn native_pending(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_pending_future())
+}
+
+fn native_cancel(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let Value::Obj(id) = one(vm, args)? else {
+        return Err(type_error(vm, "cancel expects a future"));
+    };
+    Ok(Value::Bool(vm.cancel_future(*id)))
+}
+
+fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    match one(vm, args)? {
+        Value::Obj(id) => match vm.heap_get(*id) {
+            Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
+            Object::List(items) => Ok(Value::Int(items.len() as i64)),
+            Object::Dict(entries) => Ok(Value::Int(entries.len() as i64)),
+            _ => Err(type_error(vm, "len expects a string, list or dict")),
+        },
+        _ => Err(type_error(vm, "len expects a string, list or dict")),
+    }
+}
+
+fn native_str(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = vm.value_to_string(*one(vm, args)?);
+    check_text_size(vm, &text, "str")?;
+    Ok(vm.alloc_string(text))
+}
+
+fn native_int(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    match one(vm, args)? {
+        Value::Int(value) => Ok(Value::Int(*value)),
+        Value::Float(value) => {
+            if !value.is_finite() {
+                return Err(type_error(vm, "int cannot convert NaN or infinity"));
+            }
+            Ok(Value::Int(*value as i64))
+        }
+        Value::Bool(value) => Ok(Value::Int(i64::from(*value))),
+        Value::Obj(id) => match vm.heap_get(*id) {
+            Object::Str(text) => text
+                .trim()
+                .parse::<i64>()
+                .map(Value::Int)
+                .map_err(|_| type_error(vm, "invalid integer string")),
+            _ => Err(type_error(vm, "int expects a number or string")),
+        },
+        _ => Err(type_error(vm, "int expects a number or string")),
+    }
+}
+
+fn native_float(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    match one(vm, args)? {
+        Value::Int(value) => Ok(Value::Float(*value as f64)),
+        Value::Float(value) => Ok(Value::Float(*value)),
+        Value::Bool(value) => Ok(Value::Float(if *value { 1.0 } else { 0.0 })),
+        Value::Obj(id) => match vm.heap_get(*id) {
+            Object::Str(text) => text
+                .trim()
+                .parse::<f64>()
+                .map(Value::Float)
+                .map_err(|_| type_error(vm, "invalid float string")),
+            _ => Err(type_error(vm, "float expects a number or string")),
+        },
+        _ => Err(type_error(vm, "float expects a number or string")),
+    }
+}
+
+fn native_bool(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Bool(vm.is_truthy(*one(vm, args)?)))
+}
+
+fn native_type(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let name = vm.type_name(*one(vm, args)?);
+    Ok(vm.alloc_string(name.to_string()))
+}
+
+fn native_abs(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    match one(vm, args)? {
+        Value::Int(value) => value.checked_abs().map(Value::Int).ok_or_else(|| {
+            vm.runtime_error("CTX301", "integer overflow", "تجاوز سعة العدد الصحيح")
+        }),
+        Value::Float(value) => Ok(Value::Float(value.abs())),
+        _ => Err(type_error(vm, "abs expects a number")),
+    }
+}
+
+fn native_min(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    min_max(vm, args, true)
+}
+
+fn native_max(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    min_max(vm, args, false)
+}
+
+fn min_max(vm: &Vm, args: &[Value], minimum: bool) -> Result<Value, RuntimeError> {
+    let (Some(left), Some(right)) = (args.first(), args.get(1)) else {
+        return Err(vm.runtime_error("CTX302", "expected two arguments", "متوقع وسيطان"));
+    };
+    match (left, right) {
+        (Value::Int(a), Value::Int(b)) => {
+            let value = if minimum { *a.min(b) } else { *a.max(b) };
+            Ok(Value::Int(value))
+        }
+        _ => {
+            let (a, b) = numbers(vm, *left, *right)?;
+            Ok(Value::Float(if minimum { a.min(b) } else { a.max(b) }))
+        }
+    }
+}
+
+fn native_range(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let (start, end) = match args {
+        [Value::Int(start), Value::Int(end)] => (*start, *end),
+        _ => return Err(type_error(vm, "range expects two integers")),
+    };
+    let count = end.saturating_sub(start);
+    if count < 0 {
+        return Ok(vm.alloc_object_value(Object::List(Vec::new())));
+    }
+    if count > 1_000_000 {
+        return Err(vm.runtime_error("CTX301", "range is too large", "النطاق كبير جدًا"));
+    }
+    let items = (start..end).map(Value::Int).collect();
+    Ok(vm.alloc_object_value(Object::List(items)))
+}
+
+fn native_print(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = vm.value_to_string(*one(vm, args)?);
+    vm.write_output(&text);
+    Ok(Value::Null)
+}
+
+pub(crate) fn text_arg(
+    vm: &Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+) -> Result<String, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::Str(text) => Ok(text.clone()),
+            _ => Err(type_error(vm, &format!("{name} expects strings"))),
+        },
+        _ => Err(type_error(vm, &format!("{name} expects strings"))),
+    }
+}
+
+fn regex_arg(vm: &Vm, args: &[Value], index: usize) -> Result<regex::Regex, RuntimeError> {
+    let pattern = text_arg(vm, args, index, "regex")?;
+    regex::Regex::new(&pattern).map_err(|error| {
+        let message = error.to_string();
+        let detail = message
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("error:").map(str::trim))
+            .unwrap_or("invalid pattern");
+        vm.runtime_error(
+            "CTX305",
+            format!("invalid regular expression: {detail}"),
+            "تعبير نمطي غير صالح",
+        )
+    })
+}
+
+fn native_matches(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "matches")?;
+    let pattern = regex_arg(vm, args, 1)?;
+    Ok(Value::Bool(pattern.is_match(&text)))
+}
+
+fn native_find(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "find")?;
+    let pattern = regex_arg(vm, args, 1)?;
+    Ok(match pattern.find(&text) {
+        Some(found) => vm.alloc_string(found.as_str().to_string()),
+        None => Value::Null,
+    })
+}
+
+fn native_replace(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "replace")?;
+    let pattern = regex_arg(vm, args, 1)?;
+    let replacement = text_arg(vm, args, 2, "replace")?;
+    let result = pattern.replace_all(&text, replacement.as_str()).to_string();
+    check_text_size(vm, &result, "replace")?;
+    Ok(vm.alloc_string(result))
+}
+
+fn native_replace_literal(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "replace_literal")?;
+    let from = text_arg(vm, args, 1, "replace_literal")?;
+    let to = text_arg(vm, args, 2, "replace_literal")?;
+    if from.is_empty() {
+        return Ok(vm.alloc_string(text));
+    }
+    let result = text.replace(&from, &to);
+    check_text_size(vm, &result, "replace_literal")?;
+    Ok(vm.alloc_string(result))
+}
+
+fn numbers(vm: &Vm, left: Value, right: Value) -> Result<(f64, f64), RuntimeError> {
+    match (left, right) {
+        (Value::Int(a), Value::Int(b)) => Ok((a as f64, b as f64)),
+        (Value::Int(a), Value::Float(b)) => Ok((a as f64, b)),
+        (Value::Float(a), Value::Int(b)) => Ok((a, b as f64)),
+        (Value::Float(a), Value::Float(b)) => Ok((a, b)),
+        _ => Err(type_error(vm, "expected numbers")),
+    }
+}
+
+fn native_assert(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    match args.first() {
+        Some(Value::Bool(true)) => Ok(Value::Null),
+        Some(Value::Bool(false)) => {
+            Err(vm.runtime_error("CTX306", "assertion failed", "فشل التحقق"))
+        }
+        Some(_) => Err(type_error(vm, "assert expects a boolean")),
+        None => Err(vm.runtime_error("CTX302", "assert expects one argument", "متوقع وسيط واحد")),
+    }
+}
+
+fn native_assert_eq(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let Some(left) = args.first().copied() else {
+        return Err(vm.runtime_error("CTX302", "assert_eq expects two arguments", "متوقع وسيطان"));
+    };
+    let Some(right) = args.get(1).copied() else {
+        return Err(vm.runtime_error("CTX302", "assert_eq expects two arguments", "متوقع وسيطان"));
+    };
+    if vm.values_equal(left, right) {
+        Ok(Value::Null)
+    } else {
+        let left_text = vm.value_to_string(left);
+        let right_text = vm.value_to_string(right);
+        Err(vm.runtime_error(
+            "CTX306",
+            format!("assertion failed: expected {right_text}, got {left_text}"),
+            "فشل التحقق: القيم غير متساوية",
+        ))
+    }
+}

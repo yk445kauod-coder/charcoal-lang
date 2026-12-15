@@ -1,4 +1,4 @@
-# CharCoal 1.0 engineering report
+# Cortex 1.0 engineering report
 
 Tag: `v1.0.0` (2026-12-11)
 
@@ -34,8 +34,8 @@ Tag: `v1.0.0` (2026-12-11)
   the protocol for operators.
 - Key rotation is an operational procedure; there is no automated rotation
   command.
-- The bundled VS Code extension registers the `charcoal` debug type and starts
-  `charcoal dap`; the language-server client is still supplied by generic LSP
+- The bundled VS Code extension registers the `cortex` debug type and starts
+  `cortex dap`; the language-server client is still supplied by generic LSP
   extensions.
 
 ## Missing

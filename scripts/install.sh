@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PREFIX="${PREFIX:-$HOME/.local}"
-REPO="${CHARCOAL_REPO:-yk445kauod-coder/charcoal-lang}"
+REPO="${CORTEX_REPO:-yk445kauod-coder/cortex-lang}"
 VERSION=""
 ARCHIVE=""
 ADD_TO_PATH=0
@@ -12,7 +12,7 @@ usage() {
   cat <<'USAGE'
 Usage: install.sh [options]
 
-Installs a prebuilt CharCoal toolchain. Run it from an extracted release
+Installs a prebuilt Cortex toolchain. Run it from an extracted release
 archive, or let it download the latest release for this platform.
 
 Options:
@@ -25,7 +25,7 @@ Options:
 
 Environment:
   GH_TOKEN / GITHUB_TOKEN   Token for a private release repository.
-  CHARCOAL_REPO             owner/repo (default: yk445kauod-coder/charcoal-lang).
+  CORTEX_REPO             owner/repo (default: yk445kauod-coder/cortex-lang).
 USAGE
 }
 
@@ -57,7 +57,7 @@ esac
 EXE="${EXE:-}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
-PINNED_PUB="$SCRIPT_DIR/charcoal-signing.pub"
+PINNED_PUB="$SCRIPT_DIR/cortex-signing.pub"
 TMP=""
 cleanup() {
   if [[ -n "$TMP" && -d "$TMP" ]]; then
@@ -66,7 +66,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ -z "$ARCHIVE" && -x "$SCRIPT_DIR/bin/charcoal$EXE" ]]; then
+if [[ -z "$ARCHIVE" && -x "$SCRIPT_DIR/bin/cortex$EXE" ]]; then
   SRC="$SCRIPT_DIR"
 else
   TMP="$(mktemp -d)"
@@ -94,7 +94,7 @@ else
       fi
       VERSION="$LATEST"
     fi
-    ASSET="charcoal-$VERSION-$TARGET.tar.gz"
+    ASSET="cortex-$VERSION-$TARGET.tar.gz"
     BASE="https://github.com/$REPO/releases/download/v$VERSION"
     echo "Downloading $ASSET"
     if [[ -n "$AUTH_TOKEN" ]] && command -v gh >/dev/null 2>&1; then
@@ -133,36 +133,36 @@ else
   fi
 
   tar -xzf "$ARCHIVE" -C "$TMP"
-  SRC="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d -name 'charcoal-*' | head -1)"
+  SRC="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d -name 'cortex-*' | head -1)"
   if [[ -z "$SRC" ]]; then
-    echo "archive does not contain a charcoal-* directory" >&2
+    echo "archive does not contain a cortex-* directory" >&2
     exit 1
   fi
 
   if [[ -f "$ARCHIVE.sig" ]]; then
-    PUB="${CHARCOAL_SIGNING_PUB:-$PINNED_PUB}"
+    PUB="${CORTEX_SIGNING_PUB:-$PINNED_PUB}"
     if [[ ! -f "$PUB" ]]; then
       # A curl-piped install has no script directory to read the pinned key
       # from, so fetch the key published on main before verifying.
-      PUB="$TMP/charcoal-signing.pub"
-      if ! download_curl -L -o "$PUB" "https://raw.githubusercontent.com/$REPO/main/scripts/charcoal-signing.pub"; then
-        echo "signature verification requires a public key; set CHARCOAL_SIGNING_PUB" >&2
+      PUB="$TMP/cortex-signing.pub"
+      if ! download_curl -L -o "$PUB" "https://raw.githubusercontent.com/$REPO/main/scripts/cortex-signing.pub"; then
+        echo "signature verification requires a public key; set CORTEX_SIGNING_PUB" >&2
         exit 1
       fi
     fi
-    "$SRC/bin/charcoal$EXE" verify "$ARCHIVE" --signature "$ARCHIVE.sig" --public-key "$PUB"
+    "$SRC/bin/cortex$EXE" verify "$ARCHIVE" --signature "$ARCHIVE.sig" --public-key "$PUB"
   else
     echo "warning: archive signature not found; skipping signature verification" >&2
   fi
 fi
 
 if [[ -z "$VERSION" ]]; then
-  if [[ -x "$SRC/bin/charcoal$EXE" ]]; then
-    VERSION="$("$SRC/bin/charcoal$EXE" version --json \
+  if [[ -x "$SRC/bin/cortex$EXE" ]]; then
+    VERSION="$("$SRC/bin/cortex$EXE" version --json \
       | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
   fi
   if [[ -z "$VERSION" ]]; then
-    VERSION="$(basename "$SRC" | sed -n 's/^charcoal-\([0-9][0-9.]*\)$/\1/p')"
+    VERSION="$(basename "$SRC" | sed -n 's/^cortex-\([0-9][0-9.]*\)$/\1/p')"
   fi
 fi
 if [[ -z "$VERSION" ]]; then
@@ -170,28 +170,28 @@ if [[ -z "$VERSION" ]]; then
   exit 1
 fi
 
-DEST="$PREFIX/lib/charcoal-$VERSION"
+DEST="$PREFIX/lib/cortex-$VERSION"
 rm -rf "$DEST"
 mkdir -p "$DEST" "$PREFIX/bin"
 cp -R "$SRC/." "$DEST/"
 
-for bin in charcoal charcoal-ide charcoal-lsp; do
+for bin in cortex cortex-ide cortex-lsp; do
   if [[ -f "$DEST/bin/$bin$EXE" ]]; then
     ln -sfn "$DEST/bin/$bin$EXE" "$PREFIX/bin/$bin$EXE"
   fi
 done
 
-"$DEST/bin/charcoal$EXE" version --json
+"$DEST/bin/cortex$EXE" version --json
 
 add_path_block() {
   local file="$1"
-  local marker="# >>> CharCoal >>>"
+  local marker="# >>> Cortex >>>"
   touch "$file"
   if ! grep -Fq "$marker" "$file"; then
     {
       printf '\n%s\n' "$marker"
       printf 'export PATH="%s/bin:$PATH"\n' "$PREFIX"
-      printf '%s\n' "# <<< CharCoal <<<"
+      printf '%s\n' "# <<< Cortex <<<"
     } >> "$file"
     echo "Added $PREFIX/bin to PATH in $file"
   else
@@ -213,12 +213,12 @@ if [[ "$ADD_TO_PATH" -eq 1 ]]; then
           ;;
         *) add_path_block "$HOME/.profile" ;;
       esac
-      echo "Open a new terminal (or source the updated shell file) to use 'charcoal'."
+      echo "Open a new terminal (or source the updated shell file) to use 'cortex'."
       ;;
   esac
 fi
 
-echo "Installed CharCoal $VERSION to $DEST"
+echo "Installed Cortex $VERSION to $DEST"
 if [[ "$ADD_TO_PATH" -eq 0 ]]; then
   echo "Add $PREFIX/bin to PATH, or re-run with --add-to-path."
 fi

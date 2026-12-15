@@ -1,9 +1,9 @@
 # Migrating from CharCoal to Cortex Lang
 
-Status: **contract only; `cortex migrate` is not implemented yet.**
+Status: **implemented in Cortex 4.0.0.**
 
-This guide defines exactly what the migration tool and the rename release must
-do. It is written for users of CharCoal `v3.2.4`.
+This guide describes what `cortex migrate` changes and what users must review
+after migrating a CharCoal `v3.2.4` project.
 
 ## What changes
 
@@ -33,7 +33,7 @@ cortex migrate . --dry-run
 cortex migrate . --json report.json
 ```
 
-The tool walks the given path and rewrites:
+The tool walks the given path and rewrites every UTF-8 text file:
 
 - `*.coal` → `*.cortex`;
 - `*.coalc` → `*.cortexc`;
@@ -46,13 +46,13 @@ The tool walks the given path and rewrites:
 - documentation snippets in Markdown and reStructuredText;
 - editor settings that use `charcoal` as a language id or DAP type.
 
-It does **not** rewrite:
+It skips:
 
-- `.git/` history;
-- `CHANGELOG.md` historical entries;
-- migration documents;
-- binary files other than known text formats;
-- secrets or environment values.
+- `.git/`, `target/`, `node_modules/`, `dist/` and `.openhands/`;
+- symlinks;
+- files larger than 16 MiB;
+- binary files. If a binary still contains the old brand, the report adds a
+  manual action to rebuild it.
 
 ## Report format
 
@@ -76,21 +76,13 @@ It does **not** rewrite:
 Exit codes: `0` success, `1` files changed but manual actions remain, `2`
 invalid path or unsafe traversal, `3` write failure.
 
-## Compatibility window
+## Compatibility
 
-If the owner approves a compatibility release:
+4.0.0 is a hard cut. The `charcoal` binary is not installed, CharCoal bytecode
+is rejected by the new magic, and the old editor extension is not updated.
+Users must install Cortex 4.0.0 and run `cortex migrate`.
 
-- `charcoal` may remain as a thin wrapper that prints a deprecation warning and
-  forwards to `cortex`;
-- `.coal` files may still be read for **one** release;
-- `CHC###` diagnostics may be translated to `CTX###` for **one** release;
-- the wrapper is removed at the documented sunset date.
-
-Without owner approval, the rename is a hard cut: old binaries and extensions
-stop working, and users must run `cortex migrate`.
-
-Proposed sunset: the first minor release after `cortex 1.0.0`, announced in the
-release notes and `CHANGELOG.md`.
+`cortexc` remains available as a compiler alias. The old CLI name does not.
 
 ## Manual actions users must take
 

@@ -162,7 +162,7 @@ code, pre, kbd { font-family: "JetBrains Mono", "Fira Code", Consolas, monospace
 .tree-chevron { width: 14px; display: grid; place-items: center; color: var(--faint); }
 .tree-icon { color: var(--faint); flex: 0 0 auto; }
 .tree-icon.folder { color: #d6a35c; }
-.tree-icon.coal { color: var(--ember); }
+.tree-icon.cortex { color: var(--ember); }
 .tree-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .tree-delete { opacity: 0; border: 0; background: transparent; color: var(--red); display: grid; place-items: center; }
 .tree-row:hover .tree-delete { opacity: 1; }

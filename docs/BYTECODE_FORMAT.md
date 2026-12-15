@@ -1,14 +1,14 @@
 # Bytecode format
 
-CharCoal serializes a compiled module to a portable `.coalc` file. The format
-is little-endian and versioned. `charcoal build --emit bytecode` writes it;
-`charcoal run file.coalc` reads and verifies it.
+Cortex serializes a compiled module to a portable `.cortexc` file. The format
+is little-endian and versioned. `cortex build --emit bytecode` writes it;
+`cortex run file.cortexc` reads and verifies it.
 
 ## Layout
 
 ```text
 offset  size  field
-0       8     magic: "CHARCOAL"
+0       8     magic: "CORTEX\0\0"
 8       2     format version (currently 1)
 10      ...   module payload
 end-32  32    BLAKE3 checksum of all preceding bytes
@@ -57,7 +57,7 @@ Constants are tagged:
 
 Instructions are a one-byte opcode tag followed by little-endian operands
 (`u16` or `u32` indexes, jump targets or small integers). The full tag table
-lives in `crates/charcoal-bytecode/src/op.rs`; the serializer and reader in
+lives in `crates/cortex-bytecode/src/op.rs`; the serializer and reader in
 `module.rs` must change together when an opcode is added.
 
 ## Verification
@@ -73,11 +73,11 @@ Before execution, `verify` checks:
 - a protected path never drops below the handler's entry stack depth.
 
 Verification is mandatory for deserialized modules. A failed check returns
-`CHC204` diagnostics and the module is not executed.
+`CTX204` diagnostics and the module is not executed.
 
 ## Compatibility
 
 Format version 1 is the current on-disk contract. The project is pre-1.0, so
 bytecode compatibility between minor releases is not yet guaranteed; rebuild
-`.coalc` files after upgrading. The language version and format version are
+`.cortexc` files after upgrading. The language version and format version are
 independent: a format bump is required for any change to the binary layout.

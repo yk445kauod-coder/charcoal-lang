@@ -1,15 +1,15 @@
-  CharCoal  native tools    scratch session                                     
+  Cortex  native tools    scratch session                                       
    1 REPL   2 Packages   3 Frameworks   4 Plugins                               
-  ◇  …ace/project/charcoal-lang/crates/charcoal-cli  ·  entry main.coal         
+  ◇  …space/project/cortex-lang/crates/cortex-cli  ·  entry main.cortex       
 ────────────────────────────────────────────────────────────────────────────────
 ╭  Output  ──────────────────────────────────────────────╮╭  Session  ─────────╮
-│CharCoal 3.1.0 · native REPL · type :help for commands  ││  PROJECT           │
+│Cortex 4.0.0 · native REPL · type :help for commands    ││  PROJECT           │
 │Enter runs · Ctrl+J inserts a newline · F1 opens help   ││  name      scratch │
 │                                                        ││  root              │
-│                                                        ││…coal-lang/crates/ch│
-│                                                        ││arcoal-cli          │
+│                                                        ││…arcoal-lang/crates/│
+│                                                        ││cortex-cli          │
 │                                                        ││  entry             │
-│                                                        ││main.coal           │
+│                                                        ││main.cortex         │
 │                                                        ││  packages  0       │
 │                                                        ││                    │
 │                                                        ││  COMMANDS          │

@@ -1,11 +1,15 @@
 # Cortex Lang transformation
 
-Status: **Phase 0 inventory only. No rename has been applied.**
+Status: **Phase 1 rename implemented in 4.0.0. Phase 2 AI stack not started.**
 Baseline: CharCoal `v3.2.4` at `f5a9d56` (tree `4e16199`), 378 tests, CI green.
-This document is a working map, not a release note and not a claim that the
-transformation is complete.
 
-## 1. Why this stops before Phase 1
+> **Update 2026-12-14:** the rename is applied. The workspace uses `cortex-*`
+> crates, the `cortex` binary, `.cortex`/`.cortexc` files, `cortex.toml`,
+> `CTX` diagnostics and `CORTEX_*` environment variables. `cortex migrate`
+> is implemented and tested. Sections 1–3 below are the Phase 0 inventory and
+> are kept as historical context; they no longer describe the current tree.
+
+## 1. Phase 0 findings (historical)
 
 The requested Definition of Done is a production AI-native language and
 platform: tensor/autograd training, ONNX, LLM inference and fine-tuning, Arabic

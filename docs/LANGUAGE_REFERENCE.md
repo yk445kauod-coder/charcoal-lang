@@ -16,7 +16,7 @@ is the normative description, including edge cases and known limitations.
 | --- | --- |
 | `null` | Absence of a value |
 | boolean | `true`, `false` |
-| integer | Checked signed 64-bit; `0x`/`0b`/`0o` prefixes and `_` separators; overflow is `CHC301` |
+| integer | Checked signed 64-bit; `0x`/`0b`/`0o` prefixes and `_` separators; overflow is `CTX301` |
 | float | IEEE-754 binary64; decimal exponents (`1e3`, `1.5e-2`) and `_` separators |
 | string | Immutable UTF-8; indexing counts scalar values |
 | list | Ordered and mutable |
@@ -51,7 +51,7 @@ From lowest to highest precedence:
 
 ## Statements
 
-```coal
+```cortex
 set name to "value"
 name = "value"
 show name
@@ -90,7 +90,7 @@ Natural-language aliases such as `is`, `is not`, `is greater than`,
 `match` compares one value against literal patterns and runs the first arm
 that matches. The subject is evaluated once. `else` or `_` is the default arm.
 
-```coal
+```cortex
 match command {
   "start": show "starting"
   "stop": show "stopping"
@@ -100,7 +100,7 @@ match command {
 
 Indentation is also accepted:
 
-```coal
+```cortex
 match status:
   200:
     show "ok"
@@ -116,7 +116,7 @@ the statement does nothing.
 
 ## Functions
 
-```coal
+```cortex
 func add a b {
   return a + b
 }
@@ -127,9 +127,9 @@ func add a b {
 - Nested functions are closures: they capture enclosing locals by reference,
   so rebinding, counters and self-recursion work at any depth.
 - Top-level declarations must be at the top level; nesting deeper than 64 is
-  `CHC204`.
+  `CTX204`.
 
-```coal
+```cortex
 func make_adder n {
   func add x {
     return n + x
@@ -142,7 +142,7 @@ show make_adder(5)(3)
 
 ## Classes
 
-```coal
+```cortex
 class Animal:
   func init name:
     me.name = name
@@ -160,7 +160,7 @@ from at most one base. Classes, instances and methods are first-class values.
 
 ## Exceptions
 
-```coal
+```cortex
 try {
   risky()
 } catch error {
@@ -176,7 +176,7 @@ errors produce a bilingual diagnostic with a source location and call stack.
 
 ## Async
 
-```coal
+```cortex
 async func load:
   return 42
 
@@ -195,16 +195,16 @@ not inside synchronous functions.
 ## Modules
 
 `use name` at the top of a file expands another module before compilation.
-Dots map to directories (`use text.case` loads `text/case.coal`). See
+Dots map to directories (`use text.case` loads `text/case.cortex`). See
 [MODULES_AND_PACKAGES.md](MODULES_AND_PACKAGES.md).
 
 ## Limits
 
-- Integer overflow and division by zero raise `CHC301`.
+- Integer overflow and division by zero raise `CTX301`.
 - Collections are capped at 1,000,000 items.
 - Text values are capped at 64 MiB.
 - The VM has heap-object and string budgets.
 - `input` and `read_line()` read real stdin in CLI project runs
-  (`charcoal run`, `charcoal run main.coal`) and standalone builds; the REPL
+  (`cortex run`, `cortex run main.cortex`) and standalone builds; the REPL
   and IDE capture input instead. `input` may also be a parameter name and an
   expression identifier.

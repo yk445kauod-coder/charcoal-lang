@@ -1,0 +1,1980 @@
+#![forbid(unsafe_code)]
+
+pub mod build;
+pub mod bundle;
+pub mod dap;
+mod debug;
+pub mod diagnostics;
+mod eval;
+pub mod format;
+pub mod migrate;
+pub mod repl;
+pub mod sign;
+pub mod tui;
+
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+use clap::{Parser, Subcommand};
+use cortex_engine::{LocatedDiagnostic, Project, RunFailureOrProjectError};
+use cortex_pkg::{
+    LOCK_FILE, MANIFEST_FILE, Manifest, PackageManager, find_root, framework, frameworks, plugins,
+    scaffold,
+};
+use cortex_runtime::{
+    RunOptions, check_source, run_module_stdin_with, run_module_with_host, run_source_capture,
+    run_source_stdin_with, run_source_with_host,
+};
+use cortex_syntax::Diagnostic;
+use cortex_vm::Host;
+
+use build::{BuildFormat, build_file};
+
+#[derive(Parser)]
+#[command(name = "cortex", version, about = "Cortex programming language")]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run a source file or a compiled .cortexc file.
+    Run {
+        file: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+        /// VM instruction budget (default 100000000).
+        #[arg(long)]
+        fuel: Option<u64>,
+        /// Heap limit in bytes (default 67108864).
+        #[arg(long = "heap")]
+        heap: Option<usize>,
+        /// Open a native window and present the canvas each frame.
+        #[arg(long)]
+        window: bool,
+        /// Confine read_file/write_file/file_exists to the project directory.
+        #[arg(long)]
+        sandbox: bool,
+        /// Explicit sandbox root; implies --sandbox.
+        #[arg(long, value_name = "DIR")]
+        sandbox_root: Option<PathBuf>,
+        /// Arguments passed to the program (`args()`).
+        #[arg(trailing_var_arg = true)]
+        program_args: Vec<String>,
+    },
+    /// Check a source file without running it.
+    Check {
+        file: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Build a standalone executable or a .cortexc bytecode file.
+    Build {
+        source: Option<PathBuf>,
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        #[arg(long, value_enum, default_value = "exe")]
+        emit: BuildFormat,
+        #[arg(long, hide = true)]
+        bytecode: bool,
+    },
+    /// Create a new Cortex project.
+    New {
+        name: String,
+        /// Template to scaffold: blank, cli, web, ai, robotics, game.
+        #[arg(long, default_value = "blank", visible_alias = "template")]
+        framework: String,
+    },
+    /// Manage packages from the bundled Cortex catalog.
+    Pkg {
+        #[command(subcommand)]
+        command: PkgCommand,
+    },
+    /// Inspect and scaffold application frameworks.
+    /// Manage application templates.
+    #[command(alias = "template")]
+    Framework {
+        #[command(subcommand)]
+        command: FrameworkCommand,
+    },
+    /// Manage and run project plugins.
+    Plugin {
+        #[command(subcommand)]
+        command: PluginCommand,
+    },
+    /// Launch the Cortex IDE.
+    #[command(alias = "studio")]
+    Ide {
+        /// Project directory to open.
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// Local port for the IDE server.
+        #[arg(long, default_value_t = 12001)]
+        port: u16,
+        /// Do not open the default browser.
+        #[arg(long)]
+        no_open: bool,
+    },
+    /// Run every `.cortex` file under `tests/`.
+    Test {
+        path: Option<PathBuf>,
+        /// Only run tests whose path contains this text.
+        #[arg(long)]
+        filter: Option<String>,
+        /// Print a machine-readable summary.
+        #[arg(long)]
+        json: bool,
+        /// Stop after the first failure.
+        #[arg(long)]
+        fail_fast: bool,
+        /// List discovered test files without running them.
+        #[arg(long)]
+        list: bool,
+    },
+    /// Diagnose the project and local Cortex installation.
+    Doctor {
+        path: Option<PathBuf>,
+        /// Print a machine-readable report.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Migrate a CharCoal project to Cortex.
+    Migrate {
+        /// File or directory to migrate (defaults to the current directory).
+        path: Option<PathBuf>,
+        /// Report changes without writing them.
+        #[arg(long)]
+        dry_run: bool,
+        /// Write the migration report as JSON.
+        #[arg(long, value_name = "FILE")]
+        json: Option<PathBuf>,
+    },
+    /// Run a Debug Adapter Protocol server on stdin/stdout.
+    Dap,
+    /// Run a program under the breakpoint debugger.
+    Debug {
+        file: Option<PathBuf>,
+        #[arg(long = "break")]
+        breakpoints: Vec<u32>,
+        #[arg(long)]
+        fuel: Option<u64>,
+    },
+    /// Format source files without changing program meaning.
+    Fmt {
+        path: Option<PathBuf>,
+        #[arg(long)]
+        check: bool,
+    },
+    /// Report style issues; --fix applies whitespace-only formatting.
+    Lint {
+        path: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        fix: bool,
+    },
+    /// Run the language server on stdin/stdout.
+    Lsp,
+    /// Generate an Ed25519 release signing key pair.
+    Keygen {
+        /// Directory for cortex-signing.key and cortex-signing.pub.
+        #[arg(long, default_value = ".")]
+        out: PathBuf,
+        #[arg(long)]
+        force: bool,
+    },
+    /// Sign a release archive or package with an Ed25519 private key.
+    Sign {
+        file: PathBuf,
+        #[arg(long, default_value = "cortex-signing.key")]
+        key: PathBuf,
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Verify an Ed25519 signature and its BLAKE3 checksum.
+    Verify {
+        file: PathBuf,
+        #[arg(long)]
+        signature: Option<PathBuf>,
+        #[arg(long)]
+        public_key: Option<PathBuf>,
+    },
+    /// Print the CLI and bytecode format versions.
+    Version {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Open the interactive terminal UI.
+    #[command(alias = "tui")]
+    Repl {
+        /// Use the simple line-oriented REPL instead of the full-screen UI.
+        #[arg(long)]
+        plain: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum PkgCommand {
+    /// List available packages and mark installed ones.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Search packages by name, category, or description.
+    Search {
+        query: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show package metadata.
+    Info {
+        name: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Install one or more packages into the current project.
+    Install {
+        /// Package names to install (no names installs cortex.toml dependencies).
+        #[arg(num_args = 0..)]
+        names: Vec<String>,
+        /// Registry index URL (defaults to CORTEX_REGISTRY).
+        #[arg(long)]
+        registry: Option<String>,
+        /// Exact version to install from a registry.
+        #[arg(long)]
+        version: Option<String>,
+    },
+    /// Remove a package from the current project.
+    Remove { name: String },
+    /// Recompute cortex.lock from the manifest.
+    Update,
+    /// Verify installed package files against cortex.lock.
+    Verify {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Sign an installed package file with an Ed25519 private key.
+    Sign {
+        name: String,
+        #[arg(long)]
+        key: PathBuf,
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Trust an Ed25519 public key for package verification.
+    Trust { key: PathBuf },
+    /// Remove a trusted Ed25519 public key.
+    Untrust { key: PathBuf },
+    /// List trusted package-signing keys.
+    Keys,
+}
+
+#[derive(Subcommand)]
+enum FrameworkCommand {
+    /// List built-in templates.
+    List,
+    /// Show template details.
+    Info { name: String },
+}
+
+#[derive(Subcommand)]
+enum PluginCommand {
+    /// List available and configured plugins.
+    List,
+    /// Add a bundled plugin to the current project.
+    Add { name: String },
+    /// Remove a plugin from the current project.
+    Remove { name: String },
+    /// Run a hook (on_start, on_run, on_build) for enabled plugins.
+    Run { hook: String },
+}
+
+pub fn run_cli() -> i32 {
+    match Cli::parse()
+        .command
+        .unwrap_or(Command::Repl { plain: false })
+    {
+        Command::Run {
+            file,
+            json,
+            fuel,
+            heap,
+            window,
+            sandbox,
+            sandbox_root,
+            program_args,
+        } => {
+            let source = resolve_source(file);
+            if sandbox || sandbox_root.is_some() {
+                let root = sandbox_root
+                    .or_else(|| {
+                        source.as_ref().ok().map(|path| {
+                            Project::open(path)
+                                .map(|project| project.root().to_path_buf())
+                                .unwrap_or_else(|_| {
+                                    path.parent()
+                                        .filter(|parent| !parent.as_os_str().is_empty())
+                                        .map(Path::to_path_buf)
+                                        .unwrap_or_else(|| PathBuf::from("."))
+                                })
+                        })
+                    })
+                    .unwrap_or_else(|| PathBuf::from("."));
+                cortex_vm::sandbox::set_root(root);
+            }
+            let defaults = RunOptions::default();
+            run_file(
+                source,
+                json,
+                RunOptions {
+                    fuel: fuel.unwrap_or(defaults.fuel),
+                    max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
+                    args: program_args,
+                },
+                window,
+            )
+        }
+        Command::Check { file, json } => check_file(resolve_source(file), json),
+        Command::Build {
+            source,
+            output,
+            emit,
+            bytecode,
+        } => {
+            let source = match resolve_source(source) {
+                Ok(source) => source,
+                Err(code) => return code,
+            };
+            let format = if bytecode {
+                BuildFormat::Bytecode
+            } else {
+                emit
+            };
+            build_file(&source, output.as_deref(), format, false)
+        }
+        Command::New { name, framework } => new_project(&name, &framework),
+        Command::Pkg { command } => package_command(command),
+        Command::Framework { command } => framework_command(command),
+        Command::Plugin { command } => plugin_command(command),
+        Command::Ide {
+            project,
+            port,
+            no_open,
+        } => launch_ide(project, port, no_open),
+        Command::Test {
+            path,
+            filter,
+            json,
+            fail_fast,
+            list,
+        } => run_tests(path, filter.as_deref(), json, fail_fast, list),
+        Command::Doctor { path, json } => doctor(path, json),
+        Command::Migrate {
+            path,
+            dry_run,
+            json,
+        } => migrate::run(
+            &path.unwrap_or_else(|| PathBuf::from(".")),
+            dry_run,
+            json.as_deref(),
+        ),
+        Command::Dap => dap::run_stdio(),
+        Command::Debug {
+            file,
+            breakpoints,
+            fuel,
+        } => debug::run(file, breakpoints, fuel),
+        Command::Fmt { path, check } => format_command(path, check),
+        Command::Lint { path, json, fix } => lint_command(path, json, fix),
+        Command::Lsp => cortex_lsp::run_stdio(),
+        Command::Keygen { out, force } => match sign::keygen(&out, force) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+        },
+        Command::Sign { file, key, output } => match sign::sign(&file, &key, output.as_deref()) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+        },
+        Command::Verify {
+            file,
+            signature,
+            public_key,
+        } => match sign::verify(&file, signature.as_deref(), public_key.as_deref()) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+        },
+        Command::Version { json } => print_version(json),
+        Command::Repl { plain } => {
+            repl::start(plain);
+            0
+        }
+    }
+}
+
+fn print_version(json: bool) -> i32 {
+    let version = env!("CARGO_PKG_VERSION");
+    let format = cortex_bytecode::module::VERSION;
+    if json {
+        println!("{{\"name\":\"cortex\",\"version\":\"{version}\",\"bytecode_format\":{format}}}");
+    } else {
+        println!("cortex {version} (bytecode format {format})");
+    }
+    0
+}
+
+fn resolve_source(path: Option<PathBuf>) -> Result<PathBuf, i32> {
+    match path {
+        Some(path) if path.is_dir() => project_entry(&path),
+        Some(path) if path.is_file() => Ok(path),
+        Some(path) => {
+            eprintln!("cortex: cannot find {}", path.display());
+            Err(1)
+        }
+        None => {
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            match find_root(&cwd) {
+                Some(root) => project_entry(&root),
+                None => {
+                    let path = cwd.join("main.cortex");
+                    if path.is_file() {
+                        Ok(path)
+                    } else {
+                        eprintln!("cortex: cannot find {}", path.display());
+                        Err(1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn project_entry(root: &Path) -> Result<PathBuf, i32> {
+    if !root.join(MANIFEST_FILE).is_file() {
+        let path = root.join("main.cortex");
+        return if path.is_file() {
+            Ok(path)
+        } else {
+            eprintln!("cortex: cannot find {}", path.display());
+            Err(1)
+        };
+    }
+    let manifest = match Manifest::load(root) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return Err(1);
+        }
+    };
+    let entry = manifest.entry_path(root);
+    if entry.is_file() {
+        Ok(entry)
+    } else {
+        eprintln!("cortex: entry '{}' not found", entry.display());
+        Err(1)
+    }
+}
+
+fn read_source(path: &Path) -> Result<String, i32> {
+    match fs::read_to_string(path) {
+        Ok(source) => Ok(source),
+        Err(error) => {
+            eprintln!("cortex: {}: {error}", path.display());
+            Err(1)
+        }
+    }
+}
+
+fn run_file(path: Result<PathBuf, i32>, json: bool, options: RunOptions, window: bool) -> i32 {
+    let path = match path {
+        Ok(path) => path,
+        Err(code) => return code,
+    };
+    if window {
+        return run_windowed(path, json, options);
+    }
+    let name = path.display().to_string();
+    if path.extension().and_then(|extension| extension.to_str()) == Some("cortexc") {
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("cortex: {}: {error}", path.display());
+                return 1;
+            }
+        };
+        let module = match cortex_bytecode::deserialize(&bytes) {
+            Ok(module) => module,
+            Err(diagnostics) => return report(&diagnostics, None, &name, json),
+        };
+        return match run_module_stdin_with(module, options) {
+            Ok(result) => {
+                print!("{}", result.output);
+                0
+            }
+            Err(failure) => {
+                print!("{}", failure.output);
+                report(&failure.diagnostics, None, &name, json)
+            }
+        };
+    }
+
+    let source = match read_source(&path) {
+        Ok(source) => source,
+        Err(code) => return code,
+    };
+    if let Ok(project) = Project::open(&path) {
+        let label = project.relative(&path).display().to_string();
+        return match project.run_source_stdin_with(&source, &label, options) {
+            Ok(result) => {
+                print!("{}", result.output);
+                0
+            }
+            Err(RunFailureOrProjectError::Project(error)) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+            Err(RunFailureOrProjectError::Run(failure)) => {
+                print!("{}", failure.output);
+                report_located(&failure.diagnostics, project.root(), json)
+            }
+        };
+    }
+    match run_source_stdin_with(&source, &name, options) {
+        Ok(result) => {
+            print!("{}", result.output);
+            0
+        }
+        Err(failure) => {
+            print!("{}", failure.output);
+            report(&failure.diagnostics, Some(&source), &name, json)
+        }
+    }
+}
+
+fn run_windowed(path: PathBuf, json: bool, options: RunOptions) -> i32 {
+    let name = path.display().to_string();
+    if path.extension().and_then(|extension| extension.to_str()) == Some("cortexc") {
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("cortex: {}: {error}", path.display());
+                return 1;
+            }
+        };
+        let module = match cortex_bytecode::deserialize(&bytes) {
+            Ok(module) => module,
+            Err(diagnostics) => return report(&diagnostics, None, &name, json),
+        };
+        let host = Box::new(WindowHost::new(options.args.clone()));
+        return match run_module_with_host(module, host, options) {
+            Ok(result) => {
+                print!("{}", result.output);
+                0
+            }
+            Err(failure) => {
+                print!("{}", failure.output);
+                report(&failure.diagnostics, None, &name, json)
+            }
+        };
+    }
+    let source = match read_source(&path) {
+        Ok(source) => source,
+        Err(code) => return code,
+    };
+    if let Ok(project) = Project::open(&path) {
+        let label = project.relative(&path).display().to_string();
+        let host = Box::new(WindowHost::new(options.args.clone()));
+        return match project.run_source_with_host(&source, &label, host, options) {
+            Ok(result) => {
+                print!("{}", result.output);
+                0
+            }
+            Err(RunFailureOrProjectError::Project(error)) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+            Err(RunFailureOrProjectError::Run(failure)) => {
+                print!("{}", failure.output);
+                report_located(&failure.diagnostics, project.root(), json)
+            }
+        };
+    }
+    let host = Box::new(WindowHost::new(options.args.clone()));
+    match run_source_with_host(&source, &name, host, options) {
+        Ok(result) => {
+            print!("{}", result.output);
+            0
+        }
+        Err(failure) => {
+            print!("{}", failure.output);
+            report(&failure.diagnostics, Some(&source), &name, json)
+        }
+    }
+}
+
+struct WindowHost {
+    window: Option<minifb::Window>,
+    closed: bool,
+    args: Vec<String>,
+    keys: Vec<minifb::Key>,
+    pressed: Vec<minifb::Key>,
+    mouse_x: f32,
+    mouse_y: f32,
+    buttons: [bool; 3],
+    wheel: f32,
+}
+
+impl WindowHost {
+    fn new(args: Vec<String>) -> Self {
+        Self {
+            window: None,
+            closed: false,
+            args,
+            keys: Vec::new(),
+            pressed: Vec::new(),
+            mouse_x: 0.0,
+            mouse_y: 0.0,
+            buttons: [false; 3],
+            wheel: 0.0,
+        }
+    }
+}
+
+fn key_of(name: &str) -> Option<minifb::Key> {
+    use minifb::Key;
+    Some(match name.to_ascii_lowercase().as_str() {
+        "left" => Key::Left,
+        "right" => Key::Right,
+        "up" => Key::Up,
+        "down" => Key::Down,
+        "space" => Key::Space,
+        "enter" | "return" => Key::Enter,
+        "escape" | "esc" => Key::Escape,
+        "tab" => Key::Tab,
+        "backspace" => Key::Backspace,
+        "delete" => Key::Delete,
+        "home" => Key::Home,
+        "end" => Key::End,
+        "pageup" | "page_up" => Key::PageUp,
+        "pagedown" | "page_down" => Key::PageDown,
+        "shift" => Key::LeftShift,
+        "ctrl" | "control" => Key::LeftCtrl,
+        "alt" => Key::LeftAlt,
+        "a" => Key::A,
+        "b" => Key::B,
+        "c" => Key::C,
+        "d" => Key::D,
+        "e" => Key::E,
+        "f" => Key::F,
+        "g" => Key::G,
+        "h" => Key::H,
+        "i" => Key::I,
+        "j" => Key::J,
+        "k" => Key::K,
+        "l" => Key::L,
+        "m" => Key::M,
+        "n" => Key::N,
+        "o" => Key::O,
+        "p" => Key::P,
+        "q" => Key::Q,
+        "r" => Key::R,
+        "s" => Key::S,
+        "t" => Key::T,
+        "u" => Key::U,
+        "v" => Key::V,
+        "w" => Key::W,
+        "x" => Key::X,
+        "y" => Key::Y,
+        "z" => Key::Z,
+        "0" => Key::Key0,
+        "1" => Key::Key1,
+        "2" => Key::Key2,
+        "3" => Key::Key3,
+        "4" => Key::Key4,
+        "5" => Key::Key5,
+        "6" => Key::Key6,
+        "7" => Key::Key7,
+        "8" => Key::Key8,
+        "9" => Key::Key9,
+        _ => return None,
+    })
+}
+
+impl Host for WindowHost {
+    fn write(&mut self, text: &str) {
+        use std::io::Write;
+        print!("{text}");
+        let _ = std::io::stdout().flush();
+    }
+
+    fn read_line(&mut self, _prompt: &str) -> Option<String> {
+        None
+    }
+
+    fn args(&self) -> Vec<String> {
+        self.args.clone()
+    }
+
+    fn process_name(&self) -> Option<String> {
+        std::env::args().next()
+    }
+
+    fn present(&mut self, pixels: &[u8], width: u32, height: u32) -> bool {
+        if self.closed {
+            return false;
+        }
+        if width == 0 || height == 0 {
+            return true;
+        }
+        if self.window.is_none() {
+            let options = minifb::WindowOptions {
+                resize: false,
+                ..Default::default()
+            };
+            match minifb::Window::new("Cortex", width as usize, height as usize, options) {
+                Ok(window) => self.window = Some(window),
+                Err(_) => {
+                    self.closed = true;
+                    return false;
+                }
+            }
+        }
+        let window = self.window.as_mut().unwrap();
+        let buffer: Vec<u32> = pixels
+            .chunks_exact(4)
+            .map(|p| ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32)
+            .collect();
+        if window
+            .update_with_buffer(&buffer, width as usize, height as usize)
+            .is_err()
+        {
+            self.closed = true;
+            return false;
+        }
+        self.keys = window.get_keys();
+        self.pressed = window.get_keys_pressed(minifb::KeyRepeat::No);
+        if let Some((x, y)) = window.get_mouse_pos(minifb::MouseMode::Discard) {
+            self.mouse_x = x;
+            self.mouse_y = y;
+        }
+        self.buttons = [
+            window.get_mouse_down(minifb::MouseButton::Left),
+            window.get_mouse_down(minifb::MouseButton::Right),
+            window.get_mouse_down(minifb::MouseButton::Middle),
+        ];
+        if let Some((_, y)) = window.get_scroll_wheel() {
+            self.wheel = y;
+        }
+        if !window.is_open() {
+            self.closed = true;
+            return false;
+        }
+        true
+    }
+
+    fn window_open(&self) -> bool {
+        !self.closed
+    }
+
+    fn key_down(&self, key: &str) -> bool {
+        key_of(key)
+            .map(|key| self.keys.contains(&key))
+            .unwrap_or(false)
+    }
+
+    fn key_pressed(&self, key: &str) -> bool {
+        key_of(key)
+            .map(|key| self.pressed.contains(&key))
+            .unwrap_or(false)
+    }
+
+    fn mouse_x(&self) -> f32 {
+        self.mouse_x
+    }
+
+    fn mouse_y(&self) -> f32 {
+        self.mouse_y
+    }
+
+    fn mouse_down(&self, button: u8) -> bool {
+        self.buttons.get(button as usize).copied().unwrap_or(false)
+    }
+
+    fn mouse_wheel(&self) -> f32 {
+        self.wheel
+    }
+}
+
+fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
+    let path = match path {
+        Ok(path) => path,
+        Err(code) => return code,
+    };
+    if path.extension().and_then(|extension| extension.to_str()) == Some("cortexc") {
+        eprintln!("cortex: check expects a .cortex source file");
+        return 1;
+    }
+    let source = match read_source(&path) {
+        Ok(source) => source,
+        Err(code) => return code,
+    };
+    let name = path.display().to_string();
+    if let Ok(project) = Project::open(&path) {
+        let label = project.relative(&path).display().to_string();
+        return match project.check_source(&source, &label) {
+            Ok(diagnostics) => {
+                if diagnostics.is_empty() {
+                    0
+                } else {
+                    report_located(&diagnostics, project.root(), json)
+                }
+            }
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+        };
+    }
+    let result = check_source(&source, &name);
+    if json {
+        match serde_json::to_string(&result.diagnostics) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                return 1;
+            }
+        }
+        i32::from(!result.diagnostics.is_empty())
+    } else if result.diagnostics.is_empty() {
+        0
+    } else {
+        report(&result.diagnostics, Some(&source), &name, false)
+    }
+}
+
+fn launch_ide(project: Option<PathBuf>, port: u16, no_open: bool) -> i32 {
+    let root =
+        project.unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let root = root.canonicalize().unwrap_or(root);
+    let binary = std::env::var_os("CORTEX_IDE_BIN")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::current_exe().ok().and_then(|path| {
+                let name = if cfg!(windows) {
+                    "cortex-ide.exe"
+                } else {
+                    "cortex-ide"
+                };
+                path.parent().map(|parent| parent.join(name))
+            })
+        });
+    let Some(binary) = binary.filter(|path| path.is_file()) else {
+        eprintln!("cortex: cortex-ide binary not found; set CORTEX_IDE_BIN");
+        return 1;
+    };
+    if !no_open {
+        let url = format!("http://127.0.0.1:{port}");
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            let _ = open_browser(&url);
+        });
+    }
+    let status = std::process::Command::new(binary)
+        .env("CORTEX_IDE_PROJECT", &root)
+        .env("CORTEX_IDE_PORT", port.to_string())
+        .status();
+    match status {
+        Ok(status) if status.success() => 0,
+        Ok(status) => status.code().unwrap_or(1),
+        Err(error) => {
+            eprintln!("cortex: cannot launch the IDE: {error}");
+            1
+        }
+    }
+}
+
+fn open_browser(url: &str) -> std::io::Result<()> {
+    if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(url).status()?;
+    } else if cfg!(windows) {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .status()?;
+    } else {
+        std::process::Command::new("xdg-open").arg(url).status()?;
+    }
+    Ok(())
+}
+
+fn project_root() -> Result<PathBuf, i32> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    find_root(&cwd).ok_or_else(|| {
+        eprintln!("cortex: not inside a project (missing {MANIFEST_FILE})");
+        1
+    })
+}
+
+fn list_catalog(json: bool) -> i32 {
+    let records = cortex_pkg::catalog();
+    if json {
+        let packages: Vec<_> = records
+            .iter()
+            .map(|record| package_json(record, false))
+            .collect();
+        println!("{}", serde_json::json!({ "packages": packages }));
+    } else {
+        for record in &records {
+            println!(
+                "  {:<22} {:<8} {:<12} {}",
+                record.name, record.version, record.category, record.description_ar
+            );
+        }
+    }
+    0
+}
+
+fn package_json(record: &cortex_pkg::PackageRecord, installed: bool) -> serde_json::Value {
+    serde_json::json!({
+        "name": record.name,
+        "version": record.version,
+        "category": record.category,
+        "description_ar": record.description_ar,
+        "description_en": record.description_en,
+        "installed": installed
+    })
+}
+
+fn package_command(command: PkgCommand) -> i32 {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let root = match find_root(&cwd) {
+        Some(root) => root,
+        None => {
+            if let PkgCommand::List { json } = &command {
+                return list_catalog(*json);
+            }
+            eprintln!("cortex: not inside a project (missing {MANIFEST_FILE})");
+            return 1;
+        }
+    };
+    let mut manager = match PackageManager::open(&root) {
+        Ok(manager) => manager,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
+    match command {
+        PkgCommand::List { json } => {
+            let installed = manager.installed();
+            let records = manager.available();
+            if json {
+                let packages: Vec<_> = records
+                    .iter()
+                    .map(|record| package_json(record, installed.contains_key(record.name)))
+                    .collect();
+                println!("{}", serde_json::json!({ "packages": packages }));
+            } else {
+                for record in records {
+                    let marker = if installed.contains_key(record.name) {
+                        "*"
+                    } else {
+                        " "
+                    };
+                    println!(
+                        "{marker} {:<22} {:<8} {:<12} {}",
+                        record.name, record.version, record.category, record.description_ar
+                    );
+                }
+            }
+            0
+        }
+        PkgCommand::Search { query, json } => {
+            let results = manager.search(&query);
+            if json {
+                let packages: Vec<_> = results
+                    .iter()
+                    .map(|record| {
+                        package_json(record, manager.installed().contains_key(record.name))
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::json!({ "query": query, "packages": packages })
+                );
+            } else if results.is_empty() {
+                println!("no packages matched '{query}'");
+            } else {
+                for record in results {
+                    println!(
+                        "{:<22} {:<12} {}",
+                        record.name, record.category, record.description_en
+                    );
+                }
+            }
+            0
+        }
+        PkgCommand::Info { name, json } => match manager.info(&name) {
+            Some(record) => {
+                if json {
+                    println!(
+                        "{}",
+                        package_json(&record, manager.installed().contains_key(record.name))
+                    );
+                } else {
+                    println!("name: {}", record.name);
+                    println!("version: {}", record.version);
+                    println!("category: {}", record.category);
+                    println!("description (ar): {}", record.description_ar);
+                    println!("description (en): {}", record.description_en);
+                    println!(
+                        "installed: {}",
+                        manager.installed().contains_key(record.name)
+                    );
+                }
+                0
+            }
+            None => {
+                eprintln!("cortex: package '{name}' is not in the catalog");
+                1
+            }
+        },
+        PkgCommand::Install {
+            names,
+            registry,
+            version,
+        } => {
+            let registry = registry.or_else(|| std::env::var("CORTEX_REGISTRY").ok());
+            if registry.is_none() && version.is_some() {
+                eprintln!("cortex: --version requires --registry or CORTEX_REGISTRY");
+                return 1;
+            }
+            if names.is_empty() {
+                return match manager.update_lock() {
+                    Ok(lockfile) => {
+                        println!(
+                            "installed {} dependency package(s) from {MANIFEST_FILE}",
+                            lockfile.packages.len()
+                        );
+                        0
+                    }
+                    Err(error) => {
+                        eprintln!("cortex: {error}");
+                        1
+                    }
+                };
+            }
+            for name in &names {
+                let installed = match &registry {
+                    Some(url) => manager.install_from_registry(name, version.as_deref(), url),
+                    None => manager.install(name),
+                };
+                match installed {
+                    Ok(result) => {
+                        println!(
+                            "installed {} {} -> {}",
+                            result.name,
+                            result.version,
+                            result.path.display()
+                        );
+                    }
+                    Err(error) => {
+                        eprintln!("cortex: {error}");
+                        return 1;
+                    }
+                }
+            }
+            0
+        }
+        PkgCommand::Remove { name } => match manager.remove(&name) {
+            Ok(true) => {
+                println!("removed {name}");
+                0
+            }
+            Ok(false) => {
+                println!("{name} is not installed");
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+        },
+        PkgCommand::Update => match manager.update_lock() {
+            Ok(lockfile) => {
+                println!(
+                    "updated {LOCK_FILE} with {} packages",
+                    lockfile.packages.len()
+                );
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+        },
+        PkgCommand::Verify { json } => {
+            let result = manager
+                .verify_lock()
+                .map_err(|error| error.to_string())
+                .and_then(|verified| {
+                    verify_package_signatures(&manager).map(|signed| (verified.len(), signed))
+                });
+            match result {
+                Ok((packages, signed)) => {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::json!({ "ok": true, "packages": packages, "signed": signed })
+                        );
+                    } else {
+                        println!("verified {packages} packages ({signed} signed)");
+                    }
+                    0
+                }
+                Err(error) => {
+                    if json {
+                        println!("{}", serde_json::json!({ "ok": false, "error": error }));
+                    } else {
+                        eprintln!("cortex: {error}");
+                    }
+                    1
+                }
+            }
+        }
+        PkgCommand::Sign { name, key, output } => {
+            if !manager.installed().contains_key(&name) {
+                eprintln!("cortex: package '{name}' is not installed");
+                return 1;
+            }
+            let path = manager
+                .root()
+                .join("packages")
+                .join(format!("{name}.cortex"));
+            match sign::sign(&path, &key, output.as_deref()) {
+                Ok(()) => 0,
+                Err(error) => {
+                    eprintln!("cortex: {error}");
+                    1
+                }
+            }
+        }
+        PkgCommand::Trust { key } => {
+            let public = match sign::read_public_key(&key) {
+                Ok(public) => public,
+                Err(error) => {
+                    eprintln!("cortex: {error}");
+                    return 1;
+                }
+            };
+            let mut manifest = manager.manifest().clone();
+            if !manifest.trusted_keys.contains(&public) {
+                manifest.trusted_keys.push(public.clone());
+            }
+            match manifest.save(manager.root()) {
+                Ok(()) => {
+                    println!("trusted {public}");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex: {error}");
+                    1
+                }
+            }
+        }
+        PkgCommand::Untrust { key } => {
+            let public = match sign::read_public_key(&key) {
+                Ok(public) => public,
+                Err(error) => {
+                    eprintln!("cortex: {error}");
+                    return 1;
+                }
+            };
+            let mut manifest = manager.manifest().clone();
+            let before = manifest.trusted_keys.len();
+            manifest.trusted_keys.retain(|item| item != &public);
+            if manifest.trusted_keys.len() == before {
+                println!("{public} was not trusted");
+                return 0;
+            }
+            match manifest.save(manager.root()) {
+                Ok(()) => {
+                    println!("untrusted {public}");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex: {error}");
+                    1
+                }
+            }
+        }
+        PkgCommand::Keys => {
+            if manager.manifest().trusted_keys.is_empty() {
+                println!("no trusted keys");
+            } else {
+                for key in &manager.manifest().trusted_keys {
+                    println!("{key}");
+                }
+            }
+            0
+        }
+    }
+}
+
+fn verify_package_signatures(manager: &PackageManager) -> Result<usize, String> {
+    let keys = &manager.manifest().trusted_keys;
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    let mut signed = 0;
+    for name in manager.manifest().dependencies.keys() {
+        let path = manager
+            .root()
+            .join("packages")
+            .join(format!("{name}.cortex"));
+        let signature = sign::default_signature_path(&path);
+        if !signature.is_file() {
+            return Err(format!(
+                "package '{name}' has no signature; run `cortex pkg sign {name} --key <private-key>`"
+            ));
+        }
+        sign::verify_with_keys(&path, &signature, keys)
+            .map_err(|error| format!("package '{name}': {error}"))?;
+        signed += 1;
+    }
+    Ok(signed)
+}
+
+fn framework_command(command: FrameworkCommand) -> i32 {
+    match command {
+        FrameworkCommand::List => {
+            for framework in frameworks() {
+                println!(
+                    "{:<12} {:<8} {}",
+                    framework.name, framework.version, framework.description_ar
+                );
+            }
+            0
+        }
+        FrameworkCommand::Info { name } => match framework(&name) {
+            Some(framework) => {
+                println!("name: {}", framework.name);
+                println!("version: {}", framework.version);
+                println!("description (ar): {}", framework.description_ar);
+                println!("description (en): {}", framework.description_en);
+                println!(
+                    "dependencies: {}",
+                    if framework.dependencies.is_empty() {
+                        "none".to_string()
+                    } else {
+                        framework.dependencies.join(", ")
+                    }
+                );
+                0
+            }
+            None => {
+                eprintln!("cortex: framework '{name}' is not available");
+                1
+            }
+        },
+    }
+}
+
+fn plugin_command(command: PluginCommand) -> i32 {
+    let root = match project_root() {
+        Ok(root) => root,
+        Err(code) => return code,
+    };
+    match command {
+        PluginCommand::List => {
+            let manifest = match Manifest::load(&root) {
+                Ok(manifest) => manifest,
+                Err(error) => {
+                    eprintln!("cortex: {error}");
+                    return 1;
+                }
+            };
+            for plugin in plugins() {
+                let configured = manifest
+                    .plugins
+                    .iter()
+                    .find(|item| item.name == plugin.name);
+                let marker = match configured {
+                    Some(item) if item.enabled => "*",
+                    Some(_) => "-",
+                    None => " ",
+                };
+                println!(
+                    "{marker} {:<10} {:<8} {}",
+                    plugin.name, plugin.version, plugin.description_ar
+                );
+            }
+            0
+        }
+        PluginCommand::Add { name } => match cortex_pkg::plugins::add_to_project(&root, &name) {
+            Ok(spec) => {
+                println!(
+                    "added plugin {} -> {}",
+                    spec.name,
+                    spec.path.unwrap_or_default()
+                );
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+        },
+        PluginCommand::Remove { name } => {
+            match cortex_pkg::plugins::remove_from_project(&root, &name) {
+                Ok(true) => {
+                    println!("removed plugin {name}");
+                    0
+                }
+                Ok(false) => {
+                    println!("plugin {name} is not configured");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex: {error}");
+                    1
+                }
+            }
+        }
+        PluginCommand::Run { hook } => run_plugin_hook(&root, &hook),
+    }
+}
+
+fn run_plugin_hook(root: &Path, hook: &str) -> i32 {
+    let manifest = match Manifest::load(root) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
+    let enabled: Vec<_> = manifest
+        .plugins
+        .iter()
+        .filter(|plugin| plugin.enabled)
+        .collect();
+    if enabled.is_empty() {
+        println!("no enabled plugins");
+        return 0;
+    }
+    let mut source = String::new();
+    for plugin in &enabled {
+        source.push_str(&format!("use {}\n", plugin.name));
+    }
+    for plugin in &enabled {
+        source.push_str(&format!("{}_{}()\n", plugin.name, hook));
+    }
+    let project = match Project::open(root) {
+        Ok(project) => project,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
+    match project.run_source(&source, "<plugin>") {
+        Ok(result) => {
+            print!("{}", result.output);
+            0
+        }
+        Err(RunFailureOrProjectError::Project(error)) => {
+            eprintln!("cortex: {error}");
+            1
+        }
+        Err(RunFailureOrProjectError::Run(failure)) => {
+            print!("{}", failure.output);
+            report_located(&failure.diagnostics, project.root(), false)
+        }
+    }
+}
+
+fn new_project(name: &str, framework_name: &str) -> i32 {
+    let directory = Path::new(name);
+    if name.trim().is_empty()
+        || directory.is_absolute()
+        || directory.components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        eprintln!("cortex: project path must be relative and stay inside the current directory");
+        return 1;
+    }
+    if let Ok(cwd) = std::env::current_dir().and_then(fs::canonicalize) {
+        let mut ancestor = directory;
+        while !ancestor.exists() {
+            ancestor = match ancestor.parent() {
+                Some(parent) if !parent.as_os_str().is_empty() => parent,
+                _ => Path::new("."),
+            };
+        }
+        if let Ok(canonical) = fs::canonicalize(ancestor) {
+            if !canonical.starts_with(&cwd) {
+                eprintln!("cortex: project path must stay inside the current directory");
+                return 1;
+            }
+        }
+    }
+    if directory.exists() {
+        eprintln!("cortex: '{}' already exists", directory.display());
+        return 1;
+    }
+    let project_name = directory
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(name);
+    if let Err(error) = scaffold(directory, project_name, framework_name) {
+        eprintln!("cortex: {error}");
+        return 1;
+    }
+    eprintln!(
+        "Created {} with the {framework_name} template",
+        directory.display()
+    );
+    eprintln!("Next: cortex run {}", directory.display());
+    0
+}
+
+fn run_tests(
+    path: Option<PathBuf>,
+    filter: Option<&str>,
+    json: bool,
+    fail_fast: bool,
+    list: bool,
+) -> i32 {
+    let root = match path {
+        Some(path) if path.is_dir() => path,
+        Some(path) => path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf(),
+        None => {
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            find_root(&cwd).unwrap_or(cwd)
+        }
+    };
+    let tests_dir = root.join("tests");
+    if !tests_dir.is_dir() {
+        if json {
+            println!("{{\"passed\":0,\"failed\":0,\"tests\":[]}}");
+        } else {
+            println!("no tests found in {}", tests_dir.display());
+        }
+        return 0;
+    }
+    let mut files = Vec::new();
+    if let Err(error) = collect_coal_files(&tests_dir, &mut files) {
+        eprintln!("cortex: {}: {error}", tests_dir.display());
+        return 1;
+    }
+    files.sort();
+    let selected: Vec<_> = files
+        .iter()
+        .filter(|file| {
+            filter.is_none_or(|filter| {
+                file.strip_prefix(&root)
+                    .unwrap_or(file)
+                    .display()
+                    .to_string()
+                    .contains(filter)
+            })
+        })
+        .collect();
+    if list {
+        if json {
+            let tests: Vec<_> = selected
+                .iter()
+                .map(|file| {
+                    file.strip_prefix(&root)
+                        .unwrap_or(file)
+                        .display()
+                        .to_string()
+                })
+                .collect();
+            println!("{}", serde_json::json!({ "tests": tests }));
+        } else {
+            for file in &selected {
+                println!("{}", file.strip_prefix(&root).unwrap_or(file).display());
+            }
+        }
+        return 0;
+    }
+    if selected.is_empty() {
+        if json {
+            println!("{{\"passed\":0,\"failed\":0,\"tests\":[]}}");
+        } else {
+            println!("no tests found in {}", tests_dir.display());
+        }
+        return 0;
+    }
+
+    let mut passed = 0;
+    let mut failed = 0;
+    let mut results = Vec::new();
+    for file in selected {
+        let relative = file
+            .strip_prefix(&root)
+            .unwrap_or(file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let source = match read_source(file) {
+            Ok(source) => source,
+            Err(_) => {
+                if !json {
+                    println!("test {relative} ... FAILED");
+                }
+                results.push((relative, false));
+                failed += 1;
+                if fail_fast {
+                    break;
+                }
+                continue;
+            }
+        };
+        let name = file.display().to_string();
+        let run = Project::open(file).map(|project| {
+            let label = project.relative(file).display().to_string();
+            project
+                .run_source(&source, &label)
+                .map_err(|error| (error, project.root().to_path_buf()))
+        });
+        match run {
+            Ok(Ok(result)) => {
+                if !json && !result.output.is_empty() {
+                    print!("{}", result.output);
+                }
+                if !json {
+                    println!("test {relative} ... ok");
+                }
+                results.push((relative, true));
+                passed += 1;
+            }
+            Ok(Err((RunFailureOrProjectError::Run(failure), root))) => {
+                if !json {
+                    print!("{}", failure.output);
+                    println!("test {relative} ... FAILED");
+                    diagnostics::print_located(&failure.diagnostics, &root);
+                }
+                results.push((relative, false));
+                failed += 1;
+                if fail_fast {
+                    break;
+                }
+            }
+            Ok(Err((RunFailureOrProjectError::Project(error), _))) => {
+                if !json {
+                    println!("test {relative} ... FAILED");
+                    eprintln!("cortex: {error}");
+                }
+                results.push((relative, false));
+                failed += 1;
+                if fail_fast {
+                    break;
+                }
+            }
+            Err(_) => match run_source_capture(&source, &name) {
+                Ok(result) => {
+                    if !json && !result.output.is_empty() {
+                        print!("{}", result.output);
+                    }
+                    if !json {
+                        println!("test {relative} ... ok");
+                    }
+                    results.push((relative, true));
+                    passed += 1;
+                }
+                Err(failure) => {
+                    if !json {
+                        print!("{}", failure.output);
+                        println!("test {relative} ... FAILED");
+                        diagnostics::print(&failure.diagnostics, Some(&source), &name);
+                    }
+                    results.push((relative, false));
+                    failed += 1;
+                    if fail_fast {
+                        break;
+                    }
+                }
+            },
+        }
+    }
+    if json {
+        let tests: Vec<_> = results
+            .into_iter()
+            .map(|(name, ok)| serde_json::json!({ "name": name, "status": if ok { "ok" } else { "failed" } }))
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({ "passed": passed, "failed": failed, "tests": tests })
+        );
+    } else {
+        println!("\n{passed} passed; {failed} failed");
+    }
+    i32::from(failed > 0)
+}
+
+fn doctor(path: Option<PathBuf>, json: bool) -> i32 {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let target = path.unwrap_or_else(|| cwd.clone());
+    let start = if target.is_dir() {
+        target
+    } else {
+        target
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| cwd.clone())
+    };
+    let root = find_root(&start).unwrap_or(start);
+    let mut checks: Vec<(&str, &str, String)> = Vec::new();
+    checks.push(("version", "ok", env!("CARGO_PKG_VERSION").into()));
+
+    let manifest = match Manifest::load(&root) {
+        Ok(manifest) => {
+            checks.push((
+                "manifest",
+                "ok",
+                format!("{MANIFEST_FILE} ({})", manifest.name),
+            ));
+            let entry = manifest.entry_path(&root);
+            if entry.is_file() {
+                checks.push(("entry", "ok", entry.display().to_string()));
+            } else {
+                checks.push(("entry", "error", format!("missing {}", entry.display())));
+            }
+            for name in manifest.dependencies.keys() {
+                let flat = root.join("packages").join(format!("{name}.cortex"));
+                let nested = root
+                    .join("packages")
+                    .join(name.replace('.', "/"))
+                    .join("main.cortex");
+                if flat.is_file() || nested.is_file() {
+                    checks.push(("dependency", "ok", name.clone()));
+                } else {
+                    checks.push((
+                        "dependency",
+                        "error",
+                        format!("missing {name}; run `cortex pkg update`"),
+                    ));
+                }
+            }
+            Some(manifest)
+        }
+        Err(error) => {
+            checks.push(("manifest", "error", error.to_string()));
+            None
+        }
+    };
+
+    let lock = root.join(LOCK_FILE);
+    if lock.is_file() {
+        match PackageManager::open(&root) {
+            Ok(manager) => match manager.verify_lock() {
+                Ok(verified) => {
+                    checks.push((
+                        "lockfile",
+                        "ok",
+                        format!("{} package(s) verified", verified.len()),
+                    ));
+                    match verify_package_signatures(&manager) {
+                        Ok(signed) if signed > 0 => {
+                            checks.push(("signatures", "ok", format!("{signed} package(s) signed")))
+                        }
+                        Ok(_) => checks.push((
+                            "signatures",
+                            "warn",
+                            "no trusted keys; package signatures are not enforced".into(),
+                        )),
+                        Err(error) => checks.push(("signatures", "error", error)),
+                    }
+                }
+                Err(error) => checks.push(("lockfile", "error", error.to_string())),
+            },
+            Err(error) => checks.push(("lockfile", "error", error.to_string())),
+        }
+    } else {
+        checks.push((
+            "lockfile",
+            "warn",
+            "no lockfile; run `cortex pkg update`".into(),
+        ));
+    }
+
+    if manifest.is_some() {
+        let tests = root.join("tests");
+        if tests.is_dir() {
+            checks.push(("tests", "ok", tests.display().to_string()));
+        } else {
+            checks.push(("tests", "warn", "no tests directory".into()));
+        }
+        let packages = root.join("packages");
+        if packages.is_dir() {
+            checks.push(("packages", "ok", packages.display().to_string()));
+        } else {
+            checks.push(("packages", "warn", "no packages directory".into()));
+        }
+    }
+
+    let ok = checks.iter().all(|(_, status, _)| *status != "error");
+    if json {
+        let checks: Vec<_> = checks
+            .into_iter()
+            .map(|(name, status, detail)| {
+                serde_json::json!({ "name": name, "status": status, "detail": detail })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({ "root": root.display().to_string(), "ok": ok, "checks": checks })
+        );
+    } else {
+        println!("Cortex doctor\nroot: {}", root.display());
+        for (name, status, detail) in checks {
+            println!("[{status}] {name}: {detail}");
+        }
+        println!(
+            "\n{}",
+            if ok {
+                "all checks passed"
+            } else {
+                "fix the errors above"
+            }
+        );
+    }
+    i32::from(!ok)
+}
+
+fn source_files(path: Option<PathBuf>) -> Result<Vec<PathBuf>, i32> {
+    let target = match path {
+        Some(path) => path,
+        None => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+    };
+    if target.is_file() {
+        return Ok(vec![target]);
+    }
+    if !target.is_dir() {
+        eprintln!("cortex: cannot find {}", target.display());
+        return Err(1);
+    }
+    let mut files = Vec::new();
+    if let Err(error) = collect_source_files(&target, &mut files) {
+        eprintln!("cortex: {}: {error}", target.display());
+        return Err(1);
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn collect_source_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        if file_type.is_dir() {
+            let name = entry.file_name();
+            if matches!(
+                name.to_str(),
+                Some("packages" | "plugins" | "target" | ".git" | "node_modules")
+            ) {
+                continue;
+            }
+            collect_source_files(&path, files)?;
+        } else if path.extension().and_then(|extension| extension.to_str()) == Some("cortex") {
+            files.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn format_command(path: Option<PathBuf>, check: bool) -> i32 {
+    let files = match source_files(path) {
+        Ok(files) => files,
+        Err(code) => return code,
+    };
+    if files.is_empty() {
+        println!("no .cortex files found");
+        return 0;
+    }
+    let mut changed = 0;
+    for file in files {
+        let source = match read_source(&file) {
+            Ok(source) => source,
+            Err(code) => return code,
+        };
+        let formatted = format::format_source(&source);
+        if formatted == source {
+            continue;
+        }
+        changed += 1;
+        if check {
+            println!("would format {}", file.display());
+        } else if let Err(error) = fs::write(&file, formatted) {
+            eprintln!("cortex: {}: {error}", file.display());
+            return 1;
+        } else {
+            println!("formatted {}", file.display());
+        }
+    }
+    if check && changed > 0 {
+        eprintln!("{changed} file(s) need formatting");
+        return 1;
+    }
+    0
+}
+
+fn lint_command(path: Option<PathBuf>, json: bool, fix: bool) -> i32 {
+    let files = match source_files(path) {
+        Ok(files) => files,
+        Err(code) => return code,
+    };
+    let mut reported = Vec::new();
+    let mut count = 0;
+    for file in files {
+        let mut source = match read_source(&file) {
+            Ok(source) => source,
+            Err(code) => return code,
+        };
+        if fix {
+            let formatted = format::format_source(&source);
+            if formatted != source {
+                if let Err(error) = fs::write(&file, &formatted) {
+                    eprintln!("cortex: {}: {error}", file.display());
+                    return 1;
+                }
+                source = formatted;
+            }
+        }
+        let name = file.display().to_string();
+        let checked = check_source(&source, &name);
+        for diagnostic in checked.diagnostics {
+            let (line, column) = format::line_column(&source, diagnostic.span.start as usize);
+            reported.push(serde_json::json!({
+                "file": name,
+                "line": line,
+                "column": column,
+                "code": diagnostic.code,
+                "message": diagnostic.message_en
+            }));
+            count += 1;
+        }
+        for issue in format::lint_source(&source) {
+            reported.push(serde_json::json!({
+                "file": name,
+                "line": issue.line,
+                "column": issue.column,
+                "code": issue.code,
+                "message": issue.message
+            }));
+            count += 1;
+        }
+    }
+    if json {
+        match serde_json::to_string(&reported) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                return 1;
+            }
+        }
+    } else {
+        for issue in &reported {
+            println!(
+                "{}:{}:{}: {} {}",
+                issue["file"].as_str().unwrap_or_default(),
+                issue["line"].as_u64().unwrap_or_default(),
+                issue["column"].as_u64().unwrap_or_default(),
+                issue["code"].as_str().unwrap_or_default(),
+                issue["message"].as_str().unwrap_or_default()
+            );
+        }
+    }
+    i32::from(count > 0)
+}
+
+fn collect_coal_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        if file_type.is_dir() {
+            collect_coal_files(&path, files)?;
+        } else if path.extension().and_then(|extension| extension.to_str()) == Some("cortex") {
+            files.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn report_located(diagnostics: &[LocatedDiagnostic], root: &Path, json: bool) -> i32 {
+    if json {
+        let plain: Vec<&Diagnostic> = diagnostics
+            .iter()
+            .map(|diagnostic| &diagnostic.diagnostic)
+            .collect();
+        match serde_json::to_string(&plain) {
+            Ok(text) => println!("{text}"),
+            Err(error) => eprintln!("cortex: {error}"),
+        }
+    } else {
+        diagnostics::print_located(diagnostics, root);
+    }
+    1
+}
+
+fn report(diagnostics: &[Diagnostic], source: Option<&str>, name: &str, json: bool) -> i32 {
+    if let Some(exit) = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code == cortex_vm::EXIT_CODE)
+    {
+        return exit.message_en.trim().parse().unwrap_or(1);
+    }
+    if json {
+        match serde_json::to_string(diagnostics) {
+            Ok(text) => println!("{text}"),
+            Err(error) => eprintln!("cortex: {error}"),
+        }
+    } else {
+        diagnostics::print(diagnostics, source, name);
+    }
+    1
+}
+
+/// Exits quietly when stdout is closed early (for example `cortex pkg list | head`).
+pub fn install_broken_pipe_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if is_broken_pipe(info.payload()) {
+            std::process::exit(0);
+        }
+        default(info);
+    }));
+}
+
+fn is_broken_pipe(payload: &(dyn std::any::Any + Send)) -> bool {
+    if let Some(text) = payload.downcast_ref::<String>() {
+        return text.contains("Broken pipe");
+    }
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        return text.contains("Broken pipe");
+    }
+    false
+}

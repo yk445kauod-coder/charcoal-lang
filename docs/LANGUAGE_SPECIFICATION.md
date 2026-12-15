@@ -1,4 +1,4 @@
-# CharCoal Language Specification
+# Cortex Language Specification
 
 Status: working specification for the M1b implementation, including the async
 basics added in this audit. It describes the behavior that the current source
@@ -16,7 +16,7 @@ Normative keywords are **MUST**, **MUST NOT**, **SHOULD** and **MAY**.
 - `#` starts a comment that runs to the end of the line.
 - Lines end with `\n` or `\r\n`. A lone `\r` is not a line terminator.
 - Indentation uses spaces or tabs. Mixing tabs and spaces in one indentation
-  prefix is `CHC001`.
+  prefix is `CTX001`.
 - A file may use indentation blocks, brace blocks, or both.
 
 ## 2. Lexical grammar
@@ -34,7 +34,7 @@ statement   := use_stmt | assignment | show_stmt | input_stmt
 
 `use NAME` is handled by the project loader before the parser sees the file. It
 is a textual module expansion, not an AST import. `use` MUST appear at the start
-of a line and is resolved by `charcoal-engine`.
+of a line and is resolved by `cortex-engine`.
 
 ## 3. Values and types
 
@@ -61,22 +61,22 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 
 ### 3.1 Integers
 
-- Integers are checked signed 64-bit values. Overflow is `CHC301`.
+- Integers are checked signed 64-bit values. Overflow is `CTX301`.
 - `+`, `-`, `*`, `//` and `%` preserve integers when both operands are integers.
 - `*` also repeats text: `"ab" * 3` is `"ababab"`. The count is capped at
-  1,000,000 and the result at 64 MiB (`CHC301`).
+  1,000,000 and the result at 64 MiB (`CTX301`).
 - `/` always produces a float. `4 / 2` prints `2` but `type 4 / 2` is `float`.
 - `//` is floor division: `-5 // 2` is `-3`.
 - `%` uses the same sign convention as floor division: `-5 % 2` is `1`.
-- Division or modulo by zero is `CHC301`.
-- An integer literal outside the `i64` range is `CHC002`; the lexer currently
+- Division or modulo by zero is `CTX301`.
+- An integer literal outside the `i64` range is `CTX002`; the lexer currently
   stores `0` as a recovery value and reports the diagnostic.
 
 ### 3.2 Floats
 
 - Floats are binary64.
 - Float overflow follows IEEE-754; it is not a language error.
-- `0.0 / 0.0` is `CHC301` because division by zero is checked before IEEE
+- `0.0 / 0.0` is `CTX301` because division by zero is checked before IEEE
   propagation.
 - Float formatting uses the shortest round-tripping representation.
 - Decimal exponent literals (`1e3`, `1.5e-2`) and `_` digit separators are supported.
@@ -86,8 +86,8 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - Strings are UTF-8.
 - `len(s)` and indexing count Unicode scalar values, not bytes.
 - `s[i]` returns a one-scalar string. Negative indexes count from the end.
-- An out-of-range index is `CHC304`.
-- `+` concatenates two strings. `"a" + 1` is `CHC302`.
+- An out-of-range index is `CTX304`.
+- `+` concatenates two strings. `"a" + 1` is `CTX302`.
 - `==` and `!=` compare string contents.
 - `<`, `<=`, `>`, `>=` compare strings lexicographically.
 - Strings are immutable.
@@ -98,7 +98,7 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
   treated as line breaks by the lexer, `lines`, `read_file` and `read_line`.
 - `display_width` follows Unicode terminal width; legacy cowsay's
   `string-width` may count some emoji as 1, so mixed emoji/CJK balloons can
-  wrap one line differently. CharCoal keeps the Unicode-correct width.
+  wrap one line differently. Cortex keeps the Unicode-correct width.
 
 ### 3.4 Lists and dictionaries
 
@@ -107,7 +107,7 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - `xs[i] = value` mutates the list. `d[key] = value` mutates the dictionary.
 - Negative list indexes count from the end.
 - Missing list indexes, missing dictionary keys and missing instance fields are
-  `CHC304`.
+  `CTX304`.
 - Lists and dictionaries compare structurally. `[1] == [1]` is `true`, and two
   dictionaries are equal when they have the same keys and equal values. A
   duplicate key in a dictionary literal keeps its first position and its last
@@ -125,7 +125,7 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - Lists and dictionaries compare structurally and recursively.
 - Classes, instances, functions and bound methods compare by identity.
 - Ordering (`<`, `<=`, `>`, `>=`) is defined for two numbers or two strings.
-  Cross-type ordering and ordering of lists/objects are `CHC302`.
+  Cross-type ordering and ordering of lists/objects are `CTX302`.
 - Comparison chains are supported: `1 < 2 < 3` means `1 < 2 and 2 < 3`.
   Every operand is evaluated once and later operands are skipped when an
   earlier comparison is false.
@@ -162,9 +162,9 @@ Consequences of the current implementation:
 
 - `if COND:` / `elif COND:` / `else:`; `then` and `otherwise` are aliases.
 - `while COND:` and `loop:`; `break` and `continue` are legal only inside a
-  loop (`CHC202` otherwise).
+  loop (`CTX202` otherwise).
 - `repeat N times:` evaluates `N` once and runs the body `N` times. `N` must be
-  a non-negative integer; other values are `CHC302`.
+  a non-negative integer; other values are `CTX302`.
 - `for x in iterable:` iterates a list (elements), string (scalars) or
   dictionary (keys). Iteration is snapshot-based for dictionaries; mutating a
   dictionary during its loop does not change the current key list.
@@ -181,17 +181,17 @@ Consequences of the current implementation:
 - Top-level assignment creates a global.
 - Assignment inside a function creates or updates a local.
 - Reads inside a function resolve to a local if one exists, otherwise a global.
-- Unknown names are `CHC003`. When compiling through the runtime, the resolver
-  reports them before execution; `charcoal check` surfaces them statically.
+- Unknown names are `CTX003`. When compiling through the runtime, the resolver
+  reports them before execution; `cortex check` surfaces them statically.
 - Functions may be nested inside functions and methods (up to the parser and
   compiler depth limit of 64). A nested function captures the enclosing locals
   it reads or assigns by reference (via shared cells), so rebinding, counters
   and self-recursion work at any depth.
 - Top-level functions and classes MUST be declared at the top level. A function
-  declaration inside a top-level `if`/loop is rejected with `CHC204`; it is not
+  declaration inside a top-level `if`/loop is rejected with `CTX204`; it is not
   silently dropped.
 - Names that are neither defined in the program nor provided by the standard
-  library are rejected with `CHC003` during resolution, before execution.
+  library are rejected with `CTX003` during resolution, before execution.
 
 ## 8. Functions
 
@@ -201,9 +201,9 @@ func name a b:
 ```
 
 - `fn`, `function` and `method` are aliases for `func`.
-- Parameters are positional. Wrong arity is `CHC302`.
+- Parameters are positional. Wrong arity is `CTX302`.
 - A function without `return` returns `null`.
-- Calls are limited to 1,000 active frames; exceeding it is `CHC303`.
+- Calls are limited to 1,000 active frames; exceeding it is `CTX303`.
 - Functions are first-class values.
 
 ### 8.1 Async functions
@@ -224,16 +224,16 @@ show await f
   the value immediately; `await` on a non-future is the identity.
 - Errors escaping an async task reject its future. `await` rethrows the payload;
   a rejected future is never thrown at call time. A rejected future that is
-  never awaited raises `CHC307` when the program ends.
+  never awaited raises `CTX307` when the program ends.
 - `pending()` returns a future that never completes by itself; `cancel(future)`
   marks a pending future as cancelled, stops its task and recursively cancels the
-  future that task was waiting on. Awaiting a cancelled future raises `CHC308`.
-- If no task can run and pending futures remain, execution fails with `CHC309`.
+  future that task was waiting on. Awaiting a cancelled future raises `CTX308`.
+- If no task can run and pending futures remain, execution fails with `CTX309`.
 - Calling an async function without `await` is allowed; queued tasks are
   drained after `main` returns, so their side effects still happen.
 - A future and every suspended task frame/stack are GC-traced.
 - `await` is validated before execution: an `await` inside a synchronous
-  function is `CHC204`.
+  function is `CTX204`.
 - **LIMITATION:** tasks are cooperative and run on one thread; there is no
   preemptive scheduling or parallelism.
 
@@ -273,9 +273,9 @@ catch err:
 - `try` requires a `catch` block; there is no `finally`.
 - `throw` and `raise` are aliases.
 - A caught runtime error is bound as a string such as
-  `CHC301: division by zero`.
+  `CTX301: division by zero`.
 - A thrown value keeps its original type.
-- An uncaught throw is `CHC307`.
+- An uncaught throw is `CTX307`.
 - Leaving a `try` through `return`, `break` or `continue` removes its handler.
 - Fuel exhaustion and the heap/string limits are fatal and are not catchable;
   fuel is not replenished when entering a handler.
@@ -283,8 +283,8 @@ catch err:
 ## 11. Modules and packages
 
 - `use mathx` is expanded by the project loader, not parsed as a core statement.
-- Resolution order: importing file's directory, `packages/<name>.coal`,
-  `packages/<name>/main.coal`, `src/<name>.coal`, project root.
+- Resolution order: importing file's directory, `packages/<name>.cortex`,
+  `packages/<name>/main.cortex`, `src/<name>.cortex`, project root.
 - Dotted names map to directories.
 - Duplicate imports are skipped; recursion depth is 16.
 - Diagnostics from expanded modules map back to the imported file and line.
@@ -296,7 +296,7 @@ catch err:
 The core registers 149 native functions, including `len`, `str`, `int`, `float`,
 `bool`, `type`, `abs`, `min`, `max`, `range`, `print`, `read_line`, `matches`,
 `find`, `replace`, `assert`, `assert_eq`, `pending` and `cancel`. Collections,
-math, text and encoding helpers are registered from `charcoal-std`.
+math, text and encoding helpers are registered from `cortex-std`.
 
 ### Canvas
 
@@ -311,21 +311,21 @@ integers. The framebuffer is host-visible; the web build renders it into
 
 `read_file`/`write_file`/`file_exists`/`env`/`args`/`sleep` call the host. The
 native host uses the filesystem, environment, process arguments and thread
-sleep; the browser host reports file I/O as unavailable (`CHC311`) and returns
+sleep; the browser host reports file I/O as unavailable (`CTX311`) and returns
 null/empty for the rest.
 
 `input name` reads a line into a variable. `input` is also accepted as a
 parameter name and as an identifier in expressions; only a statement that
 starts with `input` is the input statement.
 
-On `wasm32` the host queues lines with the `charcoal_push_input` export;
+On `wasm32` the host queues lines with the `cortex_push_input` export;
 `read_line()` and `input` consume them in order.
 
 **LIMITATION:** on `wasm32` there is no system clock; `now_ms()` and `now_s()`
 return `0` instead of panicking. Measure elapsed time from the host.
 
 The package catalog contains 36 packages with 353 exported functions. A
-package is a normal `.coal` module installed into `packages/`.
+package is a normal `.cortex` module installed into `packages/`.
 
 **LIMITATION:** not every function has a written contract and edge-case test.
 `docs/STANDARD_LIBRARY.md` is a 1.0 deliverable.
@@ -334,27 +334,27 @@ package is a normal `.coal` module installed into `packages/`.
 
 Stable diagnostic families:
 
-- `CHC001` lexer
-- `CHC002` parser
-- `CHC003` unknown name
-- `CHC004` malformed bytecode container
-- `CHC005` verifier
-- `CHC201`–`CHC204` resolver/compiler
-- `CHC301` arithmetic, overflow, division by zero, fuel
-- `CHC302` type mismatch or wrong arity
-- `CHC303` call depth
-- `CHC304` index/key/field error
-- `CHC305` invalid regular expression
-- `CHC306` assertion failure
-- `CHC307` uncaught throw
-- `CHC308` cancelled future
-- `CHC309` async deadlock
-- `CHC310` heap byte limit
-- `CHC311` host I/O (`read_file`/`write_file`)
+- `CTX001` lexer
+- `CTX002` parser
+- `CTX003` unknown name
+- `CTX004` malformed bytecode container
+- `CTX005` verifier
+- `CTX201`–`CTX204` resolver/compiler
+- `CTX301` arithmetic, overflow, division by zero, fuel
+- `CTX302` type mismatch or wrong arity
+- `CTX303` call depth
+- `CTX304` index/key/field error
+- `CTX305` invalid regular expression
+- `CTX306` assertion failure
+- `CTX307` uncaught throw
+- `CTX308` cancelled future
+- `CTX309` async deadlock
+- `CTX310` heap byte limit
+- `CTX311` host I/O (`read_file`/`write_file`)
 
 Runtime limits:
 
-- fuel: 100,000,000 instructions by default; exhaustion is `CHC301` and, as of
+- fuel: 100,000,000 instructions by default; exhaustion is `CTX301` and, as of
   this audit, is fatal even when a `try` handler exists
 - call depth: 1,000 frames
 - heap: 1,000,000 live objects
@@ -363,7 +363,7 @@ Runtime limits:
 - text helpers that build strings: 64 MiB
 - `read_dir`: 1,000,000 entries
 - `read_file`: 64 MiB of UTF-8 text
-- heap bytes: 64 MiB by default; exceeding it is `CHC310`
+- heap bytes: 64 MiB by default; exceeding it is `CTX310`
 - native calls are charged to fuel based on argument and result sizes
 - **LIMITATION:** there is no wall-clock cap for native regex matching.
 
@@ -378,7 +378,7 @@ Runtime limits:
 
 ## 15. Known gaps that MUST be closed before 1.0
 
-See `docs/CHARCOAL_1_0_AUDIT.md` and `docs/CHARCOAL_1_0_ROADMAP.md`. The largest
+See `docs/CORTEX_1_0_AUDIT.md` and `docs/CORTEX_1_0_ROADMAP.md`. The largest
 remaining language-level gaps are async scheduling/rejection and
 classes/instances as ordered values. Control-flow
 verification, structural collection equality, dictionary `for` iteration,

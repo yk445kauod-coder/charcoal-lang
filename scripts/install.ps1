@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Prefix = "$env:LOCALAPPDATA\CharCoal",
+    [string]$Prefix = "$env:LOCALAPPDATA\Cortex",
     [string]$Version = "",
     [string]$Archive = "",
     [string]$SigningKey = "",
@@ -8,7 +8,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Repo = if ($env:CHARCOAL_REPO) { $env:CHARCOAL_REPO } else { "yk445kauod-coder/charcoal-lang" }
+$Repo = if ($env:CORTEX_REPO) { $env:CORTEX_REPO } else { "yk445kauod-coder/cortex-lang" }
 $Token = if ($env:GH_TOKEN) { $env:GH_TOKEN } elseif ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } else { "" }
 $Target = "windows-x86_64"
 
@@ -40,12 +40,12 @@ function Get-FileSha256([string]$Path) {
     return (Get-FileHash -Algorithm SHA256 -Path $Path).Hash.ToLowerInvariant()
 }
 
-$temp = Join-Path ([IO.Path]::GetTempPath()) ("charcoal-" + [Guid]::NewGuid().ToString("N"))
+$temp = Join-Path ([IO.Path]::GetTempPath()) ("cortex-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $temp | Out-Null
 
 try {
     $src = $null
-    $local = Join-Path $PSScriptRoot "bin\charcoal.exe"
+    $local = Join-Path $PSScriptRoot "bin\cortex.exe"
     if (-not $Archive -and (Test-Path $local)) {
         $src = $PSScriptRoot
     } else {
@@ -53,7 +53,7 @@ try {
             if (-not $Version) {
                 $Version = Get-LatestVersion
             }
-            $asset = "charcoal-$Version-$Target.tar.gz"
+            $asset = "cortex-$Version-$Target.tar.gz"
             $url = "https://github.com/$Repo/releases/download/v$Version/$asset"
             $Archive = Join-Path $temp $asset
             Write-Host "Downloading $asset"
@@ -87,28 +87,28 @@ try {
                 throw "failed to extract $Archive"
             }
         }
-        $src = Get-ChildItem -Path $temp -Directory -Filter "charcoal-*" |
+        $src = Get-ChildItem -Path $temp -Directory -Filter "cortex-*" |
             Select-Object -First 1 -ExpandProperty FullName
         if (-not $src) {
-            throw "archive does not contain a charcoal-* directory"
+            throw "archive does not contain a cortex-* directory"
         }
     }
 
-    $charcoal = Join-Path $src "bin\charcoal.exe"
-    if (-not (Test-Path $charcoal)) {
-        throw "package does not contain bin\charcoal.exe"
+    $cortex = Join-Path $src "bin\cortex.exe"
+    if (-not (Test-Path $cortex)) {
+        throw "package does not contain bin\cortex.exe"
     }
 
     $sig = "$Archive.sig"
-    $pub = if ($SigningKey) { $SigningKey } else { Join-Path $PSScriptRoot "charcoal-signing.pub" }
+    $pub = if ($SigningKey) { $SigningKey } else { Join-Path $PSScriptRoot "cortex-signing.pub" }
     if (Test-Path $sig) {
         if (-not (Test-Path $pub)) {
             # Invoke-Expression installs have no $PSScriptRoot; fetch the
             # pinned key published on main.
-            $pub = Join-Path $temp "charcoal-signing.pub"
-            Invoke-Download "https://raw.githubusercontent.com/$Repo/main/scripts/charcoal-signing.pub" $pub
+            $pub = Join-Path $temp "cortex-signing.pub"
+            Invoke-Download "https://raw.githubusercontent.com/$Repo/main/scripts/cortex-signing.pub" $pub
         }
-        & $charcoal verify $Archive --signature $sig --public-key $pub
+        & $cortex verify $Archive --signature $sig --public-key $pub
         if ($LASTEXITCODE -ne 0) {
             throw "signature verification failed"
         }
@@ -117,14 +117,14 @@ try {
     }
 
     if (-not $Version) {
-        $Version = (& $charcoal version --json | ConvertFrom-Json).version
+        $Version = (& $cortex version --json | ConvertFrom-Json).version
     }
 
     $binDir = Join-Path $Prefix "bin"
-    $shareDir = Join-Path $Prefix "share\charcoal-$Version"
+    $shareDir = Join-Path $Prefix "share\cortex-$Version"
     New-Item -ItemType Directory -Force -Path $binDir, $shareDir | Out-Null
 
-    foreach ($name in @("charcoal.exe", "charcoal-ide.exe", "charcoal-lsp.exe")) {
+    foreach ($name in @("cortex.exe", "cortex-ide.exe", "cortex-lsp.exe")) {
         $source = Join-Path $src "bin\$name"
         if (Test-Path $source) {
             Copy-Item $source (Join-Path $binDir $name) -Force
@@ -137,11 +137,11 @@ try {
         Copy-Item $uninstallSource (Join-Path $Prefix "uninstall.ps1") -Force
     }
 
-    $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CharCoal"
+    $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Cortex"
     New-Item -Path $key -Force | Out-Null
-    New-ItemProperty -Path $key -Name "DisplayName" -Value "CharCoal $Version" -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $key -Name "DisplayName" -Value "Cortex $Version" -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $key -Name "DisplayVersion" -Value $Version -PropertyType String -Force | Out-Null
-    New-ItemProperty -Path $key -Name "Publisher" -Value "CharCoal" -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $key -Name "Publisher" -Value "Cortex" -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $key -Name "InstallLocation" -Value $Prefix -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $key -Name "UninstallString" -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$Prefix\uninstall.ps1`"" -PropertyType String -Force | Out-Null
 
@@ -159,8 +159,8 @@ try {
         }
     }
 
-    & (Join-Path $binDir "charcoal.exe") version --json
-    Write-Host "Installed CharCoal $Version to $Prefix"
+    & (Join-Path $binDir "cortex.exe") version --json
+    Write-Host "Installed Cortex $Version to $Prefix"
     if (-not $AddToPath) {
         Write-Host "Add $binDir to PATH, or re-run with -AddToPath."
     }

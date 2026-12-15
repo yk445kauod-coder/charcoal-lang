@@ -1,6 +1,6 @@
 # Security
 
-CharCoal executes untrusted source and bytecode. The runtime is designed to
+Cortex executes untrusted source and bytecode. The runtime is designed to
 fail closed on malformed input and to keep a project inside its own directory.
 It is not a sandbox against a hostile operating-system user: a program that is
 allowed to run native code or read host files can still do so.
@@ -9,8 +9,8 @@ allowed to run native code or read host files can still do so.
 
 Treat these as untrusted:
 
-- `.coal` source files and projects from other people,
-- `.coalc` bytecode files,
+- `.cortex` source files and projects from other people,
+- `.cortexc` bytecode files,
 - package and plugin files in a project,
 - HTTP requests to IDE,
 - data read from stdin or the network by a program.
@@ -25,7 +25,7 @@ treat those bytes as untrusted until the index checksum and, when
 The engine canonicalizes the project root and rejects any resolved path that
 does not start with it. This covers:
 
-- the manifest entry file and `charcoal.toml`,
+- the manifest entry file and `cortex.toml`,
 - `use` imports (absolute paths, `..`, and symlinks that escape),
 - package files, the `packages/` directory and lockfile paths,
 - IDE file reads, writes, creates and deletes,
@@ -38,15 +38,15 @@ when the file is opened.
 ## File I/O sandbox
 
 `read_file`, `write_file`, `file_exists`, `read_dir` and `stat` run with the
-process's permissions by default. `charcoal run --sandbox` (or
-`CHARCOAL_SANDBOX_ROOT=DIR`) confines them to the project directory: absolute
+process's permissions by default. `cortex run --sandbox` (or
+`CORTEX_SANDBOX_ROOT=DIR`) confines them to the project directory: absolute
 paths and `..` escapes are rejected, and symlinks that resolve outside the root
-raise `CHC311`. The IDE's child-process runner uses the sandbox. This is
-opt-in; a plain `charcoal run` is not jailed.
+raise `CTX311`. The IDE's child-process runner uses the sandbox. This is
+opt-in; a plain `cortex run` is not jailed.
 
 ## Bytecode
 
-- `.coalc` files end with a BLAKE3 checksum over the payload. A mismatch is a
+- `.cortexc` files end with a BLAKE3 checksum over the payload. A mismatch is a
   hard error.
 - Deserialization bounds every count and length before allocating.
 - The verifier checks stack effects, jumps, constants, locals, arity, `main`,
@@ -84,11 +84,11 @@ until the fuel or host limits stop the program. Run untrusted programs with an e
 ## IDE
 
 IDE is a local development server. It binds to `127.0.0.1` by default.
-`CHARCOAL_IDE_HOST` can change the bind address; setting it to `0.0.0.0`
+`CORTEX_IDE_HOST` can change the bind address; setting it to `0.0.0.0`
 exposes an unauthenticated file and execution API to the network. Only do that
 on a trusted network or behind an authenticating proxy.
 
-Cross-origin requests are rejected by default. `CHARCOAL_IDE_CORS=1` enables
+Cross-origin requests are rejected by default. `CORTEX_IDE_CORS=1` enables
 permissive CORS for a local Vite dev server; leave it off otherwise. Do not
 expose the server to the public internet. The API can read and write files
 inside the opened project and can run project code.
@@ -99,10 +99,10 @@ inside the opened project and can run project code.
 - Plugin paths must stay inside the project.
 - `pkg install`, `pkg remove` and `pkg update` validate all dependencies before
   writing, so a failure cannot leave a partial mutation.
-- `pkg verify` re-hashes installed files against `charcoal.lock` and, when
-  `charcoal.toml` has `trusted_keys`, requires a valid Ed25519 signature for
+- `pkg verify` re-hashes installed files against `cortex.lock` and, when
+  `cortex.toml` has `trusted_keys`, requires a valid Ed25519 signature for
   every dependency; unsigned or tampered packages fail.
-- `pkg sign` writes `<package>.coal.sig`; `pkg trust` and `pkg untrust` manage
+- `pkg sign` writes `<package>.cortex.sig`; `pkg trust` and `pkg untrust` manage
   the manifest key ring, and `pkg keys` lists it.
 - Lockfile checksums are integrity checks, not signatures. Registry installs
   verify index and package signatures when trusted keys are configured;
@@ -111,5 +111,5 @@ inside the opened project and can run project code.
 ## Reporting
 
 Report a vulnerability privately to the repository maintainers. Include a
-minimal source or `.coalc` file, the command used, the observed behavior and
+minimal source or `.cortexc` file, the command used, the observed behavior and
 the expected behavior. Do not include secrets or personal data.

@@ -55,7 +55,7 @@ export function AssistantPanel({
             <Sparkles size={16} />
           </span>
           <div>
-            <strong>مساعد CharCoal</strong>
+            <strong>مساعد Cortex</strong>
             <span>موديلات + شرح الأخطاء</span>
           </div>
         </div>

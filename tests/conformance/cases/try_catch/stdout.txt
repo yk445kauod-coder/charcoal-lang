@@ -1,7 +1,7 @@
-caught: CHC301: division by zero
+caught: CTX301: division by zero
 boom
 deep
-CHC301: division by zero
+CTX301: division by zero
 42
 caught without variable
 inner inner

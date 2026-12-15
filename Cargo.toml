@@ -1,27 +1,27 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/charcoal-syntax",
-    "crates/charcoal-semantic",
-    "crates/charcoal-bytecode",
-    "crates/charcoal-vm",
-    "crates/charcoal-std",
-    "crates/charcoal-runtime",
-    "crates/charcoal-engine",
-    "crates/charcoal-pkg",
-    "crates/charcoal-cli",
-    "crates/charcoal-wasm",
-    "crates/charcoal-robotics",
-    "crates/charcoal-ffi",
-    "crates/charcoal-conformance",
-    "crates/charcoal-lsp",
-    "crates/charcoal-ide",
-    "crates/charcoal-graphics",
-    "crates/charcoal-web",
+    "crates/cortex-syntax",
+    "crates/cortex-semantic",
+    "crates/cortex-bytecode",
+    "crates/cortex-vm",
+    "crates/cortex-std",
+    "crates/cortex-runtime",
+    "crates/cortex-engine",
+    "crates/cortex-pkg",
+    "crates/cortex-cli",
+    "crates/cortex-wasm",
+    "crates/cortex-robotics",
+    "crates/cortex-ffi",
+    "crates/cortex-conformance",
+    "crates/cortex-lsp",
+    "crates/cortex-ide",
+    "crates/cortex-graphics",
+    "crates/cortex-web",
 ]
 
 [workspace.package]
-version = "3.2.4"
+version = "4.0.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"

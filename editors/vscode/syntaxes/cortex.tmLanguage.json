@@ -1,0 +1,136 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Cortex",
+  "scopeName": "source.cortex",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.cortex",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.cortex",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.cortex",
+              "match": "\\\\[nrt\"\\\\]"
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.cortex",
+          "match": "\\b[0-9]+\\.[0-9]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.cortex",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(func|function|method|fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.function.cortex" },
+            "2": { "name": "entity.name.function.cortex" }
+          }
+        },
+        {
+          "match": "\\b(class)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.class.cortex" },
+            "2": { "name": "entity.name.type.class.cortex" }
+          }
+        },
+        {
+          "match": "\\b(inherit)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.modifier.inherit.cortex" },
+            "2": { "name": "entity.other.inherited-class.cortex" }
+          }
+        },
+        {
+          "match": "\\b(property)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.property.cortex" },
+            "2": { "name": "entity.name.function.cortex" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.cortex",
+          "match": "\\b(if|elif|else|otherwise|then|repeat|while|loop|for|in|return|ret|break|continue|try|catch|throw|raise|match|use|input|async|await|test|pass|lambda)\\b"
+        },
+        {
+          "name": "keyword.other.assignment.cortex",
+          "match": "\\b(set|let)\\b"
+        },
+        {
+          "name": "keyword.other.natural.cortex",
+          "match": "\\b(is|greater|more|less|than|at|least|most|equal|equals|each|times|time|to|from|be)\\b"
+        },
+        {
+          "name": "keyword.operator.word.cortex",
+          "match": "\\b(and|or|not)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.cortex",
+          "match": "\\b(true|false|null)\\b"
+        },
+        {
+          "name": "variable.language.cortex",
+          "match": "\\b(me)\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.cortex",
+          "match": "==|!=|<=|>=|&&|\\|\\||//|\\*\\*|[+\\-*/%<>=!]"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.cortex",
+          "match": "[.,:;]"
+        },
+        {
+          "name": "punctuation.section.cortex",
+          "match": "[{}\\[\\]()]"
+        }
+      ]
+    }
+  }
+}

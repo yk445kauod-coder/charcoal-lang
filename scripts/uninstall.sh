@@ -20,12 +20,12 @@ USAGE
 done
 
 shopt -s nullglob
-DIRS=("$PREFIX"/lib/charcoal-*)
+DIRS=("$PREFIX"/lib/cortex-*)
 if [[ ${#DIRS[@]} -eq 0 ]]; then
-  echo "No CharCoal installation found under $PREFIX/lib"
+  echo "No Cortex installation found under $PREFIX/lib"
 else
   for dir in "${DIRS[@]}"; do
-    for bin in charcoal charcoal-ide charcoal-lsp; do
+    for bin in cortex cortex-ide cortex-lsp; do
       for link in "$PREFIX/bin/$bin" "$PREFIX/bin/$bin.exe"; do
         if [[ -L "$link" ]]; then
           target="$(readlink "$link")"
@@ -50,12 +50,12 @@ fi
 
 remove_path_block() {
   local file="$1"
-  local marker="# >>> CharCoal >>>"
-  local end="# <<< CharCoal <<<"
+  local marker="# >>> Cortex >>>"
+  local end="# <<< Cortex <<<"
   [[ -f "$file" ]] || return 0
   grep -Fq "$marker" "$file" || return 0
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "would remove the CharCoal PATH block from $file"
+    echo "would remove the Cortex PATH block from $file"
     return 0
   fi
   local tmp
@@ -66,7 +66,7 @@ remove_path_block() {
     !skip { print }
   ' "$file" > "$tmp"
   mv "$tmp" "$file"
-  echo "Removed the CharCoal PATH block from $file"
+  echo "Removed the Cortex PATH block from $file"
 }
 
 if [[ "$REMOVE_FROM_PATH" -eq 1 ]]; then

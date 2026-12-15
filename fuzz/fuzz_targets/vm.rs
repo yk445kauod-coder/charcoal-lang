@@ -1,6 +1,6 @@
 #![no_main]
 
-use charcoal_vm::{Host, Vm};
+use cortex_vm::{Host, Vm};
 use libfuzzer_sys::fuzz_target;
 
 struct NullHost;
@@ -14,10 +14,10 @@ impl Host for NullHost {
 }
 
 fuzz_target!(|data: &[u8]| {
-    let Ok(module) = charcoal_bytecode::deserialize(data) else {
+    let Ok(module) = cortex_bytecode::deserialize(data) else {
         return;
     };
-    if charcoal_bytecode::verify(&module).is_err() {
+    if cortex_bytecode::verify(&module).is_err() {
         return;
     }
     let mut vm = Vm::new(module, Box::new(NullHost));

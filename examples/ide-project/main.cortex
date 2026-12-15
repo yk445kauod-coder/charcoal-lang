@@ -1,0 +1,20 @@
+use mathx
+# Cortex demo
+show "Hello from Cortex!"
+
+func greet name {
+  show "Welcome, " + name
+}
+
+greet("Youssef")
+show "sum: " + str(sum([1, 2, 3, 4]))
+
+try {
+  show 10 / 0
+} catch err {
+  show "caught: " + err
+}
+
+for i from 1 to 3 {
+  show "step " + str(i)
+}

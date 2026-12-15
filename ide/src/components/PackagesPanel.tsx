@@ -40,7 +40,7 @@ export function PackagesPanel({ packages, busy, onInstall, onRemove }: Props) {
         <span className="muted small">{installed.length} مثبتة</span>
       </div>
       <p className="muted small package-hint">
-        بتتكتب في <code>charcoal.toml</code> تحت <code>[dependencies]</code>.
+        بتتكتب في <code>cortex.toml</code> تحت <code>[dependencies]</code>.
       </p>
       <div className="package-search">
         <Search size={13} />

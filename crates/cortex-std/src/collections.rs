@@ -1,0 +1,621 @@
+use std::cmp::Ordering;
+
+use cortex_vm::{ObjId, Object, RuntimeError, Value, Vm};
+
+use crate::{one, text_arg, type_error};
+
+const MAX_COLLECTION_ITEMS: usize = 1_000_000;
+const MAX_TEXT_BYTES: usize = 64 * 1024 * 1024;
+
+fn list_value(vm: &mut Vm, items: Vec<Value>) -> Value {
+    vm.alloc_object_value(Object::List(items))
+}
+
+pub(crate) fn check_items(vm: &Vm, count: usize, name: &str) -> Result<(), RuntimeError> {
+    if count > MAX_COLLECTION_ITEMS {
+        return Err(vm.runtime_error(
+            "CTX301",
+            format!("{name} result is too large"),
+            "النتيجة كبيرة جدًا",
+        ));
+    }
+    Ok(())
+}
+
+fn list_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<Vec<Value>, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::List(items) => Ok(items.clone()),
+            _ => Err(type_error(vm, &format!("{name} expects a list"))),
+        },
+        _ => Err(type_error(vm, &format!("{name} expects a list"))),
+    }
+}
+
+fn list_id(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<ObjId, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::List(_) => Ok(*id),
+            _ => Err(type_error(vm, &format!("{name} expects a list"))),
+        },
+        _ => Err(type_error(vm, &format!("{name} expects a list"))),
+    }
+}
+
+fn dict_arg(
+    vm: &Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+) -> Result<Vec<(Value, Value)>, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::Dict(entries) => Ok(entries.clone()),
+            _ => Err(type_error(vm, &format!("{name} expects a dict"))),
+        },
+        _ => Err(type_error(vm, &format!("{name} expects a dict"))),
+    }
+}
+
+fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Int(value)) => Ok(*value),
+        _ => Err(type_error(vm, &format!("{name} expects an integer"))),
+    }
+}
+
+fn text_value(vm: &Vm, value: Value) -> Option<String> {
+    match value {
+        Value::Obj(id) => match vm.heap_get(id) {
+            Object::Str(text) => Some(text.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+pub fn push(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = list_id(vm, args, 0, "push")?;
+    let value = *args
+        .get(1)
+        .ok_or_else(|| vm.runtime_error("CTX302", "push expects two arguments", "متوقع وسيطان"))?;
+    let length = match vm.heap_get(id) {
+        Object::List(items) => items.len(),
+        _ => 0,
+    };
+    check_items(vm, length.saturating_add(1), "push")?;
+    if let Object::List(items) = vm.heap_get_mut(id) {
+        items.push(value);
+    }
+    Ok(Value::Obj(id))
+}
+
+pub fn pop(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = list_id(vm, args, 0, "pop")?;
+    if let Object::List(items) = vm.heap_get_mut(id) {
+        items.pop();
+    }
+    Ok(Value::Obj(id))
+}
+
+pub fn first(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = list_id(vm, args, 0, "first")?;
+    Ok(match vm.heap_get(id) {
+        Object::List(items) => items.first().copied().unwrap_or(Value::Null),
+        _ => Value::Null,
+    })
+}
+
+pub fn last(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = list_id(vm, args, 0, "last")?;
+    Ok(match vm.heap_get(id) {
+        Object::List(items) => items.last().copied().unwrap_or(Value::Null),
+        _ => Value::Null,
+    })
+}
+
+pub fn concat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = *args.first().ok_or_else(|| {
+        vm.runtime_error("CTX302", "concat expects two arguments", "متوقع وسيطان")
+    })?;
+    let right = *args.get(1).ok_or_else(|| {
+        vm.runtime_error("CTX302", "concat expects two arguments", "متوقع وسيطان")
+    })?;
+    if let (Some(a), Some(b)) = (text_value(vm, left), text_value(vm, right)) {
+        let total = a
+            .len()
+            .checked_add(b.len())
+            .filter(|length| *length <= MAX_TEXT_BYTES)
+            .ok_or_else(|| {
+                vm.runtime_error("CTX301", "concat result is too large", "النتيجة كبيرة جدًا")
+            })?;
+        let mut text = String::with_capacity(total);
+        text.push_str(&a);
+        text.push_str(&b);
+        return Ok(vm.alloc_string(text));
+    }
+    let mut a = list_arg(vm, args, 0, "concat")?;
+    let b = list_arg(vm, args, 1, "concat")?;
+    let total = a.len().checked_add(b.len()).ok_or_else(|| {
+        vm.runtime_error("CTX301", "concat result is too large", "النتيجة كبيرة جدًا")
+    })?;
+    check_items(vm, total, "concat")?;
+    a.extend(b);
+    Ok(list_value(vm, a))
+}
+
+fn slice_bounds(start: i64, end: i64, len: usize) -> (usize, usize) {
+    let len = len as i64;
+    let start = if start < 0 {
+        (len + start).max(0)
+    } else {
+        start.min(len)
+    };
+    let end = if end < 0 {
+        (len + end).max(0)
+    } else {
+        end.min(len)
+    };
+    if end <= start {
+        (start as usize, start as usize)
+    } else {
+        (start as usize, end as usize)
+    }
+}
+
+pub fn slice(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let start = int_arg(vm, args, 1, "slice")?;
+    let end = int_arg(vm, args, 2, "slice")?;
+    match args.first().copied() {
+        Some(Value::Obj(id)) => match vm.heap_get(id).clone() {
+            Object::List(items) => {
+                let (from, to) = slice_bounds(start, end, items.len());
+                Ok(list_value(vm, items[from..to].to_vec()))
+            }
+            Object::Str(text) => {
+                let chars: Vec<char> = text.chars().collect();
+                let (from, to) = slice_bounds(start, end, chars.len());
+                Ok(vm.alloc_string(chars[from..to].iter().collect()))
+            }
+            _ => Err(type_error(vm, "slice expects a list or string")),
+        },
+        _ => Err(type_error(vm, "slice expects a list or string")),
+    }
+}
+
+pub fn reverse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    match one(vm, args)? {
+        Value::Obj(id) => match vm.heap_get(*id).clone() {
+            Object::List(mut items) => {
+                items.reverse();
+                Ok(list_value(vm, items))
+            }
+            Object::Str(text) => Ok(vm.alloc_string(text.chars().rev().collect())),
+            _ => Err(type_error(vm, "reverse expects a list or string")),
+        },
+        _ => Err(type_error(vm, "reverse expects a list or string")),
+    }
+}
+
+fn is_number(value: &Value) -> bool {
+    matches!(value, Value::Int(_) | Value::Float(_))
+}
+
+fn compare_values(vm: &Vm, left: Value, right: Value) -> Ordering {
+    match (left, right) {
+        (Value::Int(a), Value::Int(b)) => a.cmp(&b),
+        (Value::Int(a), Value::Float(b)) => (a as f64).partial_cmp(&b).unwrap_or(Ordering::Equal),
+        (Value::Float(a), Value::Int(b)) => a.partial_cmp(&(b as f64)).unwrap_or(Ordering::Equal),
+        (Value::Float(a), Value::Float(b)) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
+        (Value::Obj(a), Value::Obj(b)) => match (vm.heap_get(a), vm.heap_get(b)) {
+            (Object::Str(a), Object::Str(b)) => a.cmp(b),
+            _ => Ordering::Equal,
+        },
+        _ => Ordering::Equal,
+    }
+}
+
+fn check_sortable(vm: &Vm, items: &[Value], name: &str) -> Result<(), RuntimeError> {
+    let numeric = items.first().is_some_and(is_number);
+    let valid = items.iter().all(|item| {
+        if numeric {
+            is_number(item)
+        } else {
+            text_value(vm, *item).is_some()
+        }
+    });
+    if valid {
+        Ok(())
+    } else {
+        Err(type_error(
+            vm,
+            &format!("{name} expects a list of numbers or a list of strings"),
+        ))
+    }
+}
+
+pub fn sort(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut items = list_arg(vm, args, 0, "sort")?;
+    check_sortable(vm, &items, "sort")?;
+    items.sort_by(|a, b| compare_values(vm, *a, *b));
+    Ok(list_value(vm, items))
+}
+
+pub fn sort_desc(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut items = list_arg(vm, args, 0, "sort_desc")?;
+    check_sortable(vm, &items, "sort_desc")?;
+    items.sort_by(|a, b| compare_values(vm, *b, *a));
+    Ok(list_value(vm, items))
+}
+
+pub fn contains(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let needle = *args.get(1).ok_or_else(|| {
+        vm.runtime_error("CTX302", "contains expects two arguments", "متوقع وسيطان")
+    })?;
+    match args.first().copied() {
+        Some(Value::Obj(id)) => match vm.heap_get(id).clone() {
+            Object::List(items) => Ok(Value::Bool(
+                items.iter().any(|item| vm.values_equal(*item, needle)),
+            )),
+            Object::Str(text) => match text_value(vm, needle) {
+                Some(needle) => Ok(Value::Bool(text.contains(&needle))),
+                None => Err(type_error(vm, "contains on a string expects a string")),
+            },
+            _ => Err(type_error(vm, "contains expects a list or string")),
+        },
+        _ => Err(type_error(vm, "contains expects a list or string")),
+    }
+}
+
+pub fn index_of(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let needle = *args.get(1).ok_or_else(|| {
+        vm.runtime_error("CTX302", "index_of expects two arguments", "متوقع وسيطان")
+    })?;
+    match args.first().copied() {
+        Some(Value::Obj(id)) => match vm.heap_get(id).clone() {
+            Object::List(items) => Ok(Value::Int(
+                items
+                    .iter()
+                    .position(|item| vm.values_equal(*item, needle))
+                    .map(|index| index as i64)
+                    .unwrap_or(-1),
+            )),
+            Object::Str(text) => match text_value(vm, needle) {
+                Some(needle) => Ok(Value::Int(
+                    text.find(&needle)
+                        .map(|byte| text[..byte].chars().count() as i64)
+                        .unwrap_or(-1),
+                )),
+                None => Err(type_error(vm, "index_of on a string expects a string")),
+            },
+            _ => Err(type_error(vm, "index_of expects a list or string")),
+        },
+        _ => Err(type_error(vm, "index_of expects a list or string")),
+    }
+}
+
+pub fn join(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "join")?;
+    let separator = text_arg(vm, args, 1, "join")?;
+    let parts = items
+        .iter()
+        .map(|item| vm.value_to_string(*item))
+        .collect::<Vec<_>>();
+    let total = parts
+        .iter()
+        .try_fold(0usize, |total, part| total.checked_add(part.len()))
+        .and_then(|length| {
+            length.checked_add(
+                separator
+                    .len()
+                    .saturating_mul(parts.len().saturating_sub(1)),
+            )
+        })
+        .filter(|length| *length <= MAX_TEXT_BYTES)
+        .ok_or_else(|| {
+            vm.runtime_error("CTX301", "join result is too large", "النتيجة كبيرة جدًا")
+        })?;
+    let mut text = String::with_capacity(total);
+    for (index, part) in parts.iter().enumerate() {
+        if index > 0 {
+            text.push_str(&separator);
+        }
+        text.push_str(part);
+    }
+    Ok(vm.alloc_string(text))
+}
+
+pub fn split(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "split")?;
+    let separator = text_arg(vm, args, 1, "split")?;
+    if separator.is_empty() {
+        check_items(vm, text.chars().count(), "split")?;
+    } else {
+        check_items(vm, text.matches(&separator).count() + 1, "split")?;
+    }
+    let parts: Vec<Value> = if separator.is_empty() {
+        text.chars()
+            .map(|ch| vm.alloc_string(ch.to_string()))
+            .collect()
+    } else {
+        text.split(&separator)
+            .map(|part| vm.alloc_string(part.to_string()))
+            .collect()
+    };
+    Ok(list_value(vm, parts))
+}
+
+pub fn chars(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "chars")?;
+    check_items(vm, text.chars().count(), "chars")?;
+    let items = text
+        .chars()
+        .map(|ch| vm.alloc_string(ch.to_string()))
+        .collect();
+    Ok(list_value(vm, items))
+}
+
+pub fn keys(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let entries = dict_arg(vm, args, 0, "keys")?;
+    Ok(list_value(
+        vm,
+        entries.into_iter().map(|(key, _)| key).collect(),
+    ))
+}
+
+pub fn values(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let entries = dict_arg(vm, args, 0, "values")?;
+    Ok(list_value(
+        vm,
+        entries.into_iter().map(|(_, value)| value).collect(),
+    ))
+}
+
+pub fn has_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let entries = dict_arg(vm, args, 0, "has_key")?;
+    let key = *args.get(1).ok_or_else(|| {
+        vm.runtime_error("CTX302", "has_key expects two arguments", "متوقع وسيطان")
+    })?;
+    Ok(Value::Bool(
+        entries
+            .iter()
+            .any(|(candidate, _)| vm.values_equal(*candidate, key)),
+    ))
+}
+
+pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let entries = dict_arg(vm, args, 0, "get")?;
+    let key = *args.get(1).ok_or_else(|| {
+        vm.runtime_error("CTX302", "get expects three arguments", "متوقع ثلاثة وسائط")
+    })?;
+    let default = *args.get(2).ok_or_else(|| {
+        vm.runtime_error("CTX302", "get expects three arguments", "متوقع ثلاثة وسائط")
+    })?;
+    Ok(entries
+        .iter()
+        .find(|(candidate, _)| vm.values_equal(*candidate, key))
+        .map(|(_, value)| *value)
+        .unwrap_or(default))
+}
+
+fn unique_items(vm: &Vm, items: Vec<Value>) -> Vec<Value> {
+    let mut result = Vec::new();
+    for item in items {
+        if !result
+            .iter()
+            .any(|candidate| vm.values_equal(*candidate, item))
+        {
+            result.push(item);
+        }
+    }
+    result
+}
+
+pub fn unique(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "unique")?;
+    Ok(list_value(vm, unique_items(vm, items)))
+}
+
+pub fn set_union(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut items = list_arg(vm, args, 0, "set_union")?;
+    items.extend(list_arg(vm, args, 1, "set_union")?);
+    Ok(list_value(vm, unique_items(vm, items)))
+}
+
+pub fn set_intersect(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = list_arg(vm, args, 0, "set_intersect")?;
+    let right = list_arg(vm, args, 1, "set_intersect")?;
+    let items = left
+        .into_iter()
+        .filter(|item| {
+            right
+                .iter()
+                .any(|candidate| vm.values_equal(*candidate, *item))
+        })
+        .collect();
+    Ok(list_value(vm, unique_items(vm, items)))
+}
+
+pub fn set_diff(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = list_arg(vm, args, 0, "set_diff")?;
+    let right = list_arg(vm, args, 1, "set_diff")?;
+    let items = left
+        .into_iter()
+        .filter(|item| {
+            !right
+                .iter()
+                .any(|candidate| vm.values_equal(*candidate, *item))
+        })
+        .collect();
+    Ok(list_value(vm, items))
+}
+
+pub fn zip(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = list_arg(vm, args, 0, "zip")?;
+    let right = list_arg(vm, args, 1, "zip")?;
+    let items = left
+        .iter()
+        .zip(right.iter())
+        .map(|(a, b)| vm.alloc_object_value(Object::List(vec![*a, *b])))
+        .collect();
+    Ok(list_value(vm, items))
+}
+
+pub fn enumerate(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "enumerate")?;
+    let result = items
+        .into_iter()
+        .enumerate()
+        .map(|(index, value)| {
+            vm.alloc_object_value(Object::List(vec![Value::Int(index as i64), value]))
+        })
+        .collect();
+    Ok(list_value(vm, result))
+}
+
+pub fn flatten(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "flatten")?;
+    let mut result = Vec::new();
+    for item in items {
+        if let Value::Obj(id) = item {
+            if let Object::List(inner) = vm.heap_get(id) {
+                result.extend(inner.iter().copied());
+                continue;
+            }
+        }
+        result.push(item);
+    }
+    check_items(vm, result.len(), "flatten")?;
+    Ok(list_value(vm, result))
+}
+
+pub fn take(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "take")?;
+    let count = int_arg(vm, args, 1, "take")?.max(0) as usize;
+    Ok(list_value(vm, items.into_iter().take(count).collect()))
+}
+
+pub fn drop(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "drop")?;
+    let count = int_arg(vm, args, 1, "drop")?.max(0) as usize;
+    Ok(list_value(vm, items.into_iter().skip(count).collect()))
+}
+
+pub fn chunk(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "chunk")?;
+    let size = int_arg(vm, args, 1, "chunk")?;
+    if size <= 0 {
+        return Err(type_error(vm, "chunk size must be positive"));
+    }
+    let size = size as usize;
+    let chunk_count = items.len().div_ceil(size);
+    check_items(vm, chunk_count, "chunk")?;
+    let chunks = items
+        .chunks(size)
+        .map(|chunk| vm.alloc_object_value(Object::List(chunk.to_vec())))
+        .collect();
+    Ok(list_value(vm, chunks))
+}
+
+pub fn range_step(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let start = int_arg(vm, args, 0, "range_step")?;
+    let end = int_arg(vm, args, 1, "range_step")?;
+    let step = int_arg(vm, args, 2, "range_step")?;
+    if step == 0 {
+        return Err(type_error(vm, "range_step step cannot be zero"));
+    }
+    let mut items = Vec::new();
+    let mut current = start;
+    while (step > 0 && current < end) || (step < 0 && current > end) {
+        items.push(Value::Int(current));
+        if items.len() > 1_000_000 {
+            return Err(vm.runtime_error("CTX301", "range_step is too large", "النطاق كبير جدًا"));
+        }
+        current = current.saturating_add(step);
+    }
+    Ok(list_value(vm, items))
+}
+
+pub fn sum_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "sum_list")?;
+    let mut int_total = 0i64;
+    let mut float_total = 0.0f64;
+    let mut is_float = false;
+    for item in items {
+        match item {
+            Value::Int(value) => {
+                if is_float {
+                    float_total += value as f64;
+                } else {
+                    int_total = int_total.checked_add(value).ok_or_else(|| {
+                        vm.runtime_error("CTX301", "integer overflow", "تجاوز سعة العدد الصحيح")
+                    })?;
+                }
+            }
+            Value::Float(value) => {
+                if !is_float {
+                    float_total = int_total as f64;
+                    is_float = true;
+                }
+                float_total += value;
+            }
+            _ => return Err(type_error(vm, "sum_list expects numbers")),
+        }
+    }
+    Ok(if is_float {
+        Value::Float(float_total)
+    } else {
+        Value::Int(int_total)
+    })
+}
+
+pub fn min_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "min_list")?;
+    if items.is_empty() {
+        return Ok(Value::Null);
+    }
+    if !items
+        .iter()
+        .all(|item| is_number(item) || text_value(vm, *item).is_some())
+    {
+        return Err(type_error(vm, "min_list expects numbers or strings"));
+    }
+    Ok(items
+        .iter()
+        .copied()
+        .min_by(|a, b| compare_values(vm, *a, *b))
+        .unwrap_or(Value::Null))
+}
+
+pub fn max_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "max_list")?;
+    if items.is_empty() {
+        return Ok(Value::Null);
+    }
+    if !items
+        .iter()
+        .all(|item| is_number(item) || text_value(vm, *item).is_some())
+    {
+        return Err(type_error(vm, "max_list expects numbers or strings"));
+    }
+    Ok(items
+        .iter()
+        .copied()
+        .max_by(|a, b| compare_values(vm, *a, *b))
+        .unwrap_or(Value::Null))
+}
+
+pub fn repeat_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = *args.first().ok_or_else(|| {
+        vm.runtime_error(
+            "CTX302",
+            "repeat_list expects two arguments",
+            "متوقع وسيطان",
+        )
+    })?;
+    let count = int_arg(vm, args, 1, "repeat_list")?;
+    if !(0..=1_000_000).contains(&count) {
+        return Err(type_error(vm, "repeat_list count is out of range"));
+    }
+    Ok(list_value(vm, vec![value; count as usize]))
+}

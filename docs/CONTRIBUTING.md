@@ -1,6 +1,6 @@
 # Contributing
 
-CharCoal is a Rust workspace. Keep changes focused, add a regression test for
+Cortex is a Rust workspace. Keep changes focused, add a regression test for
 every bug fix, and run the full validation before opening a pull request.
 
 ## Setup
@@ -54,11 +54,11 @@ intentional and measured.
 
 - Unit tests live next to the code in `#[cfg(test)]` modules.
 - End-to-end cases live under `tests/conformance/cases/<name>/` with a
-  `main.coal` and expected output.
+  `main.cortex` and expected output.
 - Regression tests for security fixes should exercise the real path, not a
   mock. A path-escape test should create the symlink or manifest that triggers
   the check.
-- Run `charcoal test` on a project to verify the CLI test runner.
+- Run `cortex test` on a project to verify the CLI test runner.
 
 ## Packages and catalog
 
@@ -86,6 +86,6 @@ Keep these files current when behavior changes:
 
 ## Reporting bugs
 
-Include the CharCoal version, the command, a minimal source file, the expected
-result and the actual output. For bytecode issues, include the `.coalc` file
+Include the Cortex version, the command, a minimal source file, the expected
+result and the actual output. For bytecode issues, include the `.cortexc` file
 and whether it was produced locally.

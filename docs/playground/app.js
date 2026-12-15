@@ -12,13 +12,13 @@ let memory = null;
 let currentExample = 'hello';
 
 const examples = {
-  hello: { file: 'hello.coal', title: 'Hello World' },
-  fizzbuzz: { file: 'fizzbuzz.coal', title: 'FizzBuzz' },
-  collections: { file: 'collections.coal', title: 'Lists & dicts' },
-  classes: { file: 'classes.coal', title: 'Classes' },
-  arabic: { file: 'arabic.coal', title: 'Arabic text' },
-  fetch: { file: 'fetch.coal', title: 'API fetch' },
-  chart: { file: 'chart.coal', title: 'Chart' },
+  hello: { file: 'hello.cortex', title: 'Hello World' },
+  fizzbuzz: { file: 'fizzbuzz.cortex', title: 'FizzBuzz' },
+  collections: { file: 'collections.cortex', title: 'Lists & dicts' },
+  classes: { file: 'classes.cortex', title: 'Classes' },
+  arabic: { file: 'arabic.cortex', title: 'Arabic text' },
+  fetch: { file: 'fetch.cortex', title: 'API fetch' },
+  chart: { file: 'chart.cortex', title: 'Chart' },
 };
 
 function str(pointer, length) {
@@ -27,7 +27,7 @@ function str(pointer, length) {
 
 function alloc(text) {
   const bytes = enc.encode(text);
-  const pointer = exports.charcoal_alloc(bytes.length);
+  const pointer = exports.cortex_alloc(bytes.length);
   new Uint8Array(memory.buffer, pointer, bytes.length).set(bytes);
   return [pointer, bytes.length];
 }
@@ -52,16 +52,16 @@ function fail(message) {
 
 function canvas() {
   if (!exports) return;
-  const width = exports.charcoal_canvas_width();
-  const height = exports.charcoal_canvas_height();
+  const width = exports.cortex_canvas_width();
+  const height = exports.cortex_canvas_height();
   if (!width || !height) {
     screen.hidden = true;
     return;
   }
   const pixels = new Uint8ClampedArray(
     memory.buffer,
-    exports.charcoal_canvas_ptr(),
-    exports.charcoal_canvas_len(),
+    exports.cortex_canvas_ptr(),
+    exports.cortex_canvas_len(),
   ).slice();
   screen.width = width;
   screen.height = height;
@@ -73,18 +73,18 @@ function dispatch(name, payload) {
   if (!exports) return;
   const [hp, hl] = alloc(name);
   const [pp, pl] = alloc(payload || '');
-  const code = exports.charcoal_dispatch(hp, hl, pp, pl);
-  exports.charcoal_dealloc(hp, hl);
-  exports.charcoal_dealloc(pp, pl);
-  const text = str(exports.charcoal_output_ptr(), exports.charcoal_output_len());
+  const code = exports.cortex_dispatch(hp, hl, pp, pl);
+  exports.cortex_dealloc(hp, hl);
+  exports.cortex_dealloc(pp, pl);
+  const text = str(exports.cortex_output_ptr(), exports.cortex_output_len());
   if (text) output.textContent = text;
   if (code) setStatus('Handler error', 'error');
   canvas();
 }
 
 function bind(root) {
-  root.querySelectorAll('[data-charcoal-on]').forEach((element) => {
-    const spec = element.getAttribute('data-charcoal-on') || '';
+  root.querySelectorAll('[data-cortex-on]').forEach((element) => {
+    const spec = element.getAttribute('data-cortex-on') || '';
     const split = spec.indexOf(':');
     if (split < 0) return;
     const type = spec.slice(0, split).trim();
@@ -118,10 +118,10 @@ const env = {
     document.title = str(pointer, length);
   },
   js_web_css(pointer, length) {
-    let style = document.getElementById('charcoal-page-css');
+    let style = document.getElementById('cortex-page-css');
     if (!style) {
       style = document.createElement('style');
-      style.id = 'charcoal-page-css';
+      style.id = 'cortex-page-css';
       document.head.appendChild(style);
     }
     style.textContent = str(pointer, length);
@@ -230,9 +230,9 @@ function run() {
   output.textContent = '';
   setStatus('Running…');
   const [pointer, length] = alloc(source.value);
-  const code = exports.charcoal_run_source(pointer, length);
-  exports.charcoal_dealloc(pointer, length);
-  const text = str(exports.charcoal_output_ptr(), exports.charcoal_output_len());
+  const code = exports.cortex_run_source(pointer, length);
+  exports.cortex_dealloc(pointer, length);
+  const text = str(exports.cortex_output_ptr(), exports.cortex_output_len());
   setOutput(text, Boolean(code));
   canvas();
 }
@@ -278,8 +278,8 @@ source.addEventListener('keydown', (event) => {
 
 async function boot() {
   try {
-    const response = await fetch('charcoal.wasm');
-    if (!response.ok) throw new Error(`cannot load charcoal.wasm (${response.status})`);
+    const response = await fetch('cortex.wasm');
+    if (!response.ok) throw new Error(`cannot load cortex.wasm (${response.status})`);
     const imports = { env };
     let instance;
     if (WebAssembly.instantiateStreaming) {
@@ -293,7 +293,7 @@ async function boot() {
     const requested = new URLSearchParams(location.search).get('example');
     await loadExample(examples[requested] ? requested : 'hello');
   } catch (error) {
-    fail(`Could not start the CharCoal runtime.\n${error}`);
+    fail(`Could not start the Cortex runtime.\n${error}`);
   }
 }
 

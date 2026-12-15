@@ -1,6 +1,0 @@
-name = "charcoal-demo"
-version = "0.1.0"
-entry = "main.coal"
-
-[dependencies]
-mathx = "0.1.0"

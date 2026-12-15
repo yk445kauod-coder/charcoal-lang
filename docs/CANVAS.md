@@ -1,9 +1,9 @@
 # Canvas, graphics and UI
 
-CharCoal draws into a real 2D surface backed by `charcoal-graphics`:
+Cortex draws into a real 2D surface backed by `cortex-graphics`:
 anti-aliased paths (`tiny-skia`), shaped text with Arabic support
 (`cosmic-text`) and PNG/JPEG images (`image`). The host displays the surface:
-the browser blits it into `<canvas>`, and `charcoal run --window` opens a native
+the browser blits it into `<canvas>`, and `cortex run --window` opens a native
 window with keyboard and mouse input.
 
 ## Lifecycle and pixels
@@ -65,7 +65,7 @@ shift, ctrl, alt, ...); `canvas_mouse_x()`, `canvas_mouse_y()`,
 `canvas_mouse_wheel()`.
 
 ```bash
-charcoal run --window examples/ui.coal
+cortex run --window examples/ui.cortex
 ```
 
 Without a window, `canvas_present()` is a no-op that returns `true` and
@@ -77,19 +77,19 @@ runs once and the browser/headless run still renders one frame.
 `use chart` draws line, bar and scatter charts (`chart_line`, `chart_bar`,
 `chart_scatter`, `chart_axes`, `chart_bounds`). `use ui` provides
 immediate-mode widgets (`ui_panel`, `ui_label`, `ui_button`, `ui_slider`,
-`ui_checkbox`). See `examples/chart.coal` and `examples/ui.coal`.
+`ui_checkbox`). See `examples/chart.cortex` and `examples/ui.cortex`.
 
 ## Web
 
-The `web` build target writes `index.html`, `charcoal.wasm` and `app.coalc`.
-After `charcoal_run` the page reads `charcoal_canvas_width` / `height` and copies
-`charcoal_canvas_ptr` / `len` (straight RGBA) into an `ImageData`. The WASM
-exports are `charcoal_canvas_ptr`, `charcoal_canvas_len`,
-`charcoal_canvas_width`, `charcoal_canvas_height` and
-`charcoal_push_input(ptr, len)`.
+The `web` build target writes `index.html`, `cortex.wasm` and `app.cortexc`.
+After `cortex_run` the page reads `cortex_canvas_width` / `height` and copies
+`cortex_canvas_ptr` / `len` (straight RGBA) into an `ImageData`. The WASM
+exports are `cortex_canvas_ptr`, `cortex_canvas_len`,
+`cortex_canvas_width`, `cortex_canvas_height` and
+`cortex_push_input(ptr, len)`.
 
 ## Native
 
-The surface lives in the VM (`charcoal_vm::Graphics`; `Vm::canvas()` returns an
-owned `Canvas` snapshot). `charcoal run --window` uses `minifb`; without a
+The surface lives in the VM (`cortex_vm::Graphics`; `Vm::canvas()` returns an
+owned `Canvas` snapshot). `cortex run --window` uses `minifb`; without a
 display the window fails to open, the loop exits and the program still runs.

@@ -1,26 +1,26 @@
-# CharCoal for AI and Machine Learning
+# Cortex for AI and Machine Learning
 
-CharCoal is a beginner-friendly language with a small, readable syntax. Its
+Cortex is a beginner-friendly language with a small, readable syntax. Its
 standard library and packages cover vectors, linear models, nearest neighbours,
 model metrics, NLP helpers, matrices, statistics and probability. Everything is
-pure CharCoal: no Python, NumPy or external runtime is required.
+pure Cortex: no Python, NumPy or external runtime is required.
 
 ## Set up a project
 
 ```bash
-charcoal new ml
+cortex new ml
 cd ml
-charcoal pkg install ai_vector ai_linear ai_knn ai_metrics ai_nlp
-charcoal run
+cortex pkg install ai_vector ai_linear ai_knn ai_metrics ai_nlp
+cortex run
 ```
 
-`charcoal pkg install` copies each package into `packages/` and records it in
-`charcoal.toml`. Imports are resolved when you run the project
-(`charcoal run` or `charcoal run main.coal`).
+`cortex pkg install` copies each package into `packages/` and records it in
+`cortex.toml`. Imports are resolved when you run the project
+(`cortex run` or `cortex run main.cortex`).
 
 ## Vectors: `ai_vector`
 
-```coal
+```cortex
 use ai_vector
 
 show ai_vector_dot([1, 2, 3], [4, 5, 6])        # 32
@@ -32,7 +32,7 @@ show ai_vector_argmax([1, 9, 3])                 # 1
 
 ## Linear regression: `ai_linear`
 
-```coal
+```cortex
 use ai_linear
 
 xs = [1, 2, 3, 4, 5]
@@ -50,7 +50,7 @@ show trained
 
 ## k-nearest neighbours: `ai_knn`
 
-```coal
+```cortex
 use ai_knn
 
 train_x = [[0, 0], [1, 0], [0, 1], [10, 10], [11, 10], [10, 11]]
@@ -62,7 +62,7 @@ show ai_knn_accuracy(train_x, train_y, train_x, train_y, 1)  # 1
 
 ## Metrics: `ai_metrics`
 
-```coal
+```cortex
 use ai_metrics
 
 predicted = [1, 0, 1, 1]
@@ -76,7 +76,7 @@ show ai_metrics_confusion(predicted, actual, 1)
 
 ## Text: `ai_nlp`
 
-```coal
+```cortex
 use ai_nlp
 
 show ai_nlp_tokenize("The Cat the")             # [the, cat, the]
@@ -87,7 +87,7 @@ show ai_nlp_jaccard("a b", "a b c")             # ~0.67
 
 ## Matrices
 
-```coal
+```cortex
 use matrix_basic
 
 a = [[1, 2], [3, 4]]
@@ -100,7 +100,7 @@ show matrix_basic_identity(2)      # [[1, 0], [0, 1]]
 `matrix_stats` adds `sum`, `mean`, `row_sums`, `col_sums` and `trace`.
 `matrix_transform` adds `rotation`, `scaling`, `translation` and `apply`.
 
-```coal
+```cortex
 use matrix_stats
 use matrix_transform
 
@@ -118,7 +118,7 @@ show matrix_transform_apply([[2, 0], [0, 3]], [1, 2])  # [[2], [6]]
 `ranks`; `stats_moving` adds `sma` and `ema`; `stats_outlier` adds `quartiles`,
 `iqr_bounds`, `outliers` and `zscore_outliers`.
 
-```coal
+```cortex
 use stats_correlation
 use stats_moving
 use stats_outlier
@@ -136,7 +136,7 @@ probabilities, expectation, Bayes and odds. `probability_dist` adds
 `shuffle`, `sample` and `weighted_choice`; `probability_odds` adds `from_odds`
 and `log_odds`.
 
-```coal
+```cortex
 use probability_basic
 use probability_dist
 use probability_odds
@@ -152,41 +152,41 @@ show probability_odds_from_odds(3)                   # 0.75
 Two self-contained programs run without installing packages:
 
 ```bash
-charcoal run examples/ml_linear.coal
-charcoal run examples/ml_knn.coal
+cortex run examples/ml_linear.cortex
+cortex run examples/ml_knn.cortex
 ```
 
-`examples/ml_linear.coal` fits `y = 2x + 1` and prints the slope, intercept,
-MSE and a prediction. `examples/ml_knn.coal` classifies 2-D points as red or
+`examples/ml_linear.cortex` fits `y = 2x + 1` and prints the slope, intercept,
+MSE and a prediction. `examples/ml_knn.cortex` classifies 2-D points as red or
 blue with a majority vote.
 
 ## Async model calls
 
-CharCoal has a cooperative async scheduler. `async func` returns a future;
+Cortex has a cooperative async scheduler. `async func` returns a future;
 `await` suspends until it is ready; `pending()` never completes by itself and
 `cancel(future)` stops a task (and the future it was waiting on).
 
-```coal
+```cortex
 use ai_nlp
 
 async func score text {
-  return ai_nlp_cosine_texts(text, "charcoal machine learning")
+  return ai_nlp_cosine_texts(text, "cortex machine learning")
 }
 
 async func main_score {
-  return await score("machine learning with charcoal")
+  return await score("machine learning with cortex")
 }
 
 show await main_score()
 ```
 
-Rejected async work is reported as `CHC307` if it is never awaited; a cancelled
-future raises `CHC308`; a set of tasks that cannot make progress raises
-`CHC309`. See `docs/LANGUAGE_SPECIFICATION.md` for the full rules.
+Rejected async work is reported as `CTX307` if it is never awaited; a cancelled
+future raises `CTX308`; a set of tasks that cannot make progress raises
+`CTX309`. See `docs/LANGUAGE_SPECIFICATION.md` for the full rules.
 
 ## Limits and safety
 
-- The VM enforces a 64 MiB heap cap (`CHC310`) and a fuel budget
-  (100,000,000 instructions by default, `CHC301`).
+- The VM enforces a 64 MiB heap cap (`CTX310`) and a fuel budget
+  (100,000,000 instructions by default, `CTX301`).
 - Package installs verify checksums and, when `trusted_keys` is configured,
   Ed25519 signatures. See `docs/PACKAGE_REGISTRY.md`.

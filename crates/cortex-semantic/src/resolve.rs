@@ -1,0 +1,492 @@
+use std::collections::HashSet;
+
+use cortex_syntax::ast::{Block, Expr, Program, Stmt};
+use cortex_syntax::{Diagnostic, Span};
+
+#[derive(Clone, Debug, Default)]
+pub struct ResolveOutput {
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+pub fn resolve(program: &Program) -> ResolveOutput {
+    let mut resolver = Resolver {
+        diagnostics: Vec::new(),
+        function_names: HashSet::new(),
+        class_names: HashSet::new(),
+        function_depth: 0,
+        loop_depth: 0,
+        known: HashSet::new(),
+    };
+    resolver.collect_block(&program.statements);
+    resolver.block(&program.statements);
+    ResolveOutput {
+        diagnostics: resolver.diagnostics,
+    }
+}
+
+/// Resolves a program and reports names that are neither defined in the program
+/// nor in `known` (the runtime's native function names).
+pub fn resolve_with_known(program: &Program, known: &HashSet<String>) -> ResolveOutput {
+    let mut resolver = Resolver {
+        diagnostics: Vec::new(),
+        function_names: HashSet::new(),
+        class_names: HashSet::new(),
+        function_depth: 0,
+        loop_depth: 0,
+        known: known.clone(),
+    };
+    resolver.known.insert("me".to_string());
+    resolver.collect_block(&program.statements);
+    resolver.block(&program.statements);
+    resolver.check_block(&program.statements);
+    ResolveOutput {
+        diagnostics: resolver.diagnostics,
+    }
+}
+
+struct Resolver {
+    diagnostics: Vec<Diagnostic>,
+    function_names: HashSet<String>,
+    class_names: HashSet<String>,
+    function_depth: usize,
+    loop_depth: usize,
+    known: HashSet<String>,
+}
+
+impl Resolver {
+    fn block(&mut self, statements: &[Stmt]) {
+        for statement in statements {
+            self.statement(statement);
+        }
+    }
+
+    fn statement(&mut self, statement: &Stmt) {
+        match statement {
+            Stmt::Func {
+                name,
+                params,
+                body,
+                span,
+                ..
+            } => {
+                if self.function_depth >= 64 {
+                    self.error(
+                        "CTX204",
+                        "functions are nested too deeply",
+                        "الدوال المتداخلة أعمق من الحد المسموح",
+                        *span,
+                    );
+                } else if self.function_depth == 0 && !self.function_names.insert(name.clone()) {
+                    self.error(
+                        "CTX201",
+                        format!("function '{name}' is defined more than once"),
+                        "تم تعريف الدالة أكثر من مرة",
+                        *span,
+                    );
+                }
+                let mut seen = HashSet::new();
+                for param in params {
+                    if !seen.insert(param) {
+                        self.error(
+                            "CTX201",
+                            format!("parameter '{param}' is duplicated"),
+                            "تم تكرار اسم المعامل",
+                            *span,
+                        );
+                    }
+                }
+                self.function_depth += 1;
+                let outer_loop = std::mem::replace(&mut self.loop_depth, 0);
+                self.block(&body.statements);
+                self.loop_depth = outer_loop;
+                self.function_depth -= 1;
+            }
+            Stmt::Class {
+                name, body, span, ..
+            } => {
+                if !self.class_names.insert(name.clone()) {
+                    self.error(
+                        "CTX201",
+                        format!("class '{name}' is defined more than once"),
+                        "تم تعريف الفئة أكثر من مرة",
+                        *span,
+                    );
+                }
+                let mut methods = HashSet::new();
+                for statement in &body.statements {
+                    let Stmt::Func {
+                        name: method,
+                        params,
+                        body,
+                        span,
+                        ..
+                    } = statement
+                    else {
+                        self.error(
+                            "CTX204",
+                            "class bodies may only contain methods",
+                            "جسم الفئة يمكن أن يحتوي على دوال فقط",
+                            *span,
+                        );
+                        continue;
+                    };
+                    if !methods.insert(method.clone()) {
+                        self.error(
+                            "CTX201",
+                            format!("method '{method}' is defined more than once"),
+                            "تم تعريف الدالة أكثر من مرة",
+                            *span,
+                        );
+                    }
+                    let mut seen = HashSet::new();
+                    for param in params {
+                        if param == "me" {
+                            self.error(
+                                "CTX201",
+                                "method parameter cannot be named 'me'",
+                                "لا يمكن تسمية معامل الدالة 'me'",
+                                *span,
+                            );
+                        }
+                        if !seen.insert(param) {
+                            self.error(
+                                "CTX201",
+                                format!("parameter '{param}' is duplicated"),
+                                "تم تكرار اسم المعامل",
+                                *span,
+                            );
+                        }
+                    }
+                    self.function_depth += 1;
+                    let outer_loop = std::mem::replace(&mut self.loop_depth, 0);
+                    self.block(&body.statements);
+                    self.loop_depth = outer_loop;
+                    self.function_depth -= 1;
+                }
+            }
+            Stmt::If {
+                branches,
+                else_body,
+                ..
+            } => {
+                for (_, body) in branches {
+                    self.block(&body.statements);
+                }
+                if let Some(body) = else_body {
+                    self.block(&body.statements);
+                }
+            }
+            Stmt::Repeat { body, .. } | Stmt::While { body, .. } | Stmt::For { body, .. } => {
+                self.loop_depth += 1;
+                self.loop_body(body);
+                self.loop_depth -= 1;
+            }
+            Stmt::Break { span } | Stmt::Continue { span } => {
+                if self.loop_depth == 0 {
+                    self.error(
+                        "CTX202",
+                        "break/continue outside a loop",
+                        "break/continue خارج حلقة",
+                        *span,
+                    );
+                }
+            }
+            Stmt::Return { span, .. } => {
+                if self.function_depth == 0 {
+                    self.error(
+                        "CTX203",
+                        "return outside a function",
+                        "return خارج دالة",
+                        *span,
+                    );
+                }
+            }
+            Stmt::Try {
+                body, catch_body, ..
+            } => {
+                self.block(&body.statements);
+                self.block(&catch_body.statements);
+            }
+            Stmt::Match {
+                arms, else_body, ..
+            } => {
+                for (_, body) in arms {
+                    self.block(&body.statements);
+                }
+                if let Some(body) = else_body {
+                    self.block(&body.statements);
+                }
+            }
+            Stmt::Assign { .. }
+            | Stmt::Show { .. }
+            | Stmt::Input { .. }
+            | Stmt::Throw { .. }
+            | Stmt::Pass { .. }
+            | Stmt::Expr { .. } => {}
+        }
+    }
+
+    fn loop_body(&mut self, body: &Block) {
+        self.block(&body.statements);
+    }
+
+    fn collect_block(&mut self, statements: &[Stmt]) {
+        for statement in statements {
+            self.collect_statement(statement);
+        }
+    }
+
+    fn collect_statement(&mut self, statement: &Stmt) {
+        match statement {
+            Stmt::Func {
+                name, params, body, ..
+            } => {
+                self.known.insert(name.clone());
+                for param in params {
+                    self.known.insert(param.clone());
+                }
+                self.collect_block(&body.statements);
+            }
+            Stmt::Class { name, body, .. } => {
+                self.known.insert(name.clone());
+                for statement in &body.statements {
+                    if let Stmt::Func {
+                        name: method,
+                        params,
+                        body,
+                        ..
+                    } = statement
+                    {
+                        self.known.insert(method.clone());
+                        for param in params {
+                            self.known.insert(param.clone());
+                        }
+                        self.collect_block(&body.statements);
+                    }
+                }
+            }
+            Stmt::Assign { target, .. } => {
+                if let Expr::Ident(name) = target {
+                    self.known.insert(name.clone());
+                }
+            }
+            Stmt::Input { name, .. } => {
+                self.known.insert(name.clone());
+            }
+            Stmt::For { name, body, .. } => {
+                self.known.insert(name.clone());
+                self.collect_block(&body.statements);
+            }
+            Stmt::Repeat { body, .. } | Stmt::While { body, .. } => {
+                self.collect_block(&body.statements);
+            }
+            Stmt::If {
+                branches,
+                else_body,
+                ..
+            } => {
+                for (_, body) in branches {
+                    self.collect_block(&body.statements);
+                }
+                if let Some(body) = else_body {
+                    self.collect_block(&body.statements);
+                }
+            }
+            Stmt::Try {
+                body,
+                catch_name,
+                catch_body,
+                ..
+            } => {
+                if let Some(name) = catch_name {
+                    self.known.insert(name.clone());
+                }
+                self.collect_block(&body.statements);
+                self.collect_block(&catch_body.statements);
+            }
+            Stmt::Match {
+                arms, else_body, ..
+            } => {
+                for (_, body) in arms {
+                    self.collect_block(&body.statements);
+                }
+                if let Some(body) = else_body {
+                    self.collect_block(&body.statements);
+                }
+            }
+            Stmt::Show { .. }
+            | Stmt::Return { .. }
+            | Stmt::Break { .. }
+            | Stmt::Continue { .. }
+            | Stmt::Throw { .. }
+            | Stmt::Pass { .. }
+            | Stmt::Expr { .. } => {}
+        }
+    }
+
+    fn check_block(&mut self, statements: &[Stmt]) {
+        for statement in statements {
+            self.check_statement(statement);
+        }
+    }
+
+    fn check_statement(&mut self, statement: &Stmt) {
+        match statement {
+            Stmt::Show { value, span } => self.check_expr(value, *span),
+            Stmt::Assign {
+                target,
+                value,
+                span,
+            } => {
+                match target {
+                    Expr::Ident(_) => {}
+                    Expr::Index { object, index, .. } => {
+                        self.check_expr(object, *span);
+                        self.check_expr(index, *span);
+                    }
+                    Expr::Member { object, .. } => self.check_expr(object, *span),
+                    other => self.check_expr(other, *span),
+                }
+                self.check_expr(value, *span);
+            }
+            Stmt::If {
+                branches,
+                else_body,
+                span,
+            } => {
+                for (condition, body) in branches {
+                    self.check_expr(condition, *span);
+                    self.check_block(&body.statements);
+                }
+                if let Some(body) = else_body {
+                    self.check_block(&body.statements);
+                }
+            }
+            Stmt::Repeat { count, body, span } => {
+                self.check_expr(count, *span);
+                self.check_block(&body.statements);
+            }
+            Stmt::While {
+                condition,
+                body,
+                span,
+            } => {
+                self.check_expr(condition, *span);
+                self.check_block(&body.statements);
+            }
+            Stmt::For {
+                iterable,
+                body,
+                span,
+                ..
+            } => {
+                self.check_expr(iterable, *span);
+                self.check_block(&body.statements);
+            }
+            Stmt::Func { body, .. } => self.check_block(&body.statements),
+            Stmt::Class { body, .. } => {
+                for statement in &body.statements {
+                    if let Stmt::Func { body, .. } = statement {
+                        self.check_block(&body.statements);
+                    }
+                }
+            }
+            Stmt::Return { value, span } => {
+                if let Some(value) = value {
+                    self.check_expr(value, *span);
+                }
+            }
+            Stmt::Try {
+                body, catch_body, ..
+            } => {
+                self.check_block(&body.statements);
+                self.check_block(&catch_body.statements);
+            }
+            Stmt::Throw { value, span } => self.check_expr(value, *span),
+            Stmt::Match {
+                subject,
+                arms,
+                else_body,
+                span,
+            } => {
+                self.check_expr(subject, *span);
+                for (_, body) in arms {
+                    self.check_block(&body.statements);
+                }
+                if let Some(body) = else_body {
+                    self.check_block(&body.statements);
+                }
+            }
+            Stmt::Expr { expr, span } => self.check_expr(expr, *span),
+            Stmt::Input { .. } | Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Pass { .. } => {
+            }
+        }
+    }
+
+    fn check_expr(&mut self, expr: &Expr, fallback: Span) {
+        match expr {
+            Expr::Ident(name) => {
+                if !self.known.contains(name) {
+                    self.error(
+                        "CTX003",
+                        format!("undefined name '{name}'"),
+                        "اسم غير معرّف",
+                        fallback,
+                    );
+                }
+            }
+            Expr::List(items) => {
+                for item in items {
+                    self.check_expr(item, fallback);
+                }
+            }
+            Expr::Dict(pairs) => {
+                for (key, value) in pairs {
+                    self.check_expr(key, fallback);
+                    self.check_expr(value, fallback);
+                }
+            }
+            Expr::Unary { operand, span, .. } => self.check_expr(operand, *span),
+            Expr::Await { value, span } => self.check_expr(value, *span),
+            Expr::Binary {
+                left, right, span, ..
+            } => {
+                self.check_expr(left, *span);
+                self.check_expr(right, *span);
+            }
+            Expr::Chain { operands, span, .. } => {
+                for operand in operands {
+                    self.check_expr(operand, *span);
+                }
+            }
+            Expr::Call { callee, args, span } => {
+                self.check_expr(callee, *span);
+                for arg in args {
+                    self.check_expr(arg, *span);
+                }
+            }
+            Expr::Member { object, span, .. } => self.check_expr(object, *span),
+            Expr::Index {
+                object,
+                index,
+                span,
+                ..
+            } => {
+                self.check_expr(object, *span);
+                self.check_expr(index, *span);
+            }
+            Expr::Int(_) | Expr::Float(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => {}
+        }
+    }
+
+    fn error(
+        &mut self,
+        code: &'static str,
+        message_en: impl Into<String>,
+        message_ar: impl Into<String>,
+        span: Span,
+    ) {
+        self.diagnostics
+            .push(Diagnostic::error(code, message_en, message_ar, span));
+    }
+}

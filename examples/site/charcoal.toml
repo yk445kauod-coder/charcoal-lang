@@ -1,5 +1,0 @@
-name = "ember-oak"
-version = "0.1.0"
-entry = "main.coal"
-
-[dependencies]

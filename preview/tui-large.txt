@@ -1,19 +1,18 @@
-                        ⣀⡸⠿⠿⠿⠿⣀⡀ ⣿⡇    ⣿⡇ ⣀⡸⠿⠿⠿⠿⣀⡀ ⣿⡿⠿⠿⠿⠿⣀⡀ ⣀⡸⠿⠿⠿⠿⣀⡀ ⣀⡸⠿⠿⠿⠿⣀⡀ ⣀⡸⠿⠿⠿⠿⣀⡀ ⣿⡇                               
-                        ⣿⡇    ⠛⠃ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇    ⠛⠃ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇                               
-                        ⣿⡇       ⣿⣷⣶⣶⣶⣶⣿⡇ ⣿⣷⣶⣶⣶⣶⣿⡇ ⣿⣷⣶⣶⣶⣶⠉⠁ ⣿⡇       ⣿⡇    ⣿⡇ ⣿⣷⣶⣶⣶⣶⣿⡇ ⣿⡇                               
-                        ⣿⡇    ⣀⡀ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇ ⠿⢇⣀   ⣿⡇    ⣀⡀ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇                               
-                        ⠛⢣⣤⣤⣤⣤⠛⠃ ⣿⡇    ⣿⡇ ⣿⡇    ⣿⡇ ⣿⡇  ⠘⠛⣤⡄ ⠛⢣⣤⣤⣤⣤⠛⠃ ⠛⢣⣤⣤⣤⣤⠛⠃ ⣿⡇    ⣿⡇ ⣿⣧⣤⣤⣤⣤⣤⡄                         
-                         ⠈⠉⠉⠉⠉   ⠉⠁    ⠉⠁ ⠉⠁    ⠉⠁ ⠉⠁    ⠉⠁  ⠈⠉⠉⠉⠉    ⠈⠉⠉⠉⠉   ⠉⠁    ⠉⠁ ⠉⠉⠉⠉⠉⠉⠉⠁                         
-                                            CharCoal 3.1.0 · scratch session                                            
+                                             ____ ___  ____ _____ _______  __                                           
+                                            / ___/ _ \|  _ \_   _| ____\ \/ /                                           
+                                           | |  | | | | |_) || | |  _|  \  /                                            
+                                           | |__| |_| |  _ < | | | |___ /  \                                            
+                                            \____\___/|_| \_\|_| |_____/_/\_\                                           
+                                             Cortex 4.0.0 · scratch session                                             
    1 REPL   2 Packages   3 Frameworks   4 Plugins                                                                       
-  ◇  …ace/project/charcoal-lang/crates/charcoal-cli  ·  entry main.coal                                                 
+  ◇  …space/project/cortex-lang/crates/cortex-cli  ·  entry main.cortex                                               
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭  Output  ────────────────────────────────────────────────────────────────────────────╮╭  Session  ───────────────────╮
-│CharCoal 3.1.0 · native REPL · type :help for commands                                ││  PROJECT                     │
+│Cortex 4.0.0 · native REPL · type :help for commands                                  ││  PROJECT                     │
 │Enter runs · Ctrl+J inserts a newline · F1 opens help                                 ││  name      scratch           │
 │                                                                                      ││  root                        │
-│                                                                                      ││…coal-lang/crates/charcoal-cli│
-│                                                                                      ││  entry     main.coal         │
+│                                                                                      ││…arcoal-lang/crates/cortex-cli│
+│                                                                                      ││  entry     main.cortex       │
 │                                                                                      ││  packages  0                 │
 │                                                                                      ││                              │
 │                                                                                      ││  COMMANDS                    │
@@ -31,10 +30,11 @@
 │                                                                                      ││  KEYS                        │
 │                                                                                      ││  Enter       run source      │
 │                                                                                      ││  Ctrl+J      new line        │
-╰──────────────────────────────────────────────────────────────────────────────────────╯│  Up/Down     history         │
-╭  Source  ────────────────────────────────────────────────────────────────────────────╮│  PgUp/PgDn   scroll          │
-│                                                                                      ││  F1          help            │
+│                                                                                      ││  Up/Down     history         │
+╰──────────────────────────────────────────────────────────────────────────────────────╯│  PgUp/PgDn   scroll          │
+╭  Source  ────────────────────────────────────────────────────────────────────────────╮│  F1          help            │
 │                                                                                      ││  F2/F3       next/previous   │
 │                                                                                      ││tab                           │
+│                                                                                      ││  Ctrl+1..4   jump to tab     │
 ╰ Enter run · Ctrl+J newline ──────────────────────────────────────────────────────────╯╰──────────────────────────────╯
  Ctrl+C quit   F1 help   F2/F3 tabs   F4 header   Ctrl+L clear   status: ready                                          

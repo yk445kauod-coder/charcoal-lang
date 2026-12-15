@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the CharCoal package catalog from reviewed category templates.
+"""Generate the Cortex package catalog from reviewed category templates.
 
 Each package gets the category template plus optional package-specific extras.
 Function names are prefixed with the package name so any combination of imports
@@ -596,17 +596,17 @@ def main():
                 continue
             version = PACKAGE_VERSIONS.get(package, VERSION)
             if package in HAND_WRITTEN:
-                if not (PACKAGES / f"{package}.coal").exists():
+                if not (PACKAGES / f"{package}.cortex").exists():
                     raise SystemExit(f"hand-written package missing: {package}")
             else:
                 package_functions = spec["functions"] + EXTRAS.get(package, [])
                 source = render(package, category, package_functions, version)
-                (PACKAGES / f"{package}.coal").write_text(source)
+                (PACKAGES / f"{package}.cortex").write_text(source)
                 generated += 1
                 functions += len(package_functions)
             rows.append((package, version, category, desc_ar, desc_en))
     for package, category, desc_ar, desc_en in SEEDS:
-        if not (PACKAGES / f"{package}.coal").exists():
+        if not (PACKAGES / f"{package}.cortex").exists():
             raise SystemExit(f"seed package missing: {package}")
         rows.append((package, VERSION, category, desc_ar, desc_en))
     rows.sort()
@@ -614,7 +614,7 @@ def main():
     lines.extend("\t".join(row) for row in rows)
     CATALOG.write_text("\n".join(lines) + "\n")
     keep_names = {row[0] for row in rows}
-    for path in PACKAGES.glob("*.coal"):
+    for path in PACKAGES.glob("*.cortex"):
         if path.stem not in keep_names:
             path.unlink()
     print(f"generated {generated} packages / {functions} functions")

@@ -33,7 +33,7 @@ export function StatusBar({
       </span>
       <span className="status-spacer" />
       <span>
-        <Cpu size={12} /> CharCoal {version}
+        <Cpu size={12} /> Cortex {version}
       </span>
       <span className="status-model">{model}</span>
     </footer>

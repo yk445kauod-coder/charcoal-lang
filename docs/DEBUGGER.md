@@ -1,12 +1,12 @@
 # Debugger
 
-`charcoal debug` runs a program under a small breakpoint/inspection protocol.
+`cortex debug` runs a program under a small breakpoint/inspection protocol.
 It does not need a DAP client.
 
 ```bash
-charcoal debug main.coal
-charcoal debug --break 12 --break 20 main.coal
-charcoal debug --fuel 5000000 main.coal
+cortex debug main.cortex
+cortex debug --break 12 --break 20 main.cortex
+cortex debug --fuel 5000000 main.cortex
 ```
 
 The debugger starts by stepping from the first source line. `--break` may be
@@ -37,16 +37,16 @@ bytecode format does not store local variable names.
   source line changes.
 - Project imports are expanded before compilation; the line map points back to
   the original file. Breakpoints are matched against the entry file only.
-- A debugger stop returns `CHC303`; the CLI treats it as a normal exit.
-- The DAP adapter in `charcoal dap` adds conditional breakpoints, hit
+- A debugger stop returns `CTX303`; the CLI treats it as a normal exit.
+- The DAP adapter in `cortex dap` adds conditional breakpoints, hit
   conditions, logpoints, expression evaluation, variable editing, real
   `stepIn`/`stepOut` and `pause` while running.
 - Watchpoints and remote debugging remain future work.
 
 ## Implementation
 
-`charcoal-vm` exposes `Vm::set_debug_hook` plus read-only snapshots:
+`cortex-vm` exposes `Vm::set_debug_hook` plus read-only snapshots:
 `function_name`, `globals_snapshot`, `locals_snapshot`, `stack_snapshot` and
 `backtrace`. The hook returns `true` to continue and `false` to stop. Tests in
-`crates/charcoal-vm/tests/vm_core.rs` verify line observation and stopping;
-`crates/charcoal-cli/tests/cli.rs` runs an interactive breakpoint session.
+`crates/cortex-vm/tests/vm_core.rs` verify line observation and stopping;
+`crates/cortex-cli/tests/cli.rs` runs an interactive breakpoint session.

@@ -14,7 +14,7 @@ export function AboutModal({ open, version, logo, onClose }: Props) {
       <div className="modal about-modal" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <strong>CharCoal</strong>
+            <strong>Cortex</strong>
             <span>لغة برمجة كاملة، وأدواتها أصلية</span>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="إغلاق">
@@ -22,7 +22,7 @@ export function AboutModal({ open, version, logo, onClose }: Props) {
           </button>
         </div>
         <img src="/logo-light.svg" alt="" className="about-logo" />
-        <pre className="welcome-ascii about-ascii" aria-label="CharCoal wordmark">
+        <pre className="welcome-ascii about-ascii" aria-label="Cortex wordmark">
           {logo}
         </pre>
         <p className="muted small">

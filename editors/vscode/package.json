@@ -1,9 +1,9 @@
 {
-  "name": "charcoal-language",
-  "displayName": "CharCoal",
-  "description": "CharCoal language support: syntax, language server, debugger and brand.",
+  "name": "cortex-language",
+  "displayName": "Cortex",
+  "description": "Cortex language support: syntax, language server, debugger and brand.",
   "version": "0.2.0",
-  "publisher": "charcoal-lang",
+  "publisher": "cortex-lang",
   "license": "MIT OR Apache-2.0",
   "engines": {
     "vscode": "^1.85.0"
@@ -14,37 +14,37 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onLanguage:charcoal",
-    "onDebugResolve:charcoal",
-    "onCommand:charcoal.showLogo"
+    "onLanguage:cortex",
+    "onDebugResolve:cortex",
+    "onCommand:cortex.showLogo"
   ],
   "contributes": {
     "languages": [
       {
-        "id": "charcoal",
+        "id": "cortex",
         "aliases": [
-          "CharCoal",
-          "charcoal"
+          "Cortex",
+          "cortex"
         ],
         "extensions": [
-          ".coal"
+          ".cortex"
         ],
         "configuration": "./language-configuration.json"
       }
     ],
     "grammars": [
       {
-        "language": "charcoal",
-        "scopeName": "source.charcoal",
-        "path": "./syntaxes/charcoal.tmLanguage.json"
+        "language": "cortex",
+        "scopeName": "source.cortex",
+        "path": "./syntaxes/cortex.tmLanguage.json"
       }
     ],
     "debuggers": [
       {
-        "type": "charcoal",
-        "label": "CharCoal",
+        "type": "cortex",
+        "label": "Cortex",
         "languages": [
-          "charcoal"
+          "cortex"
         ],
         "configurationAttributes": {
           "launch": {
@@ -54,7 +54,7 @@
             "properties": {
               "program": {
                 "type": "string",
-                "description": "Path to the .coal file to debug.",
+                "description": "Path to the .cortex file to debug.",
                 "default": "${file}"
               },
               "stopOnEntry": {
@@ -72,21 +72,21 @@
         },
         "initialConfigurations": [
           {
-            "type": "charcoal",
+            "type": "cortex",
             "request": "launch",
-            "name": "CharCoal: current file",
+            "name": "Cortex: current file",
             "program": "${file}",
             "stopOnEntry": false
           }
         ],
         "configurationSnippets": [
           {
-            "label": "CharCoal: launch current file",
-            "description": "Launch the active .coal file under the CharCoal debug adapter.",
+            "label": "Cortex: launch current file",
+            "description": "Launch the active .cortex file under the Cortex debug adapter.",
             "body": {
-              "type": "charcoal",
+              "type": "cortex",
               "request": "launch",
-              "name": "CharCoal: current file",
+              "name": "Cortex: current file",
               "program": "${file}",
               "stopOnEntry": false
             }
@@ -96,41 +96,41 @@
     ],
     "commands": [
       {
-        "command": "charcoal.showLogo",
-        "title": "CharCoal: Show Logo"
+        "command": "cortex.showLogo",
+        "title": "Cortex: Show Logo"
       },
       {
-        "command": "charcoal.runFile",
-        "title": "CharCoal: Run File"
+        "command": "cortex.runFile",
+        "title": "Cortex: Run File"
       },
       {
-        "command": "charcoal.checkFile",
-        "title": "CharCoal: Check File"
+        "command": "cortex.checkFile",
+        "title": "Cortex: Check File"
       },
       {
-        "command": "charcoal.restartLanguageServer",
-        "title": "CharCoal: Restart Language Server"
+        "command": "cortex.restartLanguageServer",
+        "title": "Cortex: Restart Language Server"
       }
     ],
     "configuration": {
-      "title": "CharCoal",
+      "title": "Cortex",
       "properties": {
-        "charcoal.path": {
+        "cortex.path": {
           "type": "string",
-          "default": "charcoal",
-          "description": "Path to the charcoal executable."
+          "default": "cortex",
+          "description": "Path to the cortex executable."
         },
-        "charcoal.lsp.enabled": {
+        "cortex.lsp.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Start charcoal lsp for .charcoal files."
+          "description": "Start cortex lsp for .cortex files."
         }
       }
     }
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/yk445kauod-coder/charcoal-lang"
+    "url": "https://github.com/yk445kauod-coder/cortex-lang"
   },
   "icon": "./icon.png",
   "scripts": {

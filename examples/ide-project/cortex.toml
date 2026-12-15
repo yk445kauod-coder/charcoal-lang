@@ -1,0 +1,6 @@
+name = "cortex-demo"
+version = "0.1.0"
+entry = "main.cortex"
+
+[dependencies]
+mathx = "0.1.0"

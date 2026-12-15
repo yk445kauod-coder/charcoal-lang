@@ -22,16 +22,16 @@ export function TitleBar({
   return (
     <header className="titlebar">
       <div className="brand">
-        <img src="/logo-light.svg" alt="CharCoal" className="brand-logo" />
+        <img src="/logo-light.svg" alt="Cortex" className="brand-logo" />
         <div className="brand-text">
-          <strong>CharCoal</strong>
+          <strong>Cortex</strong>
           <span>لغة برمجة كاملة، وأدواتها أصلية</span>
         </div>
       </div>
 
       <div className="titlebar-project">
         <span className="project-dot" />
-        <span>{project || 'charcoal-demo'}</span>
+        <span>{project || 'cortex-demo'}</span>
         {dirty && <span className="dirty-pill">غير محفوظ</span>}
       </div>
 
@@ -44,13 +44,13 @@ export function TitleBar({
           <Play size={16} fill="currentColor" />
           {running ? 'بيشغّل…' : 'تشغيل'}
         </button>
-        <button className="icon-btn" onClick={onAbout} title="حول CharCoal">
+        <button className="icon-btn" onClick={onAbout} title="حول Cortex">
           <Info size={18} />
         </button>
         <button className="icon-btn" onClick={onSettings} title="الإعدادات">
           <Settings size={18} />
         </button>
-        <div className="ai-badge" title="مساعد CharCoal">
+        <div className="ai-badge" title="مساعد Cortex">
           <Sparkles size={14} />
           AI
         </div>

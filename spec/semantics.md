@@ -1,4 +1,4 @@
-# CharCoal Semantics (M1b)
+# Cortex Semantics (M1b)
 
 This document is normative for M1b. The design document is the authority for
 anything not fixed here; `spec/decisions.md` records resolved choices.
@@ -18,12 +18,12 @@ Natural-language spellings are aliases, not new semantics:
 - `for i from a to b` iterates `a` through `b` inclusive.
 - `function` and `method` are aliases for `func`/`fn`; `then` is optional after
   `if`/`while` conditions; `otherwise` is an alias for `else`.
-- `assert(condition)` fails with `CHC306` when the value is `false`;
+- `assert(condition)` fails with `CTX306` when the value is `false`;
   `assert_eq(left, right)` fails when the values differ.
 - `try { ... } catch err { ... }` catches runtime errors and explicit
   `throw`/`raise` values. Runtime errors are bound as strings such as
-  `CHC301: division by zero`; thrown values keep their original type. An
-  uncaught throw is `CHC307`. `catch` may omit the binding name.
+  `CTX301: division by zero`; thrown values keep their original type. An
+  uncaught throw is `CTX307`. `catch` may omit the binding name.
 - Leaving a `try` block through `return`, `break` or `continue` removes its
   active handler.
 - `loop` is `while true`.
@@ -42,13 +42,13 @@ Natural-language spellings are aliases, not new semantics:
 
 ## Values
 
-CharCoal has seven primitive value kinds: null, boolean, integer, float, string,
+Cortex has seven primitive value kinds: null, boolean, integer, float, string,
 list, and dictionary. Functions are first-class values but are not printed as
 data. M1b adds class, instance, and bound-method objects; they compare by
 identity.
 
-- Integers are signed 64-bit. Arithmetic is checked; overflow is `CHC301`.
-- Floats are IEEE-754 binary64. `1 / 0` is `CHC301`; float overflow follows
+- Integers are signed 64-bit. Arithmetic is checked; overflow is `CTX301`.
+- Floats are IEEE-754 binary64. `1 / 0` is `CTX301`; float overflow follows
   IEEE-754 and is not an error.
 - Strings are UTF-8. Indexing and `len` count Unicode scalar values, not bytes.
 - Lists are ordered and mutable. Dictionaries preserve insertion order and are
@@ -72,8 +72,8 @@ member targets evaluate the object before the index.
 
 Top-level assignments create globals. Function parameters and assignments inside
 a function create locals. A name read inside a function resolves to a local if
-one exists, otherwise to a global. Unknown names are `CHC003` at runtime. CharCoal
-has no closures; a nested function declaration is `CHC204`.
+one exists, otherwise to a global. Unknown names are `CTX003` at runtime. Cortex
+has no closures; a nested function declaration is `CTX204`.
 
 ## Async functions
 
@@ -86,21 +86,21 @@ not 1.0-final.
 ## Functions
 
 A function value captures its prototype and arity. Calling with the wrong number
-of arguments is `CHC302`. Calls are limited to 1,000 active frames; exceeding the
-limit is `CHC303`. A function without an explicit `return` returns `null`.
+of arguments is `CTX302`. Calls are limited to 1,000 active frames; exceeding the
+limit is `CTX303`. A function without an explicit `return` returns `null`.
 
 ## Classes
 
-A class body contains only method declarations; any other statement is `CHC204`.
+A class body contains only method declarations; any other statement is `CTX204`.
 `class Name:` creates a class without a base. `class Name inherit Base:` requires
-`Base` to be an existing class; otherwise construction is `CHC302`.
+`Base` to be an existing class; otherwise construction is `CTX302`.
 
 Calling a class creates an instance and runs its `init` method, if one exists,
 with `me` bound to the new instance. A class without `init` takes no arguments.
 `init` always returns the instance even if the body returns another value.
 `me` is a local slot in every method and resolves to the receiver; assigning
 `me.field` creates or updates an instance field. Reading a missing field or
-method is `CHC304`.
+method is `CTX304`.
 
 Method lookup walks the class and then its base chain. A subclass method with the
 same name overrides the base method. M1b supports single inheritance only; class
@@ -109,7 +109,7 @@ bodies cannot contain nested functions, and there is no `super` keyword.
 ## Loops
 
 `break` and `continue` are legal only inside `while`, `loop`, `for`, or `repeat`;
-otherwise the resolver reports `CHC202`. `repeat n` evaluates `n` once, requires a
+otherwise the resolver reports `CTX202`. `repeat n` evaluates `n` once, requires a
 non-negative integer, and runs the body that many times. `for name in iterable`
 iterates lists, strings (Unicode scalar values), and dictionaries (keys in
 insertion order). `loop` runs until `break` or fuel exhaustion.
@@ -122,14 +122,14 @@ The standard library exposes three functions backed by the Rust `regex` crate:
 - `find(text, pattern)` returns the first matching substring, or `null`.
 - `replace(text, pattern, replacement)` replaces every match.
 
-An invalid pattern is `CHC305`. Patterns use the `regex` crate syntax.
+An invalid pattern is `CTX305`. Patterns use the `regex` crate syntax.
 
 ## Errors
 
 Runtime errors carry a stable code, an English message, an Arabic message, the
-source line, and a call stack. `CHC305` reports an invalid regular expression.
+source line, and a call stack. `CTX305` reports an invalid regular expression.
 The VM never panics on user input. Fuel exhaustion (10 million loop iterations
-by default) is `CHC301` rather than a hang.
+by default) is `CTX301` rather than a hang.
 
 ## Determinism
 

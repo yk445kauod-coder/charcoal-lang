@@ -1,19 +1,19 @@
 # Formatter and linter
 
-`charcoal fmt` and `charcoal lint` provide a conservative source contract. The
+`cortex fmt` and `cortex lint` provide a conservative source contract. The
 formatter never re-indents, rewrites tokens or changes comments. It only
 normalizes whitespace that cannot change program meaning.
 
 ## Format
 
 ```bash
-charcoal fmt main.coal
-charcoal fmt .
-charcoal fmt --check .
+cortex fmt main.cortex
+cortex fmt .
+cortex fmt --check .
 ```
 
 - A file argument formats that file.
-- A directory argument formats every `.coal` file under it.
+- A directory argument formats every `.cortex` file under it.
 - `packages/`, `plugins/`, `target/`, `.git/` and `node_modules/` are skipped,
   and symlinked entries are ignored.
 - `--check` writes nothing and exits `1` when a file would change.
@@ -30,19 +30,19 @@ same bytes. Empty files stay empty.
 ## Lint
 
 ```bash
-charcoal lint main.coal
-charcoal lint --json .
+cortex lint main.cortex
+cortex lint --json .
 ```
 
-The linter runs the compiler front end first and reports `CHC...` diagnostics,
+The linter runs the compiler front end first and reports `CTX...` diagnostics,
 then these style codes:
 
 | Code | Meaning |
 | --- | --- |
-| `CHC900` | CRLF line endings; run `charcoal fmt` |
-| `CHC901` | File does not end with a newline |
-| `CHC902` | Trailing whitespace |
-| `CHC903` | Line is longer than 120 characters |
+| `CTX900` | CRLF line endings; run `cortex fmt` |
+| `CTX901` | File does not end with a newline |
+| `CTX902` | Trailing whitespace |
+| `CTX903` | Line is longer than 120 characters |
 
 Text output is `file:line:column: code message`. `--json` emits an array of
 objects with `file`, `line`, `column`, `code` and `message`. The command exits

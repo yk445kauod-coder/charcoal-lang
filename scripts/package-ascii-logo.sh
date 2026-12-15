@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package ASCII-LOGO as a Linux x86_64 archive (source + optional charcoal
+# Package ASCII-LOGO as a Linux x86_64 archive (source + optional cortex
 # runtime) and a source-only archive, each with a SHA-256 checksum.
 set -euo pipefail
 
@@ -16,7 +16,7 @@ trap 'rm -rf "$stage"' EXIT
 copy_source() {
   local dest="$1"
   mkdir -p "$dest"
-  cp "$src/main.coal" "$src/ascii-logo" "$src/README.md" "$src/logo.png" "$src/logo.jpg" "$dest/"
+  cp "$src/main.cortex" "$src/ascii-logo" "$src/README.md" "$src/logo.png" "$src/logo.jpg" "$dest/"
 }
 
 package_dir() {
@@ -27,22 +27,22 @@ package_dir() {
 
 pkg="$stage/$name"
 copy_source "$pkg"
-bin="${CHARCOAL_BIN:-}"
-if [ -z "$bin" ] && [ -x "$root/target/release/charcoal" ]; then bin="$root/target/release/charcoal"; fi
-if [ -z "$bin" ] && [ -x "$root/target/debug/charcoal" ]; then bin="$root/target/debug/charcoal"; fi
+bin="${CORTEX_BIN:-}"
+if [ -z "$bin" ] && [ -x "$root/target/release/cortex" ]; then bin="$root/target/release/cortex"; fi
+if [ -z "$bin" ] && [ -x "$root/target/debug/cortex" ]; then bin="$root/target/debug/cortex"; fi
 if [ -n "$bin" ] && [ -x "$bin" ]; then
   mkdir -p "$pkg/bin"
-  cp "$bin" "$pkg/bin/charcoal"
+  cp "$bin" "$pkg/bin/cortex"
   cat > "$pkg/run.sh" <<'RUN'
 #!/usr/bin/env bash
 set -euo pipefail
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "${CHARCOAL_BIN:-$dir/bin/charcoal}" run "$dir/main.coal" -- "$@"
+exec "${CORTEX_BIN:-$dir/bin/cortex}" run "$dir/main.cortex" -- "$@"
 RUN
   chmod +x "$pkg/run.sh"
-  note="with bundled charcoal runtime"
+  note="with bundled cortex runtime"
 else
-  note="source only (install charcoal on PATH or set CHARCOAL_BIN)"
+  note="source only (install cortex on PATH or set CORTEX_BIN)"
 fi
 package_dir "$pkg" "$out/$name-linux-x86_64.tar.gz"
 ( cd "$out" && sha256sum "$name-linux-x86_64.tar.gz" > "$name-linux-x86_64.tar.gz.sha256" )

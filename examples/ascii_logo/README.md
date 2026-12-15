@@ -1,7 +1,7 @@
 # ASCII-LOGO
 
-Render a PNG or JPG image as text art with CharCoal. All conversion logic
-lives in `main.coal`; `ascii-logo` is a one-line launcher that forwards
+Render a PNG or JPG image as text art with Cortex. All conversion logic
+lives in `main.cortex`; `ascii-logo` is a one-line launcher that forwards
 arguments.
 
 ## Usage
@@ -9,17 +9,17 @@ arguments.
 ```bash
 ./ascii-logo logo.png --width 80
 ./ascii-logo logo.png --braille --width 40
-./ascii-logo logo.png --blocks --invert --slogan "CharCoal"
+./ascii-logo logo.png --blocks --invert --slogan "Cortex"
 ./ascii-logo logo.jpg --width 60 --out logo.txt
 ```
 
-If `charcoal` is not on `PATH`, set `CHARCOAL_BIN=/path/to/charcoal`.
+If `cortex` is not on `PATH`, set `CORTEX_BIN=/path/to/cortex`.
 
-Run without the launcher (note the `--`, which stops CharCoal's own flags from
+Run without the launcher (note the `--`, which stops Cortex's own flags from
 intercepting program flags such as `--version`):
 
 ```bash
-charcoal run main.coal -- logo.png --width 80
+cortex run main.cortex -- logo.png --width 80
 ```
 
 ## Options
@@ -62,7 +62,7 @@ terminal's column count. Above ~240 columns many fonts render Braille unevenly.
 ## Building a standalone launcher
 
 ```bash
-charcoal build main.coal --emit exe -o ascii-logo-bin
+cortex build main.cortex --emit exe -o ascii-logo-bin
 ./ascii-logo-bin logo.png --width 80
 ```
 

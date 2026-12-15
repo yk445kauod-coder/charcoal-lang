@@ -1,6 +1,6 @@
 # Host I/O
 
-CharCoal programs read files, environment variables and arguments, and can
+Cortex programs read files, environment variables and arguments, and can
 sleep, through the host. The native CLI host uses the real filesystem and
 process; the browser (WASM) host reports file I/O as unavailable and returns
 `null`/empty for the rest.
@@ -9,11 +9,11 @@ process; the browser (WASM) host reports file I/O as unavailable and returns
 
 | Function | Returns | Notes |
 | --- | --- | --- |
-| `read_file(path)` | string | UTF-8 contents; `CHC311` on failure. |
-| `write_file(path, text)` | null | Creates or overwrites; `CHC311` on failure. |
+| `read_file(path)` | string | UTF-8 contents; `CTX311` on failure. |
+| `write_file(path, text)` | null | Creates or overwrites; `CTX311` on failure. |
 | `file_exists(path)` | bool | True for an existing file. |
-| `read_dir(path)` | list | Sorted entry names, dotfiles included; `CHC311` on failure. |
-| `stat(path)` | dict | `kind` (`file`/`dir`/`symlink`/`other`), `size` in bytes and `mtime` in Unix seconds; `CHC311` on failure. |
+| `read_dir(path)` | list | Sorted entry names, dotfiles included; `CTX311` on failure. |
+| `stat(path)` | dict | `kind` (`file`/`dir`/`symlink`/`other`), `size` in bytes and `mtime` in Unix seconds; `CTX311` on failure. |
 | `env(name)` | string or null | Environment variable. |
 | `args()` | list | Program arguments after the source file. |
 | `argv0()` | string or null | Invocation path (argv[0]). |
@@ -26,12 +26,12 @@ to `\n`.
 ## CLI
 
 ```bash
-charcoal run app.coal alpha beta   # args() == ["alpha", "beta"]
+cortex run app.cortex alpha beta   # args() == ["alpha", "beta"]
 ```
 
 ## Browser
 
-`read_file`, `write_file`, `read_dir` and `stat` raise `CHC311` with "file I/O
+`read_file`, `write_file`, `read_dir` and `stat` raise `CTX311` with "file I/O
 is not available in the browser"; `file_exists` is false, `env` is null,
 `args()` is empty and `sleep` returns immediately.
 
@@ -39,13 +39,13 @@ is not available in the browser"; `file_exists` is false, `env` is null,
 
 The native host runs with the user's permissions by default: `read_file`,
 `write_file`, `read_dir` and `stat` can touch any path the process can. Run
-untrusted programs with `charcoal run --sandbox` (or set
-`CHARCOAL_SANDBOX_ROOT=DIR`), which confines all four to that directory.
+untrusted programs with `cortex run --sandbox` (or set
+`CORTEX_SANDBOX_ROOT=DIR`), which confines all four to that directory.
 Absolute paths and `..` escapes are rejected, and symlinks that resolve outside
-the root raise `CHC311` with "path escapes the project sandbox".
+the root raise `CTX311` with "path escapes the project sandbox".
 
 ## Implementing a host
 
-Implement `charcoal_vm::Host`. The file, environment, arguments and sleep
+Implement `cortex_vm::Host`. The file, environment, arguments and sleep
 methods have defaults (`std::fs`, `std::env`, thread sleep) that a sandboxed
 host can override.

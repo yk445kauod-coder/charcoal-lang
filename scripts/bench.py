@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run deterministic CharCoal microbenchmarks and compare with a baseline."""
+"""Run deterministic Cortex microbenchmarks and compare with a baseline."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "target" / "release" / "charcoal"
+BIN = ROOT / "target" / "release" / "cortex"
 BASELINE = ROOT / "benchmarks" / "baseline.json"
 THRESHOLD = 1.5
 REPEATS = 5
@@ -86,7 +86,7 @@ assert_eq(total, 50005000)
 
 def build() -> None:
     subprocess.run(
-        ["cargo", "build", "--release", "-p", "charcoal-cli", "--bin", "charcoal"],
+        ["cargo", "build", "--release", "-p", "cortex-cli", "--bin", "cortex"],
         cwd=ROOT,
         check=True,
     )
@@ -122,23 +122,23 @@ def main() -> int:
     args = parser.parse_args()
 
     build()
-    with tempfile.TemporaryDirectory(prefix="charcoal-bench-") as directory:
+    with tempfile.TemporaryDirectory(prefix="cortex-bench-") as directory:
         temp = Path(directory)
         results = {}
         for name, source in BENCHMARKS.items():
-            path = temp / f"{name}.coal"
+            path = temp / f"{name}.cortex"
             path.write_text(source)
             results[name] = round(measure(path), 6)
             print(f"{name:14} {results[name]:.3f}s")
 
         module_dir = temp / "modules"
         module_dir.mkdir()
-        (module_dir / "charcoal.toml").write_text('name = "bench"\nentry = "main.coal"\n')
-        (module_dir / "lib.coal").write_text(
+        (module_dir / "cortex.toml").write_text('name = "bench"\nentry = "main.cortex"\n')
+        (module_dir / "lib.cortex").write_text(
             "func square n {\n  return n * n\n}\n"
         )
-        (module_dir / "main.coal").write_text(MODULE_BENCHMARK)
-        results["modules"] = round(measure(module_dir / "main.coal"), 6)
+        (module_dir / "main.cortex").write_text(MODULE_BENCHMARK)
+        results["modules"] = round(measure(module_dir / "main.cortex"), 6)
         print(f"{'modules':14} {results['modules']:.3f}s")
 
     if args.update:

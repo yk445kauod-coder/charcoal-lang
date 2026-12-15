@@ -6,6 +6,6 @@ cd "$(dirname "$0")/.."
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p charcoal-conformance --test runner
+cargo test -p cortex-conformance --test runner
 cargo check --manifest-path fuzz/Cargo.toml
-cargo run --quiet -p charcoal-cli --bin charcoal -- run examples/hello.coal
+cargo run --quiet -p cortex-cli --bin cortex -- run examples/hello.cortex

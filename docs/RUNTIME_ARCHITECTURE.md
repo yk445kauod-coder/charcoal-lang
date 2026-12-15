@@ -1,6 +1,6 @@
 # Runtime architecture
 
-CharCoal is a native compiler and stack VM. Source is parsed and compiled to a
+Cortex is a native compiler and stack VM. Source is parsed and compiled to a
 compact bytecode module; the verifier checks the module before execution. There
 is no AST interpreter in the normal path.
 
@@ -8,39 +8,39 @@ is no AST interpreter in the normal path.
 
 ```text
 source
-  -> charcoal-syntax      lexer, AST, parser, diagnostics
-  -> charcoal-semantic    name resolution
-  -> charcoal-bytecode    compiler, verifier, serializer
-  -> charcoal-vm          heap, GC, frames, bytecode execution
-  -> charcoal-std         native functions
+  -> cortex-syntax      lexer, AST, parser, diagnostics
+  -> cortex-semantic    name resolution
+  -> cortex-bytecode    compiler, verifier, serializer
+  -> cortex-vm          heap, GC, frames, bytecode execution
+  -> cortex-std         native functions
 ```
 
-`charcoal-engine` sits above the runtime for project work:
+`cortex-engine` sits above the runtime for project work:
 
 - finds the manifest and entry file,
 - expands leading `use` imports into one source unit,
 - maps combined lines back to their original file,
 - runs or checks the result.
 
-`charcoal-runtime` is the host facade used by the CLI, IDE and tests. It
+`cortex-runtime` is the host facade used by the CLI, IDE and tests. It
 exposes `compile_source`, `run_source` and `run_module`.
 
 ## Crates
 
 | Crate | Responsibility |
 | --- | --- |
-| `charcoal-syntax` | Source maps, tokens, lexer, AST, parser, diagnostics |
-| `charcoal-semantic` | Scope and name resolution |
-| `charcoal-bytecode` | Opcodes, compiler, verifier, module serialization |
-| `charcoal-vm` | Values, heap, GC, frames, execution, fuel |
-| `charcoal-std` | Core native functions and limits |
-| `charcoal-runtime` | Compile/run facade |
-| `charcoal-engine` | Projects, manifests, imports and located diagnostics |
-| `charcoal-pkg` | Catalog, packages, lockfile, plugins and frameworks |
-| `charcoal-cli` | `charcoal` and `charcoalc` binaries |
-| `charcoal-ide` | Axum server plus embedded IDE frontend |
-| `charcoal-conformance` | Case loader and runner |
-| `charcoal-lsp` | Dependency-free language server over stdio |
+| `cortex-syntax` | Source maps, tokens, lexer, AST, parser, diagnostics |
+| `cortex-semantic` | Scope and name resolution |
+| `cortex-bytecode` | Opcodes, compiler, verifier, module serialization |
+| `cortex-vm` | Values, heap, GC, frames, execution, fuel |
+| `cortex-std` | Core native functions and limits |
+| `cortex-runtime` | Compile/run facade |
+| `cortex-engine` | Projects, manifests, imports and located diagnostics |
+| `cortex-pkg` | Catalog, packages, lockfile, plugins and frameworks |
+| `cortex-cli` | `cortex` and `cortexc` binaries |
+| `cortex-ide` | Axum server plus embedded IDE frontend |
+| `cortex-conformance` | Case loader and runner |
+| `cortex-lsp` | Dependency-free language server over stdio |
 
 ## Values and heap
 
@@ -71,11 +71,11 @@ async function allocates a pending future and a task with its own frames and
 operand stack; the scheduler runs tasks in FIFO order. `await` suspends the
 current task and registers it as a waiter; fulfilling or rejecting the future
 wakes the waiter. `cancel(future)` stops the producing task, recursively cancels the
-future it was waiting on, and wakes waiters with a cancellation. A pending graph with no runnable task is `CHC309`.
+future it was waiting on, and wakes waiters with a cancellation. A pending graph with no runnable task is `CTX309`.
 
 ## Diagnostics
 
-Diagnostics carry a code (`CHC...`), an English message, an Arabic message and
+Diagnostics carry a code (`CTX...`), an English message, an Arabic message and
 a span. The CLI and IDE render the source line, a caret and a stack trace.
 Import expansion records line segments so an error in an imported file points
 at that file, not at the concatenated unit.
@@ -85,7 +85,7 @@ at that file, not at the concatenated unit.
 - Collection size: 1,000,000 items.
 - Text size: 64 MiB.
 - VM fuel counts instructions; exhaustion is fatal.
-- Heap bytes: 64 MiB by default; exceeding it is `CHC310`.
+- Heap bytes: 64 MiB by default; exceeding it is `CTX310`.
 - Native calls consume fuel proportional to their arguments and results.
-- Async deadlock (no runnable task, pending futures): `CHC309`.
+- Async deadlock (no runnable task, pending futures): `CTX309`.
 - Native regex and long scans currently have no wall-clock cap.

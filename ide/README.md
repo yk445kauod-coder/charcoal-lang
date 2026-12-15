@@ -1,14 +1,14 @@
-# CharCoal IDE
+# Cortex IDE
 
-React + Monaco front end for the CharCoal language. It talks to the
-`charcoal-ide` Rust server over `/api`.
+React + Monaco front end for the Cortex language. It talks to the
+`cortex-ide` Rust server over `/api`.
 
 ## Run
 
 ```bash
 # terminal 1: project server (defaults to :12001)
-cargo build -p charcoal-ide
-./target/debug/charcoal-ide ../examples/ide-project
+cargo build -p cortex-ide
+./target/debug/cortex-ide ../examples/ide-project
 
 # terminal 2: editor
 npm install
@@ -19,10 +19,10 @@ The Vite server listens on `:12000` and proxies `/api` to `:12001`.
 
 ## Features
 
-- Monaco editor with CharCoal highlighting and error markers
+- Monaco editor with Cortex highlighting and error markers
 - Project file tree, create/rename/delete
 - Run, check, output and problems panels
-- Package catalog; installing writes `packages/<name>.coal` and updates `charcoal.toml`
+- Package catalog; installing writes `packages/<name>.cortex` and updates `cortex.toml`
 - Bilingual Arabic/English UI and diagnostics
 - AI assistant with OpenAI-compatible models; local explainer fallback when no key is set
 - Build panel: Windows EXE, Linux, macOS app, Web Dist, WASM and Android APK project

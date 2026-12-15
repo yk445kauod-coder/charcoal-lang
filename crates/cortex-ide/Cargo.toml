@@ -1,0 +1,27 @@
+[package]
+name = "cortex-ide"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "cortex-ide"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "process", "time", "fs"] }
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde.workspace = true
+serde_json.workspace = true
+cortex-engine = { version = "4.0.0", path = "../cortex-engine" }
+cortex-bytecode = { version = "4.0.0", path = "../cortex-bytecode" }
+cortex-pkg = { version = "4.0.0", path = "../cortex-pkg" }
+cortex-runtime = { version = "4.0.0", path = "../cortex-runtime" }
+cortex-web = { version = "4.0.0", path = "../cortex-web" }
+cortex-syntax = { version = "4.0.0", path = "../cortex-syntax" }
+
+[dev-dependencies]
+tempfile.workspace = true

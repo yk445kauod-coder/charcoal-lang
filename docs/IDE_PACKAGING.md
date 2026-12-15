@@ -1,7 +1,7 @@
 # IDE packaging
 
-`scripts/package-ide.sh` builds the IDE frontend, the `charcoal` CLI,
-`charcoal-ide` and `charcoal-lsp`, then writes a versioned archive with a
+`scripts/package-ide.sh` builds the IDE frontend, the `cortex` CLI,
+`cortex-ide` and `cortex-lsp`, then writes a versioned archive with a
 SHA-256 checksum.
 
 ## Prerequisites
@@ -29,32 +29,32 @@ SKIP_NPM_INSTALL=1 bash scripts/package-ide.sh  # reuse node_modules
 ## Output
 
 ```
-dist/charcoal-<version>/
+dist/cortex-<version>/
   README.md
-  bin/charcoal
-  bin/charcoal-ide
-  bin/charcoal-lsp
+  bin/cortex
+  bin/cortex-ide
+  bin/cortex-lsp
   docs/*.md
   examples/ide-project/
-dist/charcoal-<version>.tar.gz
-dist/charcoal-<version>.tar.gz.sha256
+dist/cortex-<version>.tar.gz
+dist/cortex-<version>.tar.gz.sha256
 ```
 
 The local archive keeps the generic name. The release workflow renames it to
-`charcoal-<version>-<target>.tar.gz` so assets from different platforms
+`cortex-<version>-<target>.tar.gz` so assets from different platforms
 do not collide.
 
-Run `bin/charcoal` for the CLI, `bin/charcoal-ide` for the IDE, or
-`bin/charcoal ide` to launch the IDE from the CLI.
+Run `bin/cortex` for the CLI, `bin/cortex-ide` for the IDE, or
+`bin/cortex ide` to launch the IDE from the CLI.
 
 ## Verify
 
 ```bash
 cd dist
-sha256sum -c charcoal-<version>.tar.gz.sha256
-tar -xzf charcoal-<version>.tar.gz
-./charcoal-<version>/bin/charcoal version --json
-./charcoal-<version>/bin/charcoal ide --no-open
+sha256sum -c cortex-<version>.tar.gz.sha256
+tar -xzf cortex-<version>.tar.gz
+./cortex-<version>/bin/cortex version --json
+./cortex-<version>/bin/cortex ide --no-open
 ```
 
 ## Reproducibility
@@ -65,7 +65,7 @@ tar -xzf charcoal-<version>.tar.gz
   packaging of the same binaries produces the same SHA-256.
 - Compiler and Node versions still affect the binaries themselves. The release
   workflow builds each platform on its native runner; local cross-packaging can
-  supply prebuilt binaries through `CHARCOAL_BIN_DIR` and `SKIP_CARGO_BUILD=1`.
+  supply prebuilt binaries through `CORTEX_BIN_DIR` and `SKIP_CARGO_BUILD=1`.
 
 Installers live in `scripts/install.sh`, `scripts/install.ps1`,
 `scripts/uninstall.sh` and `scripts/uninstall.ps1`; per-platform release

@@ -1,9 +1,9 @@
-# CharCoal
+# Cortex
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="ide/public/logo-wordmark-dark.svg">
-    <img src="ide/public/logo-wordmark.svg" alt="CharCoal" width="360">
+    <img src="ide/public/logo-wordmark.svg" alt="Cortex" width="360">
   </picture>
 </p>
 
@@ -12,14 +12,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yk445kauod-coder/charcoal-lang/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yk445kauod-coder/charcoal-lang/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/yk445kauod-coder/charcoal-lang/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yk445kauod-coder/charcoal-lang?display_name=tag&sort=semver"></a>
+  <a href="https://github.com/yk445kauod-coder/cortex-lang/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yk445kauod-coder/cortex-lang/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/yk445kauod-coder/cortex-lang/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yk445kauod-coder/cortex-lang?display_name=tag&sort=semver"></a>
   <a href="LICENSE"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg"></a>
-  <a href="https://yk445kauod-coder.github.io/charcoal-lang/playground/"><img alt="Browser playground" src="https://img.shields.io/badge/playground-live-f0a24a"></a>
+  <a href="https://yk445kauod-coder.github.io/cortex-lang/playground/"><img alt="Browser playground" src="https://img.shields.io/badge/playground-live-f0a24a"></a>
 </p>
 
 <p align="center">
-  <a href="https://yk445kauod-coder.github.io/charcoal-lang/playground/"><strong>▶ Try CharCoal in your browser</strong></a>
+  <a href="https://yk445kauod-coder.github.io/cortex-lang/playground/"><strong>▶ Try Cortex in your browser</strong></a>
   &nbsp;·&nbsp;
   <a href="#install">Install</a>
   &nbsp;·&nbsp;
@@ -27,23 +27,24 @@
   &nbsp;·&nbsp;
   <a href="examples/">Examples</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/yk445kauod-coder/charcoal-lang/releases/latest">Releases</a>
+  <a href="https://github.com/yk445kauod-coder/cortex-lang/releases/latest">Releases</a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/charcoal-tour.gif" alt="CharCoal playground, IDE, REPL and canvas examples" width="900">
+  <img src="docs/assets/cortex-tour.gif" alt="Cortex playground, IDE, REPL and canvas examples" width="900">
 </p>
 
-## What is CharCoal?
+## What is Cortex?
 
-CharCoal is a small, readable language designed so that Arabic speakers can
-learn and build in a language that speaks their language. It has:
+Cortex is an Arabic-first general-purpose language for production systems.
+It combines Arabic and English source, a Rust bytecode VM, and a toolchain
+that runs on the desktop, the server and the browser. It has:
 
 - **A real toolchain, not a toy interpreter.** A UTF-8 lexer, parser, resolver,
   bytecode compiler, verifier and stack VM, written in Rust.
 - **Bilingual diagnostics.** Every error carries an English and Arabic message,
-  a stable code (`CHC…`), and a source frame with line and column.
-- **One language, several targets.** Native executables, portable `.coalc`
+  a stable code (`CTX…`), and a source frame with line and column.
+- **One language, several targets.** Native executables, portable `.cortexc`
   bytecode, WebAssembly, static web pages and Android APK scaffolding.
 - **Batteries included.** Classes and inheritance, async/await, pattern
   matching, a tracing GC, a package manager, a formatter, a linter and a
@@ -51,7 +52,7 @@ learn and build in a language that speaks their language. It has:
 - **A short path from zero to running code.** No account, no server and no
   runtime dependency for the browser playground.
 
-CharCoal is not a Python or JavaScript drop-in. It is a complete language with
+Cortex is not a Python or JavaScript drop-in. It is a complete language with
 its own grammar, bytecode format and standard library.
 
 ## At a glance
@@ -60,9 +61,9 @@ its own grammar, bytecode format and standard library.
 | --- | --- |
 | Language | Classes, single inheritance, closures, `try`/`catch`, `match`, `async`/`await`, natural-language aliases (`set x to 1`, `repeat 3 times`, `for each`) |
 | Runtime | Rust bytecode VM, tracing GC, 64 MiB heap cap, fuel budget, deterministic bytecode verifier |
-| Diagnostics | English + Arabic messages, stable `CHC` codes, source frames, runtime stack traces |
-| Tools | `charcoal` CLI, TUI/REPL, `charcoal-ide`, LSP, DAP, formatter, linter, package manager, plugin hooks |
-| Targets | Linux, macOS and Windows binaries; `.coalc`; WASM; static web; Android APK scaffold |
+| Diagnostics | English + Arabic messages, stable `CTX` codes, source frames, runtime stack traces |
+| Tools | `cortex` CLI, TUI/REPL, `cortex-ide`, LSP, DAP, formatter, linter, package manager, plugin hooks |
+| Targets | Linux, macOS and Windows binaries; `.cortexc`; WASM; static web; Android APK scaffold |
 | Editors | Desktop IDE (Monaco), VS Code extension, LSP and DAP |
 | Tests | 378 workspace tests, 53 conformance cases, parser and VM fuzz targets |
 
@@ -70,8 +71,8 @@ its own grammar, bytecode format and standard library.
 
 ### Browser playground
 
-The [playground](https://yk445kauod-coder.github.io/charcoal-lang/playground/) compiles and
-runs CharCoal entirely in the page with WebAssembly. Edit the source, press
+The [playground](https://yk445kauod-coder.github.io/cortex-lang/playground/) compiles and
+runs Cortex entirely in the page with WebAssembly. Edit the source, press
 **Run** (or `Ctrl` + `Enter`), and see real output, errors, canvas graphics and
 HTTP calls. Nothing is uploaded.
 
@@ -80,29 +81,29 @@ HTTP calls. Nothing is uploaded.
 Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/cortex-lang/main/scripts/install.sh \
   | bash -s -- --add-to-path
 ```
 
 Windows PowerShell:
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/cortex-lang/main/scripts/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
 ```
 
 The installers verify the archive SHA-256 **and** its Ed25519 signature against
-the pinned public key in `scripts/charcoal-signing.pub`. Pass
-`--version 3.2.4` (or `-Version 3.2.4`) to pin a release. Prebuilt archives are
-on the [releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/latest).
+the pinned public key in `scripts/cortex-signing.pub`. Pass
+`--version 4.0.0` (or `-Version 4.0.0`) to pin a release. Prebuilt archives are
+on the [releases page](https://github.com/yk445kauod-coder/cortex-lang/releases/latest).
 
 ### Build from source
 
 ```bash
-git clone https://github.com/yk445kauod-coder/charcoal-lang
-cd charcoal-lang
-cargo build --release -p charcoal-cli --bin charcoal
-./target/release/charcoal --version
+git clone https://github.com/yk445kauod-coder/cortex-lang
+cd cortex-lang
+cargo build --release -p cortex-cli --bin cortex
+./target/release/cortex --version
 ```
 
 The IDE adds a Vite frontend:
@@ -110,12 +111,12 @@ The IDE adds a Vite frontend:
 ```bash
 npm --prefix ide install
 npm --prefix ide run build
-cargo build --release -p charcoal-ide
+cargo build --release -p cortex-ide
 ```
 
-## Hello, CharCoal
+## Hello, Cortex
 
-```coal
+```cortex
 class Greeter:
   func init name:
     me.name = name
@@ -133,29 +134,29 @@ Hello, Nour!
 Run it:
 
 ```bash
-charcoal new hello
+cortex new hello
 cd hello
-charcoal run
+cortex run
 ```
 
-A new project contains `charcoal.toml`:
+A new project contains `cortex.toml`:
 
 ```toml
 name = "hello"
 version = "0.1.0"
-entry = "main.coal"
+entry = "main.cortex"
 ```
 
-`charcoal run`, `check` and `build` work from the project directory or from
+`cortex run`, `check` and `build` work from the project directory or from
 nested directories, and accept a project directory as well as a file.
 
-## Why CharCoal?
+## Why Cortex?
 
 - **Arabic-first, not Arabic-only.** Arabic identifiers, strings, diagnostics
   and right-to-left examples work naturally; English syntax is equally valid.
-- **Errors that teach.** Instead of `unexpected token`, CharCoal says what it
+- **Errors that teach.** Instead of `unexpected token`, Cortex says what it
   expected, where, in both languages, with a hint.
-- **One binary, many jobs.** `charcoal run`, `check`, `test`, `repl`, `build`,
+- **One binary, many jobs.** `cortex run`, `check`, `test`, `repl`, `build`,
   `pkg`, `framework`, `plugin`, `lsp`, `dap` and `debug` live in one CLI.
 - **Small surface, real semantics.** The language is deliberately compact, but
   it has a verifier, a GC, fuel limits and a conformance suite rather than
@@ -170,7 +171,7 @@ cross-language benchmark claims.
 
 | Workload | Result |
 | --- | --- |
-| CLI startup (`charcoal --version`) | ~18 ms |
+| CLI startup (`cortex --version`) | ~18 ms |
 | 100k `for` range loop | ~47 ms |
 | 100k `for each` loop | ~47 ms |
 | 1M `for` range loop | ~345 ms |
@@ -185,7 +186,7 @@ to reproduce the numbers. The remaining hot spots are tracked in
 
 ```mermaid
 flowchart LR
-  A[.coal source] --> B[Lexer]
+  A[.cortex source] --> B[Lexer]
   B --> C[Parser]
   C --> D[Resolver]
   D --> E[Bytecode compiler]
@@ -199,15 +200,15 @@ flowchart LR
   N[WASM / web] --> G
 ```
 
-- `crates/charcoal-syntax` — lexer, parser, diagnostics
-- `crates/charcoal-bytecode` — instruction set, serialization, versioning
-- `crates/charcoal-vm` — stack VM, GC, heap, sandbox, debug hook
-- `crates/charcoal-std` — native functions and standard library
-- `crates/charcoal-runtime` — execution, async, values
-- `crates/charcoal-cli` — CLI, TUI, REPL, bundle, build targets
-- `crates/charcoal-ide` — Rust API server for the desktop IDE
-- `crates/charcoal-lsp` / `charcoal-dap` — language and debug servers
-- `crates/charcoal-web` / `charcoal-wasm` — web target and WASM bridge
+- `crates/cortex-syntax` — lexer, parser, diagnostics
+- `crates/cortex-bytecode` — instruction set, serialization, versioning
+- `crates/cortex-vm` — stack VM, GC, heap, sandbox, debug hook
+- `crates/cortex-std` — native functions and standard library
+- `crates/cortex-runtime` — execution, async, values
+- `crates/cortex-cli` — CLI, TUI, REPL, bundle, build targets
+- `crates/cortex-ide` — Rust API server for the desktop IDE
+- `crates/cortex-lsp` / `cortex-dap` — language and debug servers
+- `crates/cortex-web` / `cortex-wasm` — web target and WASM bridge
 - `ide/` — Vite + Monaco desktop IDE
 - `editors/vscode` — VS Code extension
 
@@ -215,25 +216,25 @@ flowchart LR
 
 | Example | What it shows |
 | --- | --- |
-| [`examples/hello.coal`](examples/hello.coal) | The smallest program |
-| [`examples/natural.coal`](examples/natural.coal) | Natural-language syntax, loops, regex |
-| [`examples/site/main.coal`](examples/site/main.coal) | A real site with routing, forms and localStorage |
-| [`examples/ml_linear.coal`](examples/ml_linear.coal) | Linear regression from scratch |
-| [`examples/chart.coal`](examples/chart.coal) | Canvas charts |
+| [`examples/hello.cortex`](examples/hello.cortex) | The smallest program |
+| [`examples/natural.cortex`](examples/natural.cortex) | Natural-language syntax, loops, regex |
+| [`examples/site/main.cortex`](examples/site/main.cortex) | A real site with routing, forms and localStorage |
+| [`examples/ml_linear.cortex`](examples/ml_linear.cortex) | Linear regression from scratch |
+| [`examples/chart.cortex`](examples/chart.cortex) | Canvas charts |
 | [`docs/playground/examples/`](docs/playground/examples/) | Browser-ready examples |
 
 ## IDE, LSP and debugger
 
-The desktop IDE (`charcoal-ide`) includes a Monaco editor, file tree,
+The desktop IDE (`cortex-ide`) includes a Monaco editor, file tree,
 run/check, a problems panel, package management, build targets and an AI
 assistant. Start it with:
 
 ```bash
-charcoal-ide
+cortex-ide
 ```
 
 <p align="center">
-  <img src="docs/assets/ide-welcome.png" alt="CharCoal IDE welcome screen" width="900">
+  <img src="docs/assets/ide-welcome.png" alt="Cortex IDE welcome screen" width="900">
 </p>
 
 The language server provides diagnostics, completion, definition, hover,
@@ -255,7 +256,7 @@ RSCode editor is **not implemented**.
 
 ### عربي
 
-CharCoal لغة برمجة عربية أولاً، مكتوبة بلغة Rust، مع آلة افتراضية للبايت كود
+Cortex لغة برمجة عربية أولاً، مكتوبة بلغة Rust، مع آلة افتراضية للبايت كود
 وجامع قمامة (GC) ومحرر IDE وخادم لغة LSP ومصحح أخطاء DAP.
 
 - رسائل الأخطاء بالعربية والإنجليزية مع رقم خط وعمود.
@@ -263,28 +264,29 @@ CharCoal لغة برمجة عربية أولاً، مكتوبة بلغة Rust، 
 - أمثلة جاهزة للتشغيل في المتصفح من دون تثبيت.
 - ترخيص مزدوج MIT / Apache-2.0.
 
-جرّب [الملعب في المتصفح](https://yk445kauod-coder.github.io/charcoal-lang/playground/)،
+جرّب [الملعب في المتصفح](https://yk445kauod-coder.github.io/cortex-lang/playground/)،
 أو ابدأ من [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
 
 </div>
 
 ## Status and limitations
 
-CharCoal **3.2.4** is the current patch release. It includes the parser-depth
-fix, installer signature verification, web HTTP additions, the linear
-`for`-loop fix, the browser playground and dual licensing. See
-[`CHANGELOG.md`](CHANGELOG.md).
+Cortex **4.0.0** is the current release. It renames the language, CLI, file
+extensions, diagnostics and packages from CharCoal to Cortex, adds
+`cortex migrate`, and keeps the parser-depth fix, installer signature
+verification, web HTTP additions, the linear `for`-loop fix, the browser
+playground and dual licensing. See [`CHANGELOG.md`](CHANGELOG.md).
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace` (378 tests), `scripts/m1a-acceptance.sh`,
+`cargo test --workspace` (385 tests), `scripts/m1a-acceptance.sh`,
 `scripts/bench-for.sh` and the web-fetch e2e suite. Parser and VM fuzz targets
 have each completed 1,000,000 runs without a crash.
 
 Known limitations, stated plainly:
 
 - No GPU tensors, autograd or deep-learning framework. The ML packages are
-  small, pure-CharCoal utilities for vectors, linear models, k-NN, matrices and
+  small, pure-Cortex utilities for vectors, linear models, k-NN, matrices and
   statistics.
 - Dictionary indexing is still linear; a hash-table path is future work.
 - Coverage is ~67% line, below the 80% target.
@@ -292,8 +294,8 @@ Known limitations, stated plainly:
   in CI.
 - Package signatures use the manifest key ring; there is no independently
   trusted registry key ring yet.
-- File sandboxing is opt-in (`--sandbox` or `CHARCOAL_SANDBOX_ROOT`); plain
-  `charcoal run` keeps host filesystem access.
+- File sandboxing is opt-in (`--sandbox` or `CORTEX_SANDBOX_ROOT`); plain
+  `cortex run` keeps host filesystem access.
 - RSCode is not implemented.
 
 See [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md) for the
@@ -326,12 +328,12 @@ not use Microsoft branding, icons, marketplace listings or telemetry.
 
 ## License
 
-CharCoal is dual-licensed under the [MIT License](LICENSE) and the
+Cortex is dual-licensed under the [MIT License](LICENSE) and the
 [Apache License 2.0](LICENSE-APACHE). You may use it under either license.
 
 ## Modules and packages
 
-A module is a normal `.coal` file. Put imports at the top of the file:
+A module is a normal `.cortex` file. Put imports at the top of the file:
 
 ```text
 use mathx
@@ -340,12 +342,12 @@ show sum([1, 2, 3, 4])
 show average([2, 4, 6])
 ```
 
-The loader searches, in order: the importing file's directory, `packages/<name>.coal`,
-`packages/<name>/main.coal`, `src/<name>.coal`, and the project root. Dotted names map to
-directories: `use robot.kinematics` loads `packages/robot/kinematics.coal`.
+The loader searches, in order: the importing file's directory, `packages/<name>.cortex`,
+`packages/<name>/main.cortex`, `src/<name>.cortex`, and the project root. Dotted names map to
+directories: `use robot.kinematics` loads `packages/robot/kinematics.cortex`.
 
-CharCoal IDE's package panel writes the module into `packages/<name>.coal` and records
-the version in `charcoal.toml`:
+Cortex IDE's package panel writes the module into `packages/<name>.cortex` and records
+the version in `cortex.toml`:
 
 ```toml
 [dependencies]
@@ -353,30 +355,30 @@ mathx = "0.1.0"
 ```
 
 Diagnostics from an imported module keep that module's file name and line number, so the
-problems panel can jump to `packages/mathx.coal:12` directly.
+problems panel can jump to `packages/mathx.cortex:12` directly.
 
 ## Package manager
 
-CharCoal ships with a bundled catalog of **38 packages** and **364 documented functions**.
-Packages are normal `.coal` modules, so installing one is just copying its source into
-`packages/` and recording it in `charcoal.toml`.
+Cortex ships with a bundled catalog of **38 packages** and **364 documented functions**.
+Packages are normal `.cortex` modules, so installing one is just copying its source into
+`packages/` and recording it in `cortex.toml`.
 
 ```bash
-charcoal pkg list
-charcoal pkg search text
-charcoal pkg info text_basic
-charcoal pkg install text_basic
-charcoal pkg remove text_basic
-charcoal pkg update
-charcoal pkg verify
+cortex pkg list
+cortex pkg search text
+cortex pkg info text_basic
+cortex pkg install text_basic
+cortex pkg remove text_basic
+cortex pkg update
+cortex pkg verify
 
 # Install a package from a remote registry (BLAKE3-verified)
-charcoal pkg install my_pkg --registry https://example.com/index.json --version 1.0.0
+cortex pkg install my_pkg --registry https://example.com/index.json --version 1.0.0
 ```
 
-`charcoal pkg install` writes `packages/<name>.coal`, adds a `[dependencies]` entry, and
-regenerates `charcoal.lock` with a version and BLAKE3 checksum for every dependency.
-`charcoal pkg verify` re-hashes installed package files and fails on tampering or a
+`cortex pkg install` writes `packages/<name>.cortex`, adds a `[dependencies]` entry, and
+regenerates `cortex.lock` with a version and BLAKE3 checksum for every dependency.
+`cortex pkg verify` re-hashes installed package files and fails on tampering or a
 stale lockfile.
 The catalog covers text, lists, math, statistics, algorithms, data, validation, encoding,
 time, web, AI, robotics, games, finance, geometry, matrices, probability, IO, crypto and
@@ -388,42 +390,42 @@ archives, and every download is size-limited and checked against its BLAKE3 chec
 Frameworks are project templates with a manifest contract and preinstalled dependencies.
 
 ```bash
-charcoal framework list
-charcoal framework info web
-charcoal new my-app --template web
+cortex framework list
+cortex framework info web
+cortex new my-app --template web
 ```
 
 Built-in templates (starting points, not full frameworks):
 
 | Name | Purpose |
 | --- | --- |
-| `blank` | Minimal CharCoal program |
+| `blank` | Minimal Cortex program |
 | `cli` | Command-line application |
 | `web` | Web pages: HTML, CSS and DOM events |
 | `ai` | Vectors and model metrics |
 | `robotics` | Kinematics and PID control |
 | `game` | Grids and scoring |
 
-A scaffolded project records the template in `charcoal.toml`:
+A scaffolded project records the template in `cortex.toml`:
 
 ```toml
 [framework]
 name = "web"
 version = "0.1.0"
-entry = "main.coal"
+entry = "main.cortex"
 ```
 
 ## Plugins
 
-Plugins are small CharCoal modules with lifecycle hooks. A project declares them in
-`charcoal.toml` and keeps their source under `plugins/`.
+Plugins are small Cortex modules with lifecycle hooks. A project declares them in
+`cortex.toml` and keeps their source under `plugins/`.
 
 ```bash
-charcoal plugin list
-charcoal plugin add trace
-charcoal plugin run on_start
-charcoal plugin run on_run
-charcoal plugin remove trace
+cortex plugin list
+cortex plugin add trace
+cortex plugin run on_start
+cortex plugin run on_run
+cortex plugin remove trace
 ```
 
 A plugin module exports functions named `<plugin>_<hook>`:
@@ -442,19 +444,19 @@ Built-in plugins are `format`, `lint` and `trace`. Hooks are `on_start`, `on_run
 `on_build`; a plugin only runs hooks it declares. New projects start with `format` and
 `lint` enabled.
 
-## CharCoal IDE
+## Cortex IDE
 
-CharCoal IDE is a native application: the React + Monaco UI is embedded in the
-`charcoal-ide` binary, so users do not need Node, Vite or a separate web server.
+Cortex IDE is a native application: the React + Monaco UI is embedded in the
+`cortex-ide` binary, so users do not need Node, Vite or a separate web server.
 
 ```bash
 # Development: rebuild the UI, then launch the native app
 npm --prefix ide run build
-cargo build -p charcoal-ide -p charcoal-cli
-./target/debug/charcoal ide --project examples/ide-project
+cargo build -p cortex-ide -p cortex-cli
+./target/debug/cortex ide --project examples/ide-project
 
 # Or launch the IDE binary directly
-./target/debug/charcoal-ide examples/ide-project
+./target/debug/cortex-ide examples/ide-project
 ```
 
 The app opens `http://127.0.0.1:12001` and keeps the project on disk. Use
@@ -464,26 +466,26 @@ Build a redistributable IDE package:
 
 ```bash
 ./scripts/package-ide.sh
-# dist/charcoal-3.2.4.tar.gz
+# dist/cortex-4.0.0.tar.gz
 ```
 
-The archive contains `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`
+The archive contains `bin/cortex`, `bin/cortex-ide`, `bin/cortex-lsp`
 and an example project. The frontend assets are compiled into the
 binary, so the archive runs from any directory. The AI assistant uses an OpenAI-compatible endpoint when
-`CHARCOAL_AI_API_KEY` (or `OPENAI_API_KEY`) is set, and falls back to a local explainer
+`CORTEX_AI_API_KEY` (or `OPENAI_API_KEY`) is set, and falls back to a local explainer
 when no key is configured.
 
-The welcome screen shows the Braille **CHARCOAL** wordmark under the logo, and
+The welcome screen shows the Braille **CORTEX** wordmark under the logo, and
 the Info button opens an About panel with the same wordmark and version.
 
 ### VS Code
 
-`editors/vscode` is a full extension: a language client for `charcoal lsp`, the
-`charcoal dap` debugger, a `CharCoal: Show Logo` webview, and run/check
+`editors/vscode` is a full extension: a language client for `cortex lsp`, the
+`cortex dap` debugger, a `Cortex: Show Logo` webview, and run/check
 commands. Package it with `npx @vscode/vsce package`; a prebuilt
-`charcoal-language-0.2.0.vsix` ships in that folder. `editors/vscode-oss`
+`cortex-language-0.2.0.vsix` ships in that folder. `editors/vscode-oss`
 contains an idempotent Code-OSS branding kit (`apply-branding.sh` + `build.sh`)
-for a CharCoal-branded distribution.
+for a Cortex-branded distribution.
 
 ## Build targets in the IDE
 
@@ -493,11 +495,11 @@ icon, select a target and press **ابنِ**:
 - **Windows EXE** and **Linux** — standalone native executables.
 - **macOS app** — a `.app` bundle with `Info.plist`.
 - **Web Dist** — HTML + WASM + bytecode for any static host.
-- **WASM** — the CharCoal runtime and bytecode for embedding.
-- **WASM interface** — `charcoal_alloc`, `charcoal_run`, `charcoal_output_ptr`,
-  `charcoal_output_len`, `charcoal_canvas_ptr`, `charcoal_canvas_len`,
-  `charcoal_canvas_width`, `charcoal_canvas_height`, `charcoal_push_input`
-  (queue a line for `read_line()`) and `charcoal_dealloc`.
+- **WASM** — the Cortex runtime and bytecode for embedding.
+- **WASM interface** — `cortex_alloc`, `cortex_run`, `cortex_output_ptr`,
+  `cortex_output_len`, `cortex_canvas_ptr`, `cortex_canvas_len`,
+  `cortex_canvas_width`, `cortex_canvas_height`, `cortex_push_input`
+  (queue a line for `read_line()`) and `cortex_dealloc`.
 - **Android / APK** — a WebView project; builds the APK when Android SDK and
   Gradle are installed, otherwise leaves a ready-to-build project.
 
@@ -507,24 +509,24 @@ verification commands.
 ## Build commands
 
 ```bash
-# Standalone executable next to the source: hello/main.coal -> hello/main
-charcoal build hello
+# Standalone executable next to the source: hello/main.cortex -> hello/main
+cortex build hello
 
 # Choose the output path
-charcoal build hello/main.coal -o dist/hello
+cortex build hello/main.cortex -o dist/hello
 
 # Portable bytecode (no launcher, no native code)
-charcoal build hello/main.coal --emit bytecode -o dist/hello.coalc
-charcoal run dist/hello.coalc
+cortex build hello/main.cortex --emit bytecode -o dist/hello.cortexc
+cortex run dist/hello.cortexc
 ```
 
-`charcoalc build --bytecode` remains available as a compatibility alias for
+`cortexc build --bytecode` remains available as a compatibility alias for
 building a standalone executable.
 
 ## ASCII-LOGO example
 
 `examples/ascii_logo` converts a PNG/JPG to ASCII, Unicode blocks or Braille in
-pure CharCoal (the shell launcher only forwards arguments):
+pure Cortex (the shell launcher only forwards arguments):
 
 ```bash
 ./examples/ascii_logo/ascii-logo examples/ascii_logo/logo.png --braille --width 40
@@ -534,20 +536,20 @@ pure CharCoal (the shell launcher only forwards arguments):
 
 ## Tests
 
-`charcoal test` runs every `.coal` file under the project's `tests/` directory:
+`cortex test` runs every `.cortex` file under the project's `tests/` directory:
 
 ```bash
-charcoal test hello
+cortex test hello
 ```
 
 Use `assert(condition)` and `assert_eq(left, right)` in test files. A failed
-assertion is `CHC306`; the runner prints the source frame, then a summary such
+assertion is `CTX306`; the runner prints the source frame, then a summary such
 as `2 passed; 1 failed`, and exits `1` if anything failed.
 
 ## Catching errors
 
 Runtime errors and explicit `throw` values can be caught. A caught runtime error
-arrives as a readable string such as `CHC301: division by zero`.
+arrives as a readable string such as `CTX301: division by zero`.
 
 ```text
 try {
@@ -569,7 +571,7 @@ try {
 ## Example
 
 ```text
-show "Hello, CharCoal!"
+show "Hello, Cortex!"
 
 func add a b:
   return a + b
@@ -594,14 +596,14 @@ p.greet()
 Classes support single inheritance with `inherit`; a subclass method overrides the
 base method of the same name.
 
-Async functions return a future. CharCoal 1.2 uses a cooperative scheduler:
+Async functions return a future. Cortex 1.2 uses a cooperative scheduler:
 the body runs as a scheduled task, `await` suspends until the future is ready,
 `pending()` never completes by itself, and `cancel(future)` stops a task and
 the future it is waiting on. Errors escaping a task are stored in its future
 and re-raised at `await`; a rejected future that is never awaited raises
-`CHC307` when the program ends.
+`CTX307` when the program ends.
 
-```coal
+```cortex
 async func add a b:
   return a + b
 
@@ -615,7 +617,7 @@ show cancel(f)         # true
 try {
   await f
 } catch e {
-  show "cancelled"     # CHC308
+  show "cancelled"     # CTX308
 }
 ```
 
@@ -635,7 +637,7 @@ if true {
 
 ### Natural-language style
 
-CharCoal accepts a more natural spelling for the parts beginners usually find
+Cortex accepts a more natural spelling for the parts beginners usually find
 hard. Colons are optional when a block is indented, and braces can replace
 indentation entirely.
 
@@ -701,34 +703,34 @@ if matches(text, "[0-9]+") {
 first match or `null`, and `replace(text, pattern, replacement)` replaces every
 match.
 
-CharCoal is beginner-first and agent-first: `for each` removes manual index
-setup, blocks do not need punctuation, and `charcoal check --json` returns
+Cortex is beginner-first and agent-first: `for each` removes manual index
+setup, blocks do not need punctuation, and `cortex check --json` returns
 machine-readable diagnostics for tools and agents.
 
-Source files use the `.coal` extension.
+Source files use the `.cortex` extension.
 
 ## Diagnostics
 
 | Code | Meaning |
 | --- | --- |
-| `CHC001` | Lexer error: invalid token, indentation, or unterminated string |
-| `CHC002` | Parser error: expected token or malformed statement |
-| `CHC003` | Unknown name |
-| `CHC201`–`CHC204` | Resolver / compiler errors |
-| `CHC301` | Arithmetic error, overflow, division by zero, or fuel exhaustion |
-| `CHC302` | Type mismatch or wrong arity |
-| `CHC303` | Call-depth limit |
-| `CHC304` | Index or key out of range |
-| `CHC305` | Invalid regular expression |
-| `CHC306` | Assertion failed |
-| `CHC307` | Uncaught `throw` / `raise` value |
+| `CTX001` | Lexer error: invalid token, indentation, or unterminated string |
+| `CTX002` | Parser error: expected token or malformed statement |
+| `CTX003` | Unknown name |
+| `CTX201`–`CTX204` | Resolver / compiler errors |
+| `CTX301` | Arithmetic error, overflow, division by zero, or fuel exhaustion |
+| `CTX302` | Type mismatch or wrong arity |
+| `CTX303` | Call-depth limit |
+| `CTX304` | Index or key out of range |
+| `CTX305` | Invalid regular expression |
+| `CTX306` | Assertion failed |
+| `CTX307` | Uncaught `throw` / `raise` value |
 
 Every diagnostic includes English and Arabic text. The CLI prints a Rust-style
 code frame with the source line and caret:
 
 ```text
-error[CHC301]: division by zero
-  --> app.coal:2:1
+error[CTX301]: division by zero
+  --> app.cortex:2:1
    |
   2 | show 1 / 0
    | ^
@@ -744,15 +746,15 @@ for user errors, and `2` when the tool itself cannot continue.
 
 | Crate | Role |
 | --- | --- |
-| `charcoal-syntax` | Source maps, tokens, lexer, AST, parser, diagnostics |
-| `charcoal-pkg` | `charcoal.toml` manifest parsing and project discovery |
-| `charcoal-semantic` | Name resolution |
-| `charcoal-bytecode` | Bytecode model, compiler, verifier and serialization |
-| `charcoal-vm` | Heap, GC, call frames and bytecode execution |
-| `charcoal-std` | Native standard-library functions |
-| `charcoal-runtime` | Host facade (`compile_source`, `run_source`, `run_module`) |
-| `charcoal-cli` | `charcoal` and `charcoalc` binaries |
-| `charcoal-conformance` | Conformance-case loader and runner |
+| `cortex-syntax` | Source maps, tokens, lexer, AST, parser, diagnostics |
+| `cortex-pkg` | `cortex.toml` manifest parsing and project discovery |
+| `cortex-semantic` | Name resolution |
+| `cortex-bytecode` | Bytecode model, compiler, verifier and serialization |
+| `cortex-vm` | Heap, GC, call frames and bytecode execution |
+| `cortex-std` | Native standard-library functions |
+| `cortex-runtime` | Host facade (`compile_source`, `run_source`, `run_module`) |
+| `cortex-cli` | `cortex` and `cortexc` binaries |
+| `cortex-conformance` | Conformance-case loader and runner |
 
 ## More documentation
 

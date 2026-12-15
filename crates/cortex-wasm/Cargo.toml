@@ -1,0 +1,15 @@
+[package]
+name = "cortex-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cortex-bytecode = { path = "../cortex-bytecode", version = "4.0.0" }
+cortex-runtime = { path = "../cortex-runtime", version = "4.0.0" }
+cortex-std = { path = "../cortex-std", version = "4.0.0" }
+cortex-vm = { path = "../cortex-vm", version = "4.0.0" }

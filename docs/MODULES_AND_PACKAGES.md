@@ -1,30 +1,30 @@
 # Modules, packages and plugins
 
-A CharCoal project is a directory with a `charcoal.toml` manifest. The
+A Cortex project is a directory with a `cortex.toml` manifest. The
 manifest names the entry file and records dependencies, frameworks and
 plugins. `use` imports are expanded before compilation; installed packages and
-plugins are ordinary `.coal` files inside the project.
+plugins are ordinary `.cortex` files inside the project.
 
 ## Manifest
 
 ```toml
 name = "hello"
 version = "0.1.0"
-entry = "main.coal"
+entry = "main.cortex"
 
 [dependencies]
 text_basic = "0.1.0"
 
 [[plugins]]
 name = "lint"
-path = "plugins/lint.coal"
+path = "plugins/lint.cortex"
 hooks = ["on_start", "on_run", "on_build"]
 enabled = true
 ```
 
 - `name` must be non-empty.
 - `version` defaults to `0.1.0`.
-- `entry` defaults to `main.coal` and must be a relative path inside the
+- `entry` defaults to `main.cortex` and must be a relative path inside the
   project.
 - `dependencies` maps package names to exact catalog versions.
 - `[[plugins]]` entries must have safe names; `path` must stay inside the
@@ -41,7 +41,7 @@ outside the project root is rejected with an "escapes the project root" error.
 `use` lines are recognized at the top of a file, before any statement. Blank
 lines and `#` comments may appear between them.
 
-```coal
+```cortex
 use mathx
 use text.case
 
@@ -53,12 +53,12 @@ Resolution rules:
 - Dots become directory separators: `use text.case` looks for `text/case`.
 - The first candidate is relative to the importing file.
 - The search then checks, in order:
-  - `packages/<name>.coal`
-  - `packages/<name>/main.coal`
-  - `plugins/<name>.coal`
-  - `plugins/<name>/main.coal`
-  - `src/<name>.coal`
-  - `<name>.coal` at the project root
+  - `packages/<name>.cortex`
+  - `packages/<name>/main.cortex`
+  - `plugins/<name>.cortex`
+  - `plugins/<name>/main.cortex`
+  - `src/<name>.cortex`
+  - `<name>.cortex` at the project root
 - A candidate must be a regular file that canonicalizes inside the project.
   Absolute paths, `..`, `CurDir` components and escaping symlinks are
   rejected.
@@ -71,17 +71,17 @@ A missing or invalid import is a project error (`MissingModule` or
 
 ## Packages
 
-The bundled catalog is compiled into the `charcoal-pkg` crate. The catalog
+The bundled catalog is compiled into the `cortex-pkg` crate. The catalog
 contains 36 packages with metadata, versions and exported functions. Package
-source is installed as `packages/<name>.coal`; `charcoal pkg info` shows the
+source is installed as `packages/<name>.cortex`; `cortex pkg info` shows the
 exported names.
 
 ```bash
-charcoal pkg list
-charcoal pkg search text
-charcoal pkg info text_basic
-charcoal pkg install text_basic
-charcoal pkg remove text_basic
+cortex pkg list
+cortex pkg search text
+cortex pkg info text_basic
+cortex pkg install text_basic
+cortex pkg remove text_basic
 ```
 
 ### Version rules
@@ -100,28 +100,28 @@ charcoal pkg remove text_basic
 
 ### Lockfile
 
-`charcoal.lock` records each package name, version and BLAKE3 checksum. It is
+`cortex.lock` records each package name, version and BLAKE3 checksum. It is
 written by `pkg install`, `pkg remove` and `pkg update`. `pkg verify` checks it
 against `packages/`.
 
 The lockfile is an integrity record, not a signature. A checksum detects
 tampering or accidental drift; it does not prove who published a package.
-Use `charcoal sign` / `charcoal verify` for detached Ed25519 signatures over
+Use `cortex sign` / `cortex verify` for detached Ed25519 signatures over
 package or release bytes.
 
 ### Package signatures and the key ring
 
-`charcoal.toml` may contain a `trusted_keys` list of 32-byte Ed25519 public keys
+`cortex.toml` may contain a `trusted_keys` list of 32-byte Ed25519 public keys
 (64 hex characters). When the list is non-empty, `pkg verify` requires a valid
-`packages/<name>.coal.sig` for every dependency; a missing, untrusted or
+`packages/<name>.cortex.sig` for every dependency; a missing, untrusted or
 tampered signature fails verification. With no trusted keys, signatures are
 ignored for backwards compatibility.
 
 ```bash
-charcoal keygen --out .keys
-charcoal pkg sign text_basic --key .keys/charcoal-signing.key
-charcoal pkg trust .keys/charcoal-signing.pub
-charcoal pkg verify
+cortex keygen --out .keys
+cortex pkg sign text_basic --key .keys/cortex-signing.key
+cortex pkg trust .keys/cortex-signing.pub
+cortex pkg verify
 ```
 
 `pkg untrust` removes a key; `pkg keys` lists the key ring. Signatures cover the
@@ -143,14 +143,14 @@ Bundled plugins:
 | `lint` | `on_start`, `on_run`, `on_build` | Check source style |
 | `trace` | `on_start`, `on_run` | Trace runtime hooks |
 
-`plugin add` copies the plugin to `plugins/<name>.coal` and appends a
+`plugin add` copies the plugin to `plugins/<name>.cortex` and appends a
 `[[plugins]]` entry with its hooks. `plugin run <hook>` executes the matching
-hook for every enabled plugin. Hooks are ordinary CharCoal functions named
+hook for every enabled plugin. Hooks are ordinary Cortex functions named
 `<plugin>_<hook>` after import expansion.
 
 ## Frameworks
 
-`charcoal new NAME --framework NAME` scaffolds one of:
+`cortex new NAME --framework NAME` scaffolds one of:
 
 - `blank` — greeting and empty manifest.
 - `cli` — command-line starter.
@@ -159,12 +159,12 @@ hook for every enabled plugin. Hooks are ordinary CharCoal functions named
 - `robotics` — kinematics and PID packages.
 - `game` — grid and score packages.
 
-`charcoal framework list` and `charcoal framework info NAME` describe them
-without creating files. Scaffolding writes `framework.toml`, `main.coal`,
+`cortex framework list` and `cortex framework info NAME` describe them
+without creating files. Scaffolding writes `framework.toml`, `main.cortex`,
 package files and default `format`/`lint` plugins.
 
 ## Standalone programs
 
 A standalone file outside a project has no `use` search path. Use
-`charcoal build --emit bytecode` for a portable `.coalc` module, or build an
-executable with `charcoal build`. A `.coalc` module is verified before it runs.
+`cortex build --emit bytecode` for a portable `.cortexc` module, or build an
+executable with `cortex build`. A `.cortexc` module is verified before it runs.

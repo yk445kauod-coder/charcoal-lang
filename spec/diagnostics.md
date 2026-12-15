@@ -1,33 +1,33 @@
-# CharCoal Diagnostics (M1a)
+# Cortex Diagnostics (M1a)
 
 Every diagnostic has a stable code, severity, English text, Arabic text, a
 source span, and an optional hint. Codes do not change meaning after release.
 
 | Code | Phase | Meaning |
 | --- | --- | --- |
-| `CHC001` | lexer | invalid token, bad indentation, or unterminated string |
-| `CHC002` | parser | expected token or malformed statement |
-| `CHC003` | runtime | unknown name |
-| `CHC004` | bytecode | malformed `.coalc` container |
-| `CHC005` | verifier | invalid bytecode |
-| `CHC201` | resolver | duplicate function/parameter name |
-| `CHC202` | resolver | `break`/`continue` outside a loop |
-| `CHC203` | resolver | `return` outside a function |
-| `CHC204` | compiler/verifier | unsupported construct or invalid prototype |
-| `CHC301` | runtime | arithmetic, overflow, division by zero, or fuel exhaustion |
-| `CHC302` | runtime | type mismatch or wrong arity |
-| `CHC303` | runtime | call-depth limit |
-| `CHC304` | runtime | index/key out of range or missing |
-| `CHC305` | runtime | invalid regular expression |
-| `CHC306` | runtime | assertion failed |
-| `CHC307` | runtime | uncaught `throw`/`raise` value |
+| `CTX001` | lexer | invalid token, bad indentation, or unterminated string |
+| `CTX002` | parser | expected token or malformed statement |
+| `CTX003` | runtime | unknown name |
+| `CTX004` | bytecode | malformed `.cortexc` container |
+| `CTX005` | verifier | invalid bytecode |
+| `CTX201` | resolver | duplicate function/parameter name |
+| `CTX202` | resolver | `break`/`continue` outside a loop |
+| `CTX203` | resolver | `return` outside a function |
+| `CTX204` | compiler/verifier | unsupported construct or invalid prototype |
+| `CTX301` | runtime | arithmetic, overflow, division by zero, or fuel exhaustion |
+| `CTX302` | runtime | type mismatch or wrong arity |
+| `CTX303` | runtime | call-depth limit |
+| `CTX304` | runtime | index/key out of range or missing |
+| `CTX305` | runtime | invalid regular expression |
+| `CTX306` | runtime | assertion failed |
+| `CTX307` | runtime | uncaught `throw`/`raise` value |
 
 Severity is `error` unless a future warning code says otherwise. The CLI prints
 a code frame with the file, line, column, source line and caret:
 
 ```text
-error[CHC301]: division by zero
-  --> app.coal:2:1
+error[CTX301]: division by zero
+  --> app.cortex:2:1
    |
   2 | show 1 / 0
    | ^

@@ -1,10 +1,35 @@
 # Changelog
 
-All notable changes to CharCoal are recorded here. CharCoal follows Semantic
-Versioning: `1.x` releases keep the documented language and bytecode
-compatibility contract; `2.0.0` is reserved for breaking changes.
+All notable changes to Cortex are recorded here. Cortex was named CharCoal
+before 4.0.0; older entries keep the historical name. Cortex follows Semantic
+Versioning: breaking changes require a major release.
 
 ## [Unreleased]
+
+## [4.0.0] - 2026-12-14
+
+### Changed
+
+- **BREAKING:** renamed the language, compiler, VM, standard library, CLI,
+  IDE, LSP, DAP, WASM runtime, packages and documentation from CharCoal to
+  Cortex.
+- Source files use `.cortex`; compiled bytecode uses `.cortexc`; project
+  manifests are `cortex.toml` and lockfiles are `cortex.lock`.
+- The CLI is `cortex`; `cortexc` remains a compiler alias. Environment
+  variables use the `CORTEX_` prefix.
+- Diagnostics use the `CTX` prefix (`CTX001`…), replacing `CHC`.
+- Bytecode magic is `CORTEX\0\0`; bundle magic is `CORTEXBUNDLE\0\0\0\0`.
+  Bytecode and bundles produced by CharCoal are intentionally rejected.
+- The TUI banner is an ASCII CORTEX wordmark.
+
+### Added
+
+- `cortex migrate [PATH] [--dry-run] [--json FILE]` migrates a CharCoal tree:
+  rewrites text, renames files and directories, skips `.git`, `target`,
+  `node_modules`, `dist` and symlinks, and reports binary files that need a
+  rebuild. Exit codes: `0` migrated, `1` manual actions remain, `2` invalid
+  path, `3` write failure.
+- `docs/MIGRATION_CHARCOAL_TO_CORTEX.md` documents the mapping and rollback.
 
 ## [3.2.4] - 2026-12-15
 

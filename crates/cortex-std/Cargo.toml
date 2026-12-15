@@ -1,0 +1,13 @@
+[package]
+name = "cortex-std"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+cortex-vm = { path = "../cortex-vm", version = "4.0.0" }
+regex = "1"
+serde_json.workspace = true
+unicode-width.workspace = true
+unicode-segmentation.workspace = true

@@ -1,7 +1,7 @@
 # Debug Adapter Protocol
 
-`charcoal dap` serves the Debug Adapter Protocol over stdin/stdout. It reuses
-the same VM debug hook as `charcoal debug` and speaks the standard
+`cortex dap` serves the Debug Adapter Protocol over stdin/stdout. It reuses
+the same VM debug hook as `cortex debug` and speaks the standard
 `Content-Length` framing.
 
 ## Requests
@@ -9,7 +9,7 @@ the same VM debug hook as `charcoal debug` and speaks the standard
 - `initialize` — advertises configuration-done, terminate, pause, conditional
   breakpoints, hit conditions, logpoints, variable editing and expression
   evaluation, then sends `initialized`.
-- `launch` — `program` is the `.coal` file; `stopOnEntry` is optional.
+- `launch` — `program` is the `.cortex` file; `stopOnEntry` is optional.
 - `setBreakpoints` — lines per source file, including imported modules.
   `condition`, `hitCondition` and `logMessage` are supported. Conditions use
   the same expression subset as `evaluate`; hit conditions accept `N`, `>=N`,
@@ -25,7 +25,7 @@ the same VM debug hook as `charcoal debug` and speaks the standard
 
 Events are `initialized`, `output` (`stdout`/`stderr`/`console`), `stopped`,
 `terminated` and `exited`. Sample client exchanges live in
-`crates/charcoal-cli/tests/cli.rs`: breakpoints, conditional breakpoints,
+`crates/cortex-cli/tests/cli.rs`: breakpoints, conditional breakpoints,
 logpoints, variable editing, stepping across frames, pause, and breakpoints in
 imported modules.
 
@@ -33,16 +33,16 @@ imported modules.
 
 ```json
 {
-  "type": "charcoal",
+  "type": "cortex",
   "request": "launch",
-  "name": "CharCoal: current file",
+  "name": "Cortex: current file",
   "program": "${file}",
   "stopOnEntry": true
 }
 ```
 
-The adapter command is `charcoal dap`. The bundled VS Code extension registers
-the `charcoal` debug type and launches that command; any generic DAP client can
+The adapter command is `cortex dap`. The bundled VS Code extension registers
+the `cortex` debug type and launches that command; any generic DAP client can
 use it too.
 
 ## Limitations

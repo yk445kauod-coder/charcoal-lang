@@ -1,4 +1,4 @@
-(* CharCoal grammar, M1b.
+(* Cortex grammar, M1b.
    Blocks use either indentation (COLON NEWLINE INDENT ... DEDENT) or braces.
    Statements end with NEWLINE unless they are the last statement in a brace block.
    Keywords are English. *)

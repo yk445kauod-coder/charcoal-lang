@@ -1,28 +1,28 @@
 # Getting started
 
-This guide builds a small CharCoal project, runs it, tests it and builds a
+This guide builds a small Cortex project, runs it, tests it and builds a
 standalone executable. See [INSTALLATION.md](INSTALLATION.md) first if the
-`charcoal` command is not available.
+`cortex` command is not available.
 
 ## Create a project
 
 ```bash
-charcoal new hello
+cortex new hello
 cd hello
-charcoal run
+cortex run
 ```
 
-`charcoal new` writes:
+`cortex new` writes:
 
 ```text
 hello/
-  charcoal.toml
-  main.coal
+  cortex.toml
+  main.cortex
 ```
 
-`main.coal` contains:
+`main.cortex` contains:
 
-```coal
+```cortex
 show "Hello from hello!"
 ```
 
@@ -31,16 +31,16 @@ The manifest names the entry file:
 ```toml
 name = "hello"
 version = "0.1.0"
-entry = "main.coal"
+entry = "main.cortex"
 ```
 
 ## Run, check and build
 
 ```bash
-charcoal run          # run the manifest entry
-charcoal check        # parse, resolve and verify only
-charcoal build        # standalone executable
-charcoal build --emit bytecode   # portable .coalc module
+cortex run          # run the manifest entry
+cortex check        # parse, resolve and verify only
+cortex build        # standalone executable
+cortex build --emit bytecode   # portable .cortexc module
 ```
 
 `run` and `check` also accept a file or a project directory. `check --json`
@@ -48,9 +48,9 @@ prints machine-readable diagnostics.
 
 ## Language basics
 
-```coal
+```cortex
 # Variables
-set name to "CharCoal"
+set name to "Cortex"
 count = 3
 
 # Printing
@@ -84,7 +84,7 @@ while n < 3 {
 
 ### Functions
 
-```coal
+```cortex
 func add a b {
   return a + b
 }
@@ -94,7 +94,7 @@ show add(2, 3)
 
 Functions are first-class values. Recursion works:
 
-```coal
+```cortex
 func fib n {
   if n is less than 2 {
     return n
@@ -107,7 +107,7 @@ show fib(10)
 
 ### Lists and dictionaries
 
-```coal
+```cortex
 set items to [1, 2, 3]
 set items to push(items, 4)
 show len(items)
@@ -124,7 +124,7 @@ Dictionary index assignment mutates the dictionary.
 
 ### Classes
 
-```coal
+```cortex
 class Person:
   func init name:
     me.name = name
@@ -141,7 +141,7 @@ can inherit one base class with `class Dog inherit Animal:`.
 
 ### Errors
 
-```coal
+```cortex
 try {
   show 10 / 0
 } catch error {
@@ -154,32 +154,32 @@ bilingual diagnostic with a source line and call stack.
 
 ## Modules
 
-Put a module next to `main.coal`:
+Put a module next to `main.cortex`:
 
-```coal
-# mathx.coal
+```cortex
+# mathx.cortex
 func square n {
   return n * n
 }
 ```
 
-Import it at the top of `main.coal`:
+Import it at the top of `main.cortex`:
 
-```coal
+```cortex
 use mathx
 
 show square(5)
 ```
 
 `use` lines must come before statements. Dots select subdirectories:
-`use text.case` loads `text/case.coal`. See
+`use text.case` loads `text/case.cortex`. See
 [MODULES_AND_PACKAGES.md](MODULES_AND_PACKAGES.md) for the full search order.
 
 ## Tests
 
-Create `tests/math_test.coal`:
+Create `tests/math_test.cortex`:
 
-```coal
+```cortex
 assert_eq(1 + 1, 2)
 assert(2 * 3 is 6)
 ```
@@ -187,17 +187,17 @@ assert(2 * 3 is 6)
 Run all tests:
 
 ```bash
-charcoal test
+cortex test
 ```
 
-Each `.coal` file under `tests/` runs as an independent program. The command
+Each `.cortex` file under `tests/` runs as an independent program. The command
 returns a non-zero status if any file fails.
 
 ## IDE
 
 ```bash
-charcoal ide
-charcoal ide --project . --port 12002
+cortex ide
+cortex ide --project . --port 12002
 ```
 
 IDE is a native binary with an embedded editor, file tree, problems panel
@@ -209,4 +209,4 @@ and package browser. `--no-open` is useful on a remote machine.
 - [LANGUAGE_SPECIFICATION.md](LANGUAGE_SPECIFICATION.md) — grammar and semantics.
 - [MODULES_AND_PACKAGES.md](MODULES_AND_PACKAGES.md) — imports, packages,
   plugins and templates.
-- [CHARCOAL_1_0_ROADMAP.md](CHARCOAL_1_0_ROADMAP.md) — current release work.
+- [CORTEX_1_0_ROADMAP.md](CORTEX_1_0_ROADMAP.md) — current release work.

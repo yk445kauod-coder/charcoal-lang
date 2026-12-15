@@ -1,8 +1,8 @@
-# CharCoal demo project
+# Cortex demo project
 
-Open this folder in CharCoal. `main.coal` is the entry point and
-`tests/demo_test.coal` contains runnable assertions.
+Open this folder in Cortex. `main.cortex` is the entry point and
+`tests/demo_test.cortex` contains runnable assertions.
 
-`main.coal` starts with `use mathx`; the installed module lives in
-`packages/mathx.coal` and is also listed in `charcoal.toml`. The package panel
+`main.cortex` starts with `use mathx`; the installed module lives in
+`packages/mathx.cortex` and is also listed in `cortex.toml`. The package panel
 installs or removes modules and writes the same file.

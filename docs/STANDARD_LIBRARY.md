@@ -1,11 +1,11 @@
 # Standard library
 
-CharCoal installs its core natives into every VM. Package functions are
-ordinary CharCoal modules loaded with `use`; the bundled catalog is available
-through `charcoal pkg list`, `charcoal pkg search` and `charcoal pkg info`.
+Cortex installs its core natives into every VM. Package functions are
+ordinary Cortex modules loaded with `use`; the bundled catalog is available
+through `cortex pkg list`, `cortex pkg search` and `cortex pkg info`.
 
 All collection and text natives enforce a 1,000,000-item collection limit and a
-64 MiB text limit. Violations raise `CHC301` instead of exhausting memory.
+64 MiB text limit. Violations raise `CTX301` instead of exhausting memory.
 
 ## Core values
 
@@ -18,8 +18,8 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `bool(value)` | Convert to a boolean |
 | `type(value)` | Runtime type name |
 | `print(value)` | Write a value without a trailing newline |
-| `assert(condition)` | Raise `CHC306` when the condition is false |
-| `assert_eq(left, right)` | Raise `CHC306` when the values differ |
+| `assert(condition)` | Raise `CTX306` when the condition is false |
+| `assert_eq(left, right)` | Raise `CTX306` when the values differ |
 | `read_line()` | Read one line from stdin; `null` at end of input |
 
 `show value` is the statement form of printing with a newline.
@@ -134,7 +134,7 @@ Dictionary index assignment (`dict[key] = value`) mutates the dictionary.
 **LIMITATION:** on wasm32 `now_ms()` and `now_s()` return `0`; the browser has
 no system clock. Measure elapsed time from the host instead.
 
-On wasm32 the host queues input lines with `charcoal_push_input`; `read_line()`
+On wasm32 the host queues input lines with `cortex_push_input`; `read_line()`
 and `input` consume them in order.
 
 ## Canvas and graphics
@@ -159,11 +159,11 @@ See [Canvas and graphics](CANVAS.md).
 
 | Function | Returns | Notes |
 | --- | --- | --- |
-| `read_file(path)` | string | UTF-8 contents; `CHC311` on failure |
-| `write_file(path, text)` | null | Creates or overwrites; `CHC311` |
+| `read_file(path)` | string | UTF-8 contents; `CTX311` on failure |
+| `write_file(path, text)` | null | Creates or overwrites; `CTX311` |
 | `file_exists(path)` | bool | Existing file or directory |
-| `read_dir(path)` | list | Sorted entry names, dotfiles included; `CHC311` |
-| `stat(path)` | dict | `kind` (`file`/`dir`/`symlink`/`other`), `size` bytes, `mtime` seconds; `CHC311` |
+| `read_dir(path)` | list | Sorted entry names, dotfiles included; `CTX311` |
+| `stat(path)` | dict | `kind` (`file`/`dir`/`symlink`/`other`), `size` bytes, `mtime` seconds; `CTX311` |
 | `env(name)` | string or null | Environment variable |
 | `args()` | list | Program arguments after the source file |
 | `argv0()` | string or null | Invocation path (argv[0]) |
@@ -177,14 +177,14 @@ See [Host I/O](HOST_IO.md).
 The catalog contains 36 packages. Inspect them with:
 
 ```bash
-charcoal pkg list
-charcoal pkg search text
-charcoal pkg info text_basic
+cortex pkg list
+cortex pkg search text
+cortex pkg info text_basic
 ```
 
-After `charcoal pkg install NAME`, import the package by name:
+After `cortex pkg install NAME`, import the package by name:
 
-```coal
+```cortex
 use text_basic
 ```
 

@@ -17,8 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release -p charcoal-cli --bin charcoal
-      - run: CHARCOAL=target/release/charcoal bash scripts/bench-for.sh
+      - run: cargo build --release -p cortex-cli --bin cortex
+      - run: CORTEX=target/release/cortex bash scripts/bench-for.sh
   cross-platform:
     strategy:
       fail-fast: false
@@ -34,43 +34,43 @@ jobs:
       - name: CLI smoke test
         shell: bash
         run: |
-          cargo build -p charcoal-cli --bin charcoal
-          BIN=target/debug/charcoal
+          cargo build -p cortex-cli --bin cortex
+          BIN=target/debug/cortex
           if [[ -f "$BIN.exe" ]]; then BIN="$BIN.exe"; fi
           "$BIN" --version
-          "$BIN" check examples/hello.coal
-          "$BIN" run examples/hello.coal
+          "$BIN" check examples/hello.cortex
+          "$BIN" run examples/hello.cortex
           mkdir -p smoke/tests
-          for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.coal"; done
+          for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.cortex"; done
           "$BIN" test smoke
       - name: Windows installer round-trip
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
-          $root = Join-Path $env:RUNNER_TEMP "charcoal-pkg\charcoal-$version-windows-x86_64"
+          $root = Join-Path $env:RUNNER_TEMP "cortex-pkg\cortex-$version-windows-x86_64"
           New-Item -ItemType Directory -Force -Path (Join-Path $root "bin") | Out-Null
-          Copy-Item target\debug\charcoal.exe (Join-Path $root "bin\charcoal.exe")
+          Copy-Item target\debug\cortex.exe (Join-Path $root "bin\cortex.exe")
           Copy-Item scripts\uninstall.ps1 $root
-          $zip = Join-Path $env:RUNNER_TEMP "charcoal-$version-windows-x86_64.zip"
+          $zip = Join-Path $env:RUNNER_TEMP "cortex-$version-windows-x86_64.zip"
           Compress-Archive -Path $root -DestinationPath $zip -Force
-          $keys = Join-Path $env:RUNNER_TEMP "charcoal-keys"
+          $keys = Join-Path $env:RUNNER_TEMP "cortex-keys"
           New-Item -ItemType Directory -Force -Path $keys | Out-Null
-          & target\debug\charcoal.exe keygen --out $keys --force
-          & target\debug\charcoal.exe sign $zip --key (Join-Path $keys "charcoal-signing.key") --output "$zip.sig"
-          $prefix = Join-Path $env:RUNNER_TEMP "charcoal-install"
-          scripts\install.ps1 -Archive $zip -SigningKey (Join-Path $keys "charcoal-signing.pub") -Prefix $prefix
-          & (Join-Path $prefix "bin\charcoal.exe") version --json
+          & target\debug\cortex.exe keygen --out $keys --force
+          & target\debug\cortex.exe sign $zip --key (Join-Path $keys "cortex-signing.key") --output "$zip.sig"
+          $prefix = Join-Path $env:RUNNER_TEMP "cortex-install"
+          scripts\install.ps1 -Archive $zip -SigningKey (Join-Path $keys "cortex-signing.pub") -Prefix $prefix
+          & (Join-Path $prefix "bin\cortex.exe") version --json
           & (Join-Path $prefix "uninstall.ps1") -Prefix $prefix
-          if (Test-Path (Join-Path $prefix "bin\charcoal.exe")) { throw "uninstall left the binary behind" }
+          if (Test-Path (Join-Path $prefix "bin\cortex.exe")) { throw "uninstall left the binary behind" }
   macos-arm64-build:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: rustup target add aarch64-apple-darwin
-      - run: cargo build --release --target aarch64-apple-darwin -p charcoal-cli --bin charcoal
-      - run: file target/aarch64-apple-darwin/release/charcoal | grep -q arm64
+      - run: cargo build --release --target aarch64-apple-darwin -p cortex-cli --bin cortex
+      - run: file target/aarch64-apple-darwin/release/cortex | grep -q arm64
   linux-aarch64:
     # Match the release build's glibc baseline; ubuntu-latest is newer than
     # the arm64 container used for the smoke test.
@@ -83,17 +83,17 @@ jobs:
       - name: Build arm64 CLI
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-        run: cargo build --release --target aarch64-unknown-linux-gnu -p charcoal-cli --bin charcoal
+        run: cargo build --release --target aarch64-unknown-linux-gnu -p cortex-cli --bin cortex
       - uses: docker/setup-qemu-action@v3
       - name: arm64 CLI smoke test
         shell: bash
         run: |
-          BIN=./target/aarch64-unknown-linux-gnu/release/charcoal
+          BIN=./target/aarch64-unknown-linux-gnu/release/cortex
           docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" --version
-          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" check examples/hello.coal
-          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" run examples/hello.coal
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" check examples/hello.cortex
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" run examples/hello.cortex
           mkdir -p smoke/tests
-          for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.coal"; done
+          for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.cortex"; done
           docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" test smoke
   fuzz-build:
     runs-on: ubuntu-latest
@@ -145,7 +145,7 @@ jobs:
         with:
           path: .
           format: spdx-json
-          artifact-name: charcoal-sbom.spdx.json
+          artifact-name: cortex-sbom.spdx.json
   web-e2e:
     runs-on: ubuntu-latest
     steps:
@@ -156,5 +156,5 @@ jobs:
           node-version: 24
       - id: chrome
         uses: browser-actions/setup-chrome@v1
-      - run: cargo build -p charcoal-cli --bin charcoal
-      - run: node scripts/e2e-web-fetch.mjs --charcoal target/debug/charcoal --chrome "${{ steps.chrome.outputs.chrome-path }}"
+      - run: cargo build -p cortex-cli --bin cortex
+      - run: node scripts/e2e-web-fetch.mjs --cortex target/debug/cortex --chrome "${{ steps.chrome.outputs.chrome-path }}"

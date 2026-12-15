@@ -61,7 +61,7 @@ function NodeRow({
         ) : (
           <FileCode2
             size={16}
-            className={`tree-icon ${node.name.endsWith('.coal') ? 'coal' : ''}`}
+            className={`tree-icon ${node.name.endsWith('.cortex') ? 'cortex' : ''}`}
           />
         )}
         <span className="tree-name">{node.name}</span>

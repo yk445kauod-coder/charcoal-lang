@@ -1,5 +1,5 @@
 [package]
-name = "charcoal-fuzz"
+name = "cortex-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2021"
@@ -9,9 +9,9 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-charcoal-syntax = { path = "../crates/charcoal-syntax" }
-charcoal-bytecode = { path = "../crates/charcoal-bytecode" }
-charcoal-vm = { path = "../crates/charcoal-vm" }
+cortex-syntax = { path = "../crates/cortex-syntax" }
+cortex-bytecode = { path = "../crates/cortex-bytecode" }
+cortex-vm = { path = "../crates/cortex-vm" }
 
 [[bin]]
 name = "lexer"
