@@ -1,10 +1,15 @@
 # Deploy the docs and playground
 
+Live at <https://yk445kauod-coder.github.io/charcoal-lang/> (playground at
+`/playground/`). Pages is enabled with **Build and deployment → GitHub Actions**.
+
 The static site lives in `docs/`: the landing page, the WebAssembly playground
 and the documentation. `docs/.nojekyll` keeps GitHub Pages from running Jekyll
 over the playground's generated files.
 
 ## One-time setup
+
+Pages is already enabled for this repository. To recreate it elsewhere:
 
 1. Open **Settings → Pages** in the repository.
 2. Under **Build and deployment**, choose **GitHub Actions**.
