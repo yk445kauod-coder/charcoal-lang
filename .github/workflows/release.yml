@@ -3,6 +3,12 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub release after building"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -93,11 +99,16 @@ jobs:
             done
           fi
       - name: Require signing key
-        if: env.CHARCOAL_SIGNING_KEY == ''
+        if: env.CHARCOAL_SIGNING_KEY == '' && (github.event_name == 'push' || (inputs.publish && github.ref_type == 'tag'))
         shell: bash
         run: |
           echo "::error::CHARCOAL_SIGNING_KEY is not set. A release must be signed; add the repository secret before tagging."
           exit 1
+      - name: Build-only warning
+        if: env.CHARCOAL_SIGNING_KEY == '' && github.event_name == 'workflow_dispatch' && inputs.publish == false
+        shell: bash
+        run: |
+          echo "::warning::Build-only run: artifacts are uploaded unsigned for local signing."
       - name: Sign release assets
         if: env.CHARCOAL_SIGNING_KEY != ''
         shell: bash
@@ -140,6 +151,7 @@ jobs:
   release:
     name: Publish release
     needs: build
+    if: github.event_name == 'push' || (inputs.publish && github.ref_type == 'tag')
     runs-on: ubuntu-latest
     permissions:
       contents: write
