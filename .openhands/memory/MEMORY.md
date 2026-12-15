@@ -8,14 +8,27 @@
 - `crates/cortex-ai`: byte-level BPE (`tokenizers 0.23`, match Candle's),
   decoder-only transformer (Candle 0.11), safetensors checkpoints, AdamW,
   cross-entropy, temperature/top-k/top-p sampling. CPU only.
-- `cortex ai train FILE --out DIR ...`, `generate`, `tokenize`, `inspect`.
-  Tests: `crates/cortex-ai/src/lib.rs` unit tests plus
+- `cortex ai train FILE --out DIR ...`, `eval`, `serve`, `normalize`,
+  `generate`, `tokenize`, `inspect`. Training supports validation split,
+  loss/perplexity, grad clipping, warmup+cosine LR and weight resume; resume
+  does not restore AdamW moments or RNG state.
+- `cortex-ai/src/serve.rs` uses axum 0.8 + tokio: `/healthz`, `/metrics`,
+  `/v1/model`, `/v1/tokenize`, `/v1/completions`; bearer auth, loopback-only
+  unless `--api-key`/`CORTEX_AI_API_KEY`, body/prompt/new-token limits,
+  semaphore concurrency, timeout. Tests use `tower::ServiceExt::oneshot`.
+- Arabic normalization (`cortex-ai/src/normalize.rs`): removes diacritics,
+  tatweel and bidi controls, folds alef/yaa, converts Arabic-Indic digits.
+  It is baked into `tokenizer.json` at first training via
+  `--arabic-normalization`; `cortex ai normalize` exposes the same rules.
+- Tests: `crates/cortex-ai/src/lib.rs` unit tests plus
   `crates/cortex-cli/tests/ai.rs`.
 - Gotchas: Candle matmul needs `.contiguous()` after permute/narrow; use
   `broadcast_matmul` for 3D×2D; `layer_norm` eps is `f32`; ByteLevel tokenizer
   needs `.add_prefix_space(false)` for exact roundtrip; train tokenizer via
   `TokenizerImpl` (not `Tokenizer::new`) so pre-tokenization applies.
 - Full gate: 399 tests (1 ignored), fmt/clippy clean, `m1a-acceptance` passes.
+- Pages workflow: upload and deploy must be separate jobs (`deploy.needs:
+  build`); in one job `deploy-pages` saw zero artifacts. Fixed 2026-12-15.
 
 - Rust workspace at `/workspace/project/charcoal-v3`; canonical private repo
   `github.com/yk445kauod-coder/charcoal-lang`, branch `main`. The old
