@@ -1,0 +1,19 @@
+[package]
+name = "cortex-ai"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Cortex AI runtime: tensors, transformers, tokenizers and training"
+
+[dependencies]
+candle-core = "0.11"
+candle-nn = "0.11"
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
+serde.workspace = true
+serde_json.workspace = true
+rand.workspace = true
+
+
+[dev-dependencies]
+tempfile.workspace = true

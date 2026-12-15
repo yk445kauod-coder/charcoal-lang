@@ -8,7 +8,8 @@ Date: 2026-12-14. Baseline for the historical table: `v3.2.4`.
 | --- | --- |
 | `cargo fmt --all --check` | clean |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| `cargo test --workspace` | 385 passed, 0 failed, 1 ignored |
+| `cargo test --workspace` | 390 passed, 0 failed, 1 ignored |
+| `cortex ai train` / `inspect` / `generate` | end-to-end CPU run passes |
 | `scripts/m1a-acceptance.sh` | passes |
 | `cargo check --manifest-path fuzz/Cargo.toml` | passes |
 | `npm --prefix ide run build` | passes |

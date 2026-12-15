@@ -30,6 +30,11 @@ Versioning: breaking changes require a major release.
   rebuild. Exit codes: `0` migrated, `1` manual actions remain, `2` invalid
   path, `3` write failure.
 - `docs/MIGRATION_CHARCOAL_TO_CORTEX.md` documents the mapping and rollback.
+- **`cortex-ai` and `cortex ai`**: byte-level BPE tokenization, a CPU
+  decoder-only transformer with causal multi-head attention, safetensors
+  checkpoints, AdamW training and temperature/top-k/top-p generation.
+  Commands: `train`, `generate`, `tokenize`, `inspect`. CPU-only; no GPU,
+  ONNX, quantization or external LLM fine-tuning yet.
 
 ## [3.2.4] - 2026-12-15
 

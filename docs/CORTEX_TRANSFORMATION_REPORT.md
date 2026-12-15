@@ -1,8 +1,9 @@
 # Cortex Lang transformation report
 
-Status: **Phase 1 complete in 4.0.0.** Phase 2 (AI-native stack) has not
-started. The Phase 0 measurements and risk notes below are kept as historical
-context.
+Status: **Phase 1 complete in 4.0.0.** Phase 2A (CPU AI runtime) is
+implemented in `cortex-ai`. Phase 2B (GPU, ONNX, data, serving and external
+LLM fine-tuning) has not started. The Phase 0 measurements and risk notes
+below are kept as historical context.
 
 ## Baseline
 
@@ -91,9 +92,10 @@ still at <https://yk445kauod-coder.github.io/charcoal-lang/playground/>.
 
 ## Known limitations and open risks
 
-1. The AI/data/training/serving stack required by the Definition of Done does
-   not exist and cannot be validated in this environment (no GPU, 15 GiB RAM,
-   2.7 GiB free disk, no model/dataset artifacts).
+1. The full AI/data/training/serving stack required by the Definition of Done
+   is not complete. `cortex-ai` now trains and runs a CPU transformer, but
+   GPU kernels, ONNX/GGUF import, Parquet/Arrow, serving and external LLM
+   fine-tuning are still missing and cannot be validated here.
 2. The rename itself is feasible but public namespace/trademark/domain checks
    are owner decisions.
 3. A rename release without the AI stack would still fail most of the

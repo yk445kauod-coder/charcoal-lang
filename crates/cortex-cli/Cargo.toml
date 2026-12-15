@@ -13,6 +13,7 @@ cortex-vm = { path = "../cortex-vm", version = "4.0.0" }
 cortex-bytecode = { path = "../cortex-bytecode", version = "4.0.0" }
 cortex-web = { path = "../cortex-web", version = "4.0.0" }
 cortex-pkg = { path = "../cortex-pkg", version = "4.0.0" }
+cortex-ai = { path = "../cortex-ai", version = "4.0.0" }
 cortex-lsp = { path = "../cortex-lsp", version = "4.0.0" }
 clap.workspace = true
 serde_json.workspace = true

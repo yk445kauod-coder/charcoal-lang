@@ -150,6 +150,11 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         json: Option<PathBuf>,
     },
+    /// Train, inspect and run Cortex language models.
+    Ai {
+        #[command(subcommand)]
+        command: AiCommand,
+    },
     /// Run a Debug Adapter Protocol server on stdin/stdout.
     Dap,
     /// Run a program under the breakpoint debugger.
@@ -271,6 +276,71 @@ enum PkgCommand {
 }
 
 #[derive(Subcommand)]
+enum AiCommand {
+    /// Train a decoder-only transformer on a UTF-8 text corpus.
+    Train {
+        text: PathBuf,
+        #[arg(long, default_value = "model")]
+        out: PathBuf,
+        #[arg(long, default_value_t = 512)]
+        vocab: usize,
+        #[arg(long, default_value_t = 128)]
+        hidden: usize,
+        #[arg(long, default_value_t = 2)]
+        layers: usize,
+        #[arg(long, default_value_t = 4)]
+        heads: usize,
+        #[arg(long, default_value_t = 256)]
+        max_seq: usize,
+        #[arg(long, default_value_t = 512)]
+        ffn: usize,
+        #[arg(long, default_value_t = 200)]
+        steps: usize,
+        #[arg(long, default_value_t = 8)]
+        batch: usize,
+        #[arg(long, default_value_t = 64)]
+        seq_len: usize,
+        #[arg(long, default_value_t = 3e-4)]
+        lr: f64,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Generate text from a trained model.
+    Generate {
+        #[arg(long, default_value = "model")]
+        model: PathBuf,
+        prompt: String,
+        #[arg(long, default_value_t = 64)]
+        max_new: usize,
+        #[arg(long, default_value_t = 0.8)]
+        temperature: f32,
+        #[arg(long, default_value_t = 40)]
+        top_k: usize,
+        #[arg(long, default_value_t = 0.95)]
+        top_p: f32,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+    },
+    /// Print token ids for a piece of text.
+    Tokenize {
+        #[arg(long, default_value = "model")]
+        model: PathBuf,
+        text: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print model configuration and parameter count.
+    Inspect {
+        #[arg(long, default_value = "model")]
+        model: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum FrameworkCommand {
     /// List built-in templates.
     List,
@@ -379,6 +449,7 @@ pub fn run_cli() -> i32 {
             dry_run,
             json.as_deref(),
         ),
+        Command::Ai { command } => ai_command(command),
         Command::Dap => dap::run_stdio(),
         Command::Debug {
             file,
@@ -951,6 +1022,140 @@ fn package_json(record: &cortex_pkg::PackageRecord, installed: bool) -> serde_js
         "description_en": record.description_en,
         "installed": installed
     })
+}
+
+fn ai_command(command: AiCommand) -> i32 {
+    use cortex_ai::{
+        GenerateOptions, ModelConfig, TrainConfig, describe_model, generate_from_dir,
+        tokenize_from_dir, train_text,
+    };
+
+    match command {
+        AiCommand::Train {
+            text,
+            out,
+            vocab,
+            hidden,
+            layers,
+            heads,
+            max_seq,
+            ffn,
+            steps,
+            batch,
+            seq_len,
+            lr,
+            seed,
+            json,
+        } => {
+            let corpus = match fs::read_to_string(&text) {
+                Ok(corpus) => corpus,
+                Err(error) => {
+                    eprintln!("cortex ai: cannot read {}: {error}", text.display());
+                    return 1;
+                }
+            };
+            let config = ModelConfig {
+                vocab_size: vocab,
+                hidden_size: hidden,
+                num_layers: layers,
+                num_heads: heads,
+                max_seq_len: max_seq,
+                intermediate_size: ffn,
+                layer_norm_eps: 1e-5,
+            };
+            let train = TrainConfig {
+                steps,
+                batch_size: batch,
+                seq_len,
+                learning_rate: lr,
+                seed,
+            };
+            match train_text(&corpus, &out, config, &train) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                    } else {
+                        println!(
+                            "trained {} steps on {} tokens; parameters {}; final loss {:.4}; model {}",
+                            report.steps,
+                            report.tokens,
+                            report.parameters,
+                            report.final_loss,
+                            out.display()
+                        );
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: training failed: {error}");
+                    1
+                }
+            }
+        }
+        AiCommand::Generate {
+            model,
+            prompt,
+            max_new,
+            temperature,
+            top_k,
+            top_p,
+            seed,
+        } => {
+            let options = GenerateOptions {
+                max_new_tokens: max_new,
+                temperature,
+                top_k,
+                top_p,
+                seed,
+            };
+            match generate_from_dir(&model, &prompt, &options) {
+                Ok(text) => {
+                    println!("{text}");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: generation failed: {error}");
+                    1
+                }
+            }
+        }
+        AiCommand::Tokenize { model, text, json } => match tokenize_from_dir(&model, &text) {
+            Ok(ids) => {
+                if json {
+                    println!("{}", serde_json::json!({ "ids": ids }));
+                } else {
+                    let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+                    println!("{}", ids.join(" "));
+                }
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex ai: tokenization failed: {error}");
+                1
+            }
+        },
+        AiCommand::Inspect { model, json } => match describe_model(&model) {
+            Ok(report) => {
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                } else {
+                    let config = &report["config"];
+                    println!("model      {}", model.display());
+                    println!("parameters {}", report["parameters"]);
+                    println!("vocab_size {}", report["vocab_size"]);
+                    println!("hidden     {}", config["hidden_size"]);
+                    println!("layers     {}", config["num_layers"]);
+                    println!("heads      {}", config["num_heads"]);
+                    println!("max_seq    {}", config["max_seq_len"]);
+                }
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex ai: cannot inspect model: {error}");
+                1
+            }
+        },
+    }
 }
 
 fn package_command(command: PkgCommand) -> i32 {

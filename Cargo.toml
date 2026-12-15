@@ -18,6 +18,7 @@ members = [
     "crates/cortex-ide",
     "crates/cortex-graphics",
     "crates/cortex-web",
+    "crates/cortex-ai",
 ]
 
 [workspace.package]
@@ -41,3 +42,4 @@ unicode-segmentation = "1"
 tempfile = "3"
 assert_cmd = "2"
 predicates = "3"
+rand = "0.9"

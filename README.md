@@ -209,6 +209,7 @@ flowchart LR
 - `crates/cortex-ide` — Rust API server for the desktop IDE
 - `crates/cortex-lsp` / `cortex-dap` — language and debug servers
 - `crates/cortex-web` / `cortex-wasm` — web target and WASM bridge
+- `crates/cortex-ai` — CPU tensors, autograd, transformer, BPE and training
 - `ide/` — Vite + Monaco desktop IDE
 - `editors/vscode` — VS Code extension
 
@@ -250,6 +251,27 @@ scopes, variables, `setVariable`, `evaluate` and `pause`.
 The Code-OSS branding kit in `editors/vscode-oss` is legacy; a from-scratch
 RSCode editor is **not implemented**.
 
+## AI runtime
+
+`cortex-ai` is a real CPU training and inference stack: byte-level BPE,
+safetensors checkpoints, a decoder-only transformer with causal multi-head
+attention, cross-entropy training and temperature/top-k/top-p sampling. It
+does not download models or call a hosted API.
+
+```bash
+# Train a small model on a UTF-8 corpus.
+cortex ai train corpus.txt --out model --steps 200 --seq-len 64
+
+# Inspect, tokenize and generate.
+cortex ai inspect --model model --json
+cortex ai tokenize --model model "مرحبا"
+cortex ai generate --model model --max-new 64 "Cortex"
+```
+
+The runtime is CPU-only today. GPU kernels, ONNX import, quantization and
+fine-tuning of external LLM checkpoints are not implemented; do not treat
+this as a GPU or hosted-LLM product. See [`docs/AI.md`](docs/AI.md).
+
 ## Arabic
 
 <div dir="rtl" align="right">
@@ -279,15 +301,15 @@ playground and dual licensing. See [`CHANGELOG.md`](CHANGELOG.md).
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace` (385 tests), `scripts/m1a-acceptance.sh`,
+`cargo test --workspace` (390 tests), `scripts/m1a-acceptance.sh`,
 `scripts/bench-for.sh` and the web-fetch e2e suite. Parser and VM fuzz targets
 have each completed 1,000,000 runs without a crash.
 
 Known limitations, stated plainly:
 
-- No GPU tensors, autograd or deep-learning framework. The ML packages are
-  small, pure-Cortex utilities for vectors, linear models, k-NN, matrices and
-  statistics.
+- The AI runtime is CPU-only. It has real tensors, autograd, a transformer and
+  training, but no GPU kernels, ONNX import, quantization or external LLM
+  fine-tuning yet. The pure-Cortex ML packages remain small utilities.
 - Dictionary indexing is still linear; a hash-table path is future work.
 - Coverage is ~67% line, below the 80% target.
 - Native macOS arm64 is cross-built and architecture-checked, but not executed

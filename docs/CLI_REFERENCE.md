@@ -289,6 +289,24 @@ cortex pkg verify
 for `search`, and one package object for `info`. Each object contains `name`,
 `version`, `category`, both descriptions and `installed`.
 
+## `cortex ai <command>`
+
+Trains, inspects and runs Cortex language models on the CPU. See
+[`AI.md`](AI.md) for the model and checkpoint details.
+
+| Command | Purpose |
+| --- | --- |
+| `train FILE --out DIR` | Train a tokenizer and decoder-only transformer |
+| `generate --model DIR PROMPT` | Sample text with temperature/top-k/top-p |
+| `tokenize --model DIR TEXT` | Print token ids |
+| `inspect --model DIR [--json]` | Print config and parameter count |
+
+```bash
+cortex ai train corpus.txt --out model --steps 200 --seq-len 64
+cortex ai generate --model model --max-new 64 "Cortex"
+cortex ai inspect --model model --json
+```
+
 ## `cortex plugin <command>`
 
 Manages project plugins. Bundled plugins are `format`, `lint` and `trace`.
