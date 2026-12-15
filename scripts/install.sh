@@ -56,7 +56,7 @@ case "$(uname -s)-$(uname -m)" in
 esac
 EXE="${EXE:-}"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 PINNED_PUB="$SCRIPT_DIR/charcoal-signing.pub"
 TMP=""
 cleanup() {
@@ -78,6 +78,11 @@ else
       curl -fsSL "$@"
     fi
   }
+  # Release assets redirect to a storage host that rejects an Authorization
+  # header. The repository is public, so download assets without the token.
+  download_curl() {
+    curl -fsSL "$@"
+  }
 
   if [[ -z "$ARCHIVE" ]]; then
     if [[ -z "$VERSION" ]]; then
@@ -93,12 +98,16 @@ else
     BASE="https://github.com/$REPO/releases/download/v$VERSION"
     echo "Downloading $ASSET"
     if [[ -n "$AUTH_TOKEN" ]] && command -v gh >/dev/null 2>&1; then
-      GH_TOKEN="$AUTH_TOKEN" gh release download "v$VERSION" --repo "$REPO" \
-        --pattern "$ASSET*" --dir "$TMP" --clobber
+      if ! GH_TOKEN="$AUTH_TOKEN" gh release download "v$VERSION" --repo "$REPO" \
+        --pattern "$ASSET*" --dir "$TMP" --clobber; then
+        download_curl -L -o "$TMP/$ASSET" "$BASE/$ASSET"
+        download_curl -L -o "$TMP/$ASSET.sha256" "$BASE/$ASSET.sha256"
+        download_curl -L -o "$TMP/$ASSET.sig" "$BASE/$ASSET.sig" || true
+      fi
     else
-      api_curl -L -o "$TMP/$ASSET" "$BASE/$ASSET"
-      api_curl -L -o "$TMP/$ASSET.sha256" "$BASE/$ASSET.sha256"
-      api_curl -L -o "$TMP/$ASSET.sig" "$BASE/$ASSET.sig" || true
+      download_curl -L -o "$TMP/$ASSET" "$BASE/$ASSET"
+      download_curl -L -o "$TMP/$ASSET.sha256" "$BASE/$ASSET.sha256"
+      download_curl -L -o "$TMP/$ASSET.sig" "$BASE/$ASSET.sig" || true
     fi
     ARCHIVE="$TMP/$ASSET"
   else
@@ -133,8 +142,13 @@ else
   if [[ -f "$ARCHIVE.sig" ]]; then
     PUB="${CHARCOAL_SIGNING_PUB:-$PINNED_PUB}"
     if [[ ! -f "$PUB" ]]; then
-      echo "signature verification requires a public key; set CHARCOAL_SIGNING_PUB" >&2
-      exit 1
+      # A curl-piped install has no script directory to read the pinned key
+      # from, so fetch the key published on main before verifying.
+      PUB="$TMP/charcoal-signing.pub"
+      if ! download_curl -L -o "$PUB" "https://raw.githubusercontent.com/$REPO/main/scripts/charcoal-signing.pub"; then
+        echo "signature verification requires a public key; set CHARCOAL_SIGNING_PUB" >&2
+        exit 1
+      fi
     fi
     "$SRC/bin/charcoal$EXE" verify "$ARCHIVE" --signature "$ARCHIVE.sig" --public-key "$PUB"
   else

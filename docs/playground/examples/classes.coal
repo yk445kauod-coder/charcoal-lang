@@ -1,0 +1,14 @@
+class Greeter:
+  func init name:
+    me.name = name
+  func greet:
+    show "Hello, " + me.name + "!"
+
+class LoudGreeter inherit Greeter:
+  func greet:
+    show "HELLO, " + me.name + "!!!"
+
+g = Greeter("Nour")
+g.greet()
+l = LoudGreeter("Ali")
+l.greet()

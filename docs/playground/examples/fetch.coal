@@ -1,0 +1,10 @@
+func got text {
+  show "API response received:"
+  show text
+}
+
+func failed error {
+  show "Request failed: " + error
+}
+
+web_fetch("https://httpbin.org/json", "got", "failed")

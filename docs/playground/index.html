@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="CharCoal playground — an Arabic-first programming language with a Rust VM, GC, LSP and browser runtime.">
+<meta name="theme-color" content="#111418">
+<title>CharCoal Playground</title>
+<link rel="icon" href="logo-light.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../" aria-label="CharCoal home">
+    <img src="logo-wordmark-dark.svg" alt="CharCoal" height="34">
+  </a>
+  <nav class="nav" aria-label="Main">
+    <a href="../GETTING_STARTED.md">Docs</a>
+    <a href="../LANGUAGE_REFERENCE.md">Language</a>
+    <a href="https://github.com/yk445kauod-coder/charcoal-lang">GitHub</a>
+    <a class="nav-cta" href="https://github.com/yk445kauod-coder/charcoal-lang/releases/latest">Install</a>
+  </nav>
+</header>
+
+<main>
+  <section class="intro">
+    <p class="eyebrow">Arabic-first · Rust VM · GC · WASM</p>
+    <h1>Write CharCoal.<br><span>Run it in your browser.</span></h1>
+    <p class="lede">A small, readable language with bilingual diagnostics. No install, no account, no server. The compiler and VM run as WebAssembly on this page.</p>
+    <div class="chips" aria-label="Features">
+      <span>Classes</span><span>Async</span><span>Pattern matching</span><span>Canvas</span><span>Web API</span><span>Arabic diagnostics</span>
+    </div>
+  </section>
+
+  <section class="workspace" aria-label="Playground">
+    <aside class="examples" aria-label="Examples">
+      <p class="panel-label">Examples</p>
+      <button class="example active" data-example="hello">Hello World</button>
+      <button class="example" data-example="fizzbuzz">FizzBuzz</button>
+      <button class="example" data-example="collections">Lists &amp; dicts</button>
+      <button class="example" data-example="classes">Classes</button>
+      <button class="example" data-example="arabic">Arabic text</button>
+      <button class="example" data-example="fetch">API fetch</button>
+      <button class="example" data-example="chart">Chart</button>
+      <p class="hint">Tip: press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run.</p>
+    </aside>
+
+    <div class="editor-card">
+      <div class="toolbar">
+        <span class="filename">main.coal</span>
+        <div class="actions">
+          <button id="run" class="primary" type="button">Run <span class="shortcut">Ctrl↵</span></button>
+          <button id="clear" type="button">Clear</button>
+        </div>
+      </div>
+      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="CharCoal source code"></textarea>
+    </div>
+
+    <div class="output-card">
+      <div class="toolbar">
+        <span class="filename">Output</span>
+        <span id="status" class="status">Ready</span>
+      </div>
+      <pre id="output" aria-live="polite"></pre>
+      <div id="app-wrap" class="app-wrap" hidden>
+        <p class="panel-label">Rendered page</p>
+        <div id="app"></div>
+      </div>
+      <canvas id="screen" hidden></canvas>
+    </div>
+  </section>
+
+  <section class="next">
+    <div>
+      <h2>Take it further</h2>
+      <p>Install the CLI and IDE, then build a native app, a WASM app or an Android APK from the same source.</p>
+    </div>
+    <div class="next-links">
+      <a class="card-link" href="../GETTING_STARTED.md"><strong>Get started</strong><span>Install and run in five minutes →</span></a>
+      <a class="card-link" href="../LANGUAGE_REFERENCE.md"><strong>Language reference</strong><span>Syntax, types and stdlib →</span></a>
+      <a class="card-link" href="https://github.com/yk445kauod-coder/charcoal-lang"><strong>Source &amp; releases</strong><span>Rust, LSP, DAP, IDE →</span></a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>CharCoal is dual-licensed MIT / Apache-2.0.</span>
+  <a href="https://github.com/yk445kauod-coder/charcoal-lang">github.com/yk445kauod-coder/charcoal-lang</a>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

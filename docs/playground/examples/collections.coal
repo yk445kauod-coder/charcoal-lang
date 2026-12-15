@@ -1,0 +1,8 @@
+names = ["Nour", "Ali", "Mona"]
+scores = {"Nour": 92, "Ali": 88, "Mona": 95}
+
+for each name in names {
+  show name + ": " + str(scores[name])
+}
+
+show "Average: " + str((scores["Nour"] + scores["Ali"] + scores["Mona"]) / 3)

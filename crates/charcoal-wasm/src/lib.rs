@@ -373,6 +373,50 @@ pub unsafe extern "C" fn charcoal_run(pointer: *const u8, len: usize) -> i32 {
     if failed { 1 } else { 0 }
 }
 
+/// Compiles and runs CharCoal source from a caller-owned UTF-8 buffer.
+///
+/// This is the browser playground entry point. It keeps the compiler in the
+/// WASM module so a static page can run arbitrary user source without a server.
+///
+/// # Safety
+///
+/// `pointer` must point to at least `len` readable bytes for the duration of
+/// the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn charcoal_run_source(pointer: *const u8, len: usize) -> i32 {
+    if pointer.is_null() {
+        return 1;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(pointer, len) };
+    let Ok(source) = std::str::from_utf8(bytes) else {
+        *OUTPUT.lock().expect("output lock") = b"source is not valid UTF-8".to_vec();
+        return 1;
+    };
+    let module = match charcoal_runtime::compile_source(source, "playground.coal") {
+        Ok(module) => module,
+        Err(diagnostics) => {
+            let text = diagnostics
+                .iter()
+                .map(|diagnostic| {
+                    format!(
+                        "{}: {} / {} (line {})",
+                        diagnostic.code,
+                        diagnostic.message_en,
+                        diagnostic.message_ar,
+                        diagnostic.line.unwrap_or(0)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            *OUTPUT.lock().expect("output lock") = text.into_bytes();
+            return 1;
+        }
+    };
+    let (text, failed) = run_bytes_with_status(&charcoal_bytecode::serialize(&module));
+    *OUTPUT.lock().expect("output lock") = text.into_bytes();
+    if failed { 1 } else { 0 }
+}
+
 /// Dispatches a DOM event to a top-level CharCoal function.
 ///
 /// # Safety

@@ -1,0 +1,14 @@
+canvas_new(640, 360)
+canvas_clear(255, 255, 255, 255)
+canvas_line(40, 320, 600, 320, 30, 30, 30, 255)
+canvas_line(40, 20, 40, 320, 30, 30, 30, 255)
+
+values = [5, 3, 8, 2, 7]
+slot = 560 / len(values)
+for i from 0 to len(values) - 1 {
+  bh = values[i] / 8 * 300
+  canvas_fill_rect(40 + i * slot + slot * 0.1, 320 - bh, slot * 0.8, bh, 40, 120, 220, 90)
+}
+
+canvas_text("CharCoal charts", 44, 350, 16, 30, 30, 30, 255)
+show "chart rendered"

@@ -20,7 +20,13 @@ function Get-AuthHeaders {
 }
 
 function Invoke-Download([string]$Url, [string]$OutFile) {
-    Invoke-WebRequest -Uri $Url -OutFile $OutFile -Headers (Get-AuthHeaders) -UseBasicParsing
+    try {
+        Invoke-WebRequest -Uri $Url -OutFile $OutFile -Headers (Get-AuthHeaders) -UseBasicParsing
+    } catch {
+        # Release assets redirect to a storage host that may reject the
+        # Authorization header. Retry without it for public downloads.
+        Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
+    }
 }
 
 function Get-LatestVersion {
@@ -97,7 +103,10 @@ try {
     $pub = if ($SigningKey) { $SigningKey } else { Join-Path $PSScriptRoot "charcoal-signing.pub" }
     if (Test-Path $sig) {
         if (-not (Test-Path $pub)) {
-            throw "signature verification requires charcoal-signing.pub or -SigningKey"
+            # Invoke-Expression installs have no $PSScriptRoot; fetch the
+            # pinned key published on main.
+            $pub = Join-Path $temp "charcoal-signing.pub"
+            Invoke-Download "https://raw.githubusercontent.com/$Repo/main/scripts/charcoal-signing.pub" $pub
         }
         & $charcoal verify $Archive --signature $sig --public-key $pub
         if ($LASTEXITCODE -ne 0) {

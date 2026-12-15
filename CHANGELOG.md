@@ -6,6 +6,18 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 ## [Unreleased]
 
+## [3.2.4] - 2026-12-15
+
+### Added
+
+- Browser playground at `docs/playground/`: the compiler and VM run as
+  WebAssembly, so visitors can edit and run CharCoal without installing
+  anything. Includes Hello World, FizzBuzz, collections, classes, Arabic,
+  HTTP fetch and canvas chart examples.
+- Dual MIT / Apache-2.0 licensing with `LICENSE` and `LICENSE-APACHE`.
+- First-screen README with a product tour, install commands, examples and a
+  performance table.
+
 ### Fixed
 
 - `for` loops are linear again: `Vm::index` no longer clones the whole

@@ -7,85 +7,136 @@
   </picture>
 </p>
 
-**CharCoal** is a complete, beginner-friendly programming language with a native Rust core, a portable stack-based bytecode VM, a tracing garbage collector, and bilingual (English + Arabic) diagnostics.
+<p align="center">
+  <strong>An Arabic-first programming language with a Rust VM, a tracing GC, a desktop IDE, LSP/DAP and a browser playground.</strong>
+</p>
 
-CharCoal is the language. The **tools** are separate: the `charcoal` command-line
-compiler and runtime, the `charcoal-ide` editor, the language server, the debugger
-and the package manager. A program built with CharCoal embeds its own runtime; it
-does not need CharCoal, Rust, Python, Node or any other language installed to run.
+<p align="center">
+  <a href="https://github.com/yk445kauod-coder/charcoal-lang/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yk445kauod-coder/charcoal-lang/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/yk445kauod-coder/charcoal-lang/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yk445kauod-coder/charcoal-lang?display_name=tag&sort=semver"></a>
+  <a href="LICENSE"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg"></a>
+  <a href="https://yk445kauod-coder.github.io/charcoal-lang/playground/"><img alt="Browser playground" src="https://img.shields.io/badge/playground-live-f0a24a"></a>
+</p>
 
-## Status
+<p align="center">
+  <a href="https://yk445kauod-coder.github.io/charcoal-lang/playground/"><strong>▶ Try CharCoal in your browser</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#install">Install</a>
+  &nbsp;·&nbsp;
+  <a href="docs/GETTING_STARTED.md">Docs</a>
+  &nbsp;·&nbsp;
+  <a href="examples/">Examples</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/yk445kauod-coder/charcoal-lang/releases/latest">Releases</a>
+</p>
 
-The **M1a native core**, **M1b classes**, **M2 modules**, **cooperative async**, **memory limits** and **CharCoal IDE** are complete:
+<p align="center">
+  <img src="docs/assets/charcoal-tour.gif" alt="CharCoal playground, IDE, REPL and canvas examples" width="900">
+</p>
 
-- UTF-8 lexer, parser, resolver, bytecode compiler and verifier
-- GC-backed stack VM with arithmetic, control flow, functions, recursion, lists, dictionaries and Unicode strings
-- Classes, instances, `me`, `init` and single inheritance
-- Cooperative async scheduler: lazy futures, suspend/resume, `pending()`/`cancel()`, rejection (`CHC307`), cancellation (`CHC308`) and deadlock (`CHC309`) diagnostics
-- `try`/`catch` exception handling with `throw`/`raise`
-- `match` statements with literal patterns and an optional `else`/`_` arm
-- Natural-language aliases for comparisons, loops, assignment, functions and classes
-- 190 native functions covering numbers, text, lists, dictionaries, encoding, JSON, time, math, anti-aliased graphics (shapes, Arabic text, images) and a native window
-- `chart` and `ui` packages: line/bar/scatter charts and immediate-mode widgets (panel, label, button, slider, checkbox)
-- 64 MiB heap cap with byte accounting and a fuel budget (`CHC301`/`CHC310`)
-- Host I/O: `read_file`, `write_file`, `file_exists`, `env`, `args` and `sleep` (native), with clear errors in the browser
-- Ed25519-signed registry indexes and package signature verification
-- AI/ML packages: vectors, linear models, k-NN, metrics, NLP, matrices, statistics and probability
-- `charcoal new`, `run`, `check`, `build`, `test`, `repl`, `pkg`, `framework` and `plugin`
-- `charcoal debug` breakpoint REPL and `charcoal dap` with conditional
-  breakpoints, hit conditions, logpoints, expression evaluation, variable
-  editing, real step-in/step-out and pause
-- `charcoal.toml` projects with a configurable entry file
-- Standalone executables and portable `.coalc` bytecode files
-- Project-local modules with `use mathx`; installed packages are copied to `packages/<name>.coal`
-- Code-frame diagnostics with line/column, Arabic text, hints and runtime stack traces
-- CharCoal IDE: Monaco editor, file tree, run/check, problems, packages, AI assistant
-- IDE build targets: standalone Windows/Linux/macOS apps, Web dist, WASM and Android APK scaffolding
-- 53 conformance cases, bilingual diagnostics and fuzz targets
+## What is CharCoal?
 
-## Install a release
+CharCoal is a small, readable language designed so that Arabic speakers can
+learn and build in a language that speaks their language. It has:
 
-Prebuilt packages include the CLI, IDE and LSP. They do **not** require Rust,
-Node, Python or any other language runtime on the target machine.
+- **A real toolchain, not a toy interpreter.** A UTF-8 lexer, parser, resolver,
+  bytecode compiler, verifier and stack VM, written in Rust.
+- **Bilingual diagnostics.** Every error carries an English and Arabic message,
+  a stable code (`CHC…`), and a source frame with line and column.
+- **One language, several targets.** Native executables, portable `.coalc`
+  bytecode, WebAssembly, static web pages and Android APK scaffolding.
+- **Batteries included.** Classes and inheritance, async/await, pattern
+  matching, a tracing GC, a package manager, a formatter, a linter and a
+  debugger.
+- **A short path from zero to running code.** No account, no server and no
+  runtime dependency for the browser playground.
+
+CharCoal is not a Python or JavaScript drop-in. It is a complete language with
+its own grammar, bytecode format and standard library.
+
+## At a glance
+
+| Area | What ships today |
+| --- | --- |
+| Language | Classes, single inheritance, closures, `try`/`catch`, `match`, `async`/`await`, natural-language aliases (`set x to 1`, `repeat 3 times`, `for each`) |
+| Runtime | Rust bytecode VM, tracing GC, 64 MiB heap cap, fuel budget, deterministic bytecode verifier |
+| Diagnostics | English + Arabic messages, stable `CHC` codes, source frames, runtime stack traces |
+| Tools | `charcoal` CLI, TUI/REPL, `charcoal-ide`, LSP, DAP, formatter, linter, package manager, plugin hooks |
+| Targets | Linux, macOS and Windows binaries; `.coalc`; WASM; static web; Android APK scaffold |
+| Editors | Desktop IDE (Monaco), VS Code extension, LSP and DAP |
+| Tests | 378 workspace tests, 53 conformance cases, parser and VM fuzz targets |
+
+## Try it
+
+### Browser playground
+
+The [playground](https://yk445kauod-coder.github.io/charcoal-lang/playground/) compiles and
+runs CharCoal entirely in the page with WebAssembly. Edit the source, press
+**Run** (or `Ctrl` + `Enter`), and see real output, errors, canvas graphics and
+HTTP calls. Nothing is uploaded.
+
+### Install
 
 Linux and macOS:
 
 ```bash
-curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o install.sh https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
-bash install.sh --version 2.1.0 --add-to-path
+curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh \
+  | bash -s -- --add-to-path
 ```
 
 Windows PowerShell:
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
 ```
 
-The `--add-to-path` / `-AddToPath` option appends the install's `bin` directory
-to your shell or user PATH. Without it, the installer prints the directory to
-add manually. For the private repository, set `GH_TOKEN` (or `GITHUB_TOKEN`)
-before running the installer.
+The installers verify the archive SHA-256 **and** its Ed25519 signature against
+the pinned public key in `scripts/charcoal-signing.pub`. Pass
+`--version 3.2.4` (or `-Version 3.2.4`) to pin a release. Prebuilt archives are
+on the [releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/latest).
 
-You can also download an archive from the releases page, extract it, and run
-`./install.sh --add-to-path` (Linux/macOS) or
-`powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath` (Windows).
-
-## Quick start
+### Build from source
 
 ```bash
-cargo build -p charcoal-cli --bins
-
-./target/debug/charcoal new hello
-./target/debug/charcoal run hello
-./target/debug/charcoal check hello
-./target/debug/charcoal test hello
-./target/debug/charcoal repl
+git clone https://github.com/yk445kauod-coder/charcoal-lang
+cd charcoal-lang
+cargo build --release -p charcoal-cli --bin charcoal
+./target/release/charcoal --version
 ```
 
-`charcoal run`, `check` and `build` default to the manifest entry (or
-`main.coal`), work from nested directories, and accept a project directory as
-well as a file.
+The IDE adds a Vite frontend:
+
+```bash
+npm --prefix ide install
+npm --prefix ide run build
+cargo build --release -p charcoal-ide
+```
+
+## Hello, CharCoal
+
+```coal
+class Greeter:
+  func init name:
+    me.name = name
+  func greet:
+    show "Hello, " + me.name + "!"
+
+g = Greeter("Nour")
+g.greet()
+```
+
+```text
+Hello, Nour!
+```
+
+Run it:
+
+```bash
+charcoal new hello
+cd hello
+charcoal run
+```
 
 A new project contains `charcoal.toml`:
 
@@ -95,104 +146,188 @@ version = "0.1.0"
 entry = "main.coal"
 ```
 
-Set `entry` to any relative path inside the project, for example
-`src/main.coal`.
+`charcoal run`, `check` and `build` work from the project directory or from
+nested directories, and accept a project directory as well as a file.
 
-## AI and machine learning
+## Why CharCoal?
 
-CharCoal ships beginner-friendly AI packages written in pure CharCoal. Install
-them into a project with `pkg`:
+- **Arabic-first, not Arabic-only.** Arabic identifiers, strings, diagnostics
+  and right-to-left examples work naturally; English syntax is equally valid.
+- **Errors that teach.** Instead of `unexpected token`, CharCoal says what it
+  expected, where, in both languages, with a hint.
+- **One binary, many jobs.** `charcoal run`, `check`, `test`, `repl`, `build`,
+  `pkg`, `framework`, `plugin`, `lsp`, `dap` and `debug` live in one CLI.
+- **Small surface, real semantics.** The language is deliberately compact, but
+  it has a verifier, a GC, fuel limits and a conformance suite rather than
+  hand-waved behavior.
+- **Open and auditable.** MIT / Apache-2.0, reproducible packaging scripts,
+  signed artifacts and a public security policy.
 
-```bash
-charcoal new ml
-cd ml
-charcoal pkg install ai_vector ai_linear ai_knn ai_metrics ai_nlp
-```
+## Performance
 
-```coal
-use ai_linear
+Measured on Linux x86_64 with the release build. These are budgets, not
+cross-language benchmark claims.
 
-model = ai_linear_fit([1, 2, 3, 4, 5], [3, 5, 7, 9, 11])
-show ai_linear_predict(model, 10)   # 21
-```
-
-The catalog also includes matrices (`matrix_*`), statistics (`stats_*`) and
-probability (`probability_*`). Start with `docs/AI_GUIDE.md`, or run the
-self-contained examples `examples/ml_linear.coal` and `examples/ml_knn.coal`.
-
-## Terminal UI
-
-Run `charcoal` with no arguments, or `charcoal repl` (alias `charcoal tui`), to open the
-full-screen terminal UI. It gives you a syntax-highlighted source pane, scrollable output,
-project/package status, history and command help.
-
-```bash
-charcoal
-charcoal repl
-charcoal tui
-charcoal repl --plain   # simple line-oriented REPL for scripts or minimal terminals
-```
-
-Inside the UI:
-
-| Key | Action |
+| Workload | Result |
 | --- | --- |
-| `Enter` | Run the current source |
-| `Ctrl+J` | Insert a newline (useful for multi-line functions) |
-| `Up` / `Down` | Walk through submitted history |
-| `PgUp` / `PgDn` | Scroll output |
-| `F1` | Toggle the help panel |
-| `F4` | Toggle the large / compact header |
-| `Ctrl+L` | Clear output |
-| `Ctrl+C` | Quit (or clear the current input) |
+| CLI startup (`charcoal --version`) | ~18 ms |
+| 100k `for` range loop | ~47 ms |
+| 100k `for each` loop | ~47 ms |
+| 1M `for` range loop | ~345 ms |
+| 100k `push` | ~47 ms |
+| Release binary | ~20 MB |
 
-On terminals at least 90 columns wide and 32 rows tall the header shows the
-Braille **CHARCOAL** wordmark; smaller terminals get the compact four-line
-header. `:logo` reprints the wordmark and `F4` / `:header` toggles the header.
+Run `scripts/bench-for.sh`, `scripts/bench-push.sh` and `scripts/bench-index.sh`
+to reproduce the numbers. The remaining hot spots are tracked in
+`docs/PRODUCTION_READINESS.md`.
 
-The UI has four tabs: **REPL**, **Packages**, **Frameworks** and **Plugins**. Press `F2` /
-`F3` to move between them, `Ctrl+1` … `Ctrl+4` to jump directly, or `Tab` / `Shift+Tab`
-outside the REPL.
+## Architecture
 
-In **Packages**, press `/` to filter the 38-package catalog, `↑` / `↓` to select a package,
-`i` to install it and `r` to remove it. **Frameworks** shows the six built-in scaffolds and
-the command to create one. **Plugins** shows `format`, `lint` and `trace`; `a` adds one,
-`r` removes it and `t` toggles it.
+```mermaid
+flowchart LR
+  A[.coal source] --> B[Lexer]
+  B --> C[Parser]
+  C --> D[Resolver]
+  D --> E[Bytecode compiler]
+  E --> F[Verifier]
+  F --> G[Bytecode VM]
+  G --> H[Tracing GC]
+  G --> I[Native functions]
+  J[IDE] --> K[Rust API]
+  L[LSP] --> C
+  M[DAP] --> G
+  N[WASM / web] --> G
+```
 
-Commands start with `:`: `:help`, `:clear`, `:logo`, `:header`, `:project`,
-`:packages`, `:frameworks`, `:plugins`, `:load <file>` and `:quit`. If stdin/stdout is not a terminal, CharCoal automatically falls back to the plain
-REPL.
+- `crates/charcoal-syntax` — lexer, parser, diagnostics
+- `crates/charcoal-bytecode` — instruction set, serialization, versioning
+- `crates/charcoal-vm` — stack VM, GC, heap, sandbox, debug hook
+- `crates/charcoal-std` — native functions and standard library
+- `crates/charcoal-runtime` — execution, async, values
+- `crates/charcoal-cli` — CLI, TUI, REPL, bundle, build targets
+- `crates/charcoal-ide` — Rust API server for the desktop IDE
+- `crates/charcoal-lsp` / `charcoal-dap` — language and debug servers
+- `crates/charcoal-web` / `charcoal-wasm` — web target and WASM bridge
+- `ide/` — Vite + Monaco desktop IDE
+- `editors/vscode` — VS Code extension
 
-## Engineering status
+## Examples
 
-CharCoal **3.2.3** is tagged and released. Prebuilt archives for Linux
-(x86_64 and aarch64), Windows and macOS (Intel and Apple Silicon) are on the
-[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v3.2.3).
-The parser depth fix and installer signature verification on `main` are newer
-than the v3.2.3 binaries and are queued for a v3.2.4 patch release.
+| Example | What it shows |
+| --- | --- |
+| [`examples/hello.coal`](examples/hello.coal) | The smallest program |
+| [`examples/natural.coal`](examples/natural.coal) | Natural-language syntax, loops, regex |
+| [`examples/site/main.coal`](examples/site/main.coal) | A real site with routing, forms and localStorage |
+| [`examples/ml_linear.coal`](examples/ml_linear.coal) | Linear regression from scratch |
+| [`examples/chart.coal`](examples/chart.coal) | Canvas charts |
+| [`docs/playground/examples/`](docs/playground/examples/) | Browser-ready examples |
 
-The audit, release gate and language specification are in:
+## IDE, LSP and debugger
 
-- `docs/RELEASE_1_0.md` — 1.0 engineering report and release evidence
-- `docs/CHARCOAL_1_0_AUDIT.md` — evidence-based feature status and fixed defects
-- `docs/CHARCOAL_1_0_ROADMAP.md` — P0–P3 plan and 1.0 acceptance gate
-- `docs/LANGUAGE_SPECIFICATION.md` — normative behavior, including limitations
-- `docs/PRODUCTION_READINESS.md` — measured gates and remaining blockers
-- `spec/` — grammar, bytecode, diagnostics and decision records
+The desktop IDE (`charcoal-ide`) includes a Monaco editor, file tree,
+run/check, a problems panel, package management, build targets and an AI
+assistant. Start it with:
 
-The workspace passes `cargo fmt`, clippy with `-D warnings`,
+```bash
+charcoal-ide
+```
+
+<p align="center">
+  <img src="docs/assets/ide-welcome.png" alt="CharCoal IDE welcome screen" width="900">
+</p>
+
+The language server provides diagnostics, completion, definition, hover,
+references, rename, formatting, semantic tokens and quick fixes. The debug
+adapter supports breakpoints, conditional breakpoints, logpoints, stepping,
+scopes, variables, `setVariable`, `evaluate` and `pause`.
+
+- VS Code extension: [`editors/vscode`](editors/vscode)
+- LSP setup and capabilities: [`docs/LSP.md`](docs/LSP.md)
+- Debugging guide: [`docs/DEBUGGER.md`](docs/DEBUGGER.md)
+- TUI and REPL: [`preview/index.html`](preview/index.html)
+
+The Code-OSS branding kit in `editors/vscode-oss` is legacy; a from-scratch
+RSCode editor is **not implemented**.
+
+## Arabic
+
+<div dir="rtl" align="right">
+
+### عربي
+
+CharCoal لغة برمجة عربية أولاً، مكتوبة بلغة Rust، مع آلة افتراضية للبايت كود
+وجامع قمامة (GC) ومحرر IDE وخادم لغة LSP ومصحح أخطاء DAP.
+
+- رسائل الأخطاء بالعربية والإنجليزية مع رقم خط وعمود.
+- أسماء المتغيرات والدوال والنصوص بالعربية مدعومة بالكامل.
+- أمثلة جاهزة للتشغيل في المتصفح من دون تثبيت.
+- ترخيص مزدوج MIT / Apache-2.0.
+
+جرّب [الملعب في المتصفح](https://yk445kauod-coder.github.io/charcoal-lang/playground/)،
+أو ابدأ من [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
+
+</div>
+
+## Status and limitations
+
+CharCoal **3.2.4** is the current patch release. It includes the parser-depth
+fix, installer signature verification, web HTTP additions, the linear
+`for`-loop fix, the browser playground and dual licensing. See
+[`CHANGELOG.md`](CHANGELOG.md).
+
+The workspace passes `cargo fmt --all --check`,
+`cargo clippy --workspace --all-targets -- -D warnings`,
 `cargo test --workspace` (378 tests), `scripts/m1a-acceptance.sh`,
-`scripts/bench-for.sh` and `scripts/bench.py --check`. The browser target
-supports GET through `web_fetch`, POST through `web_post`, and
-GET/POST/PUT/PATCH/DELETE/HEAD through `web_request`; generated pages carry a
-Content-Security-Policy meta tag. `scripts/bench-index.sh` records the
-still-open list-index and dictionary-lookup budgets.
+`scripts/bench-for.sh` and the web-fetch e2e suite. Parser and VM fuzz targets
+have each completed 1,000,000 runs without a crash.
 
-A static, interactive preview of the four tabs with real terminal captures is in
-`preview/index.html`; the PNG captures are `preview/repl.png`, `preview/packages.png`,
-`preview/frameworks.png` and `preview/plugins.png`.
+Known limitations, stated plainly:
 
+- No GPU tensors, autograd or deep-learning framework. The ML packages are
+  small, pure-CharCoal utilities for vectors, linear models, k-NN, matrices and
+  statistics.
+- Dictionary indexing is still linear; a hash-table path is future work.
+- Coverage is ~67% line, below the 80% target.
+- Native macOS arm64 is cross-built and architecture-checked, but not executed
+  in CI.
+- Package signatures use the manifest key ring; there is no independently
+  trusted registry key ring yet.
+- File sandboxing is opt-in (`--sandbox` or `CHARCOAL_SANDBOX_ROOT`); plain
+  `charcoal run` keeps host filesystem access.
+- RSCode is not implemented.
 
+See [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md) for the
+measured gates and the remaining work.
+
+## Documentation
+
+- [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) — install, first project, editor setup
+- [`docs/LANGUAGE_REFERENCE.md`](docs/LANGUAGE_REFERENCE.md) — syntax, types and stdlib
+- [`docs/LANGUAGE_SPECIFICATION.md`](docs/LANGUAGE_SPECIFICATION.md) — normative behavior
+- [`docs/RUNTIME_ARCHITECTURE.md`](docs/RUNTIME_ARCHITECTURE.md) — compiler, VM, GC and toolchain
+- [`docs/WEB.md`](docs/WEB.md) — web target, `web_fetch`, CSP and CORS
+- [`docs/PACKAGE_REGISTRY.md`](docs/PACKAGE_REGISTRY.md) — packages and signing
+- [`docs/RELEASING.md`](docs/RELEASING.md) — release and signing flow
+- [`SECURITY.md`](SECURITY.md) — security policy and reporting
+
+## Contributing
+
+Contributions are welcome. Fork the repository, create a topic branch, add
+tests for behavior changes, and open a pull request. Run the same gates as CI:
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+Please keep Apache-2.0/MIT notices for RSCode- and VS Code-derived code, and do
+not use Microsoft branding, icons, marketplace listings or telemetry.
+
+## License
+
+CharCoal is dual-licensed under the [MIT License](LICENSE) and the
+[Apache License 2.0](LICENSE-APACHE). You may use it under either license.
 
 ## Modules and packages
 
@@ -329,7 +464,7 @@ Build a redistributable IDE package:
 
 ```bash
 ./scripts/package-ide.sh
-# dist/charcoal-2.1.0.tar.gz
+# dist/charcoal-3.2.4.tar.gz
 ```
 
 The archive contains `bin/charcoal`, `bin/charcoal-ide`, `bin/charcoal-lsp`
@@ -619,7 +754,7 @@ for user errors, and `2` when the tool itself cannot continue.
 | `charcoal-cli` | `charcoal` and `charcoalc` binaries |
 | `charcoal-conformance` | Conformance-case loader and runner |
 
-## Documentation
+## More documentation
 
 - [Installation](docs/INSTALLATION.md)
 - [Getting started](docs/GETTING_STARTED.md)
@@ -662,7 +797,3 @@ python3 scripts/bench.py --update   # rewrite the baseline
 The suite covers arithmetic loops, recursion, string building, list pushes,
 dictionary writes and class allocation. It builds the release CLI and reports
 the median of five runs per case.
-
-## License
-
-MIT OR Apache-2.0.

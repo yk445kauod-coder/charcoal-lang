@@ -33,10 +33,11 @@ Each asset has a matching `.sha256` file.
 ### Linux and macOS
 
 ```bash
-curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o install.sh https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh
-less install.sh
-bash install.sh --version 1.0.0 --add-to-path
+curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh \
+  | bash -s -- --add-to-path
 ```
+
+To pin a release, add `--version 3.2.4` before `--add-to-path`.
 
 `--add-to-path` appends the install's `bin` directory to `~/.zshrc`,
 `~/.bashrc`, `~/.bash_profile` or `~/.profile`, depending on your shell. Omit it
@@ -65,7 +66,7 @@ installer verifies the SHA-256 checksum, installs under
 PATH.
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
 ```
 
@@ -81,8 +82,9 @@ Uninstall from **Settings → Apps → Installed apps → CharCoal**, or run:
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\CharCoal\uninstall.ps1"
 ```
 
-For the private repository, set `GH_TOKEN` or `GITHUB_TOKEN` before running an
-installer; it downloads assets through the GitHub API.
+The repository is public, so the installers need no token. Set `GH_TOKEN` or
+`GITHUB_TOKEN` only for a private mirror; the installer then uses the GitHub
+API and `gh release download`.
 
 ## Build the CLI
 

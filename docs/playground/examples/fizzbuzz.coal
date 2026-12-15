@@ -1,0 +1,11 @@
+for i from 1 to 30 {
+  if i % 15 == 0 {
+    show "FizzBuzz"
+  } else if i % 3 == 0 {
+    show "Fizz"
+  } else if i % 5 == 0 {
+    show "Buzz"
+  } else {
+    show str(i)
+  }
+}
