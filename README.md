@@ -184,9 +184,9 @@ The workspace passes `cargo fmt`, clippy with `-D warnings`,
 `cargo test --workspace` (378 tests), `scripts/m1a-acceptance.sh`,
 `scripts/bench-for.sh` and `scripts/bench.py --check`. The browser target
 supports GET through `web_fetch`, POST through `web_post`, and
-GET/POST/PUT/PATCH/DELETE/HEAD through `web_request`;
-`scripts/bench-index.sh` records the still-open list-index and dictionary-lookup
-budgets.
+GET/POST/PUT/PATCH/DELETE/HEAD through `web_request`; generated pages carry a
+Content-Security-Policy meta tag. `scripts/bench-index.sh` records the
+still-open list-index and dictionary-lookup budgets.
 
 A static, interactive preview of the four tabs with real terminal captures is in
 `preview/index.html`; the PNG captures are `preview/repl.png`, `preview/packages.png`,

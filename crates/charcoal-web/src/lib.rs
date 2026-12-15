@@ -59,6 +59,7 @@ const WEB_TEMPLATE: &str = r#"<!doctype html>
 <html lang="{{LANG}}" dir="{{DIR}}">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src *; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{TITLE}}</title>
 <meta name="description" content="{{DESCRIPTION}}">
@@ -339,6 +340,8 @@ mod tests {
         let html = web_index(&meta);
         assert!(html.contains("<html lang=\"en\" dir=\"ltr\">"));
         assert!(html.contains("<meta name=\"description\" content=\"D\">"));
+        assert!(html.contains("Content-Security-Policy"));
+        assert!(html.contains("wasm-unsafe-eval"));
         assert!(html.contains("data-charcoal-on"));
         assert!(html.contains("charcoal_dispatch"));
         assert!(!html.contains("pixelated"));

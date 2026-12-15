@@ -41,6 +41,8 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   after SHA-256 verification.
 - The parser and VM fuzz targets completed 1,000,000 runs each without a
   crash after the expression-depth fix.
+- The generated web page carries a Content-Security-Policy meta tag
+  (`default-src 'self'`, no objects, no base URL changes, WASM enabled).
 
 ### Changed
 
