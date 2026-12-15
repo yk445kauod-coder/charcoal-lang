@@ -804,6 +804,7 @@ impl<'a> Compiler<'a> {
         let iterator = self.hidden_local(ctx, "iter");
         let index = self.hidden_local(ctx, "index");
         let values = self.hidden_local(ctx, "values");
+        let length = self.hidden_local(ctx, "length");
         let local = if top {
             None
         } else {
@@ -819,14 +820,16 @@ impl<'a> Compiler<'a> {
         ctx.emit(Op::GetLocal(iterator));
         ctx.emit(Op::Iterate);
         ctx.emit(Op::SetLocal(values));
+        let len = ctx.constant(Constant::Str("len".into()));
+        ctx.emit(Op::GetLocal(values));
+        ctx.emit(Op::GetProp(len));
+        ctx.emit(Op::SetLocal(length));
         let zero = ctx.constant(Constant::Int(0));
         ctx.emit(Op::Const(zero));
         ctx.emit(Op::SetLocal(index));
         let start = ctx.code.len() as u32;
-        let len = ctx.constant(Constant::Str("len".into()));
         ctx.emit(Op::GetLocal(index));
-        ctx.emit(Op::GetLocal(values));
-        ctx.emit(Op::GetProp(len));
+        ctx.emit(Op::GetLocal(length));
         ctx.emit(Op::Lt);
         let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
         ctx.emit(Op::GetLocal(values));

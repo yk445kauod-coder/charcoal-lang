@@ -166,51 +166,6 @@
   `charcoal-ide`, `charcoal-lsp`; installer still accepts legacy
   `charcoal-studio-*` archives. Final gate: 236 tests, clippy clean,
   acceptance + bench pass.
-## Graphics & UI (3.0.0, 2026-12-13)
-- `charcoal-graphics` = tiny-skia 0.11 (AA shapes/paths) + cosmic-text 0.12
-  (`default-features = false, features = ["std","swash"]` to drop native
-  fontconfig and keep wasm working) + image 0.25 (png/jpeg). `Graphics` is the
-  VM surface; `Vm::canvas()` returns an owned `Canvas` snapshot and
-  `Vm::graphics()`/`graphics_mut()` expose the engine.
-- 51 canvas natives (190 total): shapes incl. ellipse/round_rect/polygon,
-  `canvas_text*` (Arabic shaping), push/pop/translate/scale/rotate, path
-  begin/move/line/quad/cubic/close/fill/stroke, image load/from_base64/draw/
-  scaled/save/get/set/resize/grayscale/blur/crop, `canvas_present`, window and
-  input (`canvas_key_down`/`pressed`, `canvas_mouse_*`). `Host` gained default
-  `present`, `window_open`, `key_down`/`pressed`, `mouse_*`.
-- `charcoal run --window FILE` uses minifb 0.27: window is created lazily on the
-  first `present`; headless creation failure closes the loop gracefully.
-- Packages `chart` (bounds/axes/line/bar/scatter) and `ui` (inside/panel/label/
-  button/slider/checkbox) → catalog 38 packages / 364 functions. Examples
-  `examples/chart.coal`, `examples/ui.coal` (standalone, no `use`).
-- WASM is ~5.3 MB (embeds the engine); web blits straight RGBA. Re-run
-  `scripts/build-wasm-runtime.sh` after VM/std changes.
-- Disk gotcha: `/workspace` is a 25G volume; `target/debug/incremental` can fill
-  it and the linker then dies with `Bus error (signal 7)`. Fix:
-  `rm -rf target/debug/incremental target/wasm32-unknown-unknown target/release`.
-  Cargo never garbage-collects `target/`; there is no automatic cleaner.
-- Gate: 303 tests, clippy `-D warnings`, fmt clean.
-
-## 3.0.1 audit fixes (2026-12-14)
-- Templates `web`/`robotics`/`game` depend only on existing packages
-  (`web_url`, `robot_kinematics`, `game_grid`); `templates_scaffold_update_and_run`
-  covers all six templates.
-- `doctor` verifies every `charcoal.toml` dependency is installed; `pkg install`
-  with no names runs `update_lock`; behavior tests compare exactly (floats 1e-6).
-- `repeat`/`repeat_text` cap 0..=1,000,000 and report `CHC301`;
-  `replace_literal` with an empty `from` is a no-op; `file_exists` includes dirs.
-- Release notes come from the CHANGELOG section (`awk` in release.yml);
-  `docs/MIGRATION.md` covers 2.0.0 removals and 3.0.x.
-- Disk: the 25G `/workspace` fills with `target/`; build with
-  `CARGO_TARGET_DIR=/tmp/charcoal-target` (overlay has 40G+). `ld` dies with
-  `Bus error (signal 7)` when the volume is full.
-
-## 3.0.2 portability (2026-12-14)
-- Linux release binaries are built on `ubuntu-22.04` (glibc 2.35). Building on
-  `ubuntu-latest` produced binaries requiring GLIBC 2.43, which fail on
-  Debian 13 (glibc 2.41) and older. Always verify a released tarball runs
-  (`./bin/charcoal --version`) before calling it done.
-
 ## DAP / LSP (2026-12-12)
 - `charcoal dap`: conditional breakpoints, hit conditions, logpoints, `setVariable`,
   `evaluate` (globals/`local_N`/literals/operators), real `stepIn`/`stepOut`, and
@@ -236,240 +191,90 @@
   `CHC004` for malformed containers, collection-literal/JSON limits, and
   discarded rejected futures now throw `CHC307`. Full suite: **271 tests**.
 
-## Repo study notes (2026-12-13, v1.0.0 tag)
-- AI/ML angle is thin: the 5 `ai_*` packages are byte-identical copies of one
-  vector/stat module (10 funcs) after prefix strip — no real KNN/regression/NLP.
-  The `ai` framework just prints a dot product. See `2026-12-13.md`.
-- Keywords `test`, `property`, `lambda`, `pass` are lexed but unhandled by the
-  parser (reserved, do nothing).
-- CLI panics on broken pipe (`charcoal pkg list | head`). `check` is static-only
-  (no runtime errors; `--json` -> `[]`).
-- Verified on this tag: build OK, **253 tests pass**, fmt + clippy clean.
+## v3.2.1 release + CI (2026-12-14)
+- `v3.2.1` tag is on `d39e0af` (not `4b20bbb`): `4b20bbb`'s CI failed on a
+  real parser OOM, so the tag moved to the green commit. Release published:
+  https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v3.2.1
+  31 assets: 5 targets × (tar.gz, zip, `.sha256`), 10 `.sig`, `charcoal-signing.pub`.
+- `fuzz-smoke` under nightly found a parser DoS: a stray `}` in an indented
+  `match` arm made `synchronize()` stop without consuming, so the arm loop spun
+  pushing diagnostics (896 MiB single alloc). Fix: forward-progress guard in
+  both match arm loops; `}` also ends an indented match. Regression test:
+  `stray_brace_in_match_arm_does_not_loop` in `tests/parser_stmt.rs`.
+- macOS CI: `macos-latest` is arm64 and capacity-constrained; queued jobs are
+  cancelled after exactly 902 s ("job was not acquired by Runner"). Use
+  `macos-15-intel` (Intel) — it allocates. Release already used Intel.
+- Release notes were `## [Unreleased]` because `awk '/^## /{n++} n==1'` took the
+  first section. Fixed to match `[<tag-version>]` in `.github/workflows/release.yml`.
+- Signing: repo secret `CHARCOAL_SIGNING_KEY` is NOT set (token 403 on secrets).
+  v3.2.1 archives were signed post-build with a new key at
+  `/workspace/charcoal-release-keys/` (outside the repo, never committed).
+  Public key hex `15d18f5520205acd420589471d0954b498a6cb6f078b82b3f7781baa131441cc`.
+  Owner must add the private key to the secret for future CI signing.
 
-## Language completeness (2026-12-13, pushed a01d0cf)
-- `pass` is a no-op statement. `test`/`property`/`lambda` are no longer reserved
-  (they were lexed but unimplemented); they parse as identifiers now.
-- Undefined names are static `CHC003`: `resolve_with_known(program, known)` collects
-  all declarations + `me`, then walks expressions. `resolve()` remains structural-only.
-  Runtime supplies `known` from `Stdlib::native_names()`; never hardcode the native list.
-- SIGPIPE: `charcoal_cli::install_broken_pipe_hook()` (panic hook, safe) makes
-  `charcoal pkg list | head` exit 0 silently. Called from both CLI binaries.
-- `$HOME` toolchain can vanish on environment reset while `target/` survives; reinstall
-  with rustup. Stable 1.100 clippy wants `static NATIVES: &[(&str,u8,NativeFn)]`
-  (no `'static` inside).
-- Still deferred: closures, async scheduler, resource caps, package signing.
-- Gate now: **258 tests**, fmt + clippy clean.
+## v3.2.2 (2026-12-14)
+- `charcoal run --sandbox` + `--sandbox-root DIR` set the project jail through
+  `charcoal_vm::sandbox::set_root` (process `OnceLock`; charcoal-cli forbids
+  unsafe, so no env mutation). Default root = project root, else file parent.
+- IDE: `request_trusted` validates Host (loopback or `CHARCOAL_IDE_HOSTS`),
+  rejects `Sec-Fetch-Site: cross-site`, and enforces the `CHARCOAL_IDE_ORIGINS`
+  allowlist on every `/api/*` route including `/api/run`, even with a valid
+  token. Closes DNS-rebinding token theft and foreign-origin side effects.
+- IDE timeout Arabic is now "انتهت مهلة التشغيل بعد 10 ثوانٍ".
+- Release workflow warns when `CHARCOAL_SIGNING_KEY` is absent; signing is still
+  manual (key `/workspace/charcoal-release-keys/`, pub
+  `15d18f5520205acd420589471d0954b498a6cb6f078b82b3f7781baa131441cc`).
+- v3.2.2: tag `d4fa5b7`, 31 assets (10 archives, 10 sha256, 10 sig, pub).
+  Full suite 347 passed; clippy/fmt clean; CI 9/9 green on `d4fa5b7`.
 
-## Closures + numeric literals (2026-12-13)
-- Closures: nested functions are allowed at any depth inside functions/methods
-  (64-level guard); free variables propagate through intermediate functions.
-  Capture is **by reference** via `Object::Cell` (shared cells), so counters,
-  rebinding, self-recursion, captured `me`, and async nested functions work.
-- Ops: `GetCell(u16)`, `MakeCell(u16)`, `MakeClosure(u32,u16)`,
-  `MakeAsyncClosure(u32,u16)`; bytecode tags 48-51. `GetLocal` derefs cells,
-  `SetLocal` writes through cells. GC traces cells and closure captures.
-- Compiler free-var analysis: `collect_all_locals`, `collect_used_names`,
-  `closure_captures`, `captured_locals`, `prepare_cells`; captured non-param
-  locals are declared+`MakeCell` at entry, captured params wrapped at entry.
-- Capture must use `GetCell`, not `GetLocal`: `GetLocal` derefs the cell, which
-  would copy the value per closure and break counters/recursion.
-- Numeric literals: decimal exponents (`1e3`), `0x/0b/0o`, `_` separators.
-- Full suite: **265 tests**, clippy `-D warnings`, fmt clean. Built executables
-  deserialize the new ops correctly.
+## P0/P1 completion (2026-12-14)
+- `web_fetch` 6-arg bridge + 11-check Chromium e2e in CI; `read_dir`/`stat`
+  with sandbox symlink checks; `display_width`/`grapheme_count`.
+- `push`/`pop` mutate in place (amortized O(1)); `native_cost` charges only the
+  appended value. Bench: 2k 17ms, 10k 19ms, 50k 30ms, 100k 46ms.
+- REPL: `compile_repl` returns the last expression; `:help/:load/:clear/:quit`,
+  brace-aware multi-line collection. `process_name()`/`argv0()` via
+  `Host::process_name`; symlink alias test.
+- BOM + U+2028/U+2029: lexer strips a leading BOM and treats separators as
+  newlines; `normalize_text` in `text`/`read_file`/`read_line`/`lines`.
+- Release workflow requires `CHARCOAL_SIGNING_KEY`, signs archives and
+  checksums, fails clearly without key. Cross-platform CI runs CLI smoke.
+- `pkg sign/trust/verify` E2E test: unsigned rejected with trusted keys,
+  tampered package fails.
+- Web e2e cleanup race: SIGKILL Chrome, await exit (2s cap), `rmSync` retries
+  and ignore ENOTEMPTY/EBUSY/EPERM.
+- Gate: 372 tests, fmt/clippy clean, m1a acceptance, e2e-p0 (11 web checks),
+  push bench linear. Commits: 344f06a, 1ba940a, f9ee548.
 
-## 1.1.0 release + cross-platform CI (2026-12-13)
-- `v1.1.0` tag points at `8381448`; release workflow builds five targets and
-  publishes with `gh release create ... --repo "$GITHUB_REPOSITORY"` (the
-  publish job has no checkout, so `--repo` is required).
-- Windows CI hung in `charcoal-ide` `android_scaffold_contains_web_assets_and_activity`
-  because Gradle is installed on the runner and the test ran `gradle assembleDebug`.
-  `build_apk(..., run_gradle)` now lets tests pass `false`; production passes `true`.
-- macOS tempdirs live under `/var` but canonicalize to `/private/var`; Windows
-  canonicalize returns `\\?\` verbatim paths. Canonicalize project roots and DAP
-  breakpoint paths before comparing, and normalize test-runner output to `/`.
-- Windows checkouts may convert conformance fixtures to CRLF: normalize `\r\n`
-  in expected files and keep `tests/conformance/** -text` in `.gitattributes`.
-- `cargo-deny`: allow `Zlib` and `CDLA-Permissive-2.0`; internal path deps need
-  explicit `version = "1.1.0"` because wildcards are denied.
-- Final gate: **265 tests**, clippy `-D warnings`, fmt, acceptance, bench max
-  1.26x; CI (Linux/macOS/Windows/deny/fuzz) all green on `8381448`.
+## v3.2.3 release (2026-12-14)
+- Main pushed: `439a4c1` (version bump), `d214ba3` (build-only release mode).
+- Tag `v3.2.3` at `439a4c1`; release published with 41 assets: 5 targets
+  (linux-x86_64, linux-aarch64, windows-x86_64, macos-arm64, macos-x86_64)
+  × 8 files + `charcoal-signing.pub`.
+- Repo secret `CHARCOAL_SIGNING_KEY` is missing; tag release run `49566190980`
+  failed. Workaround: `workflow_dispatch` build-only run `49570779747`
+  (`publish=false`) built all targets unsigned; signed locally with
+  `/workspace/charcoal-release-keys/charcoal-signing.key` and uploaded.
+- Linux x86_64 local build smoke-tested; Windows zip signature + sha256
+  verified from the release. CI on main `49569205341` green.
+- To automate future tag releases: add `CHARCOAL_SIGNING_KEY` secret from
+  `/workspace/charcoal-release-keys/charcoal-signing.key`.
 
-## 1.2.0 async scheduler, limits, signed registry (2026-12-13)
-- Async is a cooperative single-thread scheduler in `charcoal-vm`:
-  `FutureState::{Pending,Fulfilled,Rejected,Cancelled}`; `Frame.is_async`;
-  `Task { frames, stack, future, waiting_on, resume, done }`.
-  `run()` alternates `run_active` and `run_queue`; `Op::Await` returns
-  `Flow::Suspend`; `finish_active`/`reject_active` settle the task future and
-  wake waiters. `pending()`/`cancel()` natives; CHC308 cancelled, CHC309
-  deadlock, CHC307 for a rejected future that is never awaited. `cancel`
-  recursively cancels the future the cancelled task was waiting on.
-- `Heap` tracks approximate live bytes (`object_size`, `alloc`, `replace`,
-  `collect`, `recount`); `Vm::set_memory_limit` defaults to 64 MiB (CHC310).
-  In-place mutations use `Heap::replace` so the byte count stays accurate.
-- Native calls are charged to fuel (`native_cost`/`value_weight` for `range`,
-  `repeat_text`, `repeat_list`, and argument sizes); `charge` returns CHC301.
-- Registry signing: `RegistryEntry.signature`; `fetch_index_verified` checks
-  `<index>.sig`; `verify_signature_document` accepts JSON or raw hex;
-  `install_from_registry` writes `packages/<name>.coal.sig`; `file://`
-  registries supported; `resolve_url` handles Windows drive paths.
-- Default fuel is 100M; GC also triggers at half the heap cap so garbage does
-  not cause CHC310. Conformance: async_suspend/cancel/cancel_chain/deadlock/drain/rejection/
-  unobserved_rejection/nested_tasks/await_twice, closure_deep. Gate **276
-  tests**, clippy/fmt clean.
-- Gotcha: a container restart can wipe `~/.cargo`; reinstall with rustup.
+## Perf/CI follow-up (2026-12-15)
+- `Vm::index`/`set_index` now borrow/mutate in place; `first`/`last` borrow.
+  100k range 54 ms, 100k each 84 ms, 1M 385 ms; `scripts/bench-for.sh` and CI
+  `perf` enforce 200/200/2000 ms.
+- CI `49580730715` green incl. linux-aarch64 QEMU and macos-arm64 cross-build.
+  No arm64 macOS runner: `macos-14` cancels immediately; release cross-builds
+  macos-arm64 on `macos-15-intel`. Native arm64 smoke needs real hardware.
+- `CHARCOAL_SIGNING_KEY` cannot be set with the integration token (403).
+  v3.2.3 release has 41 signed assets; v3.2.3 binaries predate the perf fix.
 
-## v1.2.0 release (2026-12-13)
-- Tag `v1.2.0` at `1919950`; CI green (ubuntu/windows/macos, deny, fuzz,
-  test); release workflow built 5 platforms and published **20 assets**
-  (tar.gz/zip + `.sha256` each). Packaged `charcoal 1.2.0` smoke-tested:
-  hello, async producer/consumer, cascade cancel, unobserved rejection CHC307.
-- Windows CI failure was a test-only path assumption: the `file://` URL test
-  expected `/`; build the expected path with `std::path::Path` so it matches
-  native separators.
-- `GITHUB_TOKEN` is valid; `OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB*` returned
-  401, so the git credential helper must use `$GITHUB_TOKEN` explicitly.
-
-## AI library + run-file fix (2026-12-13)
-- `scripts/gen_packages.py` has `EXTRAS`/`PACKAGE_VERSIONS` and never
-  overwrites the hand-written `ai_*` packages. `matrix_stats`,
-  `matrix_transform`, `probability_{basic,dist,odds,sampling}` and
-  `stats_{correlation,moving,outlier}` are 0.2.0 with purpose-specific
-  functions (pearson/spearman, sma/ema, IQR outliers, trace/row_sums,
-  rotation/translation, normal_cdf/binomial_pmf, sample/weighted_choice...).
-- `charcoal run <file>` opens the enclosing project when the file is a bare
-  relative name (`find_root` maps an empty parent to `.`), so `use` resolves;
-  a file outside a project stays single-file.
-- `docs/AI_GUIDE.md`, `examples/ml_linear.coal`, `examples/ml_knn.coal`; 278
-  tests; bench ~1.0x. README/spec now say 130 natives, 53 conformance cases.
-
-## Tooling fixes from a real app (2026-12-13)
-- Parser hang root cause: the statement loops used `else if pos == before
-  { advance }`, so after a diagnostic `synchronize()` could stop at `}`
-  without consuming it -> infinite loop/OOM. Always advance when
-  `pos == before`, even after `synchronize`.
-- Keywords are valid member names after `.` (`Keyword::as_str`) and `at` is a
-  function name, so `p.at()` works.
-- `charcoal build` expands `use` via `Project::expand_source`;
-  `Project::run_source_stdin` and the CLI project run use the stdin host, so
-  `input`/`read_line()` work with `charcoal run [main.coal]`.
-- `now_ms`/`now_s` return 0 on wasm32 (no panic); Node wasm check:
-  `0\n0\nababab\n`. Rebuild `charcoal_wasm.wasm` after VM/std changes.
-- `clamp_num` keeps ints; `*` repeats strings; `read_line()` native; 131
-  natives, 1,035 package functions, 106 packages.
-- Remaining app gaps: file I/O, argv, O(n) `push`, generic Arabic messages.
-
-## v1.3.0 release (2026-12-13)
-- Contextual `input`: a parameter name and an expression identifier; `input
-  name` is still the statement. Fixes the OOM/confusing diagnostics from
-  `func f input { ... }` seen in the showcase report.
-- `pad_left`/`pad_right` optional fill via `Vm::register_native_range`
-  (`Native { min_arity, max_arity }`).
-- `words_of` splits camelCase (`snake("helloWorld") == "hello_world"`).
-- WASM input queue: `charcoal_push_input(ptr, len)` + `CaptureHost` queue;
-  Node test `read_line()` -> "Ali".
-- `pkg install a b ...`; `pkg list` outside a project lists the catalog.
-- 285 tests; acceptance; bench ~1.0x; tag `v1.3.0` at `70b2cc9`.
-- Showcase (38 apps) issues traced to the v1.2.0 package; 1.3.0 includes the
-  fixes. Remaining gaps: file I/O/argv, O(n) `push`, generic Arabic messages.
-
-## v1.3.0 release verification (2026-12-13)
-- Release workflow: 5 builds (linux x86_64/aarch64, windows x86_64, macos
-  arm64/x86_64) + publish success; 20 assets.
-- linux-x86_64 tar.gz sha256 OK; `charcoal version` -> 1.3.0.
-- Packaged smoke test: `run main.coal` with `use`+`input`+`read_line` reads
-  stdin; `check` and `build` expand `use`; built `.coalc` reads stdin;
-  `func f input` -> `[1, 2, 3]`; `snake("helloWorld")`, `pad_left("x",3)`,
-  `"ab"*3`; `pkg list` outside a project; `pkg install a b`.
-- Remaining showcase gaps: file I/O/argv, O(n) `push`, generic Arabic.
-
-## CI flake fixed after 1.3.0 (2026-12-13)
-- The `charcoal-wasm` tests shared the global `INPUT` queue: a parallel
-  `run_bytes` could drain `reads_queued_input`'s line -> `null`. Split into
-  `run_bytes_with_input(bytes, VecDeque)` (explicit) and `run_bytes` (drains
-  the global once). `v1.3.0` stays at `70b2cc9`; test fix `98e7dd6` on main.
-
-## v1.4.0 canvas graphics (2026-12-13)
-- `charcoal_vm::Canvas` (RGBA framebuffer) lives in the VM; 10 std natives:
-  `canvas_new`, `canvas_width/height`, `canvas_clear`, `canvas_pixel`,
-  `canvas_get`, `canvas_line`, `canvas_rect`, `canvas_fill_rect`,
-  `canvas_circle`. Colors clamp 0-255; 4096/side and 64 MiB limits; one canvas.
-- WASM exports `charcoal_canvas_ptr/len/width/height`; `run_bytes_full` returns
-  `(text, Option<Canvas>)` and `run_bytes_with_input` stores it in `CANVAS`.
-  The web template draws `ImageData` into `<canvas>` and hides text output.
-- `examples/gui_mandelbrot.coal` (200x150, ~2.4s debug); `docs/CANVAS.md`.
-- 287 tests; bench ~1.0x; tag `v1.4.0` at `6721e3c`.
-- A native window host (egui/minifb) is still future work (v3 spec); the canvas
-  API is host-agnostic and the web build is the GUI host.
-
-## v2.0.0 curated catalog + fixes (2026-12-13)
-- Catalog 106 -> 36: 67 generated clones plus empty `std` and `http` stub
-  removed. Kept: first package per category, `EXTRAS` packages, 5 `ai_*`,
-  `mathx`/`json`/`robotics`/`testkit`. `scripts/gen_packages.py` keeps index 0
-  per group + EXTRAS + HAND_WRITTEN, deletes orphan `.coal` files; catalog.tsv
-  has 36 rows / 353 functions.
-- Fixes: `json` package uses native `json_escape`; `int(NaN/inf)` -> CHC302;
-  `repeat` native + contextual `Keyword::Repeat` in `parse_primary`;
-  `replace_literal`; `charcoal run --fuel/--heap` via `RunOptions`
-  (`Vm::set_memory_limit`, not set_max_heap_bytes).
-- 293 tests; bench ~1.0x; tag `v2.0.0` at `5e643a5`.
-- Gotcha: bumping the workspace to 2.0.0 required internal path dep versions
-  `^1.0.0` -> `2.0.0` in crates/*/Cargo.toml and fuzz/Cargo.toml.
-
-## v2.1.0 host I/O + behavior + templates (2026-12-13)
-- `Host` defaults: `read_file`/`write_file` (std::fs), `file_exists`, `env`
-  (std::env), `args` (empty), `sleep_ms` (thread sleep; wasm no-op).
-  `Vm::host()` accessor. WASM CaptureHost overrides file I/O with
-  Err("file I/O is not available in the browser"); CHC311.
-- std io natives: read_file, write_file, file_exists, env, args, sleep (149).
-  `charcoal run <file> <args...>` -> RunOptions.args -> StdinHost.args -> args().
-- `packages/behavior.tsv` (36 cases) + `catalog_packages_have_behavior_cases`.
-- Templates: descriptions "قالب", `charcoal template` alias, `new --template`.
-- 296 tests; bench ~1.0x; tag v2.1.0 at d4f1985.
-
-## Web target (3.1.0, 2026-12-14)
-- `charcoal build main.coal --emit web [--output DIR]` writes `index.html` +
-  `charcoal.wasm` + `app.coalc` (default `dist/web`). Real DOM/CSS, no canvas.
-- Shared crate `charcoal-web`: `WebMeta`, `WEB_TEMPLATE`, `web_index`,
-  `WASM_RUNTIME`, `write_web`. CLI and IDE both use it; wasm asset lives at
-  `crates/charcoal-web/assets/charcoal_wasm.wasm` (moved out of charcoal-ide).
-- Natives: `web_render`, `web_title`, `web_css`, `web_route`,
-  `web_storage_get/set`, `web_fetch`, `html_escape`. `Vm::call_named(name,args)`
-  runs a function in the live VM; globals persist across calls.
-- Events: `data-charcoal-on="click:fn"` (`submit`/`input`/`change`/`keydown`)
-  call `charcoal_dispatch(name, payload)`; `__route__(path)` receives the hash
-  path without `#`. JS strips `#` before dispatching.
-- `web.toml` (project root): title/description/lang/dir/theme_color/background.
-- Example: `examples/site/` (charcoal.toml + web.toml + main.coal).
-- Release 3.1.0 verified end-to-end: the downloaded tarball builds the site.
-
-## Gotchas (additions)
-- wasm32 link needs `-C link-arg=--allow-undefined` in `.cargo/config.toml` for
-  the `js_web_*` imports, plus `#[link(wasm_import_module = "env")]`.
-- `charcoal.toml` is flat (`name`, `version`, `entry`) — not `[package]`.
-- CharCoal functions: `func name p1 p2 { }` (no parentheses); calls use `()`.
-- Assigning a name inside a function creates a local even if a global of the
-  same name exists; reads see the global. Don't test mutation via functions.
-- IDE tests need `ide/dist`: `npm --prefix ide ci && npm --prefix ide run build`.
-- `charcoal-vm` now dev-depends on charcoal-runtime/charcoal-std (test cycle OK).
-
-## Branding + ASCII + editors (2026-12-14)
-- **User policy: never open PRs.** Merge/push directly to `main` (explicit
-  request after PR #1 was closed). `main` holds the work (af179a8).
-- Braille wordmark: `crates/charcoal-cli/assets/charcoal-logo.txt` (6x71
-  `CHARCOAL`); copies in `ide/src/assets/`, `editors/vscode/`,
-  `editors/vscode-oss/branding/`.
-- TUI large header at >=90x32 (cap 40%), `:logo`, `:header`/F4; IDE
-  `.welcome-ascii` + AboutModal; ASCII app `examples/ascii_logo` +
-  `scripts/package-ascii-logo.sh`.
-- VS Code extension is **esbuild-bundled** to `editors/vscode/dist/extension.js`
-  (committed with `git add -f`; root `.gitignore` has `dist/`). Code-OSS
-  rejects built-ins with production deps, so `dependencies` must stay empty.
-- Code-OSS uses **pnpm** (packageManager) and Node 24.22.3 (`.nvmrc`); build:
-  `apply-branding.sh`, `pnpm install`, `pnpm gulp compile`,
-  `pnpm gulp vscode-linux-x64-min` (~8 min). Binary `bin/charcoal-oss`
-  (v1.152.0). Verified in `/workspace/build`.
-- VSIX installs into real VS Code (`code --install-extension`). Sandbox
-  restarts wipe `/tmp`; keep big builds under `/workspace`.
-- Code-OSS screenshot: `preview/code-oss-welcome.png`. Remove `extensions/copilot`
-  (and filter `builtInExtensions`); do **not** delete `defaultChatAgent` (blanks
-  the workbench). Title-bar glyph is still VS Code's codicon.
+## Production hardening (2026-12-15)
+- Parser `MAX_EXPR_DEPTH=64` guards deeply nested expressions with `CHC002`;
+  fuzz parser/VM each 1,000,000 runs clean. Installer verifies pinned
+  `scripts/charcoal-signing.pub`; package/release include it.
+- Web `web_post`/`web_request` cover GET/POST/PUT/PATCH/DELETE/HEAD; e2e 26
+  checks. Gate: 378 tests, clippy/fmt clean, coverage 67.2%. Open: async
+  scheduler, registry key ring, coverage gate, native arm64 smoke, index/dict
+  budgets, IDE browser E2E, CSP.

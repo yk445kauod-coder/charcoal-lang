@@ -209,6 +209,18 @@ pub trait Host {
     fn web_storage_set(&mut self, _key: &str, _value: &str) {}
 
     fn web_fetch(&mut self, _url: &str, _on_success: &str, _on_error: &str) {}
+
+    fn web_request(&mut self, _request: WebRequest<'_>) {}
+}
+
+pub struct WebRequest<'a> {
+    pub method: &'a str,
+    pub url: &'a str,
+    pub headers: &'a str,
+    pub body: &'a str,
+    pub timeout_ms: u32,
+    pub on_success: &'a str,
+    pub on_error: &'a str,
 }
 
 pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;

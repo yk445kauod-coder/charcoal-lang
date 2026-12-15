@@ -57,6 +57,7 @@ esac
 EXE="${EXE:-}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PINNED_PUB="$SCRIPT_DIR/charcoal-signing.pub"
 TMP=""
 cleanup() {
   if [[ -n "$TMP" && -d "$TMP" ]]; then
@@ -97,6 +98,7 @@ else
     else
       api_curl -L -o "$TMP/$ASSET" "$BASE/$ASSET"
       api_curl -L -o "$TMP/$ASSET.sha256" "$BASE/$ASSET.sha256"
+      api_curl -L -o "$TMP/$ASSET.sig" "$BASE/$ASSET.sig" || true
     fi
     ARCHIVE="$TMP/$ASSET"
   else
@@ -104,6 +106,9 @@ else
     cp "$ARCHIVE" "$TMP/$(basename "$ARCHIVE")"
     if [[ -f "$ARCHIVE.sha256" ]]; then
       cp "$ARCHIVE.sha256" "$TMP/$(basename "$ARCHIVE").sha256"
+    fi
+    if [[ -f "$ARCHIVE.sig" ]]; then
+      cp "$ARCHIVE.sig" "$TMP/$(basename "$ARCHIVE").sig"
     fi
     ARCHIVE="$TMP/$(basename "$ARCHIVE")"
   fi
@@ -123,6 +128,17 @@ else
   if [[ -z "$SRC" ]]; then
     echo "archive does not contain a charcoal-* directory" >&2
     exit 1
+  fi
+
+  if [[ -f "$ARCHIVE.sig" ]]; then
+    PUB="${CHARCOAL_SIGNING_PUB:-$PINNED_PUB}"
+    if [[ ! -f "$PUB" ]]; then
+      echo "signature verification requires a public key; set CHARCOAL_SIGNING_PUB" >&2
+      exit 1
+    fi
+    "$SRC/bin/charcoal$EXE" verify "$ARCHIVE" --signature "$ARCHIVE.sig" --public-key "$PUB"
+  else
+    echo "warning: archive signature not found; skipping signature verification" >&2
   fi
 fi
 

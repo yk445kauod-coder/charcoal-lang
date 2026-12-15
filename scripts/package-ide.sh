@@ -59,6 +59,7 @@ cp ide/public/logo*.svg "$OUT/ide/public/"
 cp -R examples/ide-project "$OUT/examples/" 2>/dev/null || true
 cp scripts/install.sh scripts/uninstall.sh "$OUT/"
 cp scripts/install.ps1 scripts/uninstall.ps1 "$OUT/"
+cp scripts/charcoal-signing.pub "$OUT/charcoal-signing.pub"
 chmod +x "$OUT/install.sh" "$OUT/uninstall.sh"
 
 ASSET_SUFFIX="${CHARCOAL_ASSET_SUFFIX:-}"

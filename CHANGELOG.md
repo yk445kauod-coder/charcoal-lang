@@ -9,26 +9,57 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 ### Fixed
 
 - `for` loops are linear again: `Vm::index` no longer clones the whole
-  list/dictionary per element and `Vm::set_index` updates in place. 100k
-  range/each loops now run in ~64/114 ms and 1M in ~417 ms (was 3.9 s/4.0 s
-  and >30 s).
+  list/dictionary per element, `Vm::set_index` updates in place, and
+  `compile_for` caches the iterable length. 100k range/each loops now run in
+  ~34/36 ms and 1M in ~341 ms (was 3.9 s/4.0 s and >30 s).
 - `first`/`last` no longer clone the whole list.
 - `web_fetch` handler arguments must be string function names; non-string
   values raise `CHC302` instead of being ignored.
+- Deeply nested expressions now stop at a 64-level parser depth limit with
+  `CHC002` instead of overflowing the stack. Found by the parser fuzzer.
 
 ### Added
 
-- `scripts/bench-for.sh` and a CI `perf` job enforce for-loop budgets.
-- `workflow_dispatch` build-only release runs for offline signing.
-- Cross-platform CI runs native smoke tests on Linux x86_64, Windows and
-  macOS x86_64, a QEMU arm64 Linux smoke test, and an arm64 macOS
-  cross-build/architecture check. The 22-file `charcoal test` runner is
-  exercised on every native leg.
+- `web_post(url, body, ok[, err])` and
+  `web_request(method, url, headers_json, body, timeout_ms, ok[, err])` cover
+  GET/POST/PUT/PATCH/DELETE/HEAD, custom headers, request bodies, timeouts and
+  response status/headers/body. `web_fetch` keeps its text/2xx-only contract.
+- `scripts/bench-for.sh` and a CI `perf` job enforce for-loop budgets;
+  `scripts/bench-index.sh` records the list-index and dictionary-lookup
+  budgets.
+- `workflow_dispatch` build-only release runs now execute a visible
+  "Build-only summary" publish job instead of a skipped job.
+- CI adds `cargo audit`; cross-platform CI runs native smoke tests on Linux
+  x86_64, Windows and macOS x86_64, a QEMU arm64 Linux smoke test, and an
+  arm64 macOS cross-build/architecture check. The 22-file `charcoal test`
+  runner is exercised on every native leg.
+- Loop tests cover `for each` over strings and dictionaries, break/continue,
+  nested loops and a 1M-element loop; XSS tests cover script tags, `onerror`,
+  quotes and Unicode.
+- `install.sh` and `install.ps1` verify the archive `.sig` against
+  `scripts/charcoal-signing.pub` (or `CHARCOAL_SIGNING_PUB` / `-SigningKey`)
+  after SHA-256 verification.
+- The parser and VM fuzz targets completed 1,000,000 runs each without a
+  crash after the expression-depth fix.
 
 ### Changed
 
-- Documented the Unicode-vs-legacy-cowsay width decision and the CORS/GET-only
-  `web_fetch` limitations.
+- Documented the Unicode-vs-legacy-cowsay width decision and the CORS
+  behaviour; `web_fetch` is no longer GET-only. `web_render` remains raw HTML,
+  so dynamic data must go through `html_escape`.
+
+### Known limitations
+
+- `scripts/bench-index.sh` currently reports `list index 1M ≈275 ms` (target
+  100 ms) and `dict lookup 1M ≈378 ms` (target 300 ms). The remaining cost is
+  VM loop overhead plus linear dictionary lookup; dictionary indexing is not
+  yet a hash lookup.
+- Async scheduling/suspension/cancellation, trusted package-registry keys,
+  ≥80% coverage (current measured line coverage is 67.2%), and native macOS
+  arm64 runtime smoke are still open; see the release/quality report.
+- `cargo audit` reports unmaintained/unsound warnings (for example `lru`
+  0.12.5 via `ratatui`), but no known vulnerabilities. `lru` is pinned by the
+  current `ratatui` release.
 
 ## [3.2.3] - 2026-12-14
 

@@ -53,6 +53,69 @@ function staticServer({ cors }) {
     const url = new URL(req.url, 'http://localhost');
     requests.push(`${req.method} ${url.pathname}`);
     const corsHeaders = cors ? { 'access-control-allow-origin': '*' } : {};
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        ...corsHeaders,
+        'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        'access-control-allow-headers': 'content-type, x-test',
+      });
+      res.end();
+      return;
+    }
+    if (url.pathname === '/echo') {
+      let body = '';
+      req.on('data', (chunk) => { body += chunk; });
+      req.on('end', () => {
+        res.writeHead(200, { 'content-type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ method: req.method, body, header: req.headers['x-test'] || '' }));
+      });
+      return;
+    }
+    if (url.pathname === '/slow') {
+      setTimeout(() => {
+        if (!res.writableEnded) {
+          res.writeHead(200, { 'content-type': 'text/plain', ...corsHeaders });
+          res.end('slow');
+        }
+      }, 1500);
+      return;
+    }
+    if (url.pathname === '/error') {
+      res.writeHead(500, { 'content-type': 'text/plain', ...corsHeaders });
+      res.end('boom');
+      return;
+    }
+    if (url.pathname === '/proxy' && cors) {
+      let target;
+      try {
+        target = new URL(url.searchParams.get('url'));
+      } catch {
+        res.writeHead(400, corsHeaders);
+        res.end('bad proxy target');
+        return;
+      }
+      if (!['127.0.0.1', 'localhost'].includes(target.hostname)) {
+        res.writeHead(403, corsHeaders);
+        res.end('proxy target is not allowlisted');
+        return;
+      }
+      const upstream = http.request(
+        target,
+        { method: req.method, headers: { ...req.headers, host: target.host } },
+        (up) => {
+          res.writeHead(up.statusCode || 502, { ...up.headers, ...corsHeaders });
+          up.pipe(res);
+        },
+      );
+      upstream.on('error', () => {
+        if (!res.writableEnded) {
+          res.writeHead(502, corsHeaders);
+          res.end('proxy error');
+        }
+      });
+      req.pipe(upstream);
+      return;
+    }
     if (url.pathname === '/data.json') {
       res.writeHead(200, { 'content-type': 'application/json', ...corsHeaders });
       res.end('{"msg":"e2e-ok"}');
@@ -174,6 +237,14 @@ function check(name, condition, detail) {
   }
 }
 
+const asJson = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
 let mainServer;
 let corsServer;
 let blockedServer;
@@ -204,6 +275,22 @@ try {
     badhandler: build(
       'badhandler',
       `func got text { show text }\nfunc fail text { show text }\nweb_fetch("/data.json", got, fail)\n`,
+    ),
+    post: build('post', `web_post("/echo", "hello", "on_ok", "on_err")\n` + handlers),
+    put: build(
+      'put',
+      `web_request("PUT", "/echo", "{\\"x-test\\":\\"yes\\"}", "payload", 1000, "on_ok", "on_err")\n` +
+        handlers,
+    ),
+    del: build('del', `web_request("DELETE", "/echo", "{}", "", 1000, "on_ok", "on_err")\n` + handlers),
+    patch: build('patch', `web_request("PATCH", "/echo", "{}", "", 1000, "on_ok", "on_err")\n` + handlers),
+    timeout: build('timeout', `web_request("GET", "/slow", "{}", "", 100, "on_ok", "on_err")\n` + handlers),
+    status500: build('status500', `web_request("GET", "/error", "{}", "", 1000, "on_ok", "on_err")\n` + handlers),
+    corsPost: build('corsPost', `web_post("http://127.0.0.1:${corsPort}/echo", "cross", "on_ok", "on_err")\n` + handlers),
+    proxyPost: build(
+      'proxyPost',
+      `web_post("http://127.0.0.1:${corsPort}/proxy?url=http%3A%2F%2F127.0.0.1%3A${mainPort}%2Fecho", "proxy", "on_ok", "on_err")\n` +
+        handlers,
     ),
   };
 
@@ -274,8 +361,76 @@ try {
     JSON.stringify(bad),
   );
 
+  const post = await cdp(cdpPort, base + routes.post);
+  const postJson = asJson(post.out);
+  const postBody = postJson && asJson(postJson.body);
+  check(
+    'POST reaches success handler with body',
+    postBody?.method === 'POST' && postBody?.body === 'hello',
+    JSON.stringify(post),
+  );
+
+  const put = await cdp(cdpPort, base + routes.put);
+  const putJson = asJson(put.out);
+  const putBody = putJson && asJson(putJson.body);
+  check(
+    'PUT sends headers and body',
+    putBody?.method === 'PUT' && putBody?.header === 'yes' && putBody?.body === 'payload',
+    JSON.stringify(put),
+  );
+
+  const del = await cdp(cdpPort, base + routes.del);
+  const delJson = asJson(del.out);
+  const delBody = delJson && asJson(delJson.body);
+  check('DELETE reaches success handler', delBody?.method === 'DELETE', JSON.stringify(del));
+
+  const patch = await cdp(cdpPort, base + routes.patch);
+  const patchJson = asJson(patch.out);
+  const patchBody = patchJson && asJson(patchJson.body);
+  check('PATCH reaches success handler', patchBody?.method === 'PATCH', JSON.stringify(patch));
+
+  const timeout = await cdp(cdpPort, base + routes.timeout);
+  check(
+    'timeout reaches error handler',
+    timeout.out.startsWith('error:') &&
+      (timeout.out.includes('aborted') || timeout.out.includes('AbortError')),
+    JSON.stringify(timeout),
+  );
+
+  const status500 = await cdp(cdpPort, base + routes.status500);
+  const statusJson = asJson(status500.out);
+  check(
+    '500 response exposes status and body',
+    statusJson?.status === 500 && statusJson?.body === 'boom',
+    JSON.stringify(status500),
+  );
+
+  const corsPost = await cdp(cdpPort, base + routes.corsPost);
+  const corsPostJson = asJson(corsPost.out);
+  const corsPostBody = corsPostJson && asJson(corsPostJson.body);
+  check(
+    'cross-origin POST reaches success handler',
+    corsPostBody?.method === 'POST' && corsPostBody?.body === 'cross',
+    JSON.stringify(corsPost),
+  );
+
+  const proxyPost = await cdp(cdpPort, base + routes.proxyPost);
+  const proxyPostJson = asJson(proxyPost.out);
+  const proxyPostBody = proxyPostJson && asJson(proxyPostJson.body);
+  check(
+    'POST through a proxy reaches success handler',
+    proxyPostBody?.method === 'POST' && proxyPostBody?.body === 'proxy',
+    JSON.stringify(proxyPost),
+  );
+
   check('server received GET /data.json', requests.includes('GET /data.json'), JSON.stringify(requests));
   check('server received GET /missing.json', requests.includes('GET /missing.json'), JSON.stringify(requests));
+  check('server received POST /echo', requests.filter((r) => r === 'POST /echo').length >= 2, JSON.stringify(requests));
+  check('server received PUT /echo', requests.includes('PUT /echo'), JSON.stringify(requests));
+  check('server received DELETE /echo', requests.includes('DELETE /echo'), JSON.stringify(requests));
+  check('server received PATCH /echo', requests.includes('PATCH /echo'), JSON.stringify(requests));
+  check('server received GET /slow', requests.includes('GET /slow'), JSON.stringify(requests));
+  check('server received GET /error', requests.includes('GET /error'), JSON.stringify(requests));
 } catch (error) {
   failures.push(String(error && error.stack ? error.stack : error));
 } finally {

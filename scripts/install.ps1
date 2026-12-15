@@ -3,6 +3,7 @@ param(
     [string]$Prefix = "$env:LOCALAPPDATA\CharCoal",
     [string]$Version = "",
     [string]$Archive = "",
+    [string]$SigningKey = "",
     [switch]$AddToPath
 )
 
@@ -53,6 +54,12 @@ try {
             Invoke-Download $url $Archive
             $shaFile = "$Archive.sha256"
             Invoke-Download "$url.sha256" $shaFile
+            $sigFile = "$Archive.sig"
+            try {
+                Invoke-Download "$url.sig" $sigFile
+            } catch {
+                Write-Warning "archive signature not found; skipping signature verification"
+            }
             $expected = ((Get-Content $shaFile -Raw).Trim() -split '\s+')[0]
             $actual = Get-FileSha256 $Archive
             if ($expected -and ($expected.ToLowerInvariant() -ne $actual)) {
@@ -85,6 +92,21 @@ try {
     if (-not (Test-Path $charcoal)) {
         throw "package does not contain bin\charcoal.exe"
     }
+
+    $sig = "$Archive.sig"
+    $pub = if ($SigningKey) { $SigningKey } else { Join-Path $PSScriptRoot "charcoal-signing.pub" }
+    if (Test-Path $sig) {
+        if (-not (Test-Path $pub)) {
+            throw "signature verification requires charcoal-signing.pub or -SigningKey"
+        }
+        & $charcoal verify $Archive --signature $sig --public-key $pub
+        if ($LASTEXITCODE -ne 0) {
+            throw "signature verification failed"
+        }
+    } else {
+        Write-Warning "archive signature not found; skipping signature verification"
+    }
+
     if (-not $Version) {
         $Version = (& $charcoal version --json | ConvertFrom-Json).version
     }

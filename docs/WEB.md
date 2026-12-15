@@ -83,6 +83,22 @@ render(web_route())
   CORS failures and for non-2xx statuses, e.g.
   `{"error":"HTTP 404 Not Found","url":"https://..."}`. The success handler only
   runs for 2xx responses.
+- `web_post(url, body, on_success[, on_error])` — `POST` with a text body.
+- `web_request(method, url, headers_json, body, timeout_ms, on_success[, on_error])`
+  — generic HTTP request. `method` is `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or
+  `HEAD`; `headers_json` is a JSON object string; `timeout_ms` is `0` for the
+  browser default or a positive abort timeout.
+
+`web_post` and `web_request` call the success handler with a JSON response:
+
+```json
+{"status":200,"statusText":"OK","headers":{"content-type":"application/json"},"body":"..."}
+```
+
+Non-2xx responses still reach the success handler so callers can inspect
+`status`; network, CORS and timeout failures reach the error handler with
+`{"error":"...","url":"...","aborted":true|false}`. `web_fetch` keeps its
+text-body/2xx-only behaviour for compatibility.
 
 Relative URLs resolve against the page, so `web_fetch("data.json", ...)` works
 when the file sits next to `index.html`.
@@ -91,13 +107,27 @@ Handlers are **string function names**, not function values:
 
 ```coal
 web_fetch("data.json", "got", "fail")
+web_post("/api/items", "{\"name\":\"cow\"}", "got", "fail")
+web_request("PUT", "/api/items/1", "{\"content-type\":\"application/json\"}",
+  "{\"name\":\"cow\"}", 2000, "got", "fail")
 ```
 
 Passing `got`/`fail` raises `CHC302` (`web_fetch expects strings`); the same
-applies to `web_render`, `web_title`, `web_css` and `web_storage_*`.
+applies to `web_post`, `web_request`, `web_render`, `web_title`, `web_css` and
+`web_storage_*`.
 
-`web_fetch` is GET-only: there is no POST/PUT/DELETE, request body or custom
-headers. Use a same-origin proxy or a server-side request for writes.
+### XSS and HTML
+
+`web_render` inserts the string as raw HTML by design. Do not interpolate
+untrusted API or user data directly; escape it first:
+
+```coal
+web_render("<p>" + html_escape(untrusted) + "</p>")
+```
+
+`html_escape` encodes `&`, `<`, `>`, `"` and `'`, including script tags,
+`onerror` attributes and Unicode text. Treat any string from `web_fetch`,
+`web_post` or `web_request` as untrusted.
 
 ### CORS
 

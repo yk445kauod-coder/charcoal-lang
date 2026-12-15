@@ -204,6 +204,54 @@ const env = {
       .then((text) => dispatch(ok, text))
       .catch((error) => dispatch(err, JSON.stringify({ error: String(error), url })));
   },
+  js_web_request(methodPointer, methodLength, urlPointer, urlLength,
+                 headersPointer, headersLength, bodyPointer, bodyLength,
+                 timeoutMs, okPointer, okLength, errPointer, errLength) {
+    const method = str(methodPointer, methodLength).toUpperCase();
+    const raw = str(urlPointer, urlLength);
+    const ok = str(okPointer, okLength);
+    const err = str(errPointer, errLength) || ok;
+    let headers = {};
+    try {
+      headers = JSON.parse(str(headersPointer, headersLength) || '{}');
+    } catch (error) {
+      dispatch(err, JSON.stringify({ error: 'invalid headers JSON', url: raw }));
+      return;
+    }
+    const body = str(bodyPointer, bodyLength);
+    let url;
+    try {
+      url = new URL(raw, document.baseURI).href;
+    } catch (error) {
+      dispatch(err, JSON.stringify({ error: 'invalid URL', url: raw }));
+      return;
+    }
+    const controller = new AbortController();
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : 0;
+    const init = { method, headers, mode: 'cors', credentials: 'same-origin', signal: controller.signal };
+    if (method !== 'GET' && method !== 'HEAD' && body.length > 0) init.body = body;
+    fetch(url, init)
+      .then(async (response) => {
+        if (timer) clearTimeout(timer);
+        const text = await response.text();
+        const responseHeaders = {};
+        response.headers.forEach((value, key) => { responseHeaders[key] = value; });
+        dispatch(ok, JSON.stringify({
+          status: response.status,
+          statusText: response.statusText,
+          headers: responseHeaders,
+          body: text,
+        }));
+      })
+      .catch((error) => {
+        if (timer) clearTimeout(timer);
+        dispatch(err, JSON.stringify({
+          error: String(error),
+          url,
+          aborted: error.name === 'AbortError',
+        }));
+      });
+  },
 };
 window.addEventListener('hashchange', () => dispatch('__route__', location.hash.replace(/^#/, '') || '/'));
 async function boot() {
@@ -307,6 +355,10 @@ mod tests {
         assert!(html.contains("credentials: 'same-origin'"));
         assert!(html.contains("if (!response.ok) throw new Error('HTTP '"));
         assert!(html.contains("dispatch(err, JSON.stringify({ error:"));
+        assert!(html.contains("js_web_request(methodPointer, methodLength"));
+        assert!(html.contains("new AbortController()"));
+        assert!(html.contains("status: response.status"));
+        assert!(html.contains("aborted: error.name === 'AbortError'"));
     }
 
     #[test]

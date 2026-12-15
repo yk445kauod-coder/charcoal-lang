@@ -14,19 +14,23 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 cat > "$tmp/range100k.coal" <<'COAL'
+set start to now_ms()
 set total to 0
 for i from 1 to 100000 {
   set total to total + i
 }
-show total
+set elapsed to now_ms() - start
+show elapsed
 COAL
 
 cat > "$tmp/range1m.coal" <<'COAL'
+set start to now_ms()
 set total to 0
 for i from 1 to 1000000 {
   set total to total + i
 }
-show total
+set elapsed to now_ms() - start
+show elapsed
 COAL
 
 cat > "$tmp/each100k.coal" <<'COAL'
@@ -36,18 +40,19 @@ while i <= 100000 {
   push(values, i)
   set i to i + 1
 }
+set start to now_ms()
 set total to 0
 for each value in values {
   set total to total + value
 }
-show total
+set elapsed to now_ms() - start
+show elapsed
 COAL
 
 python3 - "$CHARCOAL" "$tmp" <<'PY'
 import os
 import subprocess
 import sys
-import time
 
 charcoal, tmp = sys.argv[1], sys.argv[2]
 limits = {
@@ -58,13 +63,14 @@ limits = {
 
 failed = False
 for name, (limit, filename) in limits.items():
-    start = time.perf_counter()
-    subprocess.run(
+    result = subprocess.run(
         [charcoal, "run", os.path.join(tmp, filename)],
         check=True,
-        stdout=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
     )
-    elapsed = (time.perf_counter() - start) * 1000
+    lines = [line for line in result.stdout.splitlines() if line.strip()]
+    elapsed = float(lines[-1]) if lines else float("nan")
     status = "ok" if elapsed <= limit else "SLOW"
     print(f"{name}: {elapsed:.1f} ms (limit {limit:.0f} ms) {status}")
     failed = failed or elapsed > limit

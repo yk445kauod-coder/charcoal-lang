@@ -25,6 +25,7 @@ pub fn parse(mut tokens: Vec<Token>, source_id: SourceId) -> ParseOutput {
         pos: 0,
         source_id,
         diagnostics: Vec::new(),
+        depth: 0,
     };
     let program = parser.parse_program();
     ParseOutput {
@@ -33,11 +34,14 @@ pub fn parse(mut tokens: Vec<Token>, source_id: SourceId) -> ParseOutput {
     }
 }
 
+const MAX_EXPR_DEPTH: usize = 64;
+
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     source_id: SourceId,
     diagnostics: Vec<Diagnostic>,
+    depth: usize,
 }
 
 impl Parser {
@@ -636,7 +640,23 @@ impl Parser {
     }
 
     fn parse_expression(&mut self) -> Expr {
-        self.parse_logic()
+        if self.depth >= MAX_EXPR_DEPTH {
+            let span = self.peek().span;
+            self.diagnostics.push(Diagnostic::error(
+                "CHC002",
+                "expression nesting is too deep",
+                "تعشيش التعبير عميق جدًا",
+                span,
+            ));
+            if !self.at_eof() {
+                self.advance();
+            }
+            return Expr::Null;
+        }
+        self.depth += 1;
+        let expr = self.parse_logic();
+        self.depth -= 1;
+        expr
     }
 
     fn parse_logic(&mut self) -> Expr {
@@ -1200,6 +1220,21 @@ mod tests {
         let lexed = lex("}\n", 0);
         let parsed = parse(lexed.tokens, 0);
         assert!(!parsed.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn deeply_nested_expressions_are_rejected_without_stack_overflow() {
+        let source = format!("set x to {}1{}\n", "[".repeat(200), "]".repeat(200));
+        let lexed = lex(&source, 0);
+        let parsed = parse(lexed.tokens, 0);
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message_en.contains("nesting")),
+            "{:?}",
+            parsed.diagnostics
+        );
     }
 
     #[test]

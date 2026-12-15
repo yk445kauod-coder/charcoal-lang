@@ -165,9 +165,11 @@ REPL.
 
 ## Engineering status
 
-CharCoal **2.1.0** is tagged and released. Prebuilt archives for Linux
+CharCoal **3.2.3** is tagged and released. Prebuilt archives for Linux
 (x86_64 and aarch64), Windows and macOS (Intel and Apple Silicon) are on the
-[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v2.1.0).
+[releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v3.2.3).
+The parser depth fix and installer signature verification on `main` are newer
+than the v3.2.3 binaries and are queued for a v3.2.4 patch release.
 
 The audit, release gate and language specification are in:
 
@@ -175,11 +177,16 @@ The audit, release gate and language specification are in:
 - `docs/CHARCOAL_1_0_AUDIT.md` — evidence-based feature status and fixed defects
 - `docs/CHARCOAL_1_0_ROADMAP.md` — P0–P3 plan and 1.0 acceptance gate
 - `docs/LANGUAGE_SPECIFICATION.md` — normative behavior, including limitations
+- `docs/PRODUCTION_READINESS.md` — measured gates and remaining blockers
 - `spec/` — grammar, bytecode, diagnostics and decision records
 
 The workspace passes `cargo fmt`, clippy with `-D warnings`,
-`cargo test --workspace` (374 tests), `scripts/m1a-acceptance.sh` and
-`scripts/bench.py --check`.
+`cargo test --workspace` (378 tests), `scripts/m1a-acceptance.sh`,
+`scripts/bench-for.sh` and `scripts/bench.py --check`. The browser target
+supports GET through `web_fetch`, POST through `web_post`, and
+GET/POST/PUT/PATCH/DELETE/HEAD through `web_request`;
+`scripts/bench-index.sh` records the still-open list-index and dictionary-lookup
+budgets.
 
 A static, interactive preview of the four tabs with real terminal captures is in
 `preview/index.html`; the PNG captures are `preview/repl.png`, `preview/packages.png`,

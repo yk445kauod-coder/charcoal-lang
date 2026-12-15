@@ -1767,6 +1767,54 @@ show sum
 }
 
 #[test]
+fn for_loops_cover_strings_dicts_break_continue_and_nested() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("loops_all.coal"),
+        r#"set text to "ab"
+set chars to ""
+for each ch in text {
+  set chars to chars + ch
+}
+show chars
+set data to {"a": 1, "b": 2}
+set sum to 0
+for each key in data {
+  set sum to sum + data[key]
+}
+show sum
+set seen to 0
+for i from 1 to 10 {
+  if i == 3 { continue }
+  if i == 8 { break }
+  set seen to seen + 1
+}
+show seen
+set nested to 0
+for i from 1 to 3 {
+  for j from 1 to 3 {
+    set nested to nested + 1
+  }
+}
+show nested
+set million to 0
+for i from 1 to 1000000 {
+  set million to million + 1
+}
+show million
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "loops_all.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ab\n3\n6\n9\n1000000"));
+}
+
+#[test]
 fn web_fetch_rejects_non_string_handlers() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
@@ -1785,6 +1833,66 @@ web_fetch("data.json", got, fail)
         .failure()
         .stderr(predicate::str::contains("CHC302"))
         .stderr(predicate::str::contains("web_fetch expects strings"));
+}
+
+#[test]
+fn web_post_and_web_request_validate_handlers_and_methods() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("post_handlers.coal"),
+        r#"func got text { show text }
+func fail text { show text }
+web_post("data.json", "body", got, fail)
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "post_handlers.coal"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("CHC302"))
+        .stderr(predicate::str::contains("web_post expects strings"));
+
+    std::fs::write(
+        dir.path().join("bad_method.coal"),
+        r#"func got text { show text }
+func fail text { show text }
+web_request("TRACE", "data.json", "{}", "", 0, got, fail)
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "bad_method.coal"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("CHC302"))
+        .stderr(predicate::str::contains("web_request method must be"));
+}
+
+#[test]
+fn html_escape_blocks_script_and_attribute_injection() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("escape.coal"),
+        r#"show html_escape("<script>alert('x')</script>")
+show html_escape("\" onerror=\"x")
+show html_escape("🐄 <b>")
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "escape.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;\n&quot; onerror=&quot;x\n🐄 &lt;b&gt;",
+        ));
 }
 
 #[test]

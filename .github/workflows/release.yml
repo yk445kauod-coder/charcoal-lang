@@ -151,7 +151,6 @@ jobs:
   release:
     name: Publish release
     needs: build
-    if: github.event_name == 'push' || (inputs.publish && github.ref_type == 'tag')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -161,7 +160,26 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      - name: Include signing public key
+        shell: bash
+        run: |
+          if [[ -f scripts/charcoal-signing.pub ]]; then
+            cp scripts/charcoal-signing.pub artifacts/charcoal-signing.pub
+          fi
+      - name: Build-only summary
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == false
+        shell: bash
+        run: |
+          echo "::notice::Build-only run: no GitHub release was published."
+          echo "Build-only run: artifacts were built and attached to this workflow run; no GitHub release was published." >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish requires a tag
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref_type != 'tag'
+        shell: bash
+        run: |
+          echo "::error::publish=true requires dispatching from a tag ref."
+          exit 1
       - name: Publish release
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref_type == 'tag')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

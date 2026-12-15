@@ -44,8 +44,8 @@ the documentation, `install.sh`/`uninstall.sh` and
 `install.ps1`/`uninstall.ps1`. The installers support an explicit add-to-PATH
 option (`--add-to-path` on Unix, `-AddToPath` on Windows).
 
-Each archive has a matching `.sha256` file. The release job attaches all assets
-and generates release notes from commits. The Linux arm64 and macOS arm64 builds
+Each archive has matching `.sha256` and `.sig` files. The release job attaches
+all assets and generates release notes from commits. The Linux arm64 and macOS arm64 builds
 are cross-compiled; the workflow checks the ELF/Mach-O CPU type and skips the
 native smoke test for cross targets. GitHub-hosted arm64 macOS runners are not
 available to this repository, so macOS arm64 runtime smoke requires an arm64
@@ -98,21 +98,29 @@ The archive names are part of the installer contract; do not rename them.
 ```bash
 curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz
 curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz.sha256
+curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/charcoal-<version>-linux-x86_64.tar.gz.sig
 sha256sum -c charcoal-<version>-linux-x86_64.tar.gz.sha256
 ```
 
-Install with checksum verification:
+Install with checksum and signature verification. `install.sh` uses the pinned
+`scripts/charcoal-signing.pub` unless `CHARCOAL_SIGNING_PUB` names another
+public key:
 
 ```bash
-bash scripts/install.sh --version 1.0.0
+bash scripts/install.sh --version 3.2.3
 ```
 
-For the private repository, set `GH_TOKEN` (or `GITHUB_TOKEN`) so the installer
-can download release assets through the GitHub API:
+For API-based downloads (rate limits or private mirrors), set `GH_TOKEN` (or
+`GITHUB_TOKEN`) so the installer can download release assets through the GitHub
+API:
 
 ```bash
-GH_TOKEN=... bash scripts/install.sh --version 1.0.0
+GH_TOKEN=... bash scripts/install.sh --version 3.2.3
 ```
+
+`install.ps1` accepts `-SigningKey <path>`; without it, it uses
+`charcoal-signing.pub` next to the script. The release workflow publishes that
+public key as an asset.
 
 ## Signing
 
@@ -123,8 +131,11 @@ charcoal keygen --out .keys
 ```
 
 Store the contents of `.keys/charcoal-signing.key` in the repository secret
-`CHARCOAL_SIGNING_KEY`; publish `.keys/charcoal-signing.pub` so users can pin
-it. The release workflow requires the secret: without it the build job fails
+`CHARCOAL_SIGNING_KEY`; commit `.keys/charcoal-signing.pub` as
+`scripts/charcoal-signing.pub` so users and installers can pin it. When the key
+is rotated, update that file and the release public-key asset together.
+
+The release workflow requires the secret: without it the build job fails
 with a clear error instead of publishing unsigned assets. When it is present,
 the workflow signs every artifact (archives and checksums) and uploads a
 matching `.sig` file.

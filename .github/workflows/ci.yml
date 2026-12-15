@@ -43,6 +43,25 @@ jobs:
           mkdir -p smoke/tests
           for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.coal"; done
           "$BIN" test smoke
+      - name: Windows installer round-trip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "charcoal-pkg\charcoal-3.2.3-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path (Join-Path $root "bin") | Out-Null
+          Copy-Item target\debug\charcoal.exe (Join-Path $root "bin\charcoal.exe")
+          Copy-Item scripts\uninstall.ps1 $root
+          $zip = Join-Path $env:RUNNER_TEMP "charcoal-3.2.3-windows-x86_64.zip"
+          Compress-Archive -Path $root -DestinationPath $zip -Force
+          $keys = Join-Path $env:RUNNER_TEMP "charcoal-keys"
+          New-Item -ItemType Directory -Force -Path $keys | Out-Null
+          & target\debug\charcoal.exe keygen --out $keys --force
+          & target\debug\charcoal.exe sign $zip --key (Join-Path $keys "charcoal-signing.key") --output "$zip.sig"
+          $prefix = Join-Path $env:RUNNER_TEMP "charcoal-install"
+          scripts\install.ps1 -Archive $zip -SigningKey (Join-Path $keys "charcoal-signing.pub") -Prefix $prefix
+          & (Join-Path $prefix "bin\charcoal.exe") version --json
+          & (Join-Path $prefix "uninstall.ps1") -Prefix $prefix
+          if (Test-Path (Join-Path $prefix "bin\charcoal.exe")) { throw "uninstall left the binary behind" }
   macos-arm64-build:
     runs-on: macos-15-intel
     steps:
@@ -86,6 +105,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
   secret-scan:
     runs-on: ubuntu-latest
     steps:

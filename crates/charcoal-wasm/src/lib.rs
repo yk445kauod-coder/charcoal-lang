@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::Mutex;
 
 use charcoal_std::Stdlib;
-use charcoal_vm::{Canvas, Host, RuntimeError, Vm};
+use charcoal_vm::{Canvas, Host, RuntimeError, Vm, WebRequest};
 
 #[cfg(target_arch = "wasm32")]
 #[link(wasm_import_module = "env")]
@@ -26,6 +26,21 @@ unsafe extern "C" {
     fn js_web_fetch(
         url: *const u8,
         url_len: usize,
+        ok: *const u8,
+        ok_len: usize,
+        err: *const u8,
+        err_len: usize,
+    );
+    fn js_web_request(
+        method: *const u8,
+        method_len: usize,
+        url: *const u8,
+        url_len: usize,
+        headers: *const u8,
+        headers_len: usize,
+        body: *const u8,
+        body_len: usize,
+        timeout_ms: u32,
         ok: *const u8,
         ok_len: usize,
         err: *const u8,
@@ -171,6 +186,40 @@ impl Host for CaptureHost {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (url, on_success, on_error);
+        }
+    }
+
+    fn web_request(&mut self, request: WebRequest<'_>) {
+        let WebRequest {
+            method,
+            url,
+            headers,
+            body,
+            timeout_ms,
+            on_success,
+            on_error,
+        } = request;
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            js_web_request(
+                method.as_ptr(),
+                method.len(),
+                url.as_ptr(),
+                url.len(),
+                headers.as_ptr(),
+                headers.len(),
+                body.as_ptr(),
+                body.len(),
+                timeout_ms,
+                on_success.as_ptr(),
+                on_success.len(),
+                on_error.as_ptr(),
+                on_error.len(),
+            );
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (method, url, headers, body, timeout_ms, on_success, on_error);
         }
     }
 }
