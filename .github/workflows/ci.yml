@@ -44,7 +44,9 @@ jobs:
           for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.coal"; done
           "$BIN" test smoke
   linux-aarch64:
-    runs-on: ubuntu-latest
+    # Match the release build's glibc baseline; ubuntu-latest is newer than
+    # the arm64 container used for the smoke test.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -59,12 +61,12 @@ jobs:
         shell: bash
         run: |
           BIN=./target/aarch64-unknown-linux-gnu/release/charcoal
-          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:24.04 "$BIN" --version
-          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:24.04 "$BIN" check examples/hello.coal
-          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:24.04 "$BIN" run examples/hello.coal
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" --version
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" check examples/hello.coal
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" run examples/hello.coal
           mkdir -p smoke/tests
           for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.coal"; done
-          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:24.04 "$BIN" test smoke
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" test smoke
   fuzz-build:
     runs-on: ubuntu-latest
     steps:
