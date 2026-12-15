@@ -15,8 +15,10 @@ Treat these as untrusted:
 - HTTP requests to IDE,
 - data read from stdin or the network by a program.
 
-The bundled package catalog is compiled into the binary. There is no network
-package registry and no remote package download in `pkg install`.
+The bundled package catalog is compiled into the binary. `pkg install
+--registry URL` can also download a package index and package over HTTP(S);
+treat those bytes as untrusted until the index checksum and, when
+`trusted_keys` is non-empty, the Ed25519 signatures verify.
 
 ## Path containment
 
@@ -32,6 +34,15 @@ does not start with it. This covers:
 A symlinked directory inside the project that points outside is rejected after
 canonicalization. Path checks are performed before the operation, not only
 when the file is opened.
+
+## File I/O sandbox
+
+`read_file`, `write_file`, `file_exists`, `read_dir` and `stat` run with the
+process's permissions by default. `charcoal run --sandbox` (or
+`CHARCOAL_SANDBOX_ROOT=DIR`) confines them to the project directory: absolute
+paths and `..` escapes are rejected, and symlinks that resolve outside the root
+raise `CHC311`. The IDE's child-process runner uses the sandbox. This is
+opt-in; a plain `charcoal run` is not jailed.
 
 ## Bytecode
 
@@ -51,6 +62,7 @@ when the file is opened.
 | --- | --- |
 | Live heap objects | 1,000,000 |
 | Collection items | 1,000,000 |
+| Directory entries (`read_dir`) | 1,000,000 |
 | Text bytes | 64 MiB |
 | Heap bytes | 64 MiB |
 | VM fuel | 100,000,000 instructions by default |
@@ -87,10 +99,14 @@ inside the opened project and can run project code.
 - Plugin paths must stay inside the project.
 - `pkg install`, `pkg remove` and `pkg update` validate all dependencies before
   writing, so a failure cannot leave a partial mutation.
-- `pkg verify` re-hashes installed files against `charcoal.lock`.
-- Lockfile checksums are integrity checks, not signatures. A compromised
-  catalog or project can still ship malicious code that the user chooses to
-  run.
+- `pkg verify` re-hashes installed files against `charcoal.lock` and, when
+  `charcoal.toml` has `trusted_keys`, requires a valid Ed25519 signature for
+  every dependency; unsigned or tampered packages fail.
+- `pkg sign` writes `<package>.coal.sig`; `pkg trust` and `pkg untrust` manage
+  the manifest key ring, and `pkg keys` lists it.
+- Lockfile checksums are integrity checks, not signatures. Registry installs
+  verify index and package signatures when trusted keys are configured;
+  without keys, checksums still detect corruption but not authorship.
 
 ## Reporting
 
