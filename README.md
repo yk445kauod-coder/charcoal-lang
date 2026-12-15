@@ -178,7 +178,7 @@ The audit, release gate and language specification are in:
 - `spec/` — grammar, bytecode, diagnostics and decision records
 
 The workspace passes `cargo fmt`, clippy with `-D warnings`,
-`cargo test --workspace` (372 tests), `scripts/m1a-acceptance.sh` and
+`cargo test --workspace` (374 tests), `scripts/m1a-acceptance.sh` and
 `scripts/bench.py --check`.
 
 A static, interactive preview of the four tabs with real terminal captures is in

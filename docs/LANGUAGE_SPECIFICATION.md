@@ -96,6 +96,9 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
   ZWJ/VS16 clusters 2); `grapheme_count(s)` counts user-perceived characters.
 - Source and text input strip a leading UTF-8 BOM; U+2028 and U+2029 are
   treated as line breaks by the lexer, `lines`, `read_file` and `read_line`.
+- `display_width` follows Unicode terminal width; legacy cowsay's
+  `string-width` may count some emoji as 1, so mixed emoji/CJK balloons can
+  wrap one line differently. CharCoal keeps the Unicode-correct width.
 
 ### 3.4 Lists and dictionaries
 

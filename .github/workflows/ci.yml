@@ -12,13 +12,20 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: bash scripts/m1a-acceptance.sh
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release -p charcoal-cli --bin charcoal
+      - run: CHARCOAL=target/release/charcoal bash scripts/bench-for.sh
   cross-platform:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest targets arm64, which is capacity-constrained; use the
-        # Intel image so the leg actually gets a runner.
-        os: [ubuntu-latest, windows-latest, macos-15-intel]
+        # macos-14 is arm64; macos-15-intel is x86_64. Arm64 runners can be
+        # capacity-constrained, so keep both legs independent.
+        os: [ubuntu-latest, windows-latest, macos-15-intel, macos-14]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +40,31 @@ jobs:
           "$BIN" --version
           "$BIN" check examples/hello.coal
           "$BIN" run examples/hello.coal
+          mkdir -p smoke/tests
+          for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.coal"; done
+          "$BIN" test smoke
+  linux-aarch64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - run: rustup target add aarch64-unknown-linux-gnu
+      - name: Build arm64 CLI
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: cargo build --release --target aarch64-unknown-linux-gnu -p charcoal-cli --bin charcoal
+      - uses: docker/setup-qemu-action@v3
+      - name: arm64 CLI smoke test
+        shell: bash
+        run: |
+          BIN=./target/aarch64-unknown-linux-gnu/release/charcoal
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:24.04 "$BIN" --version
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:24.04 "$BIN" check examples/hello.coal
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:24.04 "$BIN" run examples/hello.coal
+          mkdir -p smoke/tests
+          for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.coal"; done
+          docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:24.04 "$BIN" test smoke
   fuzz-build:
     runs-on: ubuntu-latest
     steps:

@@ -6,6 +6,28 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `for` loops are linear again: `Vm::index` no longer clones the whole
+  list/dictionary per element and `Vm::set_index` updates in place. 100k
+  range/each loops now run in ~64/114 ms and 1M in ~417 ms (was 3.9 s/4.0 s
+  and >30 s).
+- `first`/`last` no longer clone the whole list.
+- `web_fetch` handler arguments must be string function names; non-string
+  values raise `CHC302` instead of being ignored.
+
+### Added
+
+- `scripts/bench-for.sh` and a CI `perf` job enforce for-loop budgets.
+- `workflow_dispatch` build-only release runs for offline signing.
+- Cross-platform CI now covers macOS arm64 and Linux aarch64 (QEMU) and runs
+  the 22-file `charcoal test` smoke suite.
+
+### Changed
+
+- Documented the Unicode-vs-legacy-cowsay width decision and the CORS/GET-only
+  `web_fetch` limitations.
+
 ## [3.2.3] - 2026-12-14
 
 ### Added
@@ -19,7 +41,7 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 - The plain REPL handles `:help`, `:load <file>`, `:clear`, `:quit`, prints the
   value of a bare expression, and collects multi-line brace blocks.
 - `scripts/e2e-p0.sh` and `scripts/bench-push.sh` cover the P0 paths; the web
-  fetch e2e now has 11 checks and is part of CI.
+  fetch e2e now has 12 checks and is part of CI.
 - Source and text input strip a UTF-8 BOM and treat U+2028/U+2029 as line
   breaks (lexer, `lines`, `read_file`, `read_line`).
 - Release CI now requires `CHARCOAL_SIGNING_KEY`, signs every artifact

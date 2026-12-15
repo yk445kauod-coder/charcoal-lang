@@ -85,9 +85,28 @@ render(web_route())
   runs for 2xx responses.
 
 Relative URLs resolve against the page, so `web_fetch("data.json", ...)` works
-when the file sits next to `index.html`. Cross-origin requests use CORS; the
-server must send `Access-Control-Allow-Origin` or the error handler receives a
-`TypeError: Failed to fetch`.
+when the file sits next to `index.html`.
+
+Handlers are **string function names**, not function values:
+
+```coal
+web_fetch("data.json", "got", "fail")
+```
+
+Passing `got`/`fail` raises `CHC302` (`web_fetch expects strings`); the same
+applies to `web_render`, `web_title`, `web_css` and `web_storage_*`.
+
+`web_fetch` is GET-only: there is no POST/PUT/DELETE, request body or custom
+headers. Use a same-origin proxy or a server-side request for writes.
+
+### CORS
+
+CORS is enforced by the browser, not by the URL scheme; switching an API from
+`https` to `http` does not bypass it. The API must send
+`Access-Control-Allow-Origin` (and handle preflight for non-simple requests),
+or the page must call a same-origin proxy. A proxy must allowlist upstream
+origins and paths; never deploy an open proxy. Without either, the error
+handler receives `TypeError: Failed to fetch`.
 
 Runtime errors are shown in the page's `#error` box instead of leaving the page
 on its loading state, and the same applies to a failing event handler.

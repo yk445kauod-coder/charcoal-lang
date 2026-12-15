@@ -108,7 +108,7 @@ func on_ok text { web_render("<p id='out'>" + text + "</p>") }
 func on_err text { web_render("<p id='out'>error:" + text + "</p>") }
 `;
 
-async function cdp(port, url, { click = false } = {}) {
+async function cdp(port, url, { click = false, selector = '#out' } = {}) {
   const target = await (
     await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })
   ).json();
@@ -144,7 +144,7 @@ async function cdp(port, url, { click = false } = {}) {
   let clicked = false;
   while (Date.now() < deadline) {
     const r = await send('Runtime.evaluate', {
-      expression: '(document.querySelector("#out") && document.querySelector("#out").textContent) || ""',
+      expression: `(document.querySelector(${JSON.stringify(selector)}) && document.querySelector(${JSON.stringify(selector)}).textContent) || ""`,
       returnByValue: true,
     });
     out = r.result.value || '';
@@ -201,6 +201,10 @@ try {
     render: build('render', `web_render("<p id='out'>rendered</p>")\n`),
     events: build('events', `func on_click id { web_render("<p id='out'>clicked</p>") }\n` +
       `web_render("<button id='b' data-charcoal-on='click:on_click'>go</button>")\n`),
+    badhandler: build(
+      'badhandler',
+      `func got text { show text }\nfunc fail text { show text }\nweb_fetch("/data.json", got, fail)\n`,
+    ),
   };
 
   // Pick a free port for the DevTools endpoint.
@@ -262,6 +266,13 @@ try {
 
   const events = await cdp(cdpPort, base + routes.events, { click: true });
   check('DOM events still work', events.out === 'clicked', JSON.stringify(events));
+
+  const bad = await cdp(cdpPort, base + routes.badhandler, { selector: '#error' });
+  check(
+    'non-string handlers show CHC302',
+    bad.out.includes('CHC302') && bad.out.includes('web_fetch expects strings'),
+    JSON.stringify(bad),
+  );
 
   check('server received GET /data.json', requests.includes('GET /data.json'), JSON.stringify(requests));
   check('server received GET /missing.json', requests.includes('GET /missing.json'), JSON.stringify(requests));

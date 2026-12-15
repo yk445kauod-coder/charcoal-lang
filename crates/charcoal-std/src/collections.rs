@@ -99,13 +99,19 @@ pub fn pop(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 pub fn first(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let items = list_arg(vm, args, 0, "first")?;
-    Ok(items.first().copied().unwrap_or(Value::Null))
+    let id = list_id(vm, args, 0, "first")?;
+    Ok(match vm.heap_get(id) {
+        Object::List(items) => items.first().copied().unwrap_or(Value::Null),
+        _ => Value::Null,
+    })
 }
 
 pub fn last(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let items = list_arg(vm, args, 0, "last")?;
-    Ok(items.last().copied().unwrap_or(Value::Null))
+    let id = list_id(vm, args, 0, "last")?;
+    Ok(match vm.heap_get(id) {
+        Object::List(items) => items.last().copied().unwrap_or(Value::Null),
+        _ => Value::Null,
+    })
 }
 
 pub fn concat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

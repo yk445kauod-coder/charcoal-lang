@@ -127,6 +127,17 @@ with a clear error instead of publishing unsigned assets. When it is present,
 the workflow signs every artifact (archives and checksums) and uploads a
 matching `.sig` file.
 
+If the secret is unavailable, dispatch the workflow manually with
+`publish=false`; it builds all five targets and uploads unsigned artifacts:
+
+```bash
+gh workflow run Release --ref main -f publish=false
+```
+
+Sign them locally with `charcoal sign` and attach them with
+`gh release upload <tag> <files> --clobber`. Tag pushes still fail closed when
+the secret is missing, so a release is never published partially signed.
+
 Verify a downloaded asset against the published public key:
 
 ```bash

@@ -2160,21 +2160,27 @@ impl Vm {
         let Value::Obj(id) = object else {
             return Err(self.type_error("value is not indexable"));
         };
-        match self.heap.get(id).clone() {
+        let text = match self.heap.get(id) {
+            Object::Str(text) => {
+                let index = self.integer(index)?;
+                let index = normalize_index(index, text.chars().count());
+                Some(
+                    text.chars()
+                        .nth(index)
+                        .map(|ch| ch.to_string())
+                        .ok_or_else(|| self.index_error())?,
+                )
+            }
+            _ => None,
+        };
+        if let Some(text) = text {
+            return Ok(Value::Obj(self.alloc(Object::Str(text))));
+        }
+        match self.heap.get(id) {
             Object::List(items) => {
                 let index = self.integer(index)?;
                 let index = normalize_index(index, items.len());
                 items.get(index).copied().ok_or_else(|| self.index_error())
-            }
-            Object::Str(text) => {
-                let index = self.integer(index)?;
-                let index = normalize_index(index, text.chars().count());
-                let value = text
-                    .chars()
-                    .nth(index)
-                    .map(|ch| ch.to_string())
-                    .ok_or_else(|| self.index_error())?;
-                Ok(Value::Obj(self.alloc(Object::Str(value))))
             }
             Object::Dict(entries) => entries
                 .iter()
@@ -2189,30 +2195,40 @@ impl Vm {
         let Value::Obj(id) = object else {
             return Err(self.type_error("value is not indexable"));
         };
-        match self.heap.get(id).clone() {
-            Object::List(mut items) => {
+        enum Target {
+            List(usize),
+            Dict(Option<usize>),
+        }
+        let target = match self.heap.get(id) {
+            Object::List(items) => {
                 let index = self.integer(index)?;
                 let position = normalize_index(index, items.len());
-                let Some(slot) = items.get_mut(position) else {
+                if position >= items.len() {
                     return Err(self.index_error());
-                };
-                *slot = value;
-                self.heap.replace(id, Object::List(items));
+                }
+                Target::List(position)
+            }
+            Object::Dict(entries) => Target::Dict(
+                entries
+                    .iter()
+                    .position(|(key, _)| self.values_equal(*key, index)),
+            ),
+            _ => return Err(self.type_error("value is not indexable")),
+        };
+        match (target, self.heap.get_mut(id)) {
+            (Target::List(position), Object::List(items)) => {
+                items[position] = value;
                 Ok(())
             }
-            Object::Dict(mut entries) => {
-                if let Some((_, slot)) = entries
-                    .iter_mut()
-                    .find(|(key, _)| self.values_equal(*key, index))
-                {
-                    *slot = value;
+            (Target::Dict(position), Object::Dict(entries)) => {
+                if let Some(position) = position {
+                    entries[position].1 = value;
                 } else {
                     entries.push((index, value));
                 }
-                self.heap.replace(id, Object::Dict(entries));
                 Ok(())
             }
-            _ => Err(self.type_error("value is not indexable")),
+            _ => unreachable!("heap object changed between lookup and update"),
         }
     }
 

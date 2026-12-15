@@ -1739,6 +1739,55 @@ show len(s)
 }
 
 #[test]
+fn run_for_range_and_for_each() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("loops.coal"),
+        r#"set total to 0
+for i from 1 to 3 {
+  set total to total + i
+}
+show total
+set values to [10, 20, 30]
+set sum to 0
+for each value in values {
+  set sum to sum + value
+}
+show sum
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "loops.coal"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("6\n60"));
+}
+
+#[test]
+fn web_fetch_rejects_non_string_handlers() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("handlers.coal"),
+        r#"func got text { show text }
+func fail text { show text }
+web_fetch("data.json", got, fail)
+"#,
+    )
+    .unwrap();
+    Command::cargo_bin("charcoal")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "handlers.coal"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("CHC302"))
+        .stderr(predicate::str::contains("web_fetch expects strings"));
+}
+
+#[test]
 fn repeat_native_and_statement_work() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
