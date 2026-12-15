@@ -315,6 +315,8 @@ enum AiCommand {
         #[arg(long)]
         resume: bool,
         #[arg(long)]
+        arabic_normalization: bool,
+        #[arg(long)]
         json: bool,
     },
     /// Evaluate a model on a UTF-8 text corpus.
@@ -363,6 +365,12 @@ enum AiCommand {
         top_p: f32,
         #[arg(long, default_value_t = 42)]
         seed: u64,
+    },
+    /// Normalize Arabic text with the same rules used by tokenizer training.
+    Normalize {
+        text: String,
+        #[arg(long)]
+        json: bool,
     },
     /// Print token ids for a piece of text.
     Tokenize {
@@ -1091,6 +1099,7 @@ fn ai_command(command: AiCommand) -> i32 {
             warmup,
             min_lr_ratio,
             resume,
+            arabic_normalization,
             json,
         } => {
             let corpus = match fs::read_to_string(&text) {
@@ -1120,6 +1129,7 @@ fn ai_command(command: AiCommand) -> i32 {
                 warmup_steps: warmup,
                 min_lr_ratio,
                 resume,
+                arabic_normalization,
             };
             match train_text(&corpus, &out, config, &train) {
                 Ok(report) => {
@@ -1240,6 +1250,15 @@ fn ai_command(command: AiCommand) -> i32 {
                     1
                 }
             }
+        }
+        AiCommand::Normalize { text, json } => {
+            let normalized = cortex_ai::normalize_arabic(&text);
+            if json {
+                println!("{}", serde_json::json!({ "text": normalized }));
+            } else {
+                println!("{normalized}");
+            }
+            0
         }
         AiCommand::Tokenize { model, text, json } => match tokenize_from_dir(&model, &text) {
             Ok(ids) => {

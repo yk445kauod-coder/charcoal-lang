@@ -8,6 +8,9 @@ hosted API or hide a mock behind a flag.
 
 - Byte-level BPE tokenizer trained from a UTF-8 corpus, with
   `<unk>`, `<bos>`, `<eos>` and `<pad>` special tokens.
+- Optional Arabic normalization baked into the tokenizer: diacritics, tatweel
+  and bidi controls are removed, alef variants and alef maqsura are folded,
+  and Arabic-Indic digits become ASCII digits.
 - Decoder-only transformer: token and positional embeddings, pre-norm
   transformer blocks, causal multi-head self-attention, a ReLU MLP, tied output projection and layer normalization.
 - Reverse-mode autograd through Candle, AdamW optimization and next-token
@@ -38,13 +41,15 @@ cortex ai train corpus.txt \
   --validation-fraction 0.1 \
   --grad-clip 1.0 \
   --warmup 20 \
-  --min-lr-ratio 0.1
+  --min-lr-ratio 0.1 \
+  --arabic-normalization
 
 cortex ai eval --model model corpus.txt --batch 8 --seq-len 64
 cortex ai eval --model model corpus.txt --json
 cortex ai train corpus.txt --out model --resume --steps 50 --warmup 5
 cortex ai inspect --model model
 cortex ai inspect --model model --json
+cortex ai normalize "أَهْــلاً ١٢٣" --json
 cortex ai tokenize --model model "مرحبا بالعالم"
 cortex ai generate --model model --max-new 64 --temperature 0.8 "Cortex"
 
@@ -81,6 +86,11 @@ tokenizer with `--vocab` tokens and writes it next to the checkpoint. The
 actual vocabulary size can be smaller than `--vocab` when the corpus does not
 contain enough distinct byte pairs; `inspect` reports the actual size.
 
+`--arabic-normalization` is applied when a tokenizer is first trained and is
+stored in `tokenizer.json`; later runs reuse the saved normalizer. The rules are
+exposed directly as `cortex ai normalize`. They do not stem, lemmatize, fold
+taa marbuta or rewrite Latin text.
+
 `--validation-fraction` holds out the tail of the token stream. `eval` reports
 mean cross-entropy and perplexity over non-overlapping `--seq-len` windows.
 `--resume` reloads the weights, config and tokenizer and continues from the
@@ -108,6 +118,7 @@ sandbox tensor contents.
 - Resume restores weights, not optimizer moments or RNG state.
 - The HTTP server has no TLS, rate limiting or multi-tenant isolation; use a
   reverse proxy when it leaves loopback.
+- Arabic normalization is orthographic only; it is not morphological analysis.
 - The transformer is intentionally compact. It is suitable for small
   domain-specific models and for testing the stack, not for frontier-scale
   pretraining.

@@ -26,7 +26,10 @@ pub use candle_core::{DType, Device, Tensor};
 pub use candle_nn as nn;
 pub use tokenizers::Tokenizer;
 
+pub mod normalize;
 pub mod serve;
+
+pub use normalize::{TokenizerOptions, normalize_arabic};
 
 pub const MODEL_FILE: &str = "model.safetensors";
 pub const CONFIG_FILE: &str = "config.json";
@@ -171,6 +174,7 @@ pub struct TrainConfig {
     pub warmup_steps: usize,
     pub min_lr_ratio: f64,
     pub resume: bool,
+    pub arabic_normalization: bool,
 }
 
 impl Default for TrainConfig {
@@ -186,6 +190,7 @@ impl Default for TrainConfig {
             warmup_steps: 0,
             min_lr_ratio: 0.1,
             resume: false,
+            arabic_normalization: false,
         }
     }
 }
@@ -552,6 +557,14 @@ fn sample_token(logits: &[f32], options: &GenerateOptions, rng: &mut StdRng) -> 
 }
 
 pub fn train_tokenizer(text: &str, vocab_size: usize) -> Result<Tokenizer> {
+    train_tokenizer_with(text, vocab_size, &TokenizerOptions::default())
+}
+
+pub fn train_tokenizer_with(
+    text: &str,
+    vocab_size: usize,
+    options: &TokenizerOptions,
+) -> Result<Tokenizer> {
     if vocab_size < 256 {
         return Err(AiError::Invalid(
             "vocab_size must be at least 256 for byte-level BPE".into(),
@@ -575,6 +588,7 @@ pub fn train_tokenizer(text: &str, vocab_size: usize) -> Result<Tokenizer> {
         DecoderWrapper,
     >;
     let mut tokenizer: BpeTokenizer = TokenizerImpl::new(BPE::default());
+    tokenizer.with_normalizer(normalize::normalizers(options)?)?;
     tokenizer.with_pre_tokenizer(Some(ByteLevel::default().add_prefix_space(false)));
     tokenizer.with_decoder(Some(ByteLevel::default().add_prefix_space(false)));
     tokenizer.train(&mut trainer, [text].into_iter())?;
@@ -646,7 +660,13 @@ pub fn train_text(
         let tokenizer = if tokenizer_path.exists() {
             load_tokenizer(&tokenizer_path)?
         } else {
-            let tokenizer = train_tokenizer(text, config.vocab_size)?;
+            let tokenizer = train_tokenizer_with(
+                text,
+                config.vocab_size,
+                &TokenizerOptions {
+                    arabic_normalization: train.arabic_normalization,
+                },
+            )?;
             tokenizer.save(&tokenizer_path, true)?;
             tokenizer
         };
@@ -888,6 +908,25 @@ mod tests {
         let model = CortexModel::new(tiny_config()).unwrap();
         let tokens = Tensor::from_vec(vec![1u32; 17], (1, 17), &Device::Cpu).unwrap();
         assert!(model.forward(&tokens).is_err());
+    }
+
+    #[test]
+    fn arabic_normalization_is_baked_into_the_tokenizer() {
+        let tokenizer = train_tokenizer_with(
+            "أَهْلاً بِكُمْ ١٢٣",
+            300,
+            &TokenizerOptions {
+                arabic_normalization: true,
+            },
+        )
+        .unwrap();
+        let with_marks = tokenizer.encode("أَهْلاً ١٢٣", false).unwrap();
+        let without_marks = tokenizer.encode("اهلا 123", false).unwrap();
+        assert_eq!(with_marks.get_ids(), without_marks.get_ids());
+        assert_eq!(
+            tokenizer.decode(with_marks.get_ids(), true).unwrap(),
+            "اهلا 123"
+        );
     }
 
     #[test]

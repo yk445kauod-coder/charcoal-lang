@@ -37,8 +37,10 @@ Versioning: breaking changes require a major release.
   Training has a validation split, loss/perplexity reporting, gradient
   clipping, warmup, cosine decay and weight resume. `serve` exposes the model
   over a bearer-authenticated local HTTP API with bounded body/prompt size,
-  concurrency and request timeouts. CPU-only; no GPU, ONNX, quantization or
-  external LLM fine-tuning yet.
+  concurrency and request timeouts. Optional Arabic normalization removes
+  diacritics, tatweel and bidi controls, folds alef/yaa variants and converts
+  Arabic-Indic digits; `cortex ai normalize` exposes the same rules. CPU-only;
+  no GPU, ONNX, quantization or external LLM fine-tuning yet.
 
 ## [3.2.4] - 2026-12-15
 

@@ -15,7 +15,7 @@
   `broadcast_matmul` for 3D×2D; `layer_norm` eps is `f32`; ByteLevel tokenizer
   needs `.add_prefix_space(false)` for exact roundtrip; train tokenizer via
   `TokenizerImpl` (not `Tokenizer::new`) so pre-tokenization applies.
-- Full gate: 395 tests (1 ignored), fmt/clippy clean, `m1a-acceptance` passes.
+- Full gate: 399 tests (1 ignored), fmt/clippy clean, `m1a-acceptance` passes.
 
 - Rust workspace at `/workspace/project/charcoal-v3`; canonical private repo
   `github.com/yk445kauod-coder/charcoal-lang`, branch `main`. The old
