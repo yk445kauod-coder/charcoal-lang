@@ -278,3 +278,21 @@
   checks. Gate: 378 tests, clippy/fmt clean, coverage 67.2%. Open: async
   scheduler, registry key ring, coverage gate, native arm64 smoke, index/dict
   budgets, IDE browser E2E, CSP.
+
+## v3.2.4 release + Pages (2026-12-15)
+- Tag `v3.2.4` at `f5a9d56`; GitHub release published with 41 uploaded assets
+  (5 targets × tar.gz/zip + sha256 + sig, plus `charcoal-signing.pub`; GitHub
+  adds 2 source archives). All binaries arch-checked; `install.sh --version
+  3.2.4` verified SHA-256 + Ed25519 and ran.
+- `CHARCOAL_SIGNING_KEY` is now a repo secret (set with the owner PAT via
+  `gh secret set NAME < key`); future tag runs sign automatically. Release run
+  49627644826 was build-only; assets were signed locally from
+  `/workspace/charcoal-release-keys/`.
+- GitHub Pages live at `https://yk445kauod-coder.github.io/charcoal-lang/`;
+  `pages.yml` now deploys on `docs/**` and workflow changes, with
+  `configure-pages` `enablement: true`.
+- Playground fixes: canvas hidden until draw; `[hidden]{display:none!important}`;
+  assets cache-busted `?v=3`; white 404 banner gone.
+- Local container has no `file`; check ELF/Mach-O/PE arch with a small Python
+  magic parser instead. `find ... -exec ... \;` through the terminal tool can
+  break; prefer `find -print0 | xargs -0`.
