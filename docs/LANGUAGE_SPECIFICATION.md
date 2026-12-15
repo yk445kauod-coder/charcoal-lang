@@ -94,6 +94,8 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - `len`, indexing and `reverse_text` count Unicode scalar values.
   `display_width(s)` counts terminal columns (wide/emoji 2, combining 0,
   ZWJ/VS16 clusters 2); `grapheme_count(s)` counts user-perceived characters.
+- Source and text input strip a leading UTF-8 BOM; U+2028 and U+2029 are
+  treated as line breaks by the lexer, `lines`, `read_file` and `read_line`.
 
 ### 3.4 Lists and dictionaries
 

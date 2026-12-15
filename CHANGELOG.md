@@ -18,6 +18,12 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
   value of a bare expression, and collects multi-line brace blocks.
 - `scripts/e2e-p0.sh` and `scripts/bench-push.sh` cover the P0 paths; the web
   fetch e2e now has 11 checks and is part of CI.
+- Source and text input strip a UTF-8 BOM and treat U+2028/U+2029 as line
+  breaks (lexer, `lines`, `read_file`, `read_line`).
+- Release CI now requires `CHARCOAL_SIGNING_KEY`, signs every artifact
+  (archives and checksums) and fails clearly when the key is missing.
+- Cross-platform CI runs `charcoal --version`, `check` and `run` on Linux,
+  Windows and macOS in addition to the test suite.
 
 ### Changed
 

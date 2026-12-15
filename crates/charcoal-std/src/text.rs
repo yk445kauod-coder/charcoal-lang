@@ -31,6 +31,16 @@ pub fn grapheme_count(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError
     Ok(Value::Int(text.graphemes(true).count() as i64))
 }
 
+/// Strips a leading UTF-8 BOM and treats U+2028/U+2029 as line breaks.
+pub fn normalize_text(text: &str) -> String {
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+    if text.contains('\u{2028}') || text.contains('\u{2029}') {
+        text.replace(&['\u{2028}', '\u{2029}'][..], "\n")
+    } else {
+        text.to_string()
+    }
+}
+
 const MAX_COLLECTION_ITEMS: usize = 1_000_000;
 
 fn text_result(vm: &mut Vm, text: String, name: &str) -> Result<Value, RuntimeError> {
@@ -284,7 +294,7 @@ pub fn reverse_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> 
 }
 
 pub fn lines(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let text = text_arg(vm, args, 0, "lines")?;
+    let text = normalize_text(&text_arg(vm, args, 0, "lines")?);
     if text.lines().count() > MAX_COLLECTION_ITEMS {
         return Err(vm.runtime_error("CHC301", "lines result is too large", "النتيجة كبيرة جدًا"));
     }

@@ -20,6 +20,9 @@ process; the browser (WASM) host reports file I/O as unavailable and returns
 | `process_name()` | string or null | Basename of argv[0] without `.exe`; symlink aliases like `cowthink` are visible. |
 | `sleep(seconds)` | null | Blocks natively; no-op in the browser. |
 
+`read_file` and `read_line` strip a leading UTF-8 BOM and convert U+2028/U+2029
+to `\n`.
+
 ## CLI
 
 ```bash

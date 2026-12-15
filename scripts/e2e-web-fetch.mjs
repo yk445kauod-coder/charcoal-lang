@@ -268,11 +268,23 @@ try {
 } catch (error) {
   failures.push(String(error && error.stack ? error.stack : error));
 } finally {
-  if (browser) browser.kill('SIGKILL');
+  if (browser) {
+    browser.kill('SIGKILL');
+    await Promise.race([
+      new Promise((resolve) => browser.once('exit', resolve)),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]);
+  }
   for (const server of [mainServer, corsServer, blockedServer]) {
     if (server) await new Promise((ok) => server.close(ok));
   }
-  if (!keep) rmSync(root, { recursive: true, force: true });
+  if (!keep) {
+    try {
+      rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    } catch (error) {
+      if (!['ENOTEMPTY', 'EBUSY', 'EPERM'].includes(error.code)) throw error;
+    }
+  }
 }
 
 for (const line of results) console.log(line);

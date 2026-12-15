@@ -69,7 +69,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `strip_prefix`, `strip_suffix` | Remove a prefix or suffix |
 | `pad_left`, `pad_right` | Pad to a width with an optional fill |
 | `count_text`, `reverse_text` | Count or reverse |
-| `lines`, `words` | Split into lists |
+| `lines`, `words` | Split into lists; `lines` treats U+2028/U+2029 as breaks and strips a leading BOM |
 | `format(template, values)` | Replace `{}` placeholders from a list |
 | `matches(text, pattern)` | Regex test |
 | `find(text, pattern)` | First regex match |

@@ -1,6 +1,7 @@
 use charcoal_vm::{Object, RuntimeError, Value, Vm};
 
 use crate::collections::check_items;
+use crate::text::normalize_text;
 use crate::{check_text_size, one, text_arg, type_error};
 
 fn host_error(vm: &Vm, name: &str, error: &str) -> RuntimeError {
@@ -32,7 +33,7 @@ pub fn process_name(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError>
 
 pub fn read_line(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
     match vm.read_line("") {
-        Some(line) => Ok(vm.alloc_string(line)),
+        Some(line) => Ok(vm.alloc_string(normalize_text(&line))),
         None => Ok(Value::Null),
     }
 }
@@ -40,7 +41,7 @@ pub fn read_line(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
 pub fn read_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let path = text_arg(vm, args, 0, "read_file")?;
     let result = vm.host().read_file(&path);
-    let contents = result.map_err(|error| host_error(vm, "read_file", &error))?;
+    let contents = normalize_text(&result.map_err(|error| host_error(vm, "read_file", &error))?);
     check_text_size(vm, &contents, "read_file")?;
     Ok(vm.alloc_string(contents))
 }

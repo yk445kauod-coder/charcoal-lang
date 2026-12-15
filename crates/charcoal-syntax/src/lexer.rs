@@ -12,7 +12,11 @@ pub fn lex(source: &str, source_id: SourceId) -> LexOutput {
     let mut lexer = Lexer {
         source,
         source_id,
-        pos: 0,
+        pos: if source.starts_with('\u{FEFF}') {
+            '\u{FEFF}'.len_utf8()
+        } else {
+            0
+        },
         indents: vec![0],
         brace_depth: 0,
         paren_depth: 0,
@@ -43,9 +47,19 @@ impl Lexer<'_> {
         while self.pos < bytes.len() {
             let line_start = self.pos;
             let raw_end = self.source[self.pos..]
-                .find('\n')
-                .map(|offset| self.pos + offset)
+                .char_indices()
+                .find(|(_, ch)| matches!(ch, '\n' | '\u{2028}' | '\u{2029}'))
+                .map(|(offset, _)| self.pos + offset)
                 .unwrap_or(bytes.len());
+            let terminator_len = if raw_end < bytes.len() {
+                self.source[raw_end..]
+                    .chars()
+                    .next()
+                    .map(char::len_utf8)
+                    .unwrap_or(0)
+            } else {
+                0
+            };
             let line_end = if raw_end > line_start && bytes[raw_end - 1] == b'\r' {
                 raw_end - 1
             } else {
@@ -55,11 +69,7 @@ impl Lexer<'_> {
             let (width, content_start, mixed) = measure_indent(line);
             let content = &line[content_start..];
             if content.is_empty() || content.starts_with('#') {
-                self.pos = if raw_end < bytes.len() {
-                    raw_end + 1
-                } else {
-                    raw_end
-                };
+                self.pos = raw_end + terminator_len;
                 continue;
             }
             if mixed && self.brace_depth == 0 && self.paren_depth == 0 {
@@ -95,15 +105,11 @@ impl Lexer<'_> {
                     Span {
                         source: self.source_id,
                         start: raw_end as u32,
-                        end: (raw_end + usize::from(raw_end < bytes.len())) as u32,
+                        end: (raw_end + terminator_len) as u32,
                     },
                 ));
             }
-            self.pos = if raw_end < bytes.len() {
-                raw_end + 1
-            } else {
-                raw_end
-            };
+            self.pos = raw_end + terminator_len;
         }
         while self.indents.len() > 1 {
             self.indents.pop();
@@ -584,4 +590,22 @@ fn keyword(text: &str) -> Option<Keyword> {
         "loop" => Keyword::Loop,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lex;
+    use crate::token::TokenKind;
+
+    #[test]
+    fn strips_bom_and_treats_unicode_separators_as_newlines() {
+        let output = lex("\u{FEFF}set x to 1\u{2028}show str(x)\u{2029}", 0);
+        assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+        assert!(
+            output
+                .tokens
+                .iter()
+                .any(|token| matches!(token.kind, TokenKind::Newline))
+        );
+    }
 }

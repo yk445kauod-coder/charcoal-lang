@@ -2384,3 +2384,41 @@ fn process_name_follows_the_invoked_symlink() {
     assert_eq!(stdout.lines().next(), Some("cowthink"), "{stdout}");
     assert!(stdout.contains("cowthink"), "{stdout}");
 }
+
+#[test]
+fn source_with_bom_and_unicode_separators_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "\u{FEFF}set x to 1\u{2028}show str(x)\u{2029}",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path()).args(["run", "main.coal"]);
+    cmd.assert().success().stdout("1\n");
+}
+
+#[test]
+fn lines_and_read_file_normalize_unicode_separators() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("data.txt"), "\u{FEFF}a\u{2028}b\u{2029}c").unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "show join(lines(read_file(\"data.txt\")), \",\")\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path()).args(["run", "main.coal"]);
+    cmd.assert().success().stdout("a,b,c\n");
+}
+
+#[test]
+fn read_line_strips_bom() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("main.coal"), "show read_line()\n").unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .args(["run", "main.coal"])
+        .write_stdin("\u{FEFF}hello\n");
+    cmd.assert().success().stdout("hello\n");
+}

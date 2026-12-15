@@ -92,10 +92,12 @@ jobs:
               [[ -f "dist/$asset" ]] && (cd dist && shasum -a 256 "$asset" > "$asset.sha256")
             done
           fi
-      - name: Note unsigned release
+      - name: Require signing key
         if: env.CHARCOAL_SIGNING_KEY == ''
         shell: bash
-        run: echo "::warning::CHARCOAL_SIGNING_KEY is not set; release assets will be unsigned. Add the secret to enable CI signing."
+        run: |
+          echo "::error::CHARCOAL_SIGNING_KEY is not set. A release must be signed; add the repository secret before tagging."
+          exit 1
       - name: Sign release assets
         if: env.CHARCOAL_SIGNING_KEY != ''
         shell: bash
@@ -104,30 +106,30 @@ jobs:
           if [[ "${{ matrix.cross }}" == "true" ]]; then
             cargo build --release -p charcoal-cli --bin charcoal
           fi
-          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           TARGET="${{ matrix.target }}"
           EXE=""
           case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
           printf '%s' "$CHARCOAL_SIGNING_KEY" > signing.key
-          for ext in tar.gz zip; do
-            ASSET="charcoal-$VERSION-$TARGET.$ext"
-            if [[ -f "dist/$ASSET" ]]; then
-              "target/release/charcoal$EXE" sign "dist/$ASSET" --key signing.key --output "dist/$ASSET.sig"
-            fi
+          for ASSET in dist/charcoal-*-"$TARGET"*; do
+            [[ -f "$ASSET" ]] || continue
+            [[ "$ASSET" == *.sig ]] && continue
+            "target/release/charcoal$EXE" sign "$ASSET" --key signing.key --output "$ASSET.sig"
           done
       - name: Verify release signatures
         if: env.CHARCOAL_SIGNING_KEY != ''
         shell: bash
         run: |
-          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           TARGET="${{ matrix.target }}"
           EXE=""
           case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
-          for ext in tar.gz zip; do
-            ASSET="dist/charcoal-$VERSION-$TARGET.$ext"
-            if [[ -f "dist/$ASSET.sig" ]]; then
-              "target/release/charcoal$EXE" verify "dist/$ASSET" --signature "dist/$ASSET.sig"
+          for ASSET in dist/charcoal-*-"$TARGET"*; do
+            [[ -f "$ASSET" ]] || continue
+            [[ "$ASSET" == *.sig ]] && continue
+            if [[ ! -f "$ASSET.sig" ]]; then
+              echo "::error::missing signature for $ASSET"
+              exit 1
             fi
+            "target/release/charcoal$EXE" verify "$ASSET" --signature "$ASSET.sig"
           done
       - uses: actions/upload-artifact@v4
         with:

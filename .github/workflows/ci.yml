@@ -24,6 +24,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --workspace
+      - name: CLI smoke test
+        shell: bash
+        run: |
+          cargo build -p charcoal-cli --bin charcoal
+          BIN=target/debug/charcoal
+          if [[ -f "$BIN.exe" ]]; then BIN="$BIN.exe"; fi
+          "$BIN" --version
+          "$BIN" check examples/hello.coal
+          "$BIN" run examples/hello.coal
   fuzz-build:
     runs-on: ubuntu-latest
     steps:
