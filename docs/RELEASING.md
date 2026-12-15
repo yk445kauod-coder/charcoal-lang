@@ -87,7 +87,7 @@ and attach every `dist/cortex-<version>-*` file:
 
 ```bash
 gh release create v1.0.0 dist/cortex-1.0.0-* \
-  --repo yk445kauod-coder/cortex-lang \
+  --repo yk445kauod-coder/charcoal-lang \
   --title "Cortex 1.0.0" --notes-file RELEASE_NOTES.md
 ```
 
@@ -96,9 +96,9 @@ The archive names are part of the installer contract; do not rename them.
 ## Verification
 
 ```bash
-curl -fLO https://github.com/yk445kauod-coder/cortex-lang/releases/download/v<version>/cortex-<version>-linux-x86_64.tar.gz
-curl -fLO https://github.com/yk445kauod-coder/cortex-lang/releases/download/v<version>/cortex-<version>-linux-x86_64.tar.gz.sha256
-curl -fLO https://github.com/yk445kauod-coder/cortex-lang/releases/download/v<version>/cortex-<version>-linux-x86_64.tar.gz.sig
+curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/cortex-<version>-linux-x86_64.tar.gz
+curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/cortex-<version>-linux-x86_64.tar.gz.sha256
+curl -fLO https://github.com/yk445kauod-coder/charcoal-lang/releases/download/v<version>/cortex-<version>-linux-x86_64.tar.gz.sig
 sha256sum -c cortex-<version>-linux-x86_64.tar.gz.sha256
 ```
 

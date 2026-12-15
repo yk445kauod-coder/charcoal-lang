@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PREFIX="${PREFIX:-$HOME/.local}"
-REPO="${CORTEX_REPO:-yk445kauod-coder/cortex-lang}"
+REPO="${CORTEX_REPO:-yk445kauod-coder/charcoal-lang}"
 VERSION=""
 ARCHIVE=""
 ADD_TO_PATH=0
@@ -25,7 +25,7 @@ Options:
 
 Environment:
   GH_TOKEN / GITHUB_TOKEN   Token for a private release repository.
-  CORTEX_REPO             owner/repo (default: yk445kauod-coder/cortex-lang).
+  CORTEX_REPO             owner/repo (default: yk445kauod-coder/charcoal-lang).
 USAGE
 }
 

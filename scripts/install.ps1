@@ -8,7 +8,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Repo = if ($env:CORTEX_REPO) { $env:CORTEX_REPO } else { "yk445kauod-coder/cortex-lang" }
+$Repo = if ($env:CORTEX_REPO) { $env:CORTEX_REPO } else { "yk445kauod-coder/charcoal-lang" }
 $Token = if ($env:GH_TOKEN) { $env:GH_TOKEN } elseif ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } else { "" }
 $Target = "windows-x86_64"
 

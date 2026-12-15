@@ -12,14 +12,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yk445kauod-coder/cortex-lang/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yk445kauod-coder/cortex-lang/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/yk445kauod-coder/cortex-lang/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yk445kauod-coder/cortex-lang?display_name=tag&sort=semver"></a>
+  <a href="https://github.com/yk445kauod-coder/charcoal-lang/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yk445kauod-coder/charcoal-lang/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/yk445kauod-coder/charcoal-lang/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yk445kauod-coder/charcoal-lang?display_name=tag&sort=semver"></a>
   <a href="LICENSE"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg"></a>
-  <a href="https://yk445kauod-coder.github.io/cortex-lang/playground/"><img alt="Browser playground" src="https://img.shields.io/badge/playground-live-f0a24a"></a>
+  <a href="https://yk445kauod-coder.github.io/charcoal-lang/playground/"><img alt="Browser playground" src="https://img.shields.io/badge/playground-live-f0a24a"></a>
 </p>
 
 <p align="center">
-  <a href="https://yk445kauod-coder.github.io/cortex-lang/playground/"><strong>▶ Try Cortex in your browser</strong></a>
+  <a href="https://yk445kauod-coder.github.io/charcoal-lang/playground/"><strong>▶ Try Cortex in your browser</strong></a>
   &nbsp;·&nbsp;
   <a href="#install">Install</a>
   &nbsp;·&nbsp;
@@ -27,7 +27,7 @@
   &nbsp;·&nbsp;
   <a href="examples/">Examples</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/yk445kauod-coder/cortex-lang/releases/latest">Releases</a>
+  <a href="https://github.com/yk445kauod-coder/charcoal-lang/releases/latest">Releases</a>
 </p>
 
 <p align="center">
@@ -71,7 +71,7 @@ its own grammar, bytecode format and standard library.
 
 ### Browser playground
 
-The [playground](https://yk445kauod-coder.github.io/cortex-lang/playground/) compiles and
+The [playground](https://yk445kauod-coder.github.io/charcoal-lang/playground/) compiles and
 runs Cortex entirely in the page with WebAssembly. Edit the source, press
 **Run** (or `Ctrl` + `Enter`), and see real output, errors, canvas graphics and
 HTTP calls. Nothing is uploaded.
@@ -81,26 +81,26 @@ HTTP calls. Nothing is uploaded.
 Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/cortex-lang/main/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh \
   | bash -s -- --add-to-path
 ```
 
 Windows PowerShell:
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/cortex-lang/main/scripts/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
 ```
 
 The installers verify the archive SHA-256 **and** its Ed25519 signature against
 the pinned public key in `scripts/cortex-signing.pub`. Pass
 `--version 4.0.0` (or `-Version 4.0.0`) to pin a release. Prebuilt archives are
-on the [releases page](https://github.com/yk445kauod-coder/cortex-lang/releases/latest).
+on the [releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/latest).
 
 ### Build from source
 
 ```bash
-git clone https://github.com/yk445kauod-coder/cortex-lang
+git clone https://github.com/yk445kauod-coder/charcoal-lang
 cd cortex-lang
 cargo build --release -p cortex-cli --bin cortex
 ./target/release/cortex --version
@@ -286,7 +286,7 @@ Cortex لغة برمجة عربية أولاً، مكتوبة بلغة Rust، م
 - أمثلة جاهزة للتشغيل في المتصفح من دون تثبيت.
 - ترخيص مزدوج MIT / Apache-2.0.
 
-جرّب [الملعب في المتصفح](https://yk445kauod-coder.github.io/cortex-lang/playground/)،
+جرّب [الملعب في المتصفح](https://yk445kauod-coder.github.io/charcoal-lang/playground/)،
 أو ابدأ من [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
 
 </div>

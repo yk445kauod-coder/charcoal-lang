@@ -130,7 +130,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/yk445kauod-coder/cortex-lang"
+    "url": "https://github.com/yk445kauod-coder/charcoal-lang"
   },
   "icon": "./icon.png",
   "scripts": {

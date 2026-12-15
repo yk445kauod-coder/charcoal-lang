@@ -29,8 +29,8 @@ Object.assign(product, {
   win32NameVersion: "Cortex",
   win32RegValueName: "Cortex",
   licenseName: "MIT",
-  licenseUrl: "https://github.com/yk445kauod-coder/cortex-lang/blob/main/LICENSE",
-  reportIssueUrl: "https://github.com/yk445kauod-coder/cortex-lang/issues",
+  licenseUrl: "https://github.com/yk445kauod-coder/charcoal-lang/blob/main/LICENSE",
+  reportIssueUrl: "https://github.com/yk445kauod-coder/charcoal-lang/issues",
   enableTelemetry: false,
 });
 if (Array.isArray(product.builtInExtensions)) {
