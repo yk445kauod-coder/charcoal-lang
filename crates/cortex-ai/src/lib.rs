@@ -18,12 +18,15 @@ use tokenizers::models::bpe::{BPE, BpeTrainerBuilder};
 use tokenizers::pre_tokenizers::byte_level::ByteLevel;
 use tokenizers::{
     AddedToken, DecoderWrapper, NormalizerWrapper, PostProcessorWrapper, PreTokenizerWrapper,
-    Tokenizer, TokenizerImpl,
+    TokenizerImpl,
 };
 
 pub use candle_core as tensor;
 pub use candle_core::{DType, Device, Tensor};
 pub use candle_nn as nn;
+pub use tokenizers::Tokenizer;
+
+pub mod serve;
 
 pub const MODEL_FILE: &str = "model.safetensors";
 pub const CONFIG_FILE: &str = "config.json";
@@ -147,6 +150,13 @@ impl Default for GenerateOptions {
             seed: 42,
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Generation {
+    pub text: String,
+    pub prompt_tokens: usize,
+    pub generated_tokens: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -431,8 +441,21 @@ impl CortexModel {
         prompt: &str,
         options: &GenerateOptions,
     ) -> Result<String> {
+        Ok(self.generate_result(tokenizer, prompt, options)?.text)
+    }
+
+    pub fn generate_result(
+        &self,
+        tokenizer: &Tokenizer,
+        prompt: &str,
+        options: &GenerateOptions,
+    ) -> Result<Generation> {
         if options.max_new_tokens == 0 {
-            return Ok(prompt.to_string());
+            return Ok(Generation {
+                text: prompt.to_string(),
+                prompt_tokens: tokenizer.encode(prompt, false)?.get_ids().len(),
+                generated_tokens: 0,
+            });
         }
         if options.temperature <= 0.0 || !options.temperature.is_finite() {
             return Err(AiError::Invalid(
@@ -447,6 +470,7 @@ impl CortexModel {
         if ids.is_empty() {
             ids.push(0);
         }
+        let prompt_tokens = ids.len();
         let eos = tokenizer.token_to_id("<eos>");
         let mut rng = StdRng::seed_from_u64(options.seed);
 
@@ -466,7 +490,11 @@ impl CortexModel {
                 break;
             }
         }
-        Ok(tokenizer.decode(&ids, true)?)
+        Ok(Generation {
+            text: tokenizer.decode(&ids, true)?,
+            prompt_tokens,
+            generated_tokens: ids.len() - prompt_tokens,
+        })
     }
 }
 

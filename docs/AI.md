@@ -16,7 +16,9 @@ hosted API or hide a mock behind a flag.
 - Validation split, validation loss/perplexity, gradient clipping, linear
   warmup plus cosine decay, and weight resume from an existing checkpoint.
 - Temperature, top-k and top-p sampling with deterministic seeds.
-- CLI commands: `train`, `eval`, `generate`, `tokenize` and `inspect`.
+- A local HTTP inference server with bearer authentication, body and prompt
+  limits, bounded concurrency, request timeouts and Prometheus text metrics.
+- CLI commands: `train`, `eval`, `serve`, `generate`, `tokenize` and `inspect`.
 
 ## Commands
 
@@ -45,7 +47,34 @@ cortex ai inspect --model model
 cortex ai inspect --model model --json
 cortex ai tokenize --model model "مرحبا بالعالم"
 cortex ai generate --model model --max-new 64 --temperature 0.8 "Cortex"
+
+# Serve on loopback; add --api-key before binding a non-loopback address.
+CORTEX_AI_API_KEY=change-me cortex ai serve --model model --bind 127.0.0.1:8080
+curl http://127.0.0.1:8080/healthz
+curl -X POST http://127.0.0.1:8080/v1/completions \
+  -H "Authorization: Bearer change-me" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"Cortex","max_new_tokens":16}'
 ```
+
+## HTTP server
+
+`cortex ai serve` exposes the loaded model without a hosted dependency.
+
+| Route | Method | Auth | Purpose |
+|---|---|---|---|
+| `/healthz` | GET | public | Liveness, parameter count and uptime |
+| `/metrics` | GET | bearer | Prometheus text counters |
+| `/v1/model` | GET | bearer | Model config, vocabulary and parameter count |
+| `/v1/tokenize` | POST | bearer | `{"text": "..."}` to token ids |
+| `/v1/completions` | POST | bearer | Text completion with sampling options |
+
+The server refuses to bind a non-loopback address unless an API key is set
+(`--api-key` or `CORTEX_AI_API_KEY`). Requests are capped by `--max-body`,
+`--max-prompt`, `--max-new`, `--concurrency` and `--timeout-secs`. The API key
+is compared in constant time. There is no TLS termination, rate limiter,
+multi-tenant isolation or request queue persistence; put it behind a reverse
+proxy for production exposure.
 
 `train` reuses `model/tokenizer.json` when it exists. Otherwise it trains a
 tokenizer with `--vocab` tokens and writes it next to the checkpoint. The
@@ -77,6 +106,8 @@ sandbox tensor contents.
   checkpoints.
 - Training is single-process, in-memory and has no distributed mode.
 - Resume restores weights, not optimizer moments or RNG state.
+- The HTTP server has no TLS, rate limiting or multi-tenant isolation; use a
+  reverse proxy when it leaves loopback.
 - The transformer is intentionally compact. It is suitable for small
   domain-specific models and for testing the stack, not for frontier-scale
   pretraining.

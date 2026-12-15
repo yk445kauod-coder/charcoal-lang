@@ -298,6 +298,7 @@ Trains, inspects and runs Cortex language models on the CPU. See
 | --- | --- |
 | `train FILE --out DIR` | Train a tokenizer and decoder-only transformer |
 | `eval --model DIR FILE` | Report loss and perplexity on a text corpus |
+| `serve --model DIR [--bind ADDR]` | Serve the model over a local HTTP API |
 | `generate --model DIR PROMPT` | Sample text with temperature/top-k/top-p |
 | `tokenize --model DIR TEXT` | Print token ids |
 | `inspect --model DIR [--json]` | Print config and parameter count |
@@ -311,9 +312,14 @@ from `--out` and continues training. Optimizer moments are not persisted yet.
 cortex ai train corpus.txt --out model --steps 200 --seq-len 64
 cortex ai train corpus.txt --out model --resume --steps 50 --warmup 10
 cortex ai eval --model model corpus.txt --batch 8 --seq-len 64
+CORTEX_AI_API_KEY=change-me cortex ai serve --model model --bind 127.0.0.1:8080
 cortex ai generate --model model --max-new 64 "Cortex"
 cortex ai inspect --model model --json
 ```
+
+`serve` refuses a non-loopback `--bind` unless `--api-key` or
+`CORTEX_AI_API_KEY` is set. It exposes `/healthz`, `/metrics`, `/v1/model`,
+`/v1/tokenize` and `/v1/completions`; see [`AI.md`](AI.md).
 
 ## `cortex plugin <command>`
 
@@ -353,3 +359,4 @@ cortex new my-app --template web
 | `CORTEX_IDE_HOST` | Bind address for `cortex-ide`; defaults to `127.0.0.1` |
 | `CORTEX_IDE_CORS` | Set to `1` to enable permissive CORS for a Vite dev server |
 | `CORTEX_IDE_PROJECT` | Project root used when launching `cortex-ide` directly |
+| `CORTEX_AI_API_KEY` | Bearer key for `cortex ai serve` |

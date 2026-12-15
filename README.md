@@ -265,6 +265,7 @@ cortex ai train corpus.txt --out model --steps 200 --seq-len 64
 # Evaluate, resume, inspect, tokenize and generate.
 cortex ai eval --model model corpus.txt --json
 cortex ai train corpus.txt --out model --resume --steps 50 --warmup 5
+CORTEX_AI_API_KEY=change-me cortex ai serve --model model --bind 127.0.0.1:8080
 cortex ai inspect --model model --json
 cortex ai tokenize --model model "مرحبا"
 cortex ai generate --model model --max-new 64 "Cortex"
@@ -303,7 +304,7 @@ playground and dual licensing. See [`CHANGELOG.md`](CHANGELOG.md).
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace` (392 tests), `scripts/m1a-acceptance.sh`,
+`cargo test --workspace` (395 tests), `scripts/m1a-acceptance.sh`,
 `scripts/bench-for.sh` and the web-fetch e2e suite. Parser and VM fuzz targets
 have each completed 1,000,000 runs without a crash.
 

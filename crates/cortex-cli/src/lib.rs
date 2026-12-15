@@ -329,6 +329,25 @@ enum AiCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Serve a model over a local HTTP inference API.
+    Serve {
+        #[arg(long, default_value = "model")]
+        model: PathBuf,
+        #[arg(long, default_value = "127.0.0.1:8080")]
+        bind: String,
+        #[arg(long)]
+        api_key: Option<String>,
+        #[arg(long, default_value_t = 1048576)]
+        max_body: usize,
+        #[arg(long, default_value_t = 65536)]
+        max_prompt: usize,
+        #[arg(long, default_value_t = 512)]
+        max_new: usize,
+        #[arg(long, default_value_t = 4)]
+        concurrency: usize,
+        #[arg(long, default_value_t = 120)]
+        timeout_secs: u64,
+    },
     /// Generate text from a trained model.
     Generate {
         #[arg(long, default_value = "model")]
@@ -1163,6 +1182,34 @@ fn ai_command(command: AiCommand) -> i32 {
                 }
                 Err(error) => {
                     eprintln!("cortex ai: evaluation failed: {error}");
+                    1
+                }
+            }
+        }
+        AiCommand::Serve {
+            model,
+            bind,
+            api_key,
+            max_body,
+            max_prompt,
+            max_new,
+            concurrency,
+            timeout_secs,
+        } => {
+            let api_key = api_key.or_else(|| std::env::var("CORTEX_AI_API_KEY").ok());
+            let config = cortex_ai::serve::ServeConfig {
+                bind,
+                api_key,
+                max_body_bytes: max_body,
+                max_prompt_bytes: max_prompt,
+                max_new_tokens: max_new,
+                concurrency,
+                request_timeout: std::time::Duration::from_secs(timeout_secs),
+            };
+            match cortex_ai::serve::serve(&model, config) {
+                Ok(()) => 0,
+                Err(error) => {
+                    eprintln!("cortex ai: server failed: {error}");
                     1
                 }
             }

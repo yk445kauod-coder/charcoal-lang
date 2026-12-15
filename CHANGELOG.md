@@ -33,9 +33,11 @@ Versioning: breaking changes require a major release.
 - **`cortex-ai` and `cortex ai`**: byte-level BPE tokenization, a CPU
   decoder-only transformer with causal multi-head attention, safetensors
   checkpoints, AdamW training and temperature/top-k/top-p generation.
-  Commands: `train`, `eval`, `generate`, `tokenize`, `inspect`. Training has
-  a validation split, loss/perplexity reporting, gradient clipping, warmup,
-  cosine decay and weight resume. CPU-only; no GPU, ONNX, quantization or
+  Commands: `train`, `eval`, `serve`, `generate`, `tokenize`, `inspect`.
+  Training has a validation split, loss/perplexity reporting, gradient
+  clipping, warmup, cosine decay and weight resume. `serve` exposes the model
+  over a bearer-authenticated local HTTP API with bounded body/prompt size,
+  concurrency and request timeouts. CPU-only; no GPU, ONNX, quantization or
   external LLM fine-tuning yet.
 
 ## [3.2.4] - 2026-12-15

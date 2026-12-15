@@ -8,8 +8,8 @@ Date: 2026-12-14. Baseline for the historical table: `v3.2.4`.
 | --- | --- |
 | `cargo fmt --all --check` | clean |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| `cargo test --workspace` | 392 passed, 0 failed, 1 ignored |
-| `cortex ai train` / `inspect` / `generate` | end-to-end CPU run passes |
+| `cargo test --workspace` | 395 passed, 0 failed, 1 ignored |
+| `cortex ai train` / `eval` / `serve` / `inspect` / `generate` | end-to-end CPU run passes |
 | `scripts/m1a-acceptance.sh` | passes |
 | `cargo check --manifest-path fuzz/Cargo.toml` | passes |
 | `npm --prefix ide run build` | passes |
@@ -55,8 +55,9 @@ target.
    still linear.
 5. **IDE UI end-to-end** — Rust API, LSP and DAP tests pass, but the Vite UI
    has no browser E2E in CI.
-6. **AI runtime scope** — CPU tensors, autograd, a transformer, BPE and
-   training are implemented. GPU kernels, ONNX/GGUF import, quantization,
+6. **AI runtime scope** — CPU tensors, autograd, a transformer, BPE,
+   training, evaluation and a local HTTP inference server are implemented.
+   GPU kernels, ONNX/GGUF import, quantization,
    external LLM fine-tuning and serving are not.
 7. **Audit warnings** — `lru` 0.12.5 (via `ratatui`) has two unsoundness
    advisories; `instant`, `paste`, `rustybuzz` and `ttf-parser` are

@@ -470,6 +470,7 @@ dependencies = [
 name = "cortex-ai"
 version = "4.0.0"
 dependencies = [
+ "axum",
  "candle-core",
  "candle-nn",
  "rand 0.9.5",
@@ -477,6 +478,8 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokenizers",
+ "tokio",
+ "tower",
 ]
 
 [[package]]
