@@ -705,6 +705,10 @@ impl Host for WindowHost {
         self.args.clone()
     }
 
+    fn process_name(&self) -> Option<String> {
+        std::env::args().next()
+    }
+
     fn present(&mut self, pixels: &[u8], width: u32, height: u32) -> bool {
         if self.closed {
             return false;

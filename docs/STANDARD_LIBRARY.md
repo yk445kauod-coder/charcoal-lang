@@ -63,6 +63,8 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `replace_literal(text, from, to)` | Literal replacement; an empty `from` returns the text unchanged |
 | `ord`, `chr` | Code point conversion |
 | `char_at`, `char_code_at`, `code_point_count` | Character access |
+| `display_width(text)` | Terminal columns: wide/emoji = 2, combining marks = 0, ZWJ/VS16 clusters = 2 |
+| `grapheme_count(text)` | User-perceived characters (grapheme clusters) |
 | `is_digit`, `is_alpha`, `is_space` | Character-class tests |
 | `strip_prefix`, `strip_suffix` | Remove a prefix or suffix |
 | `pad_left`, `pad_right` | Pad to a width with an optional fill |
@@ -77,8 +79,8 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 
 | Function | Description |
 | --- | --- |
-| `push(list, value)` | Return a list with the value appended |
-| `pop(list)` | Return a list without its last item |
+| `push(list, value)` | Append in place (amortized O(1)); returns the same list |
+| `pop(list)` | Remove the last item in place; returns the same list |
 | `first`, `last` | First or last item, or `null` |
 | `concat(left, right)` | Concatenate two lists |
 | `slice(list, start, end)` | Sub-list |
@@ -96,6 +98,9 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `chunk(list, size)` | Split into fixed-size chunks |
 | `sum_list`, `min_list`, `max_list` | Numeric aggregates |
 | `repeat_list(value, count)` | Repeat a value into a list |
+
+Lists are reference values: `push`, `pop` and indexed assignment are visible
+through every alias of the same list.
 
 ## Dictionaries
 
@@ -157,8 +162,12 @@ See [Canvas and graphics](CANVAS.md).
 | `read_file(path)` | string | UTF-8 contents; `CHC311` on failure |
 | `write_file(path, text)` | null | Creates or overwrites; `CHC311` |
 | `file_exists(path)` | bool | Existing file or directory |
+| `read_dir(path)` | list | Sorted entry names, dotfiles included; `CHC311` |
+| `stat(path)` | dict | `kind` (`file`/`dir`/`symlink`/`other`), `size` bytes, `mtime` seconds; `CHC311` |
 | `env(name)` | string or null | Environment variable |
 | `args()` | list | Program arguments after the source file |
+| `argv0()` | string or null | Invocation path (argv[0]) |
+| `process_name()` | string or null | Basename of argv[0] without `.exe`; symlink aliases like `cowthink` are visible |
 | `sleep(seconds)` | null | Blocks natively; no-op in the browser |
 
 See [Host I/O](HOST_IO.md).

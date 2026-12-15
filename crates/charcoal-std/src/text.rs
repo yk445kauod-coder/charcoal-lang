@@ -1,6 +1,35 @@
 use charcoal_vm::{Object, RuntimeError, Value, Vm};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthChar;
 
 use crate::{check_text_size, text_arg, type_error};
+
+/// Terminal column width: East Asian wide/fullwidth characters and emoji take
+/// two columns, combining marks take none, and ZWJ/VS16 clusters count once.
+pub fn display_width_str(text: &str) -> usize {
+    text.graphemes(true).map(grapheme_width).sum()
+}
+
+fn grapheme_width(grapheme: &str) -> usize {
+    let chars: Vec<char> = grapheme.chars().collect();
+    if chars.len() == 2 && chars.iter().all(|c| matches!(c, '\u{1F1E6}'..='\u{1F1FF}')) {
+        return 2;
+    }
+    if grapheme.contains('\u{200D}') || grapheme.contains('\u{FE0F}') {
+        return 2;
+    }
+    chars.iter().map(|c| c.width().unwrap_or(0)).sum::<usize>()
+}
+
+pub fn display_width(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "display_width")?;
+    Ok(Value::Int(display_width_str(&text) as i64))
+}
+
+pub fn grapheme_count(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "grapheme_count")?;
+    Ok(Value::Int(text.graphemes(true).count() as i64))
+}
 
 const MAX_COLLECTION_ITEMS: usize = 1_000_000;
 
@@ -394,4 +423,28 @@ pub fn char_at(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Some(ch) => vm.alloc_string(ch.to_string()),
         None => Value::Null,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::display_width_str;
+    use unicode_segmentation::UnicodeSegmentation;
+
+    #[test]
+    fn display_width_handles_wide_and_combining_text() {
+        assert_eq!(display_width_str("hello"), 5);
+        assert_eq!(display_width_str("🐄"), 2);
+        assert_eq!(display_width_str("漢字"), 4);
+        assert_eq!(display_width_str("e\u{301}"), 1);
+        assert_eq!(display_width_str("👨‍👩‍👧‍👦"), 2);
+        assert_eq!(display_width_str("🇪🇬"), 2);
+        assert_eq!(display_width_str("❤️"), 2);
+        assert_eq!(display_width_str("مرحبا CharCoal 🐄 漢字"), 22);
+    }
+
+    #[test]
+    fn grapheme_count_counts_clusters() {
+        assert_eq!("👨‍👩‍👧‍👦".graphemes(true).count(), 1);
+        assert_eq!("مرحبا CharCoal 🐄 漢字".graphemes(true).count(), 19);
+    }
 }

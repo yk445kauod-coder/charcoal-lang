@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
 
 use charcoal_bytecode::{Constant, Module, Op};
 
@@ -11,6 +12,23 @@ use crate::value::{
     InstanceValue, ObjId, Object, Value,
 };
 use charcoal_graphics::Graphics;
+
+/// Metadata returned by `stat`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileStat {
+    pub kind: String,
+    pub size: u64,
+    pub mtime: u64,
+}
+
+fn modified(metadata: &std::fs::Metadata) -> u64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
 
 pub trait Host {
     fn write(&mut self, text: &str);
@@ -43,12 +61,86 @@ pub trait Host {
         }
     }
 
+    /// Directory entry names, sorted, including dotfiles but not `.`/`..`.
+    fn read_dir(&mut self, path: &str) -> Result<Vec<String>, String> {
+        let directory = match crate::sandbox::root() {
+            Some(root) => crate::sandbox::resolve_read(&root, path)?,
+            None => PathBuf::from(path),
+        };
+        let entries = std::fs::read_dir(&directory)
+            .map_err(|error| format!("cannot read {path}: {error}"))?;
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|error| error.to_string())?;
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    /// `lstat`-style metadata: a symlink reports `kind = "symlink"`, while the
+    /// sandbox still refuses links that escape the root.
+    fn stat(&self, path: &str) -> Result<FileStat, String> {
+        let (candidate, resolved) = match crate::sandbox::root() {
+            Some(root) => {
+                let canonical = crate::sandbox::resolve_read(&root, path)?;
+                let candidate = if Path::new(path).is_absolute() {
+                    PathBuf::from(path)
+                } else {
+                    root.join(path)
+                };
+                (candidate, Some(canonical))
+            }
+            None => (PathBuf::from(path), None),
+        };
+        let link = std::fs::symlink_metadata(&candidate)
+            .map_err(|error| format!("cannot stat {path}: {error}"))?;
+        if link.file_type().is_symlink() {
+            if let Some(root) = crate::sandbox::root() {
+                let canonical = std::fs::canonicalize(&candidate)
+                    .map_err(|error| format!("cannot resolve {path}: {error}"))?;
+                let root = std::fs::canonicalize(&root)
+                    .map_err(|error| format!("sandbox root: {error}"))?;
+                if !canonical.starts_with(&root) {
+                    return Err(format!("path escapes the project sandbox: {path}"));
+                }
+            }
+            return Ok(FileStat {
+                kind: "symlink".into(),
+                size: link.len(),
+                mtime: modified(&link),
+            });
+        }
+        let metadata = match resolved {
+            Some(resolved) => std::fs::metadata(resolved),
+            None => std::fs::metadata(&candidate),
+        }
+        .map_err(|error| format!("cannot stat {path}: {error}"))?;
+        let kind = if metadata.is_dir() {
+            "dir"
+        } else if metadata.is_file() {
+            "file"
+        } else {
+            "other"
+        };
+        Ok(FileStat {
+            kind: kind.into(),
+            size: metadata.len(),
+            mtime: modified(&metadata),
+        })
+    }
+
     fn env(&self, name: &str) -> Option<String> {
         std::env::var(name).ok()
     }
 
     fn args(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    /// Invocation name (argv[0]) when the host exposes one.
+    fn process_name(&self) -> Option<String> {
+        None
     }
 
     /// Exit status requested by the program via `exit(code)`.
@@ -116,7 +208,7 @@ pub trait Host {
 
     fn web_storage_set(&mut self, _key: &str, _value: &str) {}
 
-    fn web_fetch(&mut self, _url: &str, _handler: &str) {}
+    fn web_fetch(&mut self, _url: &str, _on_success: &str, _on_error: &str) {}
 }
 
 pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;
@@ -248,6 +340,10 @@ impl Vm {
         }
         vm.register_native("len", 1, native_len);
         vm
+    }
+
+    pub fn heap_get_mut(&mut self, id: ObjId) -> &mut Object {
+        self.heap.get_mut(id)
     }
 
     pub fn heap_get(&self, id: ObjId) -> &Object {
@@ -1670,6 +1766,14 @@ impl Vm {
             {
                 cost = cost.saturating_add(((end - start).abs() / step.abs()).max(0) as u64);
             }
+            // push/pop mutate the list in place, so the list's length must not
+            // be charged again; only the appended value contributes.
+            ("push", [Value::Obj(_), value]) => {
+                cost = 1u64.saturating_add(self.value_weight(*value));
+            }
+            ("pop", [Value::Obj(_)]) => {
+                cost = 1;
+            }
             _ => {}
         }
         cost
@@ -2389,5 +2493,60 @@ fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             _ => Err(vm.type_error("len expects a string, list or dict")),
         },
         _ => Err(vm.type_error("len expects a string, list or dict")),
+    }
+}
+
+#[cfg(test)]
+mod host_tests {
+    use super::{FileStat, Host};
+    use std::fs;
+    use tempfile::TempDir;
+
+    struct NullHost;
+    impl Host for NullHost {
+        fn write(&mut self, _text: &str) {}
+        fn read_line(&mut self, _prompt: &str) -> Option<String> {
+            None
+        }
+    }
+
+    #[test]
+    fn read_dir_sorts_entries_and_keeps_hidden_files() {
+        let dir = TempDir::new().unwrap();
+        fs::write(dir.path().join("b.txt"), "b").unwrap();
+        fs::write(dir.path().join("a.txt"), "a").unwrap();
+        fs::write(dir.path().join(".hidden"), "h").unwrap();
+        let names = NullHost.read_dir(dir.path().to_str().unwrap()).unwrap();
+        assert_eq!(names, vec![".hidden", "a.txt", "b.txt"]);
+    }
+
+    #[test]
+    fn stat_reports_kind_size_and_mtime() {
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("a.txt");
+        fs::write(&file, "hello").unwrap();
+        let info: FileStat = NullHost.stat(file.to_str().unwrap()).unwrap();
+        assert_eq!(info.kind, "file");
+        assert_eq!(info.size, 5);
+        assert!(info.mtime > 0);
+        assert_eq!(
+            NullHost.stat(dir.path().to_str().unwrap()).unwrap().kind,
+            "dir"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stat_reports_symlink_kind() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let target = dir.path().join("target.txt");
+        fs::write(&target, "x").unwrap();
+        let link = dir.path().join("link.txt");
+        symlink(&target, &link).unwrap();
+        assert_eq!(
+            NullHost.stat(link.to_str().unwrap()).unwrap().kind,
+            "symlink"
+        );
     }
 }

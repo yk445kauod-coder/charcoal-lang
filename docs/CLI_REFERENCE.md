@@ -13,7 +13,7 @@
 - User errors exit with `1`. A missing launcher or another tool failure exits
   with `2`.
 
-## `charcoal run [FILE] [--json] [--fuel N] [--heap BYTES] [ARGS...]`
+## `charcoal run [FILE] [--json] [--fuel N] [--heap BYTES] [--sandbox] [--sandbox-root DIR] [ARGS...]`
 
 Runs a `.coal` source file or a compiled `.coalc` module.
 
@@ -23,6 +23,9 @@ Runs a `.coal` source file or a compiled `.coalc` module.
 - `--json` prints diagnostics as JSON.
 - `--fuel N` sets the VM instruction budget (default 100000000).
 - `--heap BYTES` sets the heap limit (default 67108864).
+- `--sandbox` confines `read_file`, `write_file`, `file_exists`, `read_dir` and
+  `stat` to the project directory; absolute paths and `..` escapes are rejected.
+- `--sandbox-root DIR` sets an explicit sandbox root (implies `--sandbox`).
 - Arguments after the file are exposed to the program as `args()`.
 
 ```bash
@@ -31,6 +34,8 @@ charcoal run main.coal
 charcoal run my-project
 charcoal run build/app.coalc
 charcoal run app.coal alpha beta
+charcoal run --sandbox app.coal
+charcoal run --sandbox-root /srv/app app.coal
 ```
 
 ## `charcoal check [FILE] [--json]`

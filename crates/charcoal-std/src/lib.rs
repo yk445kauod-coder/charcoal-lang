@@ -31,6 +31,10 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("read_file", 1, io::read_file),
     ("write_file", 2, io::write_file),
     ("file_exists", 1, io::file_exists),
+    ("read_dir", 1, io::read_dir),
+    ("stat", 1, io::stat),
+    ("argv0", 0, io::argv0),
+    ("process_name", 0, io::process_name),
     ("env", 1, io::env),
     ("args", 0, io::args),
     ("sleep", 1, io::sleep),
@@ -40,12 +44,13 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("web_route", 0, web::route),
     ("web_storage_get", 1, web::storage_get),
     ("web_storage_set", 2, web::storage_set),
-    ("web_fetch", 2, web::fetch),
     ("matches", 2, native_matches),
     ("find", 2, native_find),
     ("replace", 3, native_replace),
     ("replace_literal", 3, native_replace_literal),
     ("repeat", 2, text::repeat),
+    ("display_width", 1, text::display_width),
+    ("grapheme_count", 1, text::grapheme_count),
     ("assert", 1, native_assert),
     ("assert_eq", 2, native_assert_eq),
     ("push", 2, collections::push),
@@ -215,6 +220,7 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("pad_left", 2, 3, text::pad_left),
     ("pad_right", 2, 3, text::pad_right),
     ("exit", 0, 1, io::exit),
+    ("web_fetch", 2, 3, web::fetch),
 ];
 
 impl Stdlib {

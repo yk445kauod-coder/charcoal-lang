@@ -79,7 +79,7 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - `0.0 / 0.0` is `CHC301` because division by zero is checked before IEEE
   propagation.
 - Float formatting uses the shortest round-tripping representation.
-- **LIMITATION:** exponent literals such as `1.5e3` are not lexed as one number.
+- Decimal exponent literals (`1e3`, `1.5e-2`) and `_` digit separators are supported.
 
 ### 3.3 Strings
 
@@ -91,6 +91,9 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - `==` and `!=` compare string contents.
 - `<`, `<=`, `>`, `>=` compare strings lexicographically.
 - Strings are immutable.
+- `len`, indexing and `reverse_text` count Unicode scalar values.
+  `display_width(s)` counts terminal columns (wide/emoji 2, combining 0,
+  ZWJ/VS16 clusters 2); `grapheme_count(s)` counts user-perceived characters.
 
 ### 3.4 Lists and dictionaries
 
@@ -353,6 +356,8 @@ Runtime limits:
 - one string: 64 MiB
 - range and collection helpers: 1,000,000 elements
 - text helpers that build strings: 64 MiB
+- `read_dir`: 1,000,000 entries
+- `read_file`: 64 MiB of UTF-8 text
 - heap bytes: 64 MiB by default; exceeding it is `CHC310`
 - native calls are charged to fuel based on argument and result sizes
 - **LIMITATION:** there is no wall-clock cap for native regex matching.

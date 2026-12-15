@@ -14,4 +14,4 @@ pub use charcoal_graphics::Graphics;
 pub use error::{EXIT_CODE, RuntimeError};
 pub use heap::Heap;
 pub use value::{FunctionValue, ObjId, Object, Value};
-pub use vm::{Host, NativeFn, Vm};
+pub use vm::{FileStat, Host, NativeFn, Vm};

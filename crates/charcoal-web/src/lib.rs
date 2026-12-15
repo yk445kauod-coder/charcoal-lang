@@ -121,6 +121,10 @@ function output() {
   const text = str(exports.charcoal_output_ptr(), exports.charcoal_output_len());
   if (text) console.log(text);
 }
+function fail(message) {
+  errorBox.hidden = false;
+  errorBox.textContent = message;
+}
 function dispatch(name, payload) {
   if (!exports) return;
   const [hp, hl] = alloc(name);
@@ -128,7 +132,11 @@ function dispatch(name, payload) {
   const status = exports.charcoal_dispatch(hp, hl, pp, pl);
   exports.charcoal_dealloc(hp, hl);
   exports.charcoal_dealloc(pp, pl);
-  if (status) console.error('event handler failed:', name);
+  if (status) {
+    const detail = str(exports.charcoal_output_ptr(), exports.charcoal_output_len());
+    console.error('event handler failed:', name, detail);
+    fail('تعذر تنفيذ المعالج: ' + name + (detail ? '\n' + detail : ''));
+  }
   canvas();
   output();
 }
@@ -177,12 +185,24 @@ const env = {
   js_web_storage_set(keyPointer, keyLength, valuePointer, valueLength) {
     localStorage.setItem(str(keyPointer, keyLength), str(valuePointer, valueLength));
   },
-  js_web_fetch(urlPointer, urlLength, handlerPointer, handlerLength) {
-    const url = str(urlPointer, urlLength);
-    const handler = str(handlerPointer, handlerLength);
-    fetch(url).then((response) => response.text())
-      .then((text) => dispatch(handler, text))
-      .catch((error) => dispatch(handler, JSON.stringify({ error: String(error) })));
+  js_web_fetch(urlPointer, urlLength, okPointer, okLength, errPointer, errLength) {
+    const raw = str(urlPointer, urlLength);
+    const ok = str(okPointer, okLength);
+    const err = str(errPointer, errLength) || ok;
+    let url;
+    try {
+      url = new URL(raw, document.baseURI).href;
+    } catch (error) {
+      dispatch(err, JSON.stringify({ error: 'invalid URL', url: raw }));
+      return;
+    }
+    fetch(url, { mode: 'cors', credentials: 'same-origin' })
+      .then((response) => {
+        if (!response.ok) throw new Error('HTTP ' + response.status + ' ' + response.statusText);
+        return response.text();
+      })
+      .then((text) => dispatch(ok, text))
+      .catch((error) => dispatch(err, JSON.stringify({ error: String(error), url })));
   },
 };
 window.addEventListener('hashchange', () => dispatch('__route__', location.hash.replace(/^#/, '') || '/'));
@@ -201,14 +221,14 @@ async function boot() {
     const status = exports.charcoal_run(pointer, bytes.length);
     exports.charcoal_dealloc(pointer, bytes.length);
     if (status !== 0) {
-      errorBox.hidden = false;
-      errorBox.textContent = str(exports.charcoal_output_ptr(), exports.charcoal_output_len());
+      const detail = str(exports.charcoal_output_ptr(), exports.charcoal_output_len());
+      app.innerHTML = '';
+      fail(detail || 'تعذر تشغيل التطبيق.');
     }
     canvas();
     output();
   } catch (error) {
-    errorBox.hidden = false;
-    errorBox.textContent = 'تعذر تشغيل التطبيق: ' + error;
+    fail('تعذر تشغيل التطبيق: ' + error);
   }
 }
 boot();
@@ -274,6 +294,27 @@ mod tests {
         assert!(html.contains("data-charcoal-on"));
         assert!(html.contains("charcoal_dispatch"));
         assert!(!html.contains("pixelated"));
+    }
+
+    #[test]
+    fn index_wires_fetch_success_and_error_handlers() {
+        let html = web_index(&WebMeta::from_title("T"));
+        assert!(html.contains(
+            "js_web_fetch(urlPointer, urlLength, okPointer, okLength, errPointer, errLength)"
+        ));
+        assert!(html.contains("new URL(raw, document.baseURI)"));
+        assert!(html.contains("mode: 'cors'"));
+        assert!(html.contains("credentials: 'same-origin'"));
+        assert!(html.contains("if (!response.ok) throw new Error('HTTP '"));
+        assert!(html.contains("dispatch(err, JSON.stringify({ error:"));
+    }
+
+    #[test]
+    fn index_surfaces_runtime_failures() {
+        let html = web_index(&WebMeta::from_title("T"));
+        assert!(html.contains("if (status !== 0)"));
+        assert!(html.contains("app.innerHTML = '';"));
+        assert!(html.contains("fail(detail || "));
     }
 
     #[test]

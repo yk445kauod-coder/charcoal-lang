@@ -2116,3 +2116,271 @@ fn pkg_list_piped_to_head_does_not_panic() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn read_dir_lists_sorted_entries_including_hidden_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("files")).unwrap();
+    std::fs::write(dir.path().join("files/b.txt"), "b").unwrap();
+    std::fs::write(dir.path().join("files/a.txt"), "a").unwrap();
+    std::fs::write(dir.path().join("files/.hidden"), "h").unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "show join(read_dir(\"files\"), \",\")\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .env("CHARCOAL_SANDBOX_ROOT", dir.path())
+        .args(["run", "main.coal"]);
+    cmd.assert().success().stdout(".hidden,a.txt,b.txt\n");
+}
+
+#[test]
+fn stat_reports_kind_and_size() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("data.txt"), "hello").unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "info = stat(\"data.txt\")\nshow info[\"kind\"]\nshow str(info[\"size\"])\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .env("CHARCOAL_SANDBOX_ROOT", dir.path())
+        .args(["run", "main.coal"]);
+    cmd.assert().success().stdout("file\n5\n");
+}
+
+#[test]
+fn read_dir_and_stat_respect_the_sandbox() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("secret.txt");
+    std::fs::write(&secret, "secret").unwrap();
+    let secret_path = secret.display().to_string().replace('\\', "/");
+
+    std::fs::write(dir.path().join("main.coal"), "show read_dir(\"../\")\n").unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .env("CHARCOAL_SANDBOX_ROOT", dir.path())
+        .args(["run", "main.coal"]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("sandbox"));
+
+    std::fs::write(
+        dir.path().join("main.coal"),
+        format!("show stat(\"{secret_path}\")[\"kind\"]\n"),
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .env("CHARCOAL_SANDBOX_ROOT", dir.path())
+        .args(["run", "main.coal"]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("sandbox"));
+}
+
+#[cfg(unix)]
+#[test]
+fn stat_reports_symlinks_and_rejects_escapes() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("secret.txt");
+    std::fs::write(&target, "secret").unwrap();
+    symlink(&target, dir.path().join("escape.txt")).unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "show stat(\"escape.txt\")[\"kind\"]\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .env("CHARCOAL_SANDBOX_ROOT", dir.path())
+        .args(["run", "main.coal"]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("sandbox"));
+
+    let inside = dir.path().join("inside.txt");
+    std::fs::write(&inside, "x").unwrap();
+    symlink(&inside, dir.path().join("link.txt")).unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "show stat(\"link.txt\")[\"kind\"]\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .env("CHARCOAL_SANDBOX_ROOT", dir.path())
+        .args(["run", "main.coal"]);
+    cmd.assert().success().stdout("symlink\n");
+}
+
+#[test]
+fn unicode_display_width_and_graphemes_match_the_cowsay_bubble() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "text = \"مرحبا CharCoal 🐄 漢字\"\nshow str(display_width(text))\nshow str(grapheme_count(text))\nw = display_width(text)\ntop = \"+\" + repeat(\"-\", w + 2) + \"+\"\nmid = \"| \" + text + \" |\"\nif display_width(top) == display_width(mid) { show \"match\" } else { show \"mismatch\" }\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path()).args(["run", "main.coal"]);
+    cmd.assert().success().stdout("22\n19\nmatch\n");
+}
+
+#[test]
+fn push_scales_without_exhausting_fuel() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "set items to []\nset i to 0\nwhile i < 16000 {\n  set items to push(items, i)\n  set i to i + 1\n}\nshow str(len(items))\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .args(["run", "--fuel", "5000000", "main.coal"]);
+    cmd.assert().success().stdout("16000\n");
+}
+
+#[test]
+fn push_and_pop_mutate_the_shared_list() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "set a to [1]\nset b to a\nset a to push(a, 2)\nshow str(len(b))\nset c to pop(a)\nshow str(len(c))\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path()).args(["run", "main.coal"]);
+    cmd.assert().success().stdout("2\n1\n");
+}
+
+#[test]
+fn plain_repl_handles_help_and_bare_expressions() {
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.args(["repl", "--plain"])
+        .write_stdin(":help\n1 + 2\n\"hi\"\n[1, 2]\nif 1 < 2 {\nshow \"block\"\n}\nexit\n");
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("commands:"))
+        .stdout(predicate::str::contains("3\n"))
+        .stdout(predicate::str::contains("hi\n"))
+        .stdout(predicate::str::contains("[1, 2]\n"))
+        .stdout(predicate::str::contains("block\n"));
+}
+
+#[test]
+fn plain_repl_loads_files_and_reports_unknown_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("script.coal"), "show \"loaded\"\n").unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path())
+        .args(["repl", "--plain"])
+        .write_stdin(":load script.coal\n:bogus\nexit\n");
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("loaded\n"))
+        .stderr(predicate::str::contains("unknown command :bogus"));
+}
+
+#[test]
+fn pkg_sign_trust_and_verify_reject_unsigned_packages() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("charcoal.toml"),
+        "name = \"proj\"\nversion = \"0.1.0\"\nentry = \"main.coal\"\n",
+    )
+    .unwrap();
+
+    let mut install = Command::cargo_bin("charcoal").unwrap();
+    install
+        .current_dir(dir.path())
+        .args(["pkg", "install", "game_grid"]);
+    install.assert().success();
+
+    let mut keygen = Command::cargo_bin("charcoal").unwrap();
+    keygen
+        .current_dir(dir.path())
+        .args(["keygen", "--out", "keys"]);
+    keygen.assert().success();
+
+    let mut trust = Command::cargo_bin("charcoal").unwrap();
+    trust
+        .current_dir(dir.path())
+        .args(["pkg", "trust", "keys/charcoal-signing.pub"]);
+    trust.assert().success();
+
+    let mut verify = Command::cargo_bin("charcoal").unwrap();
+    verify.current_dir(dir.path()).args(["pkg", "verify"]);
+    verify
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("has no signature"));
+
+    let mut sign = Command::cargo_bin("charcoal").unwrap();
+    sign.current_dir(dir.path()).args([
+        "pkg",
+        "sign",
+        "game_grid",
+        "--key",
+        "keys/charcoal-signing.key",
+    ]);
+    sign.assert().success();
+
+    let mut verify = Command::cargo_bin("charcoal").unwrap();
+    verify.current_dir(dir.path()).args(["pkg", "verify"]);
+    verify
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 signed"));
+
+    let mut package = std::fs::OpenOptions::new()
+        .append(true)
+        .open(dir.path().join("packages/game_grid.coal"))
+        .unwrap();
+    package.write_all(b"\n# tamper\n").unwrap();
+    let mut verify = Command::cargo_bin("charcoal").unwrap();
+    verify.current_dir(dir.path()).args(["pkg", "verify"]);
+    verify
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("checksum mismatch"));
+}
+
+#[test]
+fn process_name_is_the_binary_name() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("main.coal"), "show process_name()\n").unwrap();
+    let mut cmd = Command::cargo_bin("charcoal").unwrap();
+    cmd.current_dir(dir.path()).args(["run", "main.coal"]);
+    cmd.assert().success().stdout("charcoal\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn process_name_follows_the_invoked_symlink() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let binary = std::fs::canonicalize(env!("CARGO_BIN_EXE_charcoal")).unwrap();
+    let alias = dir.path().join("cowthink");
+    symlink(&binary, &alias).unwrap();
+    std::fs::write(
+        dir.path().join("main.coal"),
+        "show process_name()\nshow argv0()\n",
+    )
+    .unwrap();
+    let output = std::process::Command::new(&alias)
+        .current_dir(dir.path())
+        .args(["run", "main.coal"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(stdout.lines().next(), Some("cowthink"), "{stdout}");
+    assert!(stdout.contains("cowthink"), "{stdout}");
+}

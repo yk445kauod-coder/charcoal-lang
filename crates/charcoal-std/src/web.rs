@@ -46,7 +46,13 @@ pub fn storage_set(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn fetch(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let url = text_arg(vm, args, 0, "web_fetch")?;
-    let handler = text_arg(vm, args, 1, "web_fetch")?;
-    vm.host().web_fetch(&url, &handler);
+    let on_success = text_arg(vm, args, 1, "web_fetch")?;
+    // Two-argument form keeps the old behaviour: both outcomes go to one handler.
+    let on_error = if args.len() >= 3 {
+        text_arg(vm, args, 2, "web_fetch")?
+    } else {
+        on_success.clone()
+    };
+    vm.host().web_fetch(&url, &on_success, &on_error);
     Ok(Value::Null)
 }

@@ -23,7 +23,14 @@ unsafe extern "C" {
     fn js_web_route(out: *mut u8, cap: usize) -> usize;
     fn js_web_storage_get(key: *const u8, key_len: usize, out: *mut u8, cap: usize) -> i32;
     fn js_web_storage_set(key: *const u8, key_len: usize, value: *const u8, value_len: usize);
-    fn js_web_fetch(url: *const u8, url_len: usize, handler: *const u8, handler_len: usize);
+    fn js_web_fetch(
+        url: *const u8,
+        url_len: usize,
+        ok: *const u8,
+        ok_len: usize,
+        err: *const u8,
+        err_len: usize,
+    );
 }
 
 thread_local! {
@@ -54,6 +61,14 @@ impl Host for CaptureHost {
 
     fn file_exists(&self, _path: &str) -> bool {
         false
+    }
+
+    fn read_dir(&mut self, _path: &str) -> Result<Vec<String>, String> {
+        Err("file I/O is not available in the browser".to_string())
+    }
+
+    fn stat(&self, _path: &str) -> Result<charcoal_vm::FileStat, String> {
+        Err("file I/O is not available in the browser".to_string())
     }
 
     fn env(&self, _name: &str) -> Option<String> {
@@ -141,14 +156,21 @@ impl Host for CaptureHost {
         }
     }
 
-    fn web_fetch(&mut self, url: &str, handler: &str) {
+    fn web_fetch(&mut self, url: &str, on_success: &str, on_error: &str) {
         #[cfg(target_arch = "wasm32")]
         unsafe {
-            js_web_fetch(url.as_ptr(), url.len(), handler.as_ptr(), handler.len());
+            js_web_fetch(
+                url.as_ptr(),
+                url.len(),
+                on_success.as_ptr(),
+                on_success.len(),
+                on_error.as_ptr(),
+                on_error.len(),
+            );
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let _ = (url, handler);
+            let _ = (url, on_success, on_error);
         }
     }
 }
@@ -157,40 +179,54 @@ static OUTPUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static INPUT: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 static CANVAS: Mutex<Option<Canvas>> = Mutex::new(None);
 
+struct RunOutput {
+    text: String,
+    canvas: Option<Canvas>,
+    failed: bool,
+}
+
+#[cfg(test)]
 fn run_bytes(bytes: &[u8]) -> String {
+    run_bytes_with_status(bytes).0
+}
+
+fn run_bytes_with_status(bytes: &[u8]) -> (String, bool) {
     let input = std::mem::take(&mut *INPUT.lock().expect("input lock"));
-    run_bytes_with_input(bytes, input)
+    let outcome = run_bytes_full(bytes, input);
+    *CANVAS.lock().expect("canvas lock") = outcome.canvas;
+    (outcome.text, outcome.failed)
 }
 
+#[cfg(test)]
 fn run_bytes_with_input(bytes: &[u8], input: VecDeque<String>) -> String {
-    let (text, canvas) = run_bytes_full(bytes, input);
-    *CANVAS.lock().expect("canvas lock") = canvas;
-    text
+    run_bytes_full(bytes, input).text
 }
 
-fn run_bytes_full(bytes: &[u8], input: VecDeque<String>) -> (String, Option<Canvas>) {
+fn run_bytes_full(bytes: &[u8], input: VecDeque<String>) -> RunOutput {
     let module = match charcoal_bytecode::deserialize(bytes) {
         Ok(module) => module,
         Err(diagnostics) => {
-            return (
-                diagnostics
+            return RunOutput {
+                text: diagnostics
                     .iter()
                     .map(|diagnostic| diagnostic.message_en.as_str())
                     .collect::<Vec<_>>()
                     .join("\n"),
-                None,
-            );
+                canvas: None,
+                failed: true,
+            };
         }
     };
     if let Err(diagnostics) = charcoal_bytecode::verify(&module) {
-        return (
-            diagnostics
+        return RunOutput {
+            text: diagnostics
                 .iter()
                 .map(|diagnostic| diagnostic.message_en.as_str())
                 .collect::<Vec<_>>()
                 .join("\n"),
-            None,
-        );
+            canvas: None,
+            failed: true,
+        };
     }
     let host = CaptureHost {
         out: Rc::new(RefCell::new(String::new())),
@@ -199,22 +235,26 @@ fn run_bytes_full(bytes: &[u8], input: VecDeque<String>) -> (String, Option<Canv
     let output = host.out.clone();
     let mut vm = Vm::new(module, Box::new(host));
     Stdlib::install(&mut vm);
-    let text = match vm.run() {
-        Ok(_) => output.borrow().clone(),
+    let (text, failed) = match vm.run() {
+        Ok(_) => (output.borrow().clone(), false),
         Err(error) => {
             let mut text = output.borrow().clone();
             if !text.is_empty() && !text.ends_with('\n') {
                 text.push('\n');
             }
             text.push_str(&format_error(&error));
-            text
+            (text, true)
         }
     };
     let canvas = vm.canvas();
     SESSION.with(|cell| {
         *cell.borrow_mut() = Some((vm, output));
     });
-    (text, canvas)
+    RunOutput {
+        text,
+        canvas,
+        failed,
+    }
 }
 
 fn format_error(error: &RuntimeError) -> String {
@@ -279,9 +319,9 @@ pub unsafe extern "C" fn charcoal_run(pointer: *const u8, len: usize) -> i32 {
         return 1;
     }
     let bytes = unsafe { std::slice::from_raw_parts(pointer, len) };
-    let text = run_bytes(bytes);
+    let (text, failed) = run_bytes_with_status(bytes);
     *OUTPUT.lock().expect("output lock") = text.into_bytes();
-    0
+    if failed { 1 } else { 0 }
 }
 
 /// Dispatches a DOM event to a top-level CharCoal function.
@@ -385,11 +425,20 @@ pub extern "C" fn charcoal_canvas_height() -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{OUTPUT, charcoal_dispatch, run_bytes, run_bytes_full, run_bytes_with_input};
+    use super::{
+        OUTPUT, charcoal_dispatch, run_bytes, run_bytes_full, run_bytes_with_input,
+        run_bytes_with_status,
+    };
     use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    // The run helpers share the SESSION/OUTPUT/CANVAS globals, so these tests
+    // must not interleave.
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn runs_serialized_bytecode_and_captures_output() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let module =
             charcoal_runtime::compile_source("show \"hello\"\nshow str(2 + 3)\n", "test.coal")
                 .expect("compile");
@@ -399,6 +448,7 @@ mod tests {
 
     #[test]
     fn reads_queued_input() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let module =
             charcoal_runtime::compile_source("name = read_line()\nshow name\n", "test.coal")
                 .expect("compile");
@@ -409,24 +459,27 @@ mod tests {
 
     #[test]
     fn file_io_is_unavailable_on_the_web() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let module = charcoal_runtime::compile_source("read_file(\"x.txt\")\n", "test.coal")
             .expect("compile");
         let bytes = charcoal_bytecode::serialize(&module);
-        let (text, _) = run_bytes_full(&bytes, VecDeque::new());
+        let text = run_bytes_with_input(&bytes, VecDeque::new());
         assert!(text.contains("file I/O is not available"));
     }
 
     #[test]
     fn exposes_the_canvas_framebuffer() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let module = charcoal_runtime::compile_source(
             "canvas_new(2, 2)\ncanvas_clear(0, 0, 0, 255)\ncanvas_pixel(1, 1, 255, 0, 0, 255)\n",
             "test.coal",
         )
         .expect("compile");
         let bytes = charcoal_bytecode::serialize(&module);
-        let (text, canvas) = run_bytes_full(&bytes, VecDeque::new());
-        assert_eq!(text, "");
-        let canvas = canvas.expect("canvas");
+        let outcome = run_bytes_full(&bytes, VecDeque::new());
+        assert_eq!(outcome.text, "");
+        assert!(!outcome.failed);
+        let canvas = outcome.canvas.expect("canvas");
         assert_eq!((canvas.width, canvas.height), (2, 2));
         assert_eq!(canvas.get(0, 0), Some([0, 0, 0, 255]));
         assert_eq!(canvas.get(1, 1), Some([255, 0, 0, 255]));
@@ -434,11 +487,12 @@ mod tests {
 
     #[test]
     fn dispatches_dom_events_to_named_functions() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let module =
             charcoal_runtime::compile_source("func handler text { show text }\n", "test.coal")
                 .expect("compile");
         let bytes = charcoal_bytecode::serialize(&module);
-        let (text, _) = run_bytes_full(&bytes, VecDeque::new());
+        let text = run_bytes_with_input(&bytes, VecDeque::new());
         assert_eq!(text, "");
         let status = unsafe { charcoal_dispatch(b"handler".as_ptr(), 7, b"hello".as_ptr(), 5) };
         assert_eq!(status, 0);
@@ -447,7 +501,23 @@ mod tests {
     }
 
     #[test]
+    fn run_status_reports_runtime_failures() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let ok = charcoal_runtime::compile_source("show \"hi\"\n", "test.coal").expect("compile");
+        assert_eq!(
+            run_bytes_with_status(&charcoal_bytecode::serialize(&ok)),
+            ("hi\n".to_string(), false)
+        );
+        let bad = charcoal_runtime::compile_source("read_file(\"x.txt\")\n", "test.coal")
+            .expect("compile");
+        let (text, failed) = run_bytes_with_status(&charcoal_bytecode::serialize(&bad));
+        assert!(failed);
+        assert!(text.contains("file I/O is not available"));
+    }
+
+    #[test]
     fn reports_invalid_bytecode() {
+        let _guard = TEST_LOCK.lock().unwrap();
         assert!(!run_bytes(&[0, 1, 2]).is_empty());
     }
 }

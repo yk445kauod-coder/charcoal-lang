@@ -130,6 +130,18 @@ mod tests {
         assert!(resolve_write(dir.path(), "link.txt").is_err());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn read_rejects_symlinks_outside_the_root() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let outside = TempDir::new().unwrap();
+        let target = outside.path().join("secret.txt");
+        fs::write(&target, "secret").unwrap();
+        symlink(&target, dir.path().join("link.txt")).unwrap();
+        assert!(resolve_read(dir.path(), "link.txt").is_err());
+    }
+
     #[test]
     fn write_rejects_parent_traversal() {
         let dir = TempDir::new().unwrap();

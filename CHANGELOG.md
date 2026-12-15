@@ -6,6 +6,37 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `read_dir(path)` and `stat(path)` host functions, with sandbox confinement
+  and symlink-escape rejection; `stat` returns `kind`, `size` and `mtime`.
+- `display_width(text)` and `grapheme_count(text)` for terminal alignment and
+  user-perceived characters (wide/emoji, combining marks, ZWJ/VS16, flags).
+- `argv0()` and `process_name()` expose the invocation name, so one binary can
+  behave as `cowsay` or `cowthink` through a symlink.
+- The plain REPL handles `:help`, `:load <file>`, `:clear`, `:quit`, prints the
+  value of a bare expression, and collects multi-line brace blocks.
+- `scripts/e2e-p0.sh` and `scripts/bench-push.sh` cover the P0 paths; the web
+  fetch e2e now has 11 checks and is part of CI.
+
+### Changed
+
+- `push(list, value)` and `pop(list)` mutate the list in place (amortized O(1))
+  and return the same list, matching indexed assignment; fuel charges only the
+  appended value. A 100,000-push loop now takes ~46 ms instead of quadratic
+  time and no longer exhausts the default fuel budget at 16k pushes.
+- `web_fetch(url, on_success, on_error)` checks HTTP status, resolves relative
+  URLs, and surfaces network/CORS failures to the error handler; the 2-argument
+  form remains supported.
+
+### Fixed
+
+- Package signature verification is covered end-to-end: with trusted keys,
+  `pkg verify` rejects unsigned packages and tampered files; `pkg sign`,
+  `pkg trust`, `pkg untrust` and `pkg keys` round-trip.
+- Docs: exponent literals, `--sandbox`, Unicode/FS limits, and the new host
+  functions are documented; stale "no exponent" notes removed.
+
 ## [3.2.2] - 2026-12-14
 
 ### Fixed

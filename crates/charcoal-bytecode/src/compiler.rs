@@ -8,7 +8,7 @@ use crate::op::{Constant, Op};
 use crate::verifier::verify;
 
 pub fn compile(program: &Program, name: &str) -> Result<Module, Vec<Diagnostic>> {
-    compile_inner(program, name, None)
+    compile_inner(program, name, None, false)
 }
 
 pub fn compile_with_source(
@@ -16,17 +16,28 @@ pub fn compile_with_source(
     name: &str,
     source: &str,
 ) -> Result<Module, Vec<Diagnostic>> {
-    compile_inner(program, name, Some(source))
+    compile_inner(program, name, Some(source), false)
+}
+
+/// REPL variant: the final expression statement becomes the module's return
+/// value instead of being popped, so the host can print it.
+pub fn compile_repl(program: &Program, name: &str) -> Result<Module, Vec<Diagnostic>> {
+    compile_inner(program, name, None, true)
 }
 
 fn compile_inner(
     program: &Program,
     name: &str,
     source: Option<&str>,
+    repl: bool,
 ) -> Result<Module, Vec<Diagnostic>> {
     let mut compiler = Compiler::new(program, source);
     compiler.collect_globals();
-    let mut functions = vec![compiler.compile_main()];
+    let mut functions = vec![if repl {
+        compiler.compile_main_repl()
+    } else {
+        compiler.compile_main()
+    }];
     for statement in &program.statements {
         match statement {
             Stmt::Func {
@@ -210,10 +221,25 @@ impl<'a> Compiler<'a> {
     }
 
     fn compile_main(&mut self) -> FunctionProto {
+        self.compile_main_inner(false)
+    }
+
+    fn compile_main_repl(&mut self) -> FunctionProto {
+        self.compile_main_inner(true)
+    }
+
+    fn compile_main_inner(&mut self, repl: bool) -> FunctionProto {
         let statements = self.program.statements.clone();
         self.async_allowed = true;
         let mut ctx = FnCtx::new("main", 0);
-        for statement in &statements {
+        for (index, statement) in statements.iter().enumerate() {
+            if repl && index + 1 == statements.len() {
+                if let Stmt::Expr { expr, .. } = statement {
+                    self.expr(expr, &mut ctx);
+                    ctx.emit(Op::Return);
+                    return ctx.finish();
+                }
+            }
             self.statement(statement, &mut ctx, true);
         }
         ctx.line = 0;

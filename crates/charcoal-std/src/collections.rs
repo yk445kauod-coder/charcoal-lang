@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use charcoal_vm::{Object, RuntimeError, Value, Vm};
+use charcoal_vm::{ObjId, Object, RuntimeError, Value, Vm};
 
 use crate::{one, text_arg, type_error};
 
@@ -11,7 +11,7 @@ fn list_value(vm: &mut Vm, items: Vec<Value>) -> Value {
     vm.alloc_object_value(Object::List(items))
 }
 
-fn check_items(vm: &Vm, count: usize, name: &str) -> Result<(), RuntimeError> {
+pub(crate) fn check_items(vm: &Vm, count: usize, name: &str) -> Result<(), RuntimeError> {
     if count > MAX_COLLECTION_ITEMS {
         return Err(vm.runtime_error(
             "CHC301",
@@ -26,6 +26,16 @@ fn list_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<Vec<Val
     match args.get(index) {
         Some(Value::Obj(id)) => match vm.heap_get(*id) {
             Object::List(items) => Ok(items.clone()),
+            _ => Err(type_error(vm, &format!("{name} expects a list"))),
+        },
+        _ => Err(type_error(vm, &format!("{name} expects a list"))),
+    }
+}
+
+fn list_id(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<ObjId, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::List(_) => Ok(*id),
             _ => Err(type_error(vm, &format!("{name} expects a list"))),
         },
         _ => Err(type_error(vm, &format!("{name} expects a list"))),
@@ -65,18 +75,27 @@ fn text_value(vm: &Vm, value: Value) -> Option<String> {
 }
 
 pub fn push(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let mut items = list_arg(vm, args, 0, "push")?;
+    let id = list_id(vm, args, 0, "push")?;
     let value = *args
         .get(1)
         .ok_or_else(|| vm.runtime_error("CHC302", "push expects two arguments", "متوقع وسيطان"))?;
-    items.push(value);
-    Ok(list_value(vm, items))
+    let length = match vm.heap_get(id) {
+        Object::List(items) => items.len(),
+        _ => 0,
+    };
+    check_items(vm, length.saturating_add(1), "push")?;
+    if let Object::List(items) = vm.heap_get_mut(id) {
+        items.push(value);
+    }
+    Ok(Value::Obj(id))
 }
 
 pub fn pop(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let mut items = list_arg(vm, args, 0, "pop")?;
-    items.pop();
-    Ok(list_value(vm, items))
+    let id = list_id(vm, args, 0, "pop")?;
+    if let Object::List(items) = vm.heap_get_mut(id) {
+        items.pop();
+    }
+    Ok(Value::Obj(id))
 }
 
 pub fn first(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

@@ -76,7 +76,21 @@ render(web_route())
 ## Storage and HTTP
 
 - `web_storage_set(key, value)` / `web_storage_get(key)` — `localStorage`.
-- `web_fetch(url, handler)` — `GET`, then calls `handler(json_text)`.
+- `web_fetch(url, on_success)` — `GET`; calls `on_success(text)` for a 2xx
+  response. For backward compatibility this two-argument form also receives
+  failures.
+- `web_fetch(url, on_success, on_error)` — calls `on_error(json)` for network or
+  CORS failures and for non-2xx statuses, e.g.
+  `{"error":"HTTP 404 Not Found","url":"https://..."}`. The success handler only
+  runs for 2xx responses.
+
+Relative URLs resolve against the page, so `web_fetch("data.json", ...)` works
+when the file sits next to `index.html`. Cross-origin requests use CORS; the
+server must send `Access-Control-Allow-Origin` or the error handler receives a
+`TypeError: Failed to fetch`.
+
+Runtime errors are shown in the page's `#error` box instead of leaving the page
+on its loading state, and the same applies to a failing event handler.
 
 ## Page metadata
 

@@ -77,7 +77,7 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 
 | Area | Status | Evidence / limits |
 |---|---|---|
-| Lexer | PARTIAL | UTF-8 identifiers/strings, indentation, braces, comments; CRLF fixed. No multi-line `()`/`[]` expressions; no float exponent syntax; integer literal overflow becomes `0` plus a diagnostic. |
+| Lexer | PARTIAL | UTF-8 identifiers/strings, indentation, braces, comments; CRLF fixed; decimal exponents (`1e3`, `1.5e-2`) and `_` separators. No multi-line `()`/`[]` expressions; integer literal overflow becomes `0` plus a diagnostic. |
 | Parser / AST | PARTIAL | Core statements, classes, async, natural-language aliases. Missing `}` is silently accepted; invalid `set` targets are discarded; `not` binds tighter than comparison; comparisons do not chain. |
 | Resolver | PARTIAL | Duplicate functions/methods, `break`/`continue`/`return` placement, nested functions. No undefined-variable pass, no async-context validation, no duplicate class/parameter coverage. |
 | Bytecode compiler | PARTIAL | Functions, classes, inheritance, try/catch, loops, async/await. Duplicate-name proto indices can shift if `compile` is called without `resolve`; this is a library/fuzz path, not the normal CLI path. |

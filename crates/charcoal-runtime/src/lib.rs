@@ -21,6 +21,12 @@ pub struct RunResult {
 }
 
 #[derive(Debug)]
+pub struct ReplResult {
+    pub output: String,
+    pub value: Option<String>,
+}
+
+#[derive(Debug)]
 pub struct RunFailure {
     pub output: String,
     pub diagnostics: Vec<Diagnostic>,
@@ -88,6 +94,10 @@ impl Host for StdinHost {
 
     fn args(&self) -> Vec<String> {
         self.args.clone()
+    }
+
+    fn process_name(&self) -> Option<String> {
+        std::env::args().next()
     }
 }
 
@@ -182,6 +192,64 @@ pub fn run_source_capture(source: &str, name: &str) -> Result<RunResult, RunFail
         diagnostics,
     })?;
     run_module_with_source(module, Some(source))
+}
+
+pub fn compile_source_repl(
+    source: &str,
+    name: &str,
+) -> Result<charcoal_bytecode::Module, Vec<Diagnostic>> {
+    let lexed = lex(source, 0);
+    if !lexed.diagnostics.is_empty() {
+        return Err(lexed.diagnostics);
+    }
+    let parsed = parse(lexed.tokens, 0);
+    if !parsed.diagnostics.is_empty() {
+        return Err(parsed.diagnostics);
+    }
+    let resolved = resolve_with_known(&parsed.program, &known_natives());
+    if !resolved.diagnostics.is_empty() {
+        return Err(resolved.diagnostics);
+    }
+    charcoal_bytecode::compile_repl(&parsed.program, name)
+}
+
+/// Runs a REPL snippet and formats its final expression value while the VM
+/// (and therefore the heap) is still alive.
+pub fn run_source_repl(source: &str, name: &str) -> Result<ReplResult, RunFailure> {
+    let module = compile_source_repl(source, name).map_err(|diagnostics| RunFailure {
+        output: String::new(),
+        diagnostics,
+    })?;
+    if let Err(diagnostics) = charcoal_bytecode::verify(&module) {
+        return Err(RunFailure {
+            output: String::new(),
+            diagnostics,
+        });
+    }
+    let host = CaptureHost::default();
+    let capture = host.out.clone();
+    let options = RunOptions::default();
+    let mut vm = Vm::new(module, Box::new(host));
+    Stdlib::install(&mut vm);
+    vm.set_fuel(options.fuel);
+    vm.set_memory_limit(options.max_heap_bytes);
+    match vm.run() {
+        Ok(value) => {
+            let value = if matches!(value, Value::Null) {
+                None
+            } else {
+                Some(vm.value_to_string(value))
+            };
+            Ok(ReplResult {
+                output: capture.borrow().clone(),
+                value,
+            })
+        }
+        Err(error) => Err(RunFailure {
+            output: capture.borrow().clone(),
+            diagnostics: vec![runtime_diagnostic(error, Some(source))],
+        }),
+    }
 }
 
 fn run_module_with_source(

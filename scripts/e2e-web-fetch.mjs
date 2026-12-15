@@ -1,0 +1,284 @@
+#!/usr/bin/env node
+// End-to-end check for the browser target: builds small CharCoal apps, serves
+// them over HTTP, drives them in headless Chromium over the DevTools protocol,
+// and asserts that web_fetch really issues requests and reaches its handlers.
+//
+//   node scripts/e2e-web-fetch.mjs [--charcoal target/debug/charcoal]
+//                                  [--chrome /path/to/chrome] [--keep]
+//
+// Exits 0 with a "skipped" note when no Chromium is available, so local runs
+// without a browser do not fail.
+
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
+import http from 'node:http';
+
+const argv = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const i = argv.indexOf(name);
+  return i >= 0 ? argv[i + 1] : fallback;
+};
+const charcoal = resolve(arg('--charcoal', 'target/debug/charcoal'));
+const keep = argv.includes('--keep');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function findChrome() {
+  const explicit = arg('--chrome', process.env.CHROME || '');
+  if (explicit) return explicit;
+  for (const name of ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable', 'chrome']) {
+    try {
+      const path = execFileSync('which', [name], { encoding: 'utf8' }).trim();
+      if (path) return path;
+    } catch {}
+  }
+  return null;
+}
+
+const chrome = findChrome();
+if (!chrome) {
+  console.log('web_fetch e2e: skipped (no Chromium found; pass --chrome PATH)');
+  process.exit(0);
+}
+
+const root = mkdtempSync(join(tmpdir(), 'charcoal-web-e2e-'));
+const requests = [];
+const failures = [];
+const results = [];
+
+function staticServer({ cors }) {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    requests.push(`${req.method} ${url.pathname}`);
+    const corsHeaders = cors ? { 'access-control-allow-origin': '*' } : {};
+    if (url.pathname === '/data.json') {
+      res.writeHead(200, { 'content-type': 'application/json', ...corsHeaders });
+      res.end('{"msg":"e2e-ok"}');
+      return;
+    }
+    if (url.pathname === '/missing.json') {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('not found');
+      return;
+    }
+    const path = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+    const file = resolve(root + path);
+    if (!file.startsWith(root + sep)) {
+      res.writeHead(403);
+      res.end('forbidden');
+      return;
+    }
+    try {
+      const body = readFileSync(file);
+      const ext = file.slice(file.lastIndexOf('.') + 1);
+      const types = {
+        html: 'text/html; charset=utf-8',
+        wasm: 'application/wasm',
+        json: 'application/json',
+        coalc: 'application/octet-stream',
+      };
+      res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('not found');
+    }
+  });
+  return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
+}
+
+function build(name, source, extra = {}) {
+  const dir = join(root, name);
+  mkdirSync(dir, { recursive: true });
+  const main = join(dir, 'main.coal');
+  writeFileSync(main, source);
+  execFileSync(charcoal, ['build', main, '--emit', 'web', '-o', join(dir, 'dist')], {
+    stdio: 'inherit',
+  });
+  for (const [file, body] of Object.entries(extra)) {
+    writeFileSync(join(dir, 'dist', file), body);
+  }
+  return `/` + [name, 'dist', 'index.html'].join('/');
+}
+
+const handlers = `
+func on_ok text { web_render("<p id='out'>" + text + "</p>") }
+func on_err text { web_render("<p id='out'>error:" + text + "</p>") }
+`;
+
+async function cdp(port, url, { click = false } = {}) {
+  const target = await (
+    await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })
+  ).json();
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  let id = 0;
+  const pending = new Map();
+  const logs = [];
+  const send = (method, params = {}) =>
+    new Promise((ok, err) => {
+      const n = ++id;
+      pending.set(n, { ok, err });
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.id && pending.has(msg.id)) {
+      const p = pending.get(msg.id);
+      pending.delete(msg.id);
+      msg.error ? p.err(msg.error) : p.ok(msg.result);
+    }
+    if (msg.method === 'Runtime.consoleAPICalled') {
+      logs.push('console.' + msg.params.type + ': ' + msg.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
+    }
+    if (msg.method === 'Runtime.exceptionThrown') {
+      logs.push('exception: ' + (msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text));
+    }
+  });
+  await new Promise((ok) => ws.addEventListener('open', ok));
+  await send('Runtime.enable');
+  await send('Page.enable');
+  const deadline = Date.now() + 25000;
+  let out = '';
+  let clicked = false;
+  while (Date.now() < deadline) {
+    const r = await send('Runtime.evaluate', {
+      expression: '(document.querySelector("#out") && document.querySelector("#out").textContent) || ""',
+      returnByValue: true,
+    });
+    out = r.result.value || '';
+    if (out) break;
+    if (click && !clicked) {
+      const b = await send('Runtime.evaluate', {
+        expression: '!!document.getElementById("b")',
+        returnByValue: true,
+      });
+      if (b.result.value) {
+        await send('Runtime.evaluate', { expression: 'document.getElementById("b").click()' });
+        clicked = true;
+      }
+    }
+    await sleep(150);
+  }
+  ws.close();
+  return { out, logs };
+}
+
+function check(name, condition, detail) {
+  if (condition) {
+    results.push(`ok   ${name}`);
+  } else {
+    failures.push(`${name}: ${detail}`);
+    results.push(`FAIL ${name}: ${detail}`);
+  }
+}
+
+let mainServer;
+let corsServer;
+let blockedServer;
+let browser;
+try {
+  mainServer = await staticServer({ cors: false });
+  corsServer = await staticServer({ cors: true });
+  blockedServer = await staticServer({ cors: false });
+  const mainPort = mainServer.address().port;
+  const corsPort = corsServer.address().port;
+  const blockedPort = blockedServer.address().port;
+
+  const routes = {
+    ok: build('ok', `web_fetch("/data.json", "on_ok", "on_err")\n` + handlers),
+    click:
+      build('click', handlers + `func on_click id { web_fetch("/data.json", "on_ok", "on_err") }\n` +
+        `web_render("<button id='b' data-charcoal-on='click:on_click'>go</button>")\n`),
+    missing: build('missing', `web_fetch("/missing.json", "on_ok", "on_err")\n` + handlers),
+    rel: build('rel', `web_fetch("data.json", "on_ok", "on_err")\n` + handlers, {
+      'data.json': '{"msg":"rel-ok"}',
+    }),
+    cors: build('cors', `web_fetch("http://127.0.0.1:${corsPort}/data.json", "on_ok", "on_err")\n` + handlers),
+    blocked: build('blocked', `web_fetch("http://127.0.0.1:${blockedPort}/data.json", "on_ok", "on_err")\n` + handlers),
+    storage: build('storage', `web_storage_set("k", "v")\nweb_render("<p id='out'>" + str(web_storage_get("k")) + "</p>")\n`),
+    render: build('render', `web_render("<p id='out'>rendered</p>")\n`),
+    events: build('events', `func on_click id { web_render("<p id='out'>clicked</p>") }\n` +
+      `web_render("<button id='b' data-charcoal-on='click:on_click'>go</button>")\n`),
+  };
+
+  // Pick a free port for the DevTools endpoint.
+  const probe = await staticServer({ cors: false });
+  const cdpPort = probe.address().port;
+  await new Promise((ok) => probe.close(ok));
+
+  const profile = join(root, 'chrome-profile');
+  browser = spawn(
+    chrome,
+    [
+      '--headless',
+      '--no-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--disable-extensions',
+      `--remote-debugging-port=${cdpPort}`,
+      `--user-data-dir=${profile}`,
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
+  let ready = false;
+  for (let i = 0; i < 120; i++) {
+    try {
+      await fetch(`http://127.0.0.1:${cdpPort}/json/version`);
+      ready = true;
+      break;
+    } catch {
+      await sleep(100);
+    }
+  }
+  if (!ready) throw new Error('Chromium DevTools endpoint did not start');
+
+  const base = `http://127.0.0.1:${mainPort}`;
+  const ok = await cdp(cdpPort, base + routes.ok);
+  check('top-level fetch reaches success handler', ok.out === '{"msg":"e2e-ok"}', JSON.stringify(ok));
+
+  const rel = await cdp(cdpPort, base + routes.rel);
+  check('relative URL resolves next to the page', rel.out === '{"msg":"rel-ok"}', JSON.stringify(rel));
+
+  const click = await cdp(cdpPort, base + routes.click, { click: true });
+  check('click handler fetch reaches success handler', click.out === '{"msg":"e2e-ok"}', JSON.stringify(click));
+
+  const missing = await cdp(cdpPort, base + routes.missing);
+  check('HTTP 404 reaches the error handler', missing.out.startsWith('error:') && missing.out.includes('404'), JSON.stringify(missing));
+
+  const cors = await cdp(cdpPort, base + routes.cors);
+  check('CORS response reaches the success handler', cors.out === '{"msg":"e2e-ok"}', JSON.stringify(cors));
+
+  const blocked = await cdp(cdpPort, base + routes.blocked);
+  check('blocked CORS reaches the error handler', blocked.out.startsWith('error:'), JSON.stringify(blocked));
+
+  const storage = await cdp(cdpPort, base + routes.storage);
+  check('web_storage still works', storage.out === 'v', JSON.stringify(storage));
+
+  const render = await cdp(cdpPort, base + routes.render);
+  check('web_render still works', render.out === 'rendered', JSON.stringify(render));
+
+  const events = await cdp(cdpPort, base + routes.events, { click: true });
+  check('DOM events still work', events.out === 'clicked', JSON.stringify(events));
+
+  check('server received GET /data.json', requests.includes('GET /data.json'), JSON.stringify(requests));
+  check('server received GET /missing.json', requests.includes('GET /missing.json'), JSON.stringify(requests));
+} catch (error) {
+  failures.push(String(error && error.stack ? error.stack : error));
+} finally {
+  if (browser) browser.kill('SIGKILL');
+  for (const server of [mainServer, corsServer, blockedServer]) {
+    if (server) await new Promise((ok) => server.close(ok));
+  }
+  if (!keep) rmSync(root, { recursive: true, force: true });
+}
+
+for (const line of results) console.log(line);
+if (failures.length) {
+  console.error(`\nweb_fetch e2e: ${failures.length} failure(s)`);
+  for (const failure of failures) console.error(' - ' + failure);
+  process.exit(1);
+}
+console.log(`\nweb_fetch e2e: ${results.length} checks passed`);

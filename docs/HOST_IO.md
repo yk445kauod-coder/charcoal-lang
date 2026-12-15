@@ -12,8 +12,12 @@ process; the browser (WASM) host reports file I/O as unavailable and returns
 | `read_file(path)` | string | UTF-8 contents; `CHC311` on failure. |
 | `write_file(path, text)` | null | Creates or overwrites; `CHC311` on failure. |
 | `file_exists(path)` | bool | True for an existing file. |
+| `read_dir(path)` | list | Sorted entry names, dotfiles included; `CHC311` on failure. |
+| `stat(path)` | dict | `kind` (`file`/`dir`/`symlink`/`other`), `size` in bytes and `mtime` in Unix seconds; `CHC311` on failure. |
 | `env(name)` | string or null | Environment variable. |
 | `args()` | list | Program arguments after the source file. |
+| `argv0()` | string or null | Invocation path (argv[0]). |
+| `process_name()` | string or null | Basename of argv[0] without `.exe`; symlink aliases like `cowthink` are visible. |
 | `sleep(seconds)` | null | Blocks natively; no-op in the browser. |
 
 ## CLI
@@ -24,15 +28,18 @@ charcoal run app.coal alpha beta   # args() == ["alpha", "beta"]
 
 ## Browser
 
-`read_file` and `write_file` raise `CHC311` with "file I/O is not available in
-the browser"; `file_exists` is false, `env` is null, `args()` is empty and
-`sleep` returns immediately.
+`read_file`, `write_file`, `read_dir` and `stat` raise `CHC311` with "file I/O
+is not available in the browser"; `file_exists` is false, `env` is null,
+`args()` is empty and `sleep` returns immediately.
 
 ## Security
 
-The native host runs with the user's permissions: `read_file` and
-`write_file` can touch any path the process can. Do not run untrusted CharCoal
-programs without an OS sandbox.
+The native host runs with the user's permissions by default: `read_file`,
+`write_file`, `read_dir` and `stat` can touch any path the process can. Run
+untrusted programs with `charcoal run --sandbox` (or set
+`CHARCOAL_SANDBOX_ROOT=DIR`), which confines all four to that directory.
+Absolute paths and `..` escapes are rejected, and symlinks that resolve outside
+the root raise `CHC311` with "path escapes the project sandbox".
 
 ## Implementing a host
 

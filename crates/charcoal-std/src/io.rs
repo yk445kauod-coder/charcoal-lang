@@ -1,5 +1,6 @@
 use charcoal_vm::{Object, RuntimeError, Value, Vm};
 
+use crate::collections::check_items;
 use crate::{check_text_size, one, text_arg, type_error};
 
 fn host_error(vm: &Vm, name: &str, error: &str) -> RuntimeError {
@@ -8,6 +9,25 @@ fn host_error(vm: &Vm, name: &str, error: &str) -> RuntimeError {
         format!("{name} failed: {error}"),
         "\u{062e}\u{0637}\u{0623} \u{0641}\u{064a} \u{0627}\u{0644}\u{0625}\u{062f}\u{062e}\u{0627}\u{0644}/\u{0627}\u{0644}\u{0625}\u{062e}\u{0631}\u{0627}\u{062c}",
     )
+}
+
+pub fn argv0(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    match vm.host().process_name() {
+        Some(name) => Ok(vm.alloc_string(name)),
+        None => Ok(Value::Null),
+    }
+}
+
+pub fn process_name(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    let Some(name) = vm.host().process_name() else {
+        return Ok(Value::Null);
+    };
+    let base = std::path::Path::new(&name)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or(name);
+    let base = base.strip_suffix(".exe").unwrap_or(base.as_str());
+    Ok(vm.alloc_string(base.to_string()))
 }
 
 pub fn read_line(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
@@ -36,6 +56,43 @@ pub fn write_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 pub fn file_exists(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let path = text_arg(vm, args, 0, "file_exists")?;
     Ok(Value::Bool(vm.host().file_exists(&path)))
+}
+
+pub fn read_dir(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "read_dir")?;
+    let entries = vm
+        .host()
+        .read_dir(&path)
+        .map_err(|error| host_error(vm, "read_dir", &error))?;
+    check_items(vm, entries.len(), "read_dir")?;
+    let mut values = Vec::with_capacity(entries.len());
+    for name in entries {
+        values.push(vm.alloc_string(name));
+    }
+    Ok(vm.alloc_object_value(Object::List(values)))
+}
+
+pub fn stat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "stat")?;
+    let info = vm
+        .host()
+        .stat(&path)
+        .map_err(|error| host_error(vm, "stat", &error))?;
+    let entries = vec![
+        (
+            vm.alloc_string("kind".to_string()),
+            vm.alloc_string(info.kind),
+        ),
+        (
+            vm.alloc_string("size".to_string()),
+            Value::Int(info.size as i64),
+        ),
+        (
+            vm.alloc_string("mtime".to_string()),
+            Value::Int(info.mtime as i64),
+        ),
+    ];
+    Ok(vm.alloc_object_value(Object::Dict(entries)))
 }
 
 pub fn env(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

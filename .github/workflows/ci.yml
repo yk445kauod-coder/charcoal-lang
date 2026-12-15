@@ -64,3 +64,15 @@ jobs:
           path: .
           format: spdx-json
           artifact-name: charcoal-sbom.spdx.json
+  web-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: chrome
+        uses: browser-actions/setup-chrome@v1
+      - run: cargo build -p charcoal-cli --bin charcoal
+      - run: node scripts/e2e-web-fetch.mjs --charcoal target/debug/charcoal --chrome "${{ steps.chrome.outputs.chrome-path }}"

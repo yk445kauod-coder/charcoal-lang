@@ -1,6 +1,15 @@
 use std::io::{self, IsTerminal, Write};
 
-use charcoal_runtime::run_source_capture;
+use charcoal_runtime::{RunFailure, run_source_repl};
+
+const HELP: &str = "\
+commands:
+  :help            show this help
+  :load <file>     evaluate a CharCoal file
+  :clear           clear the screen
+  :quit / exit     leave the REPL
+enter an expression to print its value; blocks may span lines.
+";
 
 pub fn start(plain: bool) {
     if !plain && io::stdin().is_terminal() && io::stdout().is_terminal() {
@@ -26,9 +35,9 @@ fn start_plain() {
     print_banner();
     let stdin = io::stdin();
     let mut buffer = String::new();
-    let mut collecting = false;
+    let mut depth = 0i64;
     loop {
-        print!("{}", if collecting { "... " } else { ">>> " });
+        print!("{}", if depth > 0 { "... " } else { ">>> " });
         if io::stdout().flush().is_err() {
             return;
         }
@@ -41,56 +50,93 @@ fn start_plain() {
                 break;
             }
         }
-        if !collecting && line.trim() == "exit" {
-            break;
-        }
-        if collecting {
-            buffer.push_str(&line);
-            if line.trim().is_empty() {
-                evaluate(&buffer);
-                buffer.clear();
-                collecting = false;
+        if depth == 0 {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
             }
-            continue;
+            if matches!(trimmed, "exit" | ":quit" | ":q") {
+                break;
+            }
+            if let Some(command) = trimmed.strip_prefix(':') {
+                handle_command(command);
+                continue;
+            }
         }
-        if line.trim_end().ends_with(':') {
-            buffer.push_str(&line);
-            collecting = true;
-            continue;
+        buffer.push_str(&line);
+        depth += brace_delta(&line);
+        if depth <= 0 {
+            evaluate(&buffer);
+            buffer.clear();
+            depth = 0;
         }
-        evaluate(&line);
     }
     if !buffer.trim().is_empty() {
         evaluate(&buffer);
     }
 }
 
-fn evaluate(source: &str) {
-    match run_source_capture(source, "<repl>") {
-        Ok(result) => {
-            print!("{}", result.output);
-            if !matches!(result.value, charcoal_vm::Value::Null) {
-                println!("{}", format_value(result.value));
-            }
-        }
-        Err(failure) => {
-            print!("{}", failure.output);
-            for diagnostic in failure.diagnostics {
-                eprintln!(
-                    "{}: {} / {}",
-                    diagnostic.code, diagnostic.message_en, diagnostic.message_ar
-                );
-            }
-        }
+fn handle_command(command: &str) {
+    let (name, argument) = match command.split_once(char::is_whitespace) {
+        Some((name, rest)) => (name, rest.trim()),
+        None => (command, ""),
+    };
+    match name {
+        "help" | "h" | "?" => print!("{HELP}"),
+        "clear" => print!("\x1b[2J\x1b[H"),
+        "load" if !argument.is_empty() => match std::fs::read_to_string(argument) {
+            Ok(source) => evaluate(&source),
+            Err(error) => eprintln!("charcoal: cannot read {argument}: {error}"),
+        },
+        "load" => eprintln!("usage: :load <file>"),
+        other => eprintln!("charcoal: unknown command :{other} (type :help)"),
     }
 }
 
-fn format_value(value: charcoal_vm::Value) -> String {
-    match value {
-        charcoal_vm::Value::Null => "null".into(),
-        charcoal_vm::Value::Bool(value) => value.to_string(),
-        charcoal_vm::Value::Int(value) => value.to_string(),
-        charcoal_vm::Value::Float(value) => value.to_string(),
-        charcoal_vm::Value::Obj(_) => "<object>".into(),
+fn evaluate(source: &str) {
+    match run_source_repl(source, "<repl>") {
+        Ok(result) => {
+            print!("{}", result.output);
+            if let Some(value) = result.value {
+                println!("{value}");
+            }
+        }
+        Err(failure) => print_failure(failure),
     }
+}
+
+fn print_failure(failure: RunFailure) {
+    print!("{}", failure.output);
+    for diagnostic in failure.diagnostics {
+        eprintln!(
+            "{}: {} / {}",
+            diagnostic.code, diagnostic.message_en, diagnostic.message_ar
+        );
+    }
+}
+
+fn brace_delta(line: &str) -> i64 {
+    let mut delta = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    for c in line.chars() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => in_string = true,
+            '#' => break,
+            '{' => delta += 1,
+            '}' => delta -= 1,
+            _ => {}
+        }
+    }
+    delta
 }
