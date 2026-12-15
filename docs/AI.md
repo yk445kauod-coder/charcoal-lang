@@ -13,8 +13,10 @@ hosted API or hide a mock behind a flag.
 - Reverse-mode autograd through Candle, AdamW optimization and next-token
   cross-entropy training.
 - Safetensors checkpoints plus a JSON model config and tokenizer.
+- Validation split, validation loss/perplexity, gradient clipping, linear
+  warmup plus cosine decay, and weight resume from an existing checkpoint.
 - Temperature, top-k and top-p sampling with deterministic seeds.
-- CLI commands: `train`, `generate`, `tokenize` and `inspect`.
+- CLI commands: `train`, `eval`, `generate`, `tokenize` and `inspect`.
 
 ## Commands
 
@@ -30,8 +32,15 @@ cortex ai train corpus.txt \
   --steps 200 \
   --batch 8 \
   --seq-len 64 \
-  --lr 0.0003
+  --lr 0.0003 \
+  --validation-fraction 0.1 \
+  --grad-clip 1.0 \
+  --warmup 20 \
+  --min-lr-ratio 0.1
 
+cortex ai eval --model model corpus.txt --batch 8 --seq-len 64
+cortex ai eval --model model corpus.txt --json
+cortex ai train corpus.txt --out model --resume --steps 50 --warmup 5
 cortex ai inspect --model model
 cortex ai inspect --model model --json
 cortex ai tokenize --model model "مرحبا بالعالم"
@@ -42,6 +51,12 @@ cortex ai generate --model model --max-new 64 --temperature 0.8 "Cortex"
 tokenizer with `--vocab` tokens and writes it next to the checkpoint. The
 actual vocabulary size can be smaller than `--vocab` when the corpus does not
 contain enough distinct byte pairs; `inspect` reports the actual size.
+
+`--validation-fraction` holds out the tail of the token stream. `eval` reports
+mean cross-entropy and perplexity over non-overlapping `--seq-len` windows.
+`--resume` reloads the weights, config and tokenizer and continues from the
+existing model; AdamW moment buffers are reset, so resume is not bit-identical
+to an uninterrupted run. `--grad-clip 0` disables clipping.
 
 ## Files
 
@@ -61,6 +76,7 @@ sandbox tensor contents.
 - No ONNX import, GGUF loading, quantization, LoRA or fine-tuning of external
   checkpoints.
 - Training is single-process, in-memory and has no distributed mode.
+- Resume restores weights, not optimizer moments or RNG state.
 - The transformer is intentionally compact. It is suitable for small
   domain-specific models and for testing the stack, not for frontier-scale
   pretraining.

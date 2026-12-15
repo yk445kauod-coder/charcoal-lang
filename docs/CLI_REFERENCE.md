@@ -297,12 +297,20 @@ Trains, inspects and runs Cortex language models on the CPU. See
 | Command | Purpose |
 | --- | --- |
 | `train FILE --out DIR` | Train a tokenizer and decoder-only transformer |
+| `eval --model DIR FILE` | Report loss and perplexity on a text corpus |
 | `generate --model DIR PROMPT` | Sample text with temperature/top-k/top-p |
 | `tokenize --model DIR TEXT` | Print token ids |
 | `inspect --model DIR [--json]` | Print config and parameter count |
 
+`train` supports `--validation-fraction` (default `0.1`), `--grad-clip`
+(default `1.0`), `--warmup`, `--min-lr-ratio` (default `0.1`) and `--resume`.
+`--resume` reloads `config.json`, `model.safetensors` and `tokenizer.json`
+from `--out` and continues training. Optimizer moments are not persisted yet.
+
 ```bash
 cortex ai train corpus.txt --out model --steps 200 --seq-len 64
+cortex ai train corpus.txt --out model --resume --steps 50 --warmup 10
+cortex ai eval --model model corpus.txt --batch 8 --seq-len 64
 cortex ai generate --model model --max-new 64 "Cortex"
 cortex ai inspect --model model --json
 ```

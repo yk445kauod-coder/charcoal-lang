@@ -47,6 +47,49 @@ fn ai_train_inspect_and_generate() {
         .assert()
         .success();
 
+    Command::cargo_bin("cortex")
+        .unwrap()
+        .args([
+            "ai",
+            "train",
+            corpus.to_str().unwrap(),
+            "--out",
+            model.to_str().unwrap(),
+            "--steps",
+            "1",
+            "--batch",
+            "1",
+            "--seq-len",
+            "4",
+            "--lr",
+            "0.001",
+            "--resume",
+            "--json",
+        ])
+        .assert()
+        .success();
+
+    let output = Command::cargo_bin("cortex")
+        .unwrap()
+        .args([
+            "ai",
+            "eval",
+            "--model",
+            model.to_str().unwrap(),
+            corpus.to_str().unwrap(),
+            "--batch",
+            "1",
+            "--seq-len",
+            "4",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report["loss"].as_f64().unwrap().is_finite());
+    assert!(report["perplexity"].as_f64().unwrap() > 1.0);
+
     let output = Command::cargo_bin("cortex")
         .unwrap()
         .args([

@@ -7,7 +7,9 @@
 use std::fmt;
 use std::fs;
 use std::path::Path;
+use std::time::Instant;
 
+use candle_core::backprop::GradStore;
 use candle_nn::{AdamW, Optimizer, VarBuilder, VarMap, init};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
@@ -154,6 +156,11 @@ pub struct TrainConfig {
     pub seq_len: usize,
     pub learning_rate: f64,
     pub seed: u64,
+    pub validation_fraction: f32,
+    pub grad_clip: f64,
+    pub warmup_steps: usize,
+    pub min_lr_ratio: f64,
+    pub resume: bool,
 }
 
 impl Default for TrainConfig {
@@ -164,6 +171,11 @@ impl Default for TrainConfig {
             seq_len: 64,
             learning_rate: 3e-4,
             seed: 42,
+            validation_fraction: 0.1,
+            grad_clip: 1.0,
+            warmup_steps: 0,
+            min_lr_ratio: 0.1,
+            resume: false,
         }
     }
 }
@@ -172,8 +184,23 @@ impl Default for TrainConfig {
 pub struct TrainReport {
     pub steps: usize,
     pub tokens: usize,
+    pub train_tokens: usize,
+    pub validation_tokens: usize,
     pub parameters: usize,
     pub final_loss: f32,
+    pub best_train_loss: f32,
+    pub validation_loss: Option<f32>,
+    pub validation_perplexity: Option<f64>,
+    pub resumed: bool,
+    pub elapsed_ms: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct EvalReport {
+    pub loss: f32,
+    pub perplexity: f64,
+    pub tokens: usize,
+    pub windows: usize,
 }
 
 pub struct CortexModel {
@@ -549,17 +576,57 @@ pub fn train_text(
             "learning_rate must be positive and finite".into(),
         ));
     }
+    if !(0.0..=0.5).contains(&train.validation_fraction) || !train.validation_fraction.is_finite() {
+        return Err(AiError::Invalid(
+            "validation_fraction must be between 0 and 0.5".into(),
+        ));
+    }
+    if train.grad_clip < 0.0 || !train.grad_clip.is_finite() {
+        return Err(AiError::Invalid(
+            "grad_clip must be zero or a positive finite number".into(),
+        ));
+    }
+    if train.warmup_steps > train.steps {
+        return Err(AiError::Invalid("warmup_steps cannot exceed steps".into()));
+    }
+    if !(0.0..=1.0).contains(&train.min_lr_ratio) || !train.min_lr_ratio.is_finite() {
+        return Err(AiError::Invalid("min_lr_ratio must be in [0, 1]".into()));
+    }
+
+    let started = Instant::now();
     fs::create_dir_all(out_dir)?;
     let tokenizer_path = out_dir.join(TOKENIZER_FILE);
-    let tokenizer = if tokenizer_path.exists() {
-        load_tokenizer(&tokenizer_path)?
+    let resume = train.resume && out_dir.join(CONFIG_FILE).exists();
+    let (model, config, tokenizer) = if resume {
+        if !tokenizer_path.exists() || !out_dir.join(MODEL_FILE).exists() {
+            return Err(AiError::Invalid(
+                "resume needs config.json, model.safetensors and tokenizer.json".into(),
+            ));
+        }
+        let model = CortexModel::load(out_dir)?;
+        let tokenizer = load_tokenizer(&tokenizer_path)?;
+        if tokenizer.get_vocab_size(true) != model.config().vocab_size {
+            return Err(AiError::Invalid(format!(
+                "tokenizer vocabulary {} does not match model vocabulary {}",
+                tokenizer.get_vocab_size(true),
+                model.config().vocab_size
+            )));
+        }
+        let config = model.config().clone();
+        (model, config, tokenizer)
     } else {
-        let tokenizer = train_tokenizer(text, config.vocab_size)?;
-        tokenizer.save(&tokenizer_path, true)?;
-        tokenizer
+        let tokenizer = if tokenizer_path.exists() {
+            load_tokenizer(&tokenizer_path)?
+        } else {
+            let tokenizer = train_tokenizer(text, config.vocab_size)?;
+            tokenizer.save(&tokenizer_path, true)?;
+            tokenizer
+        };
+        config.vocab_size = tokenizer.get_vocab_size(true);
+        config.validate()?;
+        let model = CortexModel::new(config.clone())?;
+        (model, config, tokenizer)
     };
-    config.vocab_size = tokenizer.get_vocab_size(true);
-    config.validate()?;
     if train.seq_len > config.max_seq_len {
         return Err(AiError::Invalid(format!(
             "seq_len {} exceeds max_seq_len {}",
@@ -567,7 +634,6 @@ pub fn train_text(
         )));
     }
 
-    let model = CortexModel::new(config.clone())?;
     let parameters = model.parameter_count();
     let mut optimizer = AdamW::new_lr(model.variables(), train.learning_rate)?;
     let ids = tokenizer.encode(text, false)?.get_ids().to_vec();
@@ -578,15 +644,39 @@ pub fn train_text(
             train.seq_len
         )));
     }
+    let validation_start = if train.validation_fraction > 0.0 {
+        let start = (ids.len() as f64 * (1.0 - train.validation_fraction as f64)).floor() as usize;
+        if start <= train.seq_len || ids.len() - start <= train.seq_len {
+            return Err(AiError::Invalid(format!(
+                "corpus has {} tokens, too small for a {} validation split with seq_len {}",
+                ids.len(),
+                train.validation_fraction,
+                train.seq_len
+            )));
+        }
+        start
+    } else {
+        ids.len()
+    };
+    let train_ids = &ids[..validation_start];
+    let validation_ids = (train.validation_fraction > 0.0).then_some(&ids[validation_start..]);
     let mut rng = StdRng::seed_from_u64(train.seed);
     let mut final_loss = f32::NAN;
+    let mut best_train_loss = f32::INFINITY;
 
-    for _ in 0..train.steps {
+    for step in 0..train.steps {
+        optimizer.set_learning_rate(scheduled_lr(
+            train.learning_rate,
+            step,
+            train.steps,
+            train.warmup_steps,
+            train.min_lr_ratio,
+        ));
         let mut inputs = Vec::with_capacity(train.batch_size * train.seq_len);
         let mut targets = Vec::with_capacity(train.batch_size * train.seq_len);
         for _ in 0..train.batch_size {
-            let start = rng.random_range(0..=ids.len() - train.seq_len - 1);
-            let window = &ids[start..start + train.seq_len + 1];
+            let start = rng.random_range(0..=train_ids.len() - train.seq_len - 1);
+            let window = &train_ids[start..start + train.seq_len + 1];
             inputs.extend_from_slice(&window[..train.seq_len]);
             targets.extend_from_slice(&window[1..]);
         }
@@ -595,18 +685,123 @@ pub fn train_text(
         let logits = model.forward(&input)?;
         let logits = logits.reshape((train.batch_size * train.seq_len, config.vocab_size))?;
         let loss = candle_nn::loss::cross_entropy(&logits, &target.flatten_all()?)?;
-        let grads = loss.backward()?;
+        let mut grads = loss.backward()?;
+        clip_gradients(&mut grads, train.grad_clip)?;
         optimizer.step(&grads)?;
         final_loss = loss.to_scalar::<f32>()?;
+        best_train_loss = best_train_loss.min(final_loss);
     }
 
+    let validation = validation_ids
+        .map(|ids| evaluate_ids(&model, ids, train.batch_size, train.seq_len))
+        .transpose()?;
     model.save(out_dir)?;
     Ok(TrainReport {
         steps: train.steps,
         tokens: ids.len(),
+        train_tokens: train_ids.len(),
+        validation_tokens: validation_ids.map_or(0, <[u32]>::len),
         parameters,
         final_loss,
+        best_train_loss,
+        validation_loss: validation.as_ref().map(|report| report.loss),
+        validation_perplexity: validation.as_ref().map(|report| report.perplexity),
+        resumed: resume,
+        elapsed_ms: started.elapsed().as_millis() as u64,
     })
+}
+
+fn scheduled_lr(base: f64, step: usize, total: usize, warmup: usize, min_ratio: f64) -> f64 {
+    if warmup > 0 && step < warmup {
+        return base * (step + 1) as f64 / warmup as f64;
+    }
+    let decay_steps = total.saturating_sub(warmup).max(1);
+    let progress = (step.saturating_sub(warmup) as f64 / decay_steps as f64).min(1.0);
+    let cosine = 0.5 * (1.0 + (std::f64::consts::PI * progress).cos());
+    base * (min_ratio + (1.0 - min_ratio) * cosine)
+}
+
+fn clip_gradients(grads: &mut GradStore, max_norm: f64) -> Result<()> {
+    if max_norm <= 0.0 {
+        return Ok(());
+    }
+    let ids: Vec<_> = grads.get_ids().copied().collect();
+    let mut norm_sq = 0.0f64;
+    for id in &ids {
+        if let Some(grad) = grads.get_id(*id) {
+            norm_sq += grad.sqr()?.sum_all()?.to_scalar::<f32>()? as f64;
+        }
+    }
+    let norm = norm_sq.sqrt();
+    if norm > max_norm {
+        let scale = max_norm / norm;
+        for id in ids {
+            if let Some(grad) = grads.get_id(id) {
+                grads.insert_id(id, grad.affine(scale, 0.0)?);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn evaluate_ids(
+    model: &CortexModel,
+    ids: &[u32],
+    batch_size: usize,
+    seq_len: usize,
+) -> Result<EvalReport> {
+    if batch_size == 0 || seq_len < 2 {
+        return Err(AiError::Invalid(
+            "evaluation batch_size must be positive and seq_len at least 2".into(),
+        ));
+    }
+    if ids.len() <= seq_len {
+        return Err(AiError::Invalid(format!(
+            "evaluation corpus has {} tokens, need more than seq_len {}",
+            ids.len(),
+            seq_len
+        )));
+    }
+    let windows = (ids.len() - 1) / seq_len;
+    let mut total_loss = 0.0f64;
+    let mut seen = 0usize;
+    let mut start = 0usize;
+    while start < windows {
+        let count = (windows - start).min(batch_size);
+        let mut inputs = Vec::with_capacity(count * seq_len);
+        for window in start..start + count {
+            let offset = window * seq_len;
+            let window = &ids[offset..offset + seq_len + 1];
+            inputs.extend_from_slice(&window[..seq_len]);
+        }
+        let input = Tensor::from_vec(inputs, (count, seq_len), &Device::Cpu)?;
+        let loss = model.loss(&input)?;
+        total_loss += loss.to_scalar::<f32>()? as f64 * count as f64;
+        seen += count;
+        start += count;
+    }
+    let loss = (total_loss / seen as f64) as f32;
+    Ok(EvalReport {
+        loss,
+        perplexity: (loss as f64).exp().min(1e30),
+        tokens: seen * seq_len,
+        windows: seen,
+    })
+}
+
+pub fn evaluate_from_dir(
+    dir: &Path,
+    text: &str,
+    batch_size: usize,
+    seq_len: usize,
+) -> Result<EvalReport> {
+    if text.trim().is_empty() {
+        return Err(AiError::Invalid("evaluation text is empty".into()));
+    }
+    let model = CortexModel::load(dir)?;
+    let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
+    let ids = tokenizer.encode(text, false)?.get_ids().to_vec();
+    evaluate_ids(&model, &ids, batch_size, seq_len)
 }
 
 pub fn generate_from_dir(dir: &Path, prompt: &str, options: &GenerateOptions) -> Result<String> {
@@ -695,10 +890,13 @@ mod tests {
             seq_len: 8,
             learning_rate: 1e-3,
             seed: 7,
+            ..TrainConfig::default()
         };
         let report = train_text(&text, dir.path(), config, &train).unwrap();
         assert_eq!(report.steps, 3);
         assert!(report.final_loss.is_finite());
+        assert!(report.validation_loss.is_some());
+        assert!(report.validation_perplexity.unwrap() > 1.0);
         let loaded = CortexModel::load(dir.path()).unwrap();
         let tokenizer = load_tokenizer(&dir.path().join(TOKENIZER_FILE)).unwrap();
         assert_eq!(loaded.config().vocab_size, tokenizer.get_vocab_size(true));
@@ -715,5 +913,45 @@ mod tests {
         )
         .unwrap();
         assert!(!output.is_empty());
+    }
+
+    #[test]
+    fn evaluation_and_resume_are_real() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = "cortex learns from text. ".repeat(60);
+        let config = ModelConfig {
+            vocab_size: 300,
+            ..tiny_config()
+        };
+        let train = TrainConfig {
+            steps: 2,
+            batch_size: 2,
+            seq_len: 8,
+            learning_rate: 1e-3,
+            seed: 11,
+            ..TrainConfig::default()
+        };
+        train_text(&text, dir.path(), config.clone(), &train).unwrap();
+        let report = evaluate_from_dir(dir.path(), &text, 2, 8).unwrap();
+        assert!(report.loss.is_finite());
+        assert!(report.perplexity > 1.0);
+        assert!(report.windows > 0);
+
+        let resumed = TrainConfig {
+            steps: 1,
+            resume: true,
+            ..train
+        };
+        let report = train_text(&text, dir.path(), config, &resumed).unwrap();
+        assert!(report.resumed);
+        assert!(report.final_loss.is_finite());
+    }
+
+    #[test]
+    fn learning_rate_schedule_warms_up_and_decays() {
+        assert!((scheduled_lr(1.0, 0, 10, 2, 0.1) - 0.5).abs() < 1e-12);
+        assert!((scheduled_lr(1.0, 1, 10, 2, 0.1) - 1.0).abs() < 1e-12);
+        let last = scheduled_lr(1.0, 9, 10, 2, 0.1);
+        assert!((0.1..1.0).contains(&last));
     }
 }

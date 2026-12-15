@@ -304,6 +304,28 @@ enum AiCommand {
         lr: f64,
         #[arg(long, default_value_t = 42)]
         seed: u64,
+        #[arg(long, default_value_t = 0.1)]
+        validation_fraction: f32,
+        #[arg(long, default_value_t = 1.0)]
+        grad_clip: f64,
+        #[arg(long, default_value_t = 0)]
+        warmup: usize,
+        #[arg(long, default_value_t = 0.1)]
+        min_lr_ratio: f64,
+        #[arg(long)]
+        resume: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Evaluate a model on a UTF-8 text corpus.
+    Eval {
+        #[arg(long, default_value = "model")]
+        model: PathBuf,
+        text: PathBuf,
+        #[arg(long, default_value_t = 8)]
+        batch: usize,
+        #[arg(long, default_value_t = 64)]
+        seq_len: usize,
         #[arg(long)]
         json: bool,
     },
@@ -1026,8 +1048,8 @@ fn package_json(record: &cortex_pkg::PackageRecord, installed: bool) -> serde_js
 
 fn ai_command(command: AiCommand) -> i32 {
     use cortex_ai::{
-        GenerateOptions, ModelConfig, TrainConfig, describe_model, generate_from_dir,
-        tokenize_from_dir, train_text,
+        GenerateOptions, ModelConfig, TrainConfig, describe_model, evaluate_from_dir,
+        generate_from_dir, tokenize_from_dir, train_text,
     };
 
     match command {
@@ -1045,6 +1067,11 @@ fn ai_command(command: AiCommand) -> i32 {
             seq_len,
             lr,
             seed,
+            validation_fraction,
+            grad_clip,
+            warmup,
+            min_lr_ratio,
+            resume,
             json,
         } => {
             let corpus = match fs::read_to_string(&text) {
@@ -1069,6 +1096,11 @@ fn ai_command(command: AiCommand) -> i32 {
                 seq_len,
                 learning_rate: lr,
                 seed,
+                validation_fraction,
+                grad_clip,
+                warmup_steps: warmup,
+                min_lr_ratio,
+                resume,
             };
             match train_text(&corpus, &out, config, &train) {
                 Ok(report) => {
@@ -1076,18 +1108,61 @@ fn ai_command(command: AiCommand) -> i32 {
                         println!("{}", serde_json::to_string_pretty(&report).unwrap());
                     } else {
                         println!(
-                            "trained {} steps on {} tokens; parameters {}; final loss {:.4}; model {}",
+                            "trained {} steps on {} tokens ({} train / {} validation); parameters {}; final loss {:.4}; best train loss {:.4}; model {}",
                             report.steps,
                             report.tokens,
+                            report.train_tokens,
+                            report.validation_tokens,
                             report.parameters,
                             report.final_loss,
+                            report.best_train_loss,
                             out.display()
                         );
+                        if let Some(loss) = report.validation_loss {
+                            println!(
+                                "validation loss {:.4}; perplexity {:.2}{}",
+                                loss,
+                                report.validation_perplexity.unwrap_or(f64::NAN),
+                                if report.resumed { "; resumed" } else { "" }
+                            );
+                        }
                     }
                     0
                 }
                 Err(error) => {
                     eprintln!("cortex ai: training failed: {error}");
+                    1
+                }
+            }
+        }
+        AiCommand::Eval {
+            model,
+            text,
+            batch,
+            seq_len,
+            json,
+        } => {
+            let corpus = match fs::read_to_string(&text) {
+                Ok(corpus) => corpus,
+                Err(error) => {
+                    eprintln!("cortex ai: cannot read {}: {error}", text.display());
+                    return 1;
+                }
+            };
+            match evaluate_from_dir(&model, &corpus, batch, seq_len) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                    } else {
+                        println!(
+                            "loss {:.4}; perplexity {:.2}; {} tokens in {} windows",
+                            report.loss, report.perplexity, report.tokens, report.windows
+                        );
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: evaluation failed: {error}");
                     1
                 }
             }
