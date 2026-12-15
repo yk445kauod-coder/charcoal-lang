@@ -751,7 +751,7 @@ export default function App() {
         column={cursor.column}
         diagnostics={diagnostics.length}
         packages={installedCount}
-        version={health?.version ?? '0.1.0'}
+        version={health?.version ?? 'dev'}
         model={model}
       />
 

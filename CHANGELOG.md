@@ -6,6 +6,8 @@ compatibility contract; `2.0.0` is reserved for breaking changes.
 
 ## [Unreleased]
 
+## [3.2.3] - 2026-12-14
+
 ### Added
 
 - `read_dir(path)` and `stat(path)` host functions, with sandbox confinement
