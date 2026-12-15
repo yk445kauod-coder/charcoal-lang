@@ -10,6 +10,7 @@ Date: 2026-12-15. Baseline: `v3.2.3` plus the hardening changes in
 | `cargo fmt --all --check` | clean |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | `cargo test --workspace` | 378 passed, 0 failed |
+| CI on `main` (`5261bbc`) | 14/14 jobs success, including fuzz, audit, Windows installer round-trip and Chromium e2e |
 | `scripts/m1a-acceptance.sh` | passes |
 | `scripts/bench-for.sh` | 100k range 31 ms, 100k each 30 ms, 1M range 308 ms (limits 200/200/2000 ms) |
 | `scripts/e2e-web-fetch.mjs` | 26 checks pass, including POST, PUT, DELETE, PATCH, timeout, 500, CORS and proxy POST |
