@@ -1,4 +1,21 @@
-# CharCoal (charcoal-lang) project memory
+# Cortex (formerly CharCoal) project memory
+
+## 4.0 rename + CPU AI (2026-12-15)
+- Workspace is now `/workspace/project/charcoal-lang`; code uses `cortex-*`
+  crates, `cortex` CLI, `.cortex`/`.cortexc`, `cortex.toml`, `CTX` diagnostics.
+  The GitHub repo is still `yk445kauod-coder/charcoal-lang`; the API token
+  cannot rename it, so user-facing URLs stay on `charcoal-lang`.
+- `crates/cortex-ai`: byte-level BPE (`tokenizers 0.23`, match Candle's),
+  decoder-only transformer (Candle 0.11), safetensors checkpoints, AdamW,
+  cross-entropy, temperature/top-k/top-p sampling. CPU only.
+- `cortex ai train FILE --out DIR ...`, `generate`, `tokenize`, `inspect`.
+  Tests: `crates/cortex-ai/src/lib.rs` unit tests plus
+  `crates/cortex-cli/tests/ai.rs`.
+- Gotchas: Candle matmul needs `.contiguous()` after permute/narrow; use
+  `broadcast_matmul` for 3D×2D; `layer_norm` eps is `f32`; ByteLevel tokenizer
+  needs `.add_prefix_space(false)` for exact roundtrip; train tokenizer via
+  `TokenizerImpl` (not `Tokenizer::new`) so pre-tokenization applies.
+- Full gate: 390 tests (1 ignored), fmt/clippy clean, `m1a-acceptance` passes.
 
 - Rust workspace at `/workspace/project/charcoal-v3`; canonical private repo
   `github.com/yk445kauod-coder/charcoal-lang`, branch `main`. The old
