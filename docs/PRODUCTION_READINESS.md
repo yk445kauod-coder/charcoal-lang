@@ -55,14 +55,17 @@ target.
    still linear.
 5. **IDE UI end-to-end** — Rust API, LSP and DAP tests pass, but the Vite UI
    has no browser E2E in CI.
-6. **Audit warnings** — `lru` 0.12.5 (via `ratatui`) has two unsoundness
+6. **AI runtime scope** — CPU tensors, autograd, a transformer, BPE and
+   training are implemented. GPU kernels, ONNX/GGUF import, quantization,
+   external LLM fine-tuning and serving are not.
+7. **Audit warnings** — `lru` 0.12.5 (via `ratatui`) has two unsoundness
    advisories; `instant`, `paste`, `rustybuzz` and `ttf-parser` are
    unmaintained. No fixed `lru` release is compatible with the current
    `ratatui` pin.
 
 ## Release recommendation
 
-`v3.2.4` ships the parser depth fix, installer signature verification, web
-HTTP additions, the for-loop performance fix, the browser playground and dual
-licensing. Do not call the tree 10/10 production-ready until the trusted
-registry key ring, coverage gate and native arm64 smoke are closed.
+`4.0.0` ships the Cortex rename, `cortex migrate` and the CPU `cortex-ai`
+runtime. Do not call the tree 10/10 production-ready until the trusted
+registry key ring, coverage gate, native arm64 smoke and the remaining AI
+scope (GPU, ONNX/GGUF, quantization, fine-tuning, serving) are closed.
