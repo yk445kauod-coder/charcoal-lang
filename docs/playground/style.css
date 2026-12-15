@@ -183,6 +183,7 @@ button.primary:hover { background: var(--accent-2); }
 #app { color: #1a1f26; background: #fff; border-radius: 10px; padding: 14px; min-height: 80px; }
 #app a { color: #2255aa; }
 #screen { display: block; max-width: 100%; height: auto; margin: 12px auto; background: #fff; border-radius: 10px; }
+#screen[hidden] { display: none; }
 
 .next {
   display: grid;
