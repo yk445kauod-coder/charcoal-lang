@@ -140,6 +140,7 @@ pub fn concat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         vm.runtime_error("CTX301", "concat result is too large", "النتيجة كبيرة جدًا")
     })?;
     check_items(vm, total, "concat")?;
+    a.reserve(b.len());
     a.extend(b);
     Ok(list_value(vm, a))
 }

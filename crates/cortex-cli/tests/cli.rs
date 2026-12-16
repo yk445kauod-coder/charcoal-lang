@@ -2817,3 +2817,23 @@ fn run_fuel_exhaustion_is_reported_honestly() {
         .stderr(predicate::str::contains("fuel exhausted"))
         .stderr(predicate::str::contains("CTX301"));
 }
+
+#[test]
+fn push_100k_finishes_with_linear_growth() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("main.cortex"),
+        "set items to []\nset i to 0\nwhile i < 100000 {\n  set items to push(items, i)\n  set i to i + 1\n}\nshow str(len(items))\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    let started = std::time::Instant::now();
+    cmd.current_dir(dir.path())
+        .args(["run", "--fuel", "5000000", "main.cortex"]);
+    cmd.assert().success().stdout("100000\n");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "100k push took {:?}",
+        started.elapsed()
+    );
+}

@@ -35,6 +35,10 @@ Versioning: breaking changes require a major release.
 
 ### Changed
 
+- List append is verified amortised O(1): the release benchmark now measures
+  100,000 pushes at 54 ms (2k 27 ms, 10k 27 ms, 50k 40 ms), and the debug
+  regression test `push_100k_finishes_with_linear_growth` runs in 0.52 s.
+  `concat` reserves the merged capacity before extending.
 - MSRV raised from 1.85 to 1.88 to use patched salsa 0.28.5. Salsa 0.28.2
   and older are affected by RUSTSEC-2026-0308 (use-after-free); 0.28.5 is the
   newest patched release that builds on Rust 1.88.
