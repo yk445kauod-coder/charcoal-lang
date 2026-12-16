@@ -377,3 +377,14 @@
   passes. CUDA kernel feature needs `nvcc`; CI compiles ROCm/WebGPU and only
   compiles CUDA when `nvcc` exists. GPU hardware was unavailable locally.
 - Commit `e0521e0` local on main (not pushed).
+
+## v4.2.0 (2026-12-16)
+- Tag `v4.2.0` at `bc1eb00`; release published with 41 signed assets and
+  `cortex-signing.pub`; linux-x86_64 `.sig`/`.sha256` verified locally.
+- Main `2bf1104` green (CI `49858831065`). `deny.toml` allows `CC0-1.0` and
+  `MPL-2.0` for CubeCL's wgpu/dirs stack.
+- Runtime additions: HF quantized checkpoints rejected with actionable errors;
+  `ai inspect` describes HF configs without weights; `--stop`/template stop
+  sequences; opt-in `--cors-origin`; CubeCL optional for CPU builds.
+- `scripts/bench.py` excludes process startup and sub-10 ms noise; baseline
+  regenerated. macOS cross-build is the CI long pole (~35 min).
