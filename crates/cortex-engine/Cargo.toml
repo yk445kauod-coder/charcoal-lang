@@ -10,5 +10,9 @@ cortex-pkg = { version = "4.1.0", path = "../cortex-pkg" }
 cortex-runtime = { version = "4.1.0", path = "../cortex-runtime" }
 cortex-syntax = { version = "4.1.0", path = "../cortex-syntax" }
 
+[features]
+default = []
+syntax-v2 = ["cortex-runtime/syntax-v2"]
+
 [dev-dependencies]
 tempfile.workspace = true

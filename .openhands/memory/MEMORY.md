@@ -388,3 +388,17 @@
   sequences; opt-in `--cors-origin`; CubeCL optional for CPU builds.
 - `scripts/bench.py` excludes process startup and sub-10 ms noise; baseline
   regenerated. macOS cross-build is the CI long pole (~35 min).
+
+## Platform RFC and branch policy (2026-12-16)
+- Owner standing policy: commit and push directly to `main` by default; only
+  follow a branch/PR instruction when it is repeated emphatically.
+- `docs/rfc/0001-platform-transformation.md` holds the measured 4.2.0 baseline,
+  strangler architecture, dependency decisions, Phase 1 file plan, differential
+  testing, benchmarks, security, migration, release and risk register.
+- Measured baseline: 873 tests / 145 suites, 53 conformance cases, 20 examples,
+  40 packages; `cortex-gpu` already has experimental CubeCL kernels and Candle
+  CUDA/Metal are feature-gated. Do not repeat the stale 4.0.0/416-test baseline.
+- `scripts/clean-dev.sh` safe/aggressive cleanup; `docs/DEVELOPMENT.md` disk
+  budget; weekly `.github/workflows/cleanup.yml`; acceptance runs safe cleanup.
+- `llmfit-core 1.1.26` exists; `dap-types` is 0.0.1 (defer); `ollama-rs` license
+  is non-standard (avoid); llama.cpp should be a sidecar first.

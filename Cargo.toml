@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/cortex-syntax",
+    "crates/cortex-syntax-v2",
     "crates/cortex-semantic",
     "crates/cortex-bytecode",
     "crates/cortex-vm",

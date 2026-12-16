@@ -11,7 +11,13 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - run: cargo test -p cortex-syntax-v2
+      - run: cargo test -p cortex-runtime --features syntax-v2
+      - run: cargo test -p cortex-conformance --features syntax-v2 --test runner
+      - run: bash scripts/clean-dev.sh --dry-run
       - run: bash scripts/m1a-acceptance.sh
+        env:
+          CORTEX_SKIP_CLEAN: "1"
   perf:
     runs-on: ubuntu-latest
     steps:

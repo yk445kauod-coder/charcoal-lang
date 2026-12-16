@@ -9,3 +9,7 @@ cargo test --workspace
 cargo test -p cortex-conformance --test runner
 cargo check --manifest-path fuzz/Cargo.toml
 cargo run --quiet -p cortex-cli --bin cortex -- run examples/hello.cortex
+
+if [ "${CORTEX_SKIP_CLEAN:-0}" != "1" ]; then
+    bash scripts/clean-dev.sh
+fi

@@ -7,7 +7,12 @@ license.workspace = true
 
 [dependencies]
 cortex-syntax = { path = "../cortex-syntax", version = "4.1.0" }
+cortex-syntax-v2 = { path = "../cortex-syntax-v2", version = "4.1.0", optional = true }
 cortex-semantic = { path = "../cortex-semantic", version = "4.1.0" }
 cortex-bytecode = { path = "../cortex-bytecode", version = "4.1.0" }
 cortex-vm = { path = "../cortex-vm", version = "4.1.0" }
 cortex-std = { path = "../cortex-std", version = "4.1.0" }
+
+[features]
+default = []
+syntax-v2 = ["dep:cortex-syntax-v2"]

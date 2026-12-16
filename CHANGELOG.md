@@ -4,6 +4,34 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
+## [Unreleased]
+
+### Added
+
+- `cortex-syntax-v2` Phase 1a: a lossless rowan token tree that preserves
+  comments and whitespace, legacy-parity AST and diagnostics, and
+  `lower_to_legacy()` for the existing bytecode compiler. Parity covers 53
+  conformance cases, 20 examples and 40 packages.
+- `cortex-runtime` optional `syntax-v2` feature with
+  `CORTEX_SYNTAX_ENGINE=legacy` as a rollback selector; `cortex-engine`,
+  `cortex-cli` and `cortex-conformance` pass the feature through.
+- `docs/rfc/0001-platform-transformation.md` records the measured 4.2.0
+  baseline, the strangler architecture, dependency decisions, Phase 1 file
+  plan, differential tests, benchmark/security/migration/release plans and the
+  risk register.
+- `scripts/clean-dev.sh` removes large debug build caches, fuzz output and
+  stale local archives; `--aggressive` performs a full `target` cleanup.
+- `.github/workflows/cleanup.yml` deletes GitHub Actions caches older than 14
+  days and workflow artifacts older than 30 days.
+- `docs/DEVELOPMENT.md` documents the disk budget and cleanup workflow.
+
+### Changed
+
+- `docs/CONTRIBUTING.md` now states that `main` is the default integration
+  branch and that side branches or pull requests are opt-in.
+- `scripts/m1a-acceptance.sh` runs the safe cleanup after a successful
+  acceptance run; `CORTEX_SKIP_CLEAN=1` keeps artifacts.
+
 ## [4.2.0] - 2026-12-16
 
 ### Added

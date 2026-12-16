@@ -1,7 +1,13 @@
 # Contributing
 
 Cortex is a Rust workspace. Keep changes focused, add a regression test for
-every bug fix, and run the full validation before opening a pull request.
+every bug fix, and run the full validation before committing.
+
+## Branch policy
+
+`main` is the default integration branch. Commit and push directly to `main`
+unless the owner gives a specific, emphatic instruction to use a branch or pull
+request. Do not create side branches or pull requests by default.
 
 ## Setup
 

@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use cortex_semantic::resolve_with_known;
 use cortex_std::Stdlib;
+use cortex_syntax::ast::Program;
 use cortex_syntax::lexer::lex;
 use cortex_syntax::parser::parse;
 use cortex_syntax::{Diagnostic, Severity, Span};
@@ -101,10 +102,7 @@ impl Host for StdinHost {
     }
 }
 
-pub fn compile_source(
-    source: &str,
-    name: &str,
-) -> Result<cortex_bytecode::Module, Vec<Diagnostic>> {
+fn parse_source_legacy(source: &str) -> Result<Program, Vec<Diagnostic>> {
     let lexed = lex(source, 0);
     if !lexed.diagnostics.is_empty() {
         return Err(lexed.diagnostics);
@@ -113,11 +111,39 @@ pub fn compile_source(
     if !parsed.diagnostics.is_empty() {
         return Err(parsed.diagnostics);
     }
-    let resolved = resolve_with_known(&parsed.program, &known_natives());
+    Ok(parsed.program)
+}
+
+#[cfg(feature = "syntax-v2")]
+fn parse_source(source: &str) -> Result<Program, Vec<Diagnostic>> {
+    let force_legacy = std::env::var("CORTEX_SYNTAX_ENGINE")
+        .map(|value| value == "legacy")
+        .unwrap_or(false);
+    if force_legacy {
+        return parse_source_legacy(source);
+    }
+    let parsed = cortex_syntax_v2::parse(source, 0);
+    if !parsed.diagnostics.is_empty() {
+        return Err(parsed.diagnostics);
+    }
+    Ok(parsed.lower_to_legacy())
+}
+
+#[cfg(not(feature = "syntax-v2"))]
+fn parse_source(source: &str) -> Result<Program, Vec<Diagnostic>> {
+    parse_source_legacy(source)
+}
+
+pub fn compile_source(
+    source: &str,
+    name: &str,
+) -> Result<cortex_bytecode::Module, Vec<Diagnostic>> {
+    let program = parse_source(source)?;
+    let resolved = resolve_with_known(&program, &known_natives());
     if !resolved.diagnostics.is_empty() {
         return Err(resolved.diagnostics);
     }
-    cortex_bytecode::compile_with_source(&parsed.program, name, source)
+    cortex_bytecode::compile_with_source(&program, name, source)
 }
 
 pub fn run_module(module: cortex_bytecode::Module) -> Result<RunResult, Vec<Diagnostic>> {
@@ -198,19 +224,12 @@ pub fn compile_source_repl(
     source: &str,
     name: &str,
 ) -> Result<cortex_bytecode::Module, Vec<Diagnostic>> {
-    let lexed = lex(source, 0);
-    if !lexed.diagnostics.is_empty() {
-        return Err(lexed.diagnostics);
-    }
-    let parsed = parse(lexed.tokens, 0);
-    if !parsed.diagnostics.is_empty() {
-        return Err(parsed.diagnostics);
-    }
-    let resolved = resolve_with_known(&parsed.program, &known_natives());
+    let program = parse_source(source)?;
+    let resolved = resolve_with_known(&program, &known_natives());
     if !resolved.diagnostics.is_empty() {
         return Err(resolved.diagnostics);
     }
-    cortex_bytecode::compile_repl(&parsed.program, name)
+    cortex_bytecode::compile_repl(&program, name)
 }
 
 /// Runs a REPL snippet and formats its final expression value while the VM

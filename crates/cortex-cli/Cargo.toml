@@ -32,6 +32,7 @@ tempfile.workspace = true
 
 [features]
 default = []
+syntax-v2 = ["cortex-runtime/syntax-v2", "cortex-engine/syntax-v2"]
 cuda = ["cortex-ai/cuda"]
 metal = ["cortex-ai/metal"]
 gpu-cuda = ["cortex-gpu/cuda"]
