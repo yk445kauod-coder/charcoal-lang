@@ -8,12 +8,12 @@ description = "Portable GPU compute kernels for Cortex AI"
 
 [dependencies]
 serde.workspace = true
-cubecl = { version = "0.4", default-features = false, features = ["std"] }
-cubecl-core = "0.4"
+cubecl = { version = "0.4", optional = true, default-features = false, features = ["std"] }
+cubecl-core = { version = "0.4", optional = true }
 
 [features]
 default = []
-cuda = ["cubecl/cuda"]
-metal = ["cubecl/wgpu"]
-rocm = ["cubecl/hip"]
-webgpu = ["cubecl/wgpu"]
+cuda = ["dep:cubecl", "dep:cubecl-core", "cubecl/cuda"]
+metal = ["dep:cubecl", "dep:cubecl-core", "cubecl/wgpu"]
+rocm = ["dep:cubecl", "dep:cubecl-core", "cubecl/hip"]
+webgpu = ["dep:cubecl", "dep:cubecl-core", "cubecl/wgpu"]

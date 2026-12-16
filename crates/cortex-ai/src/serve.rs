@@ -9,13 +9,14 @@ use std::time::{Duration, Instant};
 use axum::Json;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
+use tower_http::cors::{Any, CorsLayer};
 
 use crate::chat::{ChatTemplate, format_prompt, trim_completion};
 use crate::embedding::{Embedder, load_embedder};
@@ -37,6 +38,7 @@ pub struct ServeConfig {
     pub request_timeout: Duration,
     pub embedding_dir: Option<PathBuf>,
     pub rag_index: Option<PathBuf>,
+    pub cors_origin: Option<String>,
 }
 
 impl Default for ServeConfig {
@@ -51,6 +53,7 @@ impl Default for ServeConfig {
             request_timeout: Duration::from_secs(120),
             embedding_dir: None,
             rag_index: None,
+            cors_origin: None,
         }
     }
 }
@@ -115,6 +118,7 @@ struct AppState {
     max_new_tokens: usize,
     permits: Arc<Semaphore>,
     request_timeout: Duration,
+    cors_origin: Option<String>,
     metrics: Arc<Metrics>,
     started: Instant,
 }
@@ -278,6 +282,13 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
     if config.concurrency == 0 {
         return Err(AiError::Invalid("concurrency must be positive".into()));
     }
+    if let Some(origin) = config.cors_origin.as_deref() {
+        if origin != "*" {
+            HeaderValue::from_str(origin).map_err(|error| {
+                AiError::Invalid(format!("invalid --cors-origin '{origin}': {error}"))
+            })?;
+        }
+    }
     let state = AppState {
         model,
         tokenizer,
@@ -290,6 +301,7 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
         max_new_tokens: config.max_new_tokens,
         permits: Arc::new(Semaphore::new(config.concurrency)),
         request_timeout: config.request_timeout,
+        cors_origin: config.cors_origin.clone(),
         metrics: Arc::new(Metrics::default()),
         started: Instant::now(),
     };
@@ -310,7 +322,7 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
 const CHAT_UI: &str = include_str!("chat_ui.html");
 
 fn router(state: AppState) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/", get(chat_ui))
         .route("/healthz", get(health))
         .route("/metrics", get(metrics))
@@ -319,7 +331,22 @@ fn router(state: AppState) -> Router {
         .route("/v1/chat/completions", post(chat_completions))
         .route("/v1/embeddings", post(embeddings))
         .route("/v1/rag", post(rag_query))
-        .route("/v1/tokenize", post(tokenize))
+        .route("/v1/tokenize", post(tokenize));
+    let router = match state.cors_origin.as_deref() {
+        Some("*") => router.layer(CorsLayer::permissive()),
+        Some(origin) => {
+            let origin = HeaderValue::from_str(origin)
+                .expect("cors_origin is validated before the server starts");
+            router.layer(
+                CorsLayer::new()
+                    .allow_origin(origin)
+                    .allow_methods(Any)
+                    .allow_headers(Any),
+            )
+        }
+        None => router,
+    };
+    router
         .layer(DefaultBodyLimit::max(state.max_body_bytes))
         .with_state(state)
 }
@@ -352,6 +379,19 @@ async fn metrics(State(state): State<AppState>, headers: HeaderMap) -> Response 
     ([(header::CONTENT_TYPE, "text/plain; version=0.0.4")], body).into_response()
 }
 
+fn chat_stops(template: ChatTemplate) -> Vec<String> {
+    match template {
+        ChatTemplate::ChatMl => vec!["<|im_end|>".into(), "<|im_start|>".into()],
+        ChatTemplate::Llama2 => vec!["[INST]".into(), "</s>".into()],
+        ChatTemplate::Simple => vec![
+            "<|user|>".into(),
+            "<|system|>".into(),
+            "<|assistant|>".into(),
+            "</s>".into(),
+        ],
+    }
+}
+
 async fn model_info(State(state): State<AppState>, headers: HeaderMap) -> Response {
     if let Err(response) = authorize(&state, &headers) {
         return response;
@@ -382,6 +422,7 @@ async fn completions(
         top_k: request.top_k.unwrap_or(40),
         top_p: request.top_p.unwrap_or(0.95),
         seed: request.seed.unwrap_or(42),
+        ..GenerateOptions::default()
     };
     if options.temperature <= 0.0 || !options.temperature.is_finite() {
         return api_error(StatusCode::BAD_REQUEST, "temperature must be positive");
@@ -492,6 +533,7 @@ async fn chat_completions(
         top_k: request.top_k.unwrap_or(40),
         top_p: request.top_p.unwrap_or(0.95),
         seed: request.seed.unwrap_or(42),
+        stop_sequences: chat_stops(state.chat_template),
     };
     if options.temperature <= 0.0 || !options.temperature.is_finite() {
         return api_error(StatusCode::BAD_REQUEST, "temperature must be positive");
@@ -870,6 +912,7 @@ mod tests {
             max_new_tokens: 4,
             permits: Arc::new(Semaphore::new(1)),
             request_timeout: Duration::from_secs(30),
+            cors_origin: None,
             metrics: Arc::new(Metrics::default()),
             started: Instant::now(),
         };
@@ -964,6 +1007,7 @@ mod tests {
             max_new_tokens: 4,
             permits: Arc::new(Semaphore::new(1)),
             request_timeout: Duration::from_secs(30),
+            cors_origin: None,
             metrics: Arc::new(Metrics::default()),
             started: Instant::now(),
         };

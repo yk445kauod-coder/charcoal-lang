@@ -94,7 +94,7 @@ cortex ai rag query --index corpus.rag --embedding-model embedding \
 
 # Hugging Face causal generation; the model directory is auto-detected.
 cortex ai hf model hf-internal-testing/tiny-random-LlamaForCausalLM --out tiny-llama
-cortex ai generate --model tiny-llama --max-new 16 "Cairo"
+cortex ai generate --model tiny-llama --max-new 16 --stop "</s>" "Cairo"
 
 # Explicit Hugging Face integration. HF_TOKEN is optional for public data.
 cortex ai hf splits Salesforce/wikitext --json
@@ -232,17 +232,26 @@ accepts a single `model.safetensors`, a `model.safetensors.index.json` shard
 index, or `pytorch_model.bin`; it uses the model's own tokenizer. This covers
 `all-MiniLM-L6-v2`, Arabic XLM-R sentence encoders and DistilBERT variants.
 Other architectures are rejected with an explicit error instead of silently
-producing wrong vectors.
+producing wrong vectors. Quantized checkpoints (bitsandbytes, GPTQ, AWQ and
+similar) are rejected before Candle loads them; download the float16/bfloat16
+release instead of a 4-bit/8-bit repository. `cortex ai inspect` reads
+`config.json` only, so it reports Hugging Face causal and embedding
+architectures without loading weights.
 
 `cortex ai generate`, `rag query --generator-model` and `cortex ai serve`
 auto-detect Llama/Mistral causal checkpoints from `model_type`. They load the
 same checkpoint formats, tokenizer and KV cache, and apply the shared
-temperature/top-k/top-p sampler. Other generative architectures are rejected
-explicitly.
+temperature/top-k/top-p sampler and stop sequences. `cortex ai generate`
+accepts repeatable `--stop TEXT`; chat and the HTTP chat endpoint stop on the
+control tokens of the selected template. Other generative architectures are
+rejected explicitly.
 
 ## HTTP server
 
-`cortex ai serve` exposes the loaded model without a hosted dependency.
+`cortex ai serve` exposes the loaded model without a hosted dependency. CORS
+is disabled by default; pass `--cors-origin https://app.example` (or
+`--cors-origin '*'` for local development only) when a browser frontend calls
+the API from another origin.
 
 | Route | Method | Auth | Purpose |
 |---|---|---|---|
@@ -265,7 +274,7 @@ apply. Example:
 
 ```bash
 cortex ai serve --model model --embedding-model minilm \
-  --rag-index corpus.rag --api-key change-me
+  --rag-index corpus.rag --api-key change-me --cors-origin https://app.example
 curl -X POST http://127.0.0.1:8080/v1/embeddings \
   -H "Authorization: Bearer change-me" -H "Content-Type: application/json" \
   -d '{"input":["Cairo","Nile"]}'

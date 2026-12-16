@@ -4,7 +4,7 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
-## [Unreleased]
+## [4.2.0] - 2026-12-16
 
 ### Added
 
@@ -19,11 +19,29 @@ Versioning: breaking changes require a major release.
   fail clearly when a backend is not compiled instead of silently using CPU.
 - `docs/GPU.md` documents build features, kernel coverage and the remaining
   ROCm/WebGPU model-execution gap.
+- `cortex ai generate --stop TEXT` and template-aware stop sequences in chat
+  and `/v1/chat/completions`, so models no longer continue into the next turn
+  after `</s>`, `<|im_end|>` or `<|user|>`.
+- Optional `cortex ai serve --cors-origin ORIGIN` for browser frontends; CORS
+  stays disabled by default and `*` is documented for local development only.
+- `cortex ai inspect` now describes Hugging Face Llama/Mistral and
+  BERT/XLM-R/DistilBERT checkpoints from `config.json` without loading weights.
 
 ### Changed
 
 - `docs/AI.md`, `README.md` and `docs/CORTEX_TRANSFORMATION_REPORT.md` no
   longer describe the runtime as unconditionally CPU-only.
+- CubeCL is optional in `cortex-gpu`; CPU-only builds no longer link the GPU
+  runtime, keeping the CLI binary and short-command startup small.
+- `scripts/bench.py` subtracts process startup and ignores sub-10 ms scheduler
+  noise, so the performance gate measures VM work instead of binary size.
+
+### Fixed
+
+- Quantized Hugging Face checkpoints (bitsandbytes/GPTQ/AWQ) fail with an
+  actionable "download full precision" error instead of a Candle shape panic.
+- `cortex ai inspect` no longer reports "unsupported model type" for Hugging
+  Face checkpoints.
 
 ## [4.1.0] - 2026-12-16
 

@@ -222,6 +222,7 @@ pub struct GenerateOptions {
     pub top_k: usize,
     pub top_p: f32,
     pub seed: u64,
+    pub stop_sequences: Vec<String>,
 }
 
 impl Default for GenerateOptions {
@@ -232,6 +233,7 @@ impl Default for GenerateOptions {
             top_k: 40,
             top_p: 0.95,
             seed: 42,
+            stop_sequences: Vec::new(),
         }
     }
 }
@@ -829,6 +831,7 @@ impl CortexModel {
         }
         let prompt_tokens = ids.len();
         let eos = tokenizer.token_to_id("<eos>");
+        let stops = encode_stop_sequences(tokenizer, options);
         let mut rng = StdRng::seed_from_u64(options.seed);
 
         for _ in 0..options.max_new_tokens {
@@ -843,7 +846,7 @@ impl CortexModel {
             let values = last.to_vec1::<f32>()?;
             let next = sample_token(&values, options, &mut rng)?;
             ids.push(next as u32);
-            if Some(next as u32) == eos {
+            if Some(next as u32) == eos || take_stop(&mut ids, &stops) {
                 break;
             }
         }
@@ -857,6 +860,35 @@ impl CortexModel {
             generated_tokens: ids.len() - prompt_tokens,
         })
     }
+}
+
+pub(crate) fn encode_stop_sequences(
+    tokenizer: &Tokenizer,
+    options: &GenerateOptions,
+) -> Vec<Vec<u32>> {
+    options
+        .stop_sequences
+        .iter()
+        .filter_map(|stop| {
+            let ids = tokenizer
+                .encode(stop.as_str(), false)
+                .ok()?
+                .get_ids()
+                .to_vec();
+            (!ids.is_empty()).then_some(ids)
+        })
+        .collect()
+}
+
+pub(crate) fn take_stop(ids: &mut Vec<u32>, stops: &[Vec<u32>]) -> bool {
+    for stop in stops {
+        if ids.len() >= stop.len() && ids.ends_with(stop) {
+            let keep = ids.len() - stop.len();
+            ids.truncate(keep);
+            return true;
+        }
+    }
+    false
 }
 
 fn sample_token(logits: &[f32], options: &GenerateOptions, rng: &mut StdRng) -> Result<usize> {
@@ -1479,6 +1511,41 @@ pub fn describe_model(dir: &Path) -> Result<serde_json::Value> {
 }
 
 pub fn describe_model_on(dir: &Path, device: &Device) -> Result<serde_json::Value> {
+    let config_text = fs::read_to_string(dir.join(CONFIG_FILE))?;
+    let config: serde_json::Value = serde_json::from_str(&config_text)?;
+    let model_type = config
+        .get("model_type")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("cortex")
+        .to_string();
+    if hf_generate::is_causal_lm(dir) {
+        crate::hf_weights::reject_quantized(&config)?;
+        let mut value = config;
+        hf_generate::fill_defaults(&mut value);
+        let config: candle_transformers::models::llama::LlamaConfig =
+            serde_json::from_value(value)?;
+        return Ok(serde_json::json!({
+            "backend": "hugging-face-causal",
+            "config": {
+                "model_type": model_type,
+                "vocab_size": config.vocab_size,
+                "hidden_size": config.hidden_size,
+                "num_layers": config.num_hidden_layers,
+                "num_heads": config.num_attention_heads,
+                "num_key_value_heads": config.num_key_value_heads,
+                "intermediate_size": config.intermediate_size,
+                "max_seq_len": config.max_position_embeddings,
+            },
+            "parameters": hf_generate::parameter_count(&config),
+            "vocab_size": config.vocab_size,
+        }));
+    }
+    if matches!(
+        config.get("model_type").and_then(serde_json::Value::as_str),
+        Some("bert" | "xlm-roberta" | "distilbert")
+    ) {
+        return hf_embedding::describe_config(dir);
+    }
     let model = CortexModel::load_on(dir, device.clone())?;
     Ok(serde_json::json!({
         "config": model.config(),
@@ -1504,6 +1571,38 @@ mod tests {
             intermediate_size: 64,
             layer_norm_eps: 1e-5,
         }
+    }
+
+    #[test]
+    fn describes_hugging_face_configs_without_loading_weights() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(CONFIG_FILE),
+            serde_json::json!({
+                "model_type": "llama",
+                "vocab_size": 300,
+                "hidden_size": 16,
+                "intermediate_size": 32,
+                "num_hidden_layers": 1,
+                "num_attention_heads": 4,
+                "num_key_value_heads": 2,
+                "max_position_embeddings": 64
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let report = describe_model_on(dir.path(), &Device::Cpu).unwrap();
+        assert_eq!(report["backend"], "hugging-face-causal");
+        assert_eq!(report["config"]["num_layers"], 1);
+        assert_eq!(report["config"]["max_seq_len"], 64);
+    }
+
+    #[test]
+    fn stop_sequences_are_removed_from_generated_ids() {
+        let mut ids = vec![1, 2, 3, 4];
+        assert!(take_stop(&mut ids, &[vec![3, 4]]));
+        assert_eq!(ids, vec![1, 2]);
+        assert!(!take_stop(&mut ids, &[vec![9]]));
     }
 
     #[test]
@@ -1686,6 +1785,7 @@ mod tests {
                 top_k: 10,
                 top_p: 0.9,
                 seed: 3,
+                ..GenerateOptions::default()
             },
         )
         .unwrap();
@@ -1700,6 +1800,7 @@ mod tests {
                     top_k: 10,
                     top_p: 0.9,
                     seed: 3,
+                    ..GenerateOptions::default()
                 },
             )
             .unwrap();

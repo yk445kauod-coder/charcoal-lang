@@ -55,11 +55,12 @@ impl HfCausalModel {
                 "unsupported Hugging Face causal model type '{model_type}'; supported: llama, mistral"
             )));
         }
+        crate::hf_weights::reject_quantized(&value)?;
         fill_defaults(&mut value);
         let config: LlamaConfig = serde_json::from_value(value)?;
         let runtime = config.clone().into_config(false);
         let vb = crate::hf_weights::load_var_builder_on(dir, &device)?;
-        let model = Llama::load(vb, &runtime)?;
+        let model = Llama::load(vb, &runtime).map_err(crate::hf_weights::map_load_error)?;
         let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
         Ok(Self {
             config,
@@ -81,19 +82,7 @@ impl HfCausalModel {
     /// Approximate parameter count from the architecture, excluding tied output
     /// weights when the checkpoint reuses the token embedding matrix.
     pub fn parameter_count(&self) -> usize {
-        let hidden = self.config.hidden_size;
-        let intermediate = self.config.intermediate_size;
-        let layers = self.config.num_hidden_layers;
-        let embeddings = self.config.vocab_size.saturating_mul(hidden);
-        let per_layer = hidden
-            .saturating_mul(hidden)
-            .saturating_mul(4)
-            .saturating_add(hidden.saturating_mul(intermediate).saturating_mul(3));
-        let norms = hidden.saturating_mul(layers).saturating_mul(2);
-        embeddings
-            .saturating_add(per_layer.saturating_mul(layers))
-            .saturating_add(norms)
-            .saturating_add(hidden)
+        parameter_count(&self.config)
     }
 
     fn eos_token(&self, token: u32) -> bool {
@@ -124,6 +113,7 @@ impl HfCausalModel {
             ids = ids[ids.len() - max_context..].to_vec();
         }
         let prompt_tokens = ids.len();
+        let stops = crate::encode_stop_sequences(&self.tokenizer, options);
         let mut cache = Cache::new(true, DType::F32, &self.runtime, &self.device)?;
         let mut rng = StdRng::seed_from_u64(options.seed);
         let mut first = true;
@@ -142,7 +132,7 @@ impl HfCausalModel {
             let next = sample_token(&values, options, &mut rng)? as u32;
             ids.push(next);
             first = false;
-            if self.eos_token(next) {
+            if self.eos_token(next) || crate::take_stop(&mut ids, &stops) {
                 break;
             }
         }
@@ -156,6 +146,22 @@ impl HfCausalModel {
             generated_tokens: ids.len() - prompt_tokens,
         })
     }
+}
+
+pub fn parameter_count(config: &LlamaConfig) -> usize {
+    let hidden = config.hidden_size;
+    let intermediate = config.intermediate_size;
+    let layers = config.num_hidden_layers;
+    let embeddings = config.vocab_size.saturating_mul(hidden);
+    let per_layer = hidden
+        .saturating_mul(hidden)
+        .saturating_mul(4)
+        .saturating_add(hidden.saturating_mul(intermediate).saturating_mul(3));
+    let norms = hidden.saturating_mul(layers).saturating_mul(2);
+    embeddings
+        .saturating_add(per_layer.saturating_mul(layers))
+        .saturating_add(norms)
+        .saturating_add(hidden)
 }
 
 pub(crate) fn fill_defaults(value: &mut Value) {
@@ -190,6 +196,31 @@ mod tests {
     use super::*;
     use crate::train_tokenizer;
     use candle_nn::{VarBuilder, VarMap};
+
+    #[test]
+    fn rejects_quantized_config_before_loading_weights() {
+        let dir = tempfile::tempdir().unwrap();
+        let config_json = serde_json::json!({
+            "model_type": "llama",
+            "vocab_size": 300,
+            "hidden_size": 16,
+            "intermediate_size": 32,
+            "num_hidden_layers": 1,
+            "num_attention_heads": 4,
+            "quantization_config": {"quant_method": "bitsandbytes", "load_in_4bit": true}
+        });
+        std::fs::write(
+            dir.path().join(crate::CONFIG_FILE),
+            serde_json::to_string(&config_json).unwrap(),
+        )
+        .unwrap();
+        let error = match HfCausalModel::load(dir.path()) {
+            Ok(_) => panic!("quantized model should be rejected"),
+            Err(error) => error.to_string(),
+        };
+        assert!(error.contains("quantized"), "{error}");
+        assert!(error.contains("full-precision"), "{error}");
+    }
 
     #[test]
     fn loads_a_tiny_llama_checkpoint_and_generates() {
@@ -234,6 +265,7 @@ mod tests {
                     top_k: 10,
                     top_p: 0.95,
                     seed: 7,
+                    ..GenerateOptions::default()
                 },
             )
             .unwrap();

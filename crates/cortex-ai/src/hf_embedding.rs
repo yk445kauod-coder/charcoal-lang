@@ -18,6 +18,81 @@ enum Backend {
     DistilBert(DistilBertModel),
 }
 
+/// Describe an embedding checkpoint without materializing its weights.
+pub fn describe_config(dir: &Path) -> Result<serde_json::Value> {
+    let config: Value = serde_json::from_str(&fs::read_to_string(dir.join(crate::CONFIG_FILE))?)?;
+    let model_type = config
+        .get("model_type")
+        .and_then(Value::as_str)
+        .unwrap_or("bert");
+    let (hidden, layers, heads, max_seq_len, vocab) = match model_type {
+        "distilbert" => (
+            config.get("dim").and_then(Value::as_u64).unwrap_or(0),
+            config.get("n_layers").and_then(Value::as_u64).unwrap_or(0),
+            config.get("n_heads").and_then(Value::as_u64).unwrap_or(0),
+            config
+                .get("max_position_embeddings")
+                .and_then(Value::as_u64)
+                .unwrap_or(512),
+            config
+                .get("vocab_size")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+        ),
+        _ => (
+            config
+                .get("hidden_size")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            config
+                .get("num_hidden_layers")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            config
+                .get("num_attention_heads")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            config
+                .get("max_position_embeddings")
+                .and_then(Value::as_u64)
+                .unwrap_or(512),
+            config
+                .get("vocab_size")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+        ),
+    };
+    let intermediate = config
+        .get("intermediate_size")
+        .and_then(Value::as_u64)
+        .unwrap_or(hidden.saturating_mul(4));
+    let parameters = vocab
+        .saturating_mul(hidden)
+        .saturating_add(
+            layers.saturating_mul(
+                hidden
+                    .saturating_mul(hidden)
+                    .saturating_mul(4)
+                    .saturating_add(hidden.saturating_mul(intermediate).saturating_mul(2)),
+            ),
+        )
+        .saturating_add(hidden.saturating_mul(2));
+    Ok(serde_json::json!({
+        "backend": format!("hf-{model_type}"),
+        "config": {
+            "model_type": model_type,
+            "vocab_size": vocab,
+            "hidden_size": hidden,
+            "num_layers": layers,
+            "num_heads": heads,
+            "max_seq_len": max_seq_len,
+        },
+        "parameters": parameters,
+        "vocab_size": vocab,
+        "quantized": crate::hf_weights::quantization_method(&config),
+    }))
+}
+
 pub struct HfEmbedding {
     spec: EmbeddingSpec,
     backend: Backend,
@@ -41,6 +116,7 @@ impl HfEmbedding {
             .get("model_type")
             .and_then(Value::as_str)
             .unwrap_or("bert");
+        crate::hf_weights::reject_quantized(&config)?;
         let vb = crate::hf_weights::load_var_builder_on(dir, &device)?;
         let (backend, dimension, max_seq_len, kind) = match model_type {
             "bert" => {
@@ -50,7 +126,7 @@ impl HfEmbedding {
                     cfg.num_hidden_layers,
                     cfg.max_position_embeddings,
                 )?;
-                let model = BertModel::load(vb, &cfg)?;
+                let model = BertModel::load(vb, &cfg).map_err(crate::hf_weights::map_load_error)?;
                 let dimension = cfg.hidden_size;
                 let max_seq_len = cfg.max_position_embeddings;
                 (Backend::Bert(model), dimension, max_seq_len, "hf-bert")
@@ -63,7 +139,8 @@ impl HfEmbedding {
                     cfg.max_position_embeddings,
                 )?;
                 let model = XLMRobertaModel::new(&cfg, vb.pp("roberta"))
-                    .or_else(|_| XLMRobertaModel::new(&cfg, vb.clone()))?;
+                    .or_else(|_| XLMRobertaModel::new(&cfg, vb.clone()))
+                    .map_err(crate::hf_weights::map_load_error)?;
                 let dimension = cfg.hidden_size;
                 let max_seq_len = cfg.max_position_embeddings;
                 (
@@ -84,7 +161,8 @@ impl HfEmbedding {
                         "Hugging Face DistilBERT config has zero dimensions".into(),
                     ));
                 }
-                let model = DistilBertModel::load(vb, &cfg)?;
+                let model =
+                    DistilBertModel::load(vb, &cfg).map_err(crate::hf_weights::map_load_error)?;
                 let dimension = cfg.dim;
                 (
                     Backend::DistilBert(model),

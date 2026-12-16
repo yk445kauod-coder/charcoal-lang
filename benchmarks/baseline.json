@@ -1,9 +1,9 @@
 {
-  "arithmetic": 0.147524,
-  "classes": 0.051219,
-  "collections": 0.127258,
-  "dictionaries": 0.291618,
-  "modules": 0.01857,
-  "recursion": 0.022841,
-  "strings": 0.023709
+  "arithmetic": 0.008013,
+  "classes": 0.008467,
+  "collections": 0.001963,
+  "dictionaries": 0.183125,
+  "modules": 0.001967,
+  "recursion": 0.015087,
+  "strings": 0.009931
 }

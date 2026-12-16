@@ -471,6 +471,9 @@ enum AiCommand {
         /// Optional RAG index for /v1/rag; requires --embedding-model.
         #[arg(long)]
         rag_index: Option<PathBuf>,
+        /// Allow browser CORS from this origin; use `*` for any origin.
+        #[arg(long)]
+        cors_origin: Option<String>,
     },
     /// Generate text from a trained model.
     Generate {
@@ -487,6 +490,9 @@ enum AiCommand {
         top_p: f32,
         #[arg(long, default_value_t = 42)]
         seed: u64,
+        /// Stop generation when this string is produced; repeatable.
+        #[arg(long = "stop")]
+        stop: Vec<String>,
     },
     /// Train a bi-encoder embedding model on query/positive pairs.
     TrainEmbedding {
@@ -1856,6 +1862,16 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
                 top_k,
                 top_p,
                 seed,
+                stop_sequences: match template {
+                    ChatTemplate::ChatMl => vec!["<|im_end|>".into(), "<|im_start|>".into()],
+                    ChatTemplate::Llama2 => vec!["[INST]".into(), "</s>".into()],
+                    ChatTemplate::Simple => vec![
+                        "<|user|>".into(),
+                        "<|system|>".into(),
+                        "<|assistant|>".into(),
+                        "</s>".into(),
+                    ],
+                },
             };
             let system = system.unwrap_or_else(|| {
                 "You are Cortex, a concise and helpful assistant. If you do not know, say so."
@@ -2041,6 +2057,7 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
             timeout_secs,
             embedding_model,
             rag_index,
+            cors_origin,
         } => {
             let api_key = api_key.or_else(|| std::env::var("CORTEX_AI_API_KEY").ok());
             let config = cortex_ai::serve::ServeConfig {
@@ -2053,6 +2070,7 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
                 request_timeout: std::time::Duration::from_secs(timeout_secs),
                 embedding_dir: embedding_model,
                 rag_index,
+                cors_origin,
             };
             match cortex_ai::serve::serve(&model, config) {
                 Ok(()) => 0,
@@ -2070,6 +2088,7 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
             top_k,
             top_p,
             seed,
+            stop,
         } => {
             let options = GenerateOptions {
                 max_new_tokens: max_new,
@@ -2077,6 +2096,7 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
                 top_k,
                 top_p,
                 seed,
+                stop_sequences: stop,
             };
             let device = match resolve_device() {
                 Ok(device) => device,
@@ -2431,6 +2451,7 @@ fn rag_command(command: RagCommand) -> i32 {
                     top_k: sample_top_k,
                     top_p,
                     seed,
+                    ..GenerateOptions::default()
                 },
             };
             match query_rag(

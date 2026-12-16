@@ -300,11 +300,11 @@ with `cuda` or `metal` and pass `--device cuda:N` or
 | --- | --- |
 | `train FILE --out DIR` | Train a tokenizer and decoder-only transformer |
 | `eval --model DIR FILE` | Report loss and perplexity on a text corpus |
-| `serve --model DIR [--bind ADDR]` | Serve the model over a local HTTP API |
+| `serve --model DIR [--bind ADDR] [--cors-origin ORIGIN]` | Serve the model over a local HTTP API |
 | `normalize TEXT` | Apply Cortex Arabic normalization rules |
-| `generate --model DIR PROMPT` | Sample text with temperature/top-k/top-p |
+| `generate --model DIR PROMPT [--stop TEXT]...` | Sample text with temperature/top-k/top-p and stop strings |
 | `tokenize --model DIR TEXT` | Print token ids |
-| `inspect --model DIR [--json]` | Print config and parameter count |
+| `inspect --model DIR [--json]` | Print config and parameter count without loading weights for Hugging Face models |
 | `train-embedding PAIRS --out DIR` | Train a bi-encoder embedding model |
 | `embed --model DIR TEXT` | Print an embedding vector |
 | `rag index CORPUS --embedding-model DIR` | Build a portable RAG index |
@@ -326,8 +326,9 @@ cortex ai train corpus.txt --out model --resume --steps 50 --warmup 10
 cortex ai eval --model model corpus.txt --batch 8 --seq-len 64
 cortex ai normalize "أَهْــلاً ١٢٣"
 CORTEX_AI_API_KEY=change-me cortex ai serve --model model --bind 127.0.0.1:8080
-cortex ai serve --model model --embedding-model minilm --rag-index corpus.rag
-cortex ai generate --model model --max-new 64 "Cortex"
+cortex ai serve --model model --embedding-model minilm --rag-index corpus.rag \
+  --cors-origin https://app.example
+cortex ai generate --model model --max-new 64 --stop "</s>" "Cortex"
 cortex ai inspect --model model --json
 cortex ai train-embedding pairs.tsv --out embedding --steps 200
 cortex ai rag index docs/ --embedding-model embedding --out corpus.rag

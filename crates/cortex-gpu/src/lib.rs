@@ -17,6 +17,12 @@ use std::time::Instant;
 use cubecl::prelude::*;
 use serde::Serialize;
 
+#[cfg(any(
+    feature = "cuda",
+    feature = "metal",
+    feature = "rocm",
+    feature = "webgpu"
+))]
 pub mod kernels;
 pub mod reference;
 

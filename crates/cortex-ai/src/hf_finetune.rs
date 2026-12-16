@@ -51,6 +51,7 @@ pub fn finetune_hf(
     let load_dir = if resume { out_dir } else { source_dir };
     let text_json = fs::read_to_string(load_dir.join(CONFIG_FILE))?;
     let mut value: Value = serde_json::from_str(&text_json)?;
+    crate::hf_weights::reject_quantized(&value)?;
     crate::hf_generate::fill_defaults(&mut value);
     let config: LlamaConfig = serde_json::from_value(value)?;
     let runtime: LlamaRuntimeConfig = config.clone().into_config(false);
@@ -63,7 +64,7 @@ pub fn finetune_hf(
     }
     let mut varmap = VarMap::new();
     let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
-    let model = Llama::load(vb, &runtime)?;
+    let model = Llama::load(vb, &runtime).map_err(crate::hf_weights::map_load_error)?;
     let weights = load_dir.join(crate::MODEL_FILE);
     if !weights.exists() {
         return Err(AiError::Invalid(

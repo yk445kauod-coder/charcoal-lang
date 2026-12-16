@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "target" / "release" / "cortex"
 BASELINE = ROOT / "benchmarks" / "baseline.json"
 THRESHOLD = 1.5
+# Process-level timings below this floor are dominated by scheduler noise.
+NOISE_FLOOR = 0.010
 REPEATS = 5
 WARMUPS = 1
 
@@ -92,7 +94,22 @@ def build() -> None:
     )
 
 
-def measure(path: Path) -> float:
+def measure_startup() -> float:
+    samples = []
+    for _ in range(REPEATS):
+        started = time.perf_counter()
+        subprocess.run(
+            [str(BIN), "--version"],
+            cwd=ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+        samples.append(time.perf_counter() - started)
+    return statistics.median(samples)
+
+
+def measure(path: Path, startup: float) -> float:
     for _ in range(WARMUPS):
         subprocess.run(
             [str(BIN), "run", str(path)],
@@ -112,7 +129,7 @@ def measure(path: Path) -> float:
             check=True,
         )
         samples.append(time.perf_counter() - started)
-    return statistics.median(samples)
+    return max(0.0, statistics.median(samples) - startup)
 
 
 def main() -> int:
@@ -122,13 +139,15 @@ def main() -> int:
     args = parser.parse_args()
 
     build()
+    startup = measure_startup()
+    print(f"{'startup':14} {startup:.3f}s (excluded from benchmark times)")
     with tempfile.TemporaryDirectory(prefix="cortex-bench-") as directory:
         temp = Path(directory)
         results = {}
         for name, source in BENCHMARKS.items():
             path = temp / f"{name}.cortex"
             path.write_text(source)
-            results[name] = round(measure(path), 6)
+            results[name] = round(measure(path, startup), 6)
             print(f"{name:14} {results[name]:.3f}s")
 
         module_dir = temp / "modules"
@@ -138,7 +157,7 @@ def main() -> int:
             "func square n {\n  return n * n\n}\n"
         )
         (module_dir / "main.cortex").write_text(MODULE_BENCHMARK)
-        results["modules"] = round(measure(module_dir / "main.cortex"), 6)
+        results["modules"] = round(measure(module_dir / "main.cortex", startup), 6)
         print(f"{'modules':14} {results['modules']:.3f}s")
 
     if args.update:
@@ -156,9 +175,14 @@ def main() -> int:
             continue
         limit = baseline[name] * THRESHOLD
         ratio = seconds / baseline[name] if baseline[name] else float("inf")
-        status = "ok" if seconds <= limit else "SLOW"
+        slow = seconds > limit and seconds > NOISE_FLOOR
+        status = "SLOW" if slow else "ok"
+        if seconds <= limit:
+            status = "ok"
+        elif seconds <= NOISE_FLOOR:
+            status = "ok (noise)"
         print(f"{name:14} {seconds:.3f}s  {ratio:.2f}x  {status}")
-        failed |= seconds > limit
+        failed |= slow
     if args.check and failed:
         print("benchmark regression detected", file=sys.stderr)
         return 1

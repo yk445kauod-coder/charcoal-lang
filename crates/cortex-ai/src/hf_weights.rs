@@ -6,11 +6,55 @@ use std::path::Path;
 
 use candle_core::{DType, Device};
 use candle_nn::VarBuilder;
+use serde_json::Value;
 
 use crate::{AiError, MODEL_FILE, Result, safe_relative_path};
 
 const SAFETENSORS_INDEX: &str = "model.safetensors.index.json";
 const PYTORCH_WEIGHTS: &str = "pytorch_model.bin";
+
+/// Return the quantization method advertised by `config.json`, if any.
+pub fn quantization_method(value: &Value) -> Option<String> {
+    let config = value.get("quantization_config")?;
+    if config.is_null() {
+        return None;
+    }
+    let method = config
+        .get("quant_method")
+        .or_else(|| config.get("quantization_method"))
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    Some(method.to_string())
+}
+
+/// Reject packed low-bit checkpoints before Candle attempts to load them.
+pub fn reject_quantized(value: &Value) -> Result<()> {
+    if let Some(method) = quantization_method(value) {
+        return Err(AiError::Invalid(format!(
+            "checkpoint is quantized with {method}; Cortex loads full-precision safetensors or PyTorch weights. Download the float16/bfloat16 release of the model instead"
+        )));
+    }
+    for key in ["load_in_4bit", "load_in_8bit"] {
+        if value.get(key).and_then(Value::as_bool) == Some(true) {
+            return Err(AiError::Invalid(format!(
+                "checkpoint requests {key}; Cortex loads full-precision safetensors or PyTorch weights. Download the float16/bfloat16 release of the model instead"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Add a useful hint when packed weights fail Candle's shape checks.
+pub fn map_load_error(error: candle_core::Error) -> AiError {
+    let message = error.to_string();
+    if message.contains("shape mismatch") || message.contains("unexpected shape") {
+        AiError::Invalid(format!(
+            "checkpoint weights do not match config.json; the model may be quantized (bitsandbytes/GPTQ/AWQ) or use an unsupported architecture: {message}"
+        ))
+    } else {
+        AiError::Candle(error)
+    }
+}
 
 /// Load a Hugging Face checkpoint from a single safetensors file, a sharded
 /// safetensors index, or a PyTorch `.bin` file.
