@@ -57,8 +57,8 @@ target.
    has no browser E2E in CI.
 6. **AI runtime scope** — CPU tensors, autograd, a transformer, BPE,
    training, evaluation and a local HTTP inference server are implemented.
-   GPU kernels, ONNX/GGUF import, quantization,
-   external LLM fine-tuning and serving are not.
+   GPU kernels, ONNX/GGUF import, quantization, external LLM fine-tuning and
+   hosted/multi-tenant serving with TLS are not.
 7. **Audit warnings** — `lru` 0.12.5 (via `ratatui`) has two unsoundness
    advisories; `instant`, `paste`, `rustybuzz` and `ttf-parser` are
    unmaintained. No fixed `lru` release is compatible with the current
@@ -69,4 +69,4 @@ target.
 `4.0.0` ships the Cortex rename, `cortex migrate` and the CPU `cortex-ai`
 runtime. Do not call the tree 10/10 production-ready until the trusted
 registry key ring, coverage gate, native arm64 smoke and the remaining AI
-scope (GPU, ONNX/GGUF, quantization, fine-tuning, serving) are closed.
+scope (GPU, ONNX/GGUF, quantization, fine-tuning, hosted serving) are closed.

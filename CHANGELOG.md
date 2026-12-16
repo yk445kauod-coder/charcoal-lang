@@ -4,33 +4,6 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
-## [Unreleased]
-
-### Added
-
-- Bi-encoder embedding models with in-batch contrastive training, mean/CLS
-  pooling, L2 normalization, validation loss and resume.
-- RAG chunking, portable `corpus.rag` indexes, cosine + BM25 hybrid retrieval,
-  citation-aware prompts and `cortex ai rag index|add|search|query`.
-- `cortex ai rag add` appends new documents to an existing index without
-  re-embedding old chunks.
-- Hugging Face datasets-server and Hub client: `cortex ai hf splits|dataset|model`,
-  `HF_TOKEN` authentication, paginated rows, bounded downloads and safe paths.
-- Hugging Face embedding inference for BERT, XLM-RoBERTa and DistilBERT,
-  used by `embed`, `rag index` and `rag search`.
-- Hugging Face causal inference for Llama and Mistral checkpoints, used by
-  `generate`, `rag query --generator-model` and `serve`.
-- Hugging Face checkpoints load from a single safetensors file, a sharded
-  safetensors index, or `pytorch_model.bin`; sharded indexes and PyTorch
-  weights are resolved automatically.
-- `cortex ai serve` exposes `/v1/embeddings` and `/v1/rag` when started with
-  `--embedding-model` and `--rag-index`; RAG responses include citations and
-  optional generated answers.
-- JSONL text corpora are accepted directly by `cortex ai train` and `eval`.
-- `cortex ai hf dataset --format text` for decoder training.
-- `cortex ai hf model` prefers safetensors and downloads PyTorch weights only
-  when no safetensors checkpoint exists.
-
 ## [4.0.0] - 2026-12-14
 
 ### Changed
@@ -66,6 +39,31 @@ Versioning: breaking changes require a major release.
   diacritics, tatweel and bidi controls, folds alef/yaa variants and converts
   Arabic-Indic digits; `cortex ai normalize` exposes the same rules. CPU-only;
   no GPU, ONNX, quantization or external LLM fine-tuning yet.
+
+### Added
+
+- Bi-encoder embedding models with in-batch contrastive training, mean/CLS
+  pooling, L2 normalization, validation loss and resume.
+- RAG chunking, portable `corpus.rag` indexes, cosine + BM25 hybrid retrieval,
+  citation-aware prompts and `cortex ai rag index|add|search|query`.
+- `cortex ai rag add` appends new documents to an existing index without
+  re-embedding old chunks.
+- Hugging Face datasets-server and Hub client: `cortex ai hf splits|dataset|model`,
+  `HF_TOKEN` authentication, paginated rows, bounded downloads and safe paths.
+- Hugging Face embedding inference for BERT, XLM-RoBERTa and DistilBERT,
+  used by `embed`, `rag index` and `rag search`.
+- Hugging Face causal inference for Llama and Mistral checkpoints, used by
+  `generate`, `rag query --generator-model` and `serve`.
+- Hugging Face checkpoints load from a single safetensors file, a sharded
+  safetensors index, or `pytorch_model.bin`; sharded indexes and PyTorch
+  weights are resolved automatically.
+- `cortex ai serve` exposes `/v1/embeddings` and `/v1/rag` when started with
+  `--embedding-model` and `--rag-index`; RAG responses include citations and
+  optional generated answers.
+- JSONL text corpora are accepted directly by `cortex ai train` and `eval`.
+- `cortex ai hf dataset --format text` for decoder training.
+- `cortex ai hf model` prefers safetensors and downloads PyTorch weights only
+  when no safetensors checkpoint exists.
 
 ## [3.2.4] - 2026-12-15
 

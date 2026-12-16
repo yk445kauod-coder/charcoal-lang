@@ -1,12 +1,13 @@
 # Cortex Lang transformation
 
-Status: **Phase 1 rename implemented in 4.0.0. Phase 2A CPU AI runtime implemented; GPU/ONNX/data/serve work remains.**
+Status: **Phase 1 rename implemented in 4.0.0. Phase 2A CPU AI runtime and local HTTP serving implemented; GPU/ONNX/data and hosted serving work remains.**
 Baseline: CharCoal `v3.2.4` at `f5a9d56` (tree `4e16199`), 378 tests, CI green.
 
 > **Update 2026-12-14:** the rename is applied. `cortex-ai` now provides
 > CPU tensors, autograd, byte-level BPE, a decoder-only transformer,
-> safetensors checkpoints, AdamW training and sampling. Phase 2B (GPU, ONNX,
-> Parquet/Arrow, serving, external LLM fine-tuning) is still open. The workspace uses `cortex-*`
+> safetensors checkpoints, AdamW training and sampling. It also includes
+> embeddings, RAG and a local HTTP server. Phase 2B (GPU, ONNX, Parquet/Arrow,
+> hosted serving, external LLM fine-tuning) is still open. The workspace uses `cortex-*`
 > crates, the `cortex` binary, `.cortex`/`.cortexc` files, `cortex.toml`,
 > `CTX` diagnostics and `CORTEX_*` environment variables. `cortex migrate`
 > is implemented and tested. Sections 1–3 below are the Phase 0 inventory and
@@ -193,8 +194,9 @@ migration docs/historical changelog.
 ## 5. Hard blockers to the full Definition of Done
 
 1. **The full AI/data stack is not complete.** `cortex-ai` implements CPU
-   tensors, autograd, a transformer, tokenization and training. ONNX/GGUF,
-   GPU kernels, Parquet/Arrow, serving and external LLM fine-tuning remain.
+   tensors, autograd, a transformer, tokenization, training, embeddings, RAG
+   and local HTTP serving. ONNX/GGUF, GPU kernels, Parquet/Arrow, hosted
+   serving and external LLM fine-tuning remain.
 2. **No GPU and insufficient local resources.** 15 GiB RAM and 2.7 GiB free disk
    cannot support real model inference, fine-tuning, multi-GPU work, or a 10 GB
    out-of-core pipeline. A GPU runner and artifact storage are prerequisites.

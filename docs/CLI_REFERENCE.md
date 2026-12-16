@@ -303,6 +303,13 @@ Trains, inspects and runs Cortex language models on the CPU. See
 | `generate --model DIR PROMPT` | Sample text with temperature/top-k/top-p |
 | `tokenize --model DIR TEXT` | Print token ids |
 | `inspect --model DIR [--json]` | Print config and parameter count |
+| `train-embedding PAIRS --out DIR` | Train a bi-encoder embedding model |
+| `embed --model DIR TEXT` | Print an embedding vector |
+| `rag index CORPUS --embedding-model DIR` | Build a portable RAG index |
+| `rag add CORPUS --index FILE` | Append documents to an existing index |
+| `rag search --index FILE QUESTION` | Retrieve chunks without generation |
+| `rag query --index FILE QUESTION` | Retrieve chunks and generate an answer |
+| `hf splits\|dataset\|model` | Explicit Hugging Face downloads |
 
 `train` supports `--validation-fraction` (default `0.1`), `--grad-clip`
 (default `1.0`), `--warmup`, `--min-lr-ratio` (default `0.1`), `--resume` and
@@ -316,13 +323,19 @@ cortex ai train corpus.txt --out model --resume --steps 50 --warmup 10
 cortex ai eval --model model corpus.txt --batch 8 --seq-len 64
 cortex ai normalize "أَهْــلاً ١٢٣"
 CORTEX_AI_API_KEY=change-me cortex ai serve --model model --bind 127.0.0.1:8080
+cortex ai serve --model model --embedding-model minilm --rag-index corpus.rag
 cortex ai generate --model model --max-new 64 "Cortex"
 cortex ai inspect --model model --json
+cortex ai train-embedding pairs.tsv --out embedding --steps 200
+cortex ai rag index docs/ --embedding-model embedding --out corpus.rag
+cortex ai rag query --index corpus.rag --embedding-model embedding "ما هي عاصمة مصر؟"
 ```
 
 `serve` refuses a non-loopback `--bind` unless `--api-key` or
 `CORTEX_AI_API_KEY` is set. It exposes `/healthz`, `/metrics`, `/v1/model`,
-`/v1/tokenize` and `/v1/completions`; see [`AI.md`](AI.md).
+`/v1/tokenize` and `/v1/completions`; with `--embedding-model` and
+`--rag-index` it also exposes `/v1/embeddings` and `/v1/rag`. See
+[`AI.md`](AI.md). `--vocab` must be at least 256 for byte-level BPE.
 
 ## `cortex plugin <command>`
 

@@ -282,6 +282,7 @@ enum AiCommand {
         text: PathBuf,
         #[arg(long, default_value = "model")]
         out: PathBuf,
+        /// Vocabulary size; byte-level BPE requires at least 256.
         #[arg(long, default_value_t = 512)]
         vocab: usize,
         #[arg(long, default_value_t = 128)]
@@ -377,6 +378,7 @@ enum AiCommand {
         pairs: PathBuf,
         #[arg(long, default_value = "embedding")]
         out: PathBuf,
+        /// Vocabulary size; byte-level BPE requires at least 256.
         #[arg(long, default_value_t = 512)]
         vocab: usize,
         #[arg(long, default_value_t = 128)]
