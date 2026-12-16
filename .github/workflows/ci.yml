@@ -64,13 +64,12 @@ jobs:
           & (Join-Path $prefix "uninstall.ps1") -Prefix $prefix
           if (Test-Path (Join-Path $prefix "bin\cortex.exe")) { throw "uninstall left the binary behind" }
   macos-arm64-build:
-    runs-on: macos-15-intel
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: rustup target add aarch64-apple-darwin
-      - run: cargo build --release --target aarch64-apple-darwin -p cortex-cli --bin cortex
-      - run: file target/aarch64-apple-darwin/release/cortex | grep -q arm64
+      - run: cargo build --release -p cortex-cli --bin cortex
+      - run: file target/release/cortex | grep -q arm64
   linux-aarch64:
     # Match the release build's glibc baseline; ubuntu-latest is newer than
     # the arm64 container used for the smoke test.
