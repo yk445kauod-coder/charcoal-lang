@@ -256,8 +256,10 @@ RSCode editor is **not implemented**.
 `cortex-ai` is a real CPU training and inference stack: byte-level BPE,
 safetensors checkpoints, a decoder-only transformer with causal multi-head
 attention, cross-entropy training, temperature/top-k/top-p sampling,
-contrastive bi-encoder embeddings and hybrid RAG. It never downloads models
-implicitly; `cortex ai hf` is the explicit Hugging Face datasets/model client.
+contrastive bi-encoder embeddings and hybrid RAG. It can run local
+Hugging Face BERT, XLM-RoBERTa, DistilBERT and Llama/Mistral checkpoints. It
+never downloads models implicitly; `cortex ai hf` is the explicit Hugging Face
+datasets/model client.
 
 ```bash
 # Train a small model on a UTF-8 corpus.
@@ -268,6 +270,7 @@ cortex ai eval --model model corpus.txt --json
 cortex ai normalize "أَهْــلاً ١٢٣"
 cortex ai train corpus.txt --out model --resume --steps 50 --warmup 5
 CORTEX_AI_API_KEY=change-me cortex ai serve --model model --bind 127.0.0.1:8080
+cortex ai serve --model model --embedding-model embedding --rag-index corpus.rag
 cortex ai inspect --model model --json
 cortex ai tokenize --model model "مرحبا"
 cortex ai generate --model model --max-new 64 "Cortex"
@@ -275,19 +278,24 @@ cortex ai generate --model model --max-new 64 "Cortex"
 # Embeddings and RAG.
 cortex ai train-embedding pairs.tsv --out embedding --steps 200
 cortex ai rag index docs/ --embedding-model embedding --out corpus.rag
+cortex ai rag add more-docs/ --index corpus.rag --embedding-model embedding
 cortex ai rag query --index corpus.rag --embedding-model embedding \
   --generator-model model "ما هي عاصمة مصر؟"
 
-# Explicit Hugging Face datasets and open embedding models.
+# Explicit Hugging Face datasets, open embedding and causal models.
 cortex ai hf dataset Salesforce/wikitext --config wikitext-2-raw-v1 \
   --split train --limit 1000 --out corpus.jsonl
 cortex ai hf model sentence-transformers/all-MiniLM-L6-v2 --out minilm
 cortex ai rag index docs/ --embedding-model minilm --out minilm.rag
+cortex ai hf model hf-internal-testing/tiny-random-LlamaForCausalLM --out tiny-llama
+cortex ai generate --model tiny-llama --max-new 16 "Cairo"
 ```
 
 The runtime is CPU-only today. GPU kernels, ONNX import, quantization and
 fine-tuning of external LLM checkpoints are not implemented; do not treat
-this as a GPU or hosted-LLM product. See [`docs/AI.md`](docs/AI.md).
+this as a GPU or hosted-LLM product. The HTTP server exposes
+`/v1/embeddings` and `/v1/rag` when started with `--embedding-model` and
+`--rag-index`. See [`docs/AI.md`](docs/AI.md).
 
 ## Arabic
 
@@ -318,7 +326,7 @@ playground and dual licensing. See [`CHANGELOG.md`](CHANGELOG.md).
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace` (399 tests), `scripts/m1a-acceptance.sh`,
+`cargo test --workspace` (416 tests), `scripts/m1a-acceptance.sh`,
 `scripts/bench-for.sh` and the web-fetch e2e suite. Parser and VM fuzz targets
 have each completed 1,000,000 runs without a crash.
 

@@ -648,11 +648,11 @@ fn contrastive_loss(
     Ok(forward.add(&reverse)?.affine(0.5, 0.0)?)
 }
 
-pub fn load_embedder(dir: &Path) -> Result<Box<dyn Embedder>> {
+pub fn load_embedder(dir: &Path) -> Result<Box<dyn Embedder + Send + Sync>> {
     if dir.join(EMBEDDING_CONFIG_FILE).exists() {
         Ok(Box::new(EmbeddingModel::load(dir)?))
     } else if dir.join(crate::CONFIG_FILE).exists() {
-        Ok(Box::new(crate::hf_embedding::HfBertEmbedding::load(dir)?))
+        Ok(Box::new(crate::hf_embedding::HfEmbedding::load(dir)?))
     } else {
         Err(AiError::Invalid(format!(
             "{} has neither embedding.json nor a Hugging Face config.json",

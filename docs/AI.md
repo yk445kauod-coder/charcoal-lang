@@ -25,14 +25,17 @@ Hugging Face Hub and datasets-server, and every other path works offline.
 - A bidirectional bi-encoder embedding model trained with an in-batch
   contrastive (InfoNCE) objective, mean or CLS pooling, L2 normalization,
   validation loss, gradient clipping, warmup, cosine decay and resume.
-- Hugging Face BERT-family embedding inference from `config.json`,
-  `tokenizer.json` and a single `model.safetensors` checkpoint.
+- Hugging Face embedding inference for BERT, XLM-RoBERTa and DistilBERT from
+  `config.json`, `tokenizer.json` and a single or sharded safetensors
+  checkpoint, or `pytorch_model.bin`.
+- Hugging Face causal inference for Llama and Mistral checkpoints through
+  `cortex ai generate`, `rag query` and the HTTP server.
 - RAG chunking, a portable binary vector index, cosine + BM25 hybrid retrieval
   and citation-aware prompt assembly.
 - Explicit Hugging Face datasets-server and Hub downloads for datasets and
   open model files.
 - CLI commands: `train`, `eval`, `serve`, `generate`, `train-embedding`,
-  `embed`, `rag index`, `rag search`, `rag query`, `hf splits`, `hf dataset`,
+  `embed`, `rag index`, `rag add`, `rag search`, `rag query`, `hf splits`, `hf dataset`,
   `hf model`, `tokenize` and `inspect`.
 
 ## Commands
@@ -79,10 +82,15 @@ cortex ai train-embedding pairs.tsv --out embedding --vocab 512 \
   --steps 200 --batch 16 --lr 0.00002 --temperature 0.05
 cortex ai embed --model embedding "ما هي عاصمة مصر" --json
 cortex ai rag index docs/ --embedding-model embedding --out corpus.rag
+cortex ai rag add more-docs/ --index corpus.rag --embedding-model embedding
 cortex ai rag search --index corpus.rag --embedding-model embedding \
   "ما هي عاصمة مصر" --top-k 4 --json
 cortex ai rag query --index corpus.rag --embedding-model embedding \
   --generator-model model "ما هي عاصمة مصر؟" --top-k 4
+
+# Hugging Face causal generation; the model directory is auto-detected.
+cortex ai hf model hf-internal-testing/tiny-random-LlamaForCausalLM --out tiny-llama
+cortex ai generate --model tiny-llama --max-new 16 "Cairo"
 
 # Explicit Hugging Face integration. HF_TOKEN is optional for public data.
 cortex ai hf splits Salesforce/wikitext --json
@@ -112,7 +120,9 @@ the weights and tokenizer, but AdamW moments are reset.
 
 `rag index` walks a file or directory (`txt`, `md`, `markdown`, `cortex`,
 `jsonl`), chunks paragraphs and long paragraphs with character overlap, embeds
-each chunk, and writes an atomic `corpus.rag` file. JSONL rows use their
+each chunk, and writes an atomic `corpus.rag` file. `rag add` embeds only new
+documents and appends them to an existing index, preserving old chunk ids.
+JSONL rows use their
 `text`, `content` or `document` field. Retrieval combines normalized cosine
 similarity with BM25 over Unicode word terms; `--lexical-weight` (default 0.4)
 sets the lexical share. `rag search` returns source, byte range, vector score,
@@ -128,7 +138,7 @@ the embedding spec. Every chunk stores source, byte range, text and an `f32`
 vector. The loader rejects bad magic, unsupported versions, oversized
 metadata, non-finite vectors and dimension mismatches. The embedding spec lets
 an index remember whether it was built with a Cortex model or a Hugging Face
-BERT model.
+embedding model.
 
 ## Hugging Face integration
 
@@ -146,19 +156,27 @@ for mirrors and testing.
   Limits: 1,000,000 rows and 100 rows per upstream request.
 - `hf model REPO` lists the Hub model tree, rejects absolute, `..` and
   backslash paths, and downloads `config.json`, tokenizer files and
-  `*.safetensors` by default. Use `--file` for extra files, `--revision` for a
+  safetensors (or `pytorch_model.bin` when no safetensors exists) by default.
+  Use `--file` for extra files, `--revision` for a
   branch/tag/commit, `--max-bytes` for a hard cap and `--force` to overwrite.
   Downloads go to a `.part` file and are renamed only after success.
 
 `cortex ai embed`, `rag index` and `rag search` auto-detect the embedding
 backend. A directory with `embedding.json` uses the Cortex bi-encoder. A
-directory with `config.json`, `tokenizer.json` and `model.safetensors` uses the
-Hugging Face BERT adapter with mean pooling and L2 normalization. The adapter
-is intentionally narrow: BERT-family configs, a single safetensors file and
-the model's own tokenizer. Sharded safetensors and `pytorch_model.bin` are
-rejected with an actionable error. This is enough for sentence-transformer
-models such as `sentence-transformers/all-MiniLM-L6-v2`, not for every Hub
-architecture.
+directory with `config.json`, `tokenizer.json` and a checkpoint uses the
+Hugging Face adapter with mean pooling and L2 normalization. Supported
+`model_type` values are `bert`, `xlm-roberta` and `distilbert`. The loader
+accepts a single `model.safetensors`, a `model.safetensors.index.json` shard
+index, or `pytorch_model.bin`; it uses the model's own tokenizer. This covers
+`all-MiniLM-L6-v2`, Arabic XLM-R sentence encoders and DistilBERT variants.
+Other architectures are rejected with an explicit error instead of silently
+producing wrong vectors.
+
+`cortex ai generate`, `rag query --generator-model` and `cortex ai serve`
+auto-detect Llama/Mistral causal checkpoints from `model_type`. They load the
+same checkpoint formats, tokenizer and KV cache, and apply the shared
+temperature/top-k/top-p sampler. Other generative architectures are rejected
+explicitly.
 
 ## HTTP server
 
@@ -171,6 +189,26 @@ architecture.
 | `/v1/model` | GET | bearer | Model config, vocabulary and parameter count |
 | `/v1/tokenize` | POST | bearer | `{"text": "..."}` to token ids |
 | `/v1/completions` | POST | bearer | Text completion with sampling options |
+| `/v1/embeddings` | POST | bearer | `{"input": "text"}` or `{"input": ["a","b"]}` |
+| `/v1/rag` | POST | bearer | Retrieval plus optional generated answer |
+
+`/v1/embeddings` and `/v1/rag` are enabled by `--embedding-model DIR` and
+`--rag-index FILE`. The RAG endpoint accepts `question`, `top_k`,
+`min_score`, `lexical_weight`, `max_context_chars`, `generate` and
+`max_new_tokens`; it returns source citations and, when `generate` is true,
+the completion. The same bearer authentication, concurrency limit and timeout
+apply. Example:
+
+```bash
+cortex ai serve --model model --embedding-model minilm \
+  --rag-index corpus.rag --api-key change-me
+curl -X POST http://127.0.0.1:8080/v1/embeddings \
+  -H "Authorization: Bearer change-me" -H "Content-Type: application/json" \
+  -d '{"input":["Cairo","Nile"]}'
+curl -X POST http://127.0.0.1:8080/v1/rag \
+  -H "Authorization: Bearer change-me" -H "Content-Type: application/json" \
+  -d '{"question":"capital of Egypt","top_k":2,"generate":true}'
+```
 
 The server refuses to bind a non-loopback address unless an API key is set
 (`--api-key` or `CORTEX_AI_API_KEY`). Requests are capped by `--max-body`,
@@ -207,20 +245,22 @@ to an uninterrupted run. `--grad-clip 0` disables clipping.
 
 Checkpoints are ordinary safetensors files. Do not load untrusted checkpoints
 into a process that has secrets; the loader validates shapes but does not
-sandbox tensor contents. The Hugging Face adapter reads the whole
-`model.safetensors` file into memory, so apply a download size cap and run it
-in a memory-limited process for untrusted repositories.
+sandbox tensor contents. Safetensors checkpoints are memory-mapped; PyTorch
+checkpoints are read into memory. Apply a download size cap and run untrusted
+repositories in a memory-limited process.
 
 ## Limits
 
 - CPU only. There are no CUDA, Metal, ROCm or WebGPU kernels.
 - No ONNX import, GGUF loading, quantization, LoRA or fine-tuning of external
   checkpoints.
-- Hugging Face support covers datasets and BERT-family embedding inference;
+- Hugging Face support covers datasets, BERT/XLM-R/DistilBERT embedding
+  inference and Llama/Mistral causal inference;
   arbitrary generative architectures are downloaded but not loaded by the
   Cortex decoder.
-- RAG is single-process and rebuilds term statistics per query. There is no
-  ANN index, incremental update, metadata filter or distributed vector store.
+- RAG is single-process and rebuilds term statistics per query. It supports
+  incremental `rag add`, but there is no ANN index, metadata filter or
+  distributed vector store.
 - Training is single-process, in-memory and has no distributed mode.
 - Resume restores weights, not optimizer moments or RNG state.
 - The HTTP server has no TLS, rate limiting or multi-tenant isolation; use a
@@ -235,5 +275,5 @@ in a memory-limited process for untrusted repositories.
 
 These limits are product boundaries, not hidden stubs. The next milestones are
 GPU kernels, ONNX/GGUF import, quantization, LoRA fine-tuning, sharded
-safetensors loading, an ANN index and a broader Hugging Face architecture
+an ANN index and a broader set of Hugging Face generative architectures
 adapter.

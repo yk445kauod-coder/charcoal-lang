@@ -1,64 +1,118 @@
-//! Inference adapter for Hugging Face BERT-family embedding checkpoints.
+//! Inference adapter for Hugging Face embedding checkpoints.
 
 use std::fs;
 use std::path::Path;
 
 use candle_core::{DType, Device, Tensor};
-use candle_nn::VarBuilder;
 use candle_transformers::models::bert::{BertModel, Config as BertConfig};
+use candle_transformers::models::distilbert::{Config as DistilBertConfig, DistilBertModel};
+use candle_transformers::models::xlm_roberta::{Config as XlmRobertaConfig, XLMRobertaModel};
+use serde_json::Value;
 
 use crate::embedding::{Embedder, EmbeddingSpec};
 use crate::{AiError, Result, TOKENIZER_FILE, Tokenizer, load_tokenizer};
 
-pub struct HfBertEmbedding {
-    spec: EmbeddingSpec,
-    config: BertConfig,
-    model: BertModel,
-    tokenizer: Tokenizer,
+enum Backend {
+    Bert(BertModel),
+    XlmRoberta(XLMRobertaModel),
+    DistilBert(DistilBertModel),
 }
 
-impl HfBertEmbedding {
+pub struct HfEmbedding {
+    spec: EmbeddingSpec,
+    backend: Backend,
+    tokenizer: Tokenizer,
+    config: Value,
+}
+
+/// Backwards-compatible name for the original BERT-only adapter.
+pub type HfBertEmbedding = HfEmbedding;
+
+impl HfEmbedding {
     pub fn load(dir: &Path) -> Result<Self> {
         let config_text = fs::read_to_string(dir.join(crate::CONFIG_FILE))?;
-        let config: BertConfig = serde_json::from_str(&config_text)?;
-        if config.hidden_size == 0
-            || config.num_hidden_layers == 0
-            || config.num_attention_heads == 0
-            || config.max_position_embeddings == 0
-        {
-            return Err(AiError::Invalid(
-                "Hugging Face BERT config has zero dimensions".into(),
-            ));
-        }
-        let weights = dir.join(crate::MODEL_FILE);
-        if !weights.exists() {
-            return Err(AiError::Invalid(format!(
-                "{} is missing model.safetensors; convert pytorch_model.bin to safetensors first",
-                dir.display()
-            )));
-        }
-        let data = fs::read(&weights)?;
-        let vb = VarBuilder::from_buffered_safetensors(data, DType::F32, &Device::Cpu)?;
-        let model = BertModel::load(vb, &config)?;
+        let config: Value = serde_json::from_str(&config_text)?;
+        let model_type = config
+            .get("model_type")
+            .and_then(Value::as_str)
+            .unwrap_or("bert");
+        let vb = crate::hf_weights::load_var_builder(dir)?;
+        let (backend, dimension, max_seq_len, kind) = match model_type {
+            "bert" => {
+                let cfg: BertConfig = serde_json::from_value(config.clone())?;
+                validate_dims(
+                    cfg.hidden_size,
+                    cfg.num_hidden_layers,
+                    cfg.max_position_embeddings,
+                )?;
+                let model = BertModel::load(vb, &cfg)?;
+                let dimension = cfg.hidden_size;
+                let max_seq_len = cfg.max_position_embeddings;
+                (Backend::Bert(model), dimension, max_seq_len, "hf-bert")
+            }
+            "xlm-roberta" => {
+                let cfg: XlmRobertaConfig = serde_json::from_value(config.clone())?;
+                validate_dims(
+                    cfg.hidden_size,
+                    cfg.num_hidden_layers,
+                    cfg.max_position_embeddings,
+                )?;
+                let model = XLMRobertaModel::new(&cfg, vb.pp("roberta"))
+                    .or_else(|_| XLMRobertaModel::new(&cfg, vb.clone()))?;
+                let dimension = cfg.hidden_size;
+                let max_seq_len = cfg.max_position_embeddings;
+                (
+                    Backend::XlmRoberta(model),
+                    dimension,
+                    max_seq_len,
+                    "hf-xlm-roberta",
+                )
+            }
+            "distilbert" => {
+                let cfg: DistilBertConfig = serde_json::from_value(config.clone())?;
+                let max_seq_len = config
+                    .get("max_position_embeddings")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(512) as usize;
+                if cfg.dim == 0 || max_seq_len == 0 {
+                    return Err(AiError::Invalid(
+                        "Hugging Face DistilBERT config has zero dimensions".into(),
+                    ));
+                }
+                let model = DistilBertModel::load(vb, &cfg)?;
+                let dimension = cfg.dim;
+                (
+                    Backend::DistilBert(model),
+                    dimension,
+                    max_seq_len,
+                    "hf-distilbert",
+                )
+            }
+            other => {
+                return Err(AiError::Invalid(format!(
+                    "unsupported Hugging Face embedding model type '{other}'; supported: bert, xlm-roberta, distilbert"
+                )));
+            }
+        };
         let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
         let spec = EmbeddingSpec {
-            kind: "hf-bert".into(),
-            dimension: config.hidden_size,
-            max_seq_len: config.max_position_embeddings,
+            kind: kind.into(),
+            dimension,
+            max_seq_len,
             pooling: "mean".into(),
             normalize: true,
-            config: serde_json::from_str(&config_text)?,
+            config: config.clone(),
         };
         spec.validate()?;
         Ok(Self {
             spec,
-            config,
-            model,
+            backend,
             tokenizer,
+            config,
         })
     }
 
-    pub fn config(&self) -> &BertConfig {
+    pub fn config(&self) -> &Value {
         &self.config
     }
 
@@ -71,7 +125,7 @@ impl HfBertEmbedding {
         if ids.is_empty() {
             return Err(AiError::Invalid("text tokenizes to nothing".into()));
         }
-        ids.truncate(self.config.max_position_embeddings);
+        ids.truncate(self.spec.max_seq_len);
         Ok(ids)
     }
 
@@ -93,11 +147,28 @@ impl HfBertEmbedding {
             }
         }
         let input_ids = Tensor::from_vec(tokens, (batch, max_len), &Device::Cpu)?;
-        let token_type_ids = Tensor::zeros((batch, max_len), DType::U32, &Device::Cpu)?;
         let attention_mask = Tensor::from_vec(mask, (batch, max_len), &Device::Cpu)?;
-        let hidden = self
-            .model
-            .forward(&input_ids, &token_type_ids, Some(&attention_mask))?;
+        let hidden = match &self.backend {
+            Backend::Bert(model) => {
+                let token_type_ids = Tensor::zeros((batch, max_len), DType::U32, &Device::Cpu)?;
+                model.forward(&input_ids, &token_type_ids, Some(&attention_mask))?
+            }
+            Backend::XlmRoberta(model) => {
+                let token_type_ids = Tensor::zeros((batch, max_len), DType::U32, &Device::Cpu)?;
+                model.forward(
+                    &input_ids,
+                    &attention_mask,
+                    &token_type_ids,
+                    None,
+                    None,
+                    None,
+                )?
+            }
+            Backend::DistilBert(model) => {
+                let padding = attention_mask.affine(-1.0, 1.0)?.to_dtype(DType::U8)?;
+                model.forward(&input_ids, &padding)?
+            }
+        };
         let summed = hidden
             .broadcast_mul(&attention_mask.unsqueeze(2)?)?
             .sum(1)?;
@@ -109,7 +180,16 @@ impl HfBertEmbedding {
     }
 }
 
-impl Embedder for HfBertEmbedding {
+fn validate_dims(hidden_size: usize, layers: usize, max_positions: usize) -> Result<()> {
+    if hidden_size == 0 || layers == 0 || max_positions == 0 {
+        return Err(AiError::Invalid(
+            "Hugging Face embedding config has zero dimensions".into(),
+        ));
+    }
+    Ok(())
+}
+
+impl Embedder for HfEmbedding {
     fn spec(&self) -> &EmbeddingSpec {
         &self.spec
     }
@@ -135,7 +215,7 @@ impl Embedder for HfBertEmbedding {
 mod tests {
     use super::*;
     use crate::train_tokenizer;
-    use candle_nn::VarMap;
+    use candle_nn::{VarBuilder, VarMap};
 
     #[test]
     fn loads_a_tiny_bert_checkpoint_and_embeds() {
@@ -172,10 +252,83 @@ mod tests {
         tokenizer
             .save(dir.path().join(TOKENIZER_FILE), true)
             .unwrap();
-        let model = HfBertEmbedding::load(dir.path()).unwrap();
+        let model = HfEmbedding::load(dir.path()).unwrap();
         let vector = model.embed_text(&tokenizer, "Cairo").unwrap();
         assert_eq!(vector.len(), 16);
         let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
         assert!((norm - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn loads_a_tiny_xlm_roberta_checkpoint_and_embeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let config_json = serde_json::json!({
+            "vocab_size": 300,
+            "hidden_size": 16,
+            "layer_norm_eps": 1e-5,
+            "attention_probs_dropout_prob": 0.0,
+            "hidden_dropout_prob": 0.0,
+            "num_attention_heads": 4,
+            "position_embedding_type": "absolute",
+            "intermediate_size": 32,
+            "hidden_act": "gelu",
+            "num_hidden_layers": 1,
+            "max_position_embeddings": 32,
+            "type_vocab_size": 2,
+            "pad_token_id": 0,
+            "model_type": "xlm-roberta"
+        });
+        std::fs::write(
+            dir.path().join(crate::CONFIG_FILE),
+            serde_json::to_string(&config_json).unwrap(),
+        )
+        .unwrap();
+        let config: XlmRobertaConfig = serde_json::from_value(config_json).unwrap();
+        let varmap = VarMap::new();
+        let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
+        XLMRobertaModel::new(&config, vb.pp("roberta")).unwrap();
+        varmap.save(dir.path().join(crate::MODEL_FILE)).unwrap();
+        let tokenizer = train_tokenizer("Cairo is the capital of Egypt.", 300).unwrap();
+        tokenizer
+            .save(dir.path().join(TOKENIZER_FILE), true)
+            .unwrap();
+        let model = HfEmbedding::load(dir.path()).unwrap();
+        let vector = model.embed_text(&tokenizer, "Cairo").unwrap();
+        assert_eq!(vector.len(), 16);
+    }
+
+    #[test]
+    fn loads_a_tiny_distilbert_checkpoint_and_embeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let config_json = serde_json::json!({
+            "vocab_size": 300,
+            "dim": 16,
+            "n_layers": 1,
+            "n_heads": 4,
+            "hidden_dim": 32,
+            "activation": "gelu",
+            "max_position_embeddings": 32,
+            "initializer_range": 0.02,
+            "pad_token_id": 0,
+            "model_type": "distilbert"
+        });
+        std::fs::write(
+            dir.path().join(crate::CONFIG_FILE),
+            serde_json::to_string(&config_json).unwrap(),
+        )
+        .unwrap();
+        let config: DistilBertConfig = serde_json::from_value(config_json).unwrap();
+        let varmap = VarMap::new();
+        let vb = VarBuilder::from_varmap(&varmap, DType::F32, &Device::Cpu);
+        DistilBertModel::load(vb, &config).unwrap();
+        varmap.save(dir.path().join(crate::MODEL_FILE)).unwrap();
+        let tokenizer = train_tokenizer("Cairo is the capital of Egypt.", 300).unwrap();
+        tokenizer
+            .save(dir.path().join(TOKENIZER_FILE), true)
+            .unwrap();
+        let model = HfEmbedding::load(dir.path()).unwrap();
+        let vector = model.embed_text(&tokenizer, "Cairo").unwrap();
+        assert_eq!(vector.len(), 16);
+        assert!(vector.iter().all(|value| value.is_finite()));
     }
 }

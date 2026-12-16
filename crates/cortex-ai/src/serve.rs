@@ -1,7 +1,7 @@
 //! OpenAI-style local inference server for Cortex models.
 
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -17,8 +17,12 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
+use crate::embedding::{Embedder, load_embedder};
+use crate::hf_generate::HfCausalModel;
+use crate::rag::{RagIndex, SearchHit, SearchOptions, build_prompt};
 use crate::{
-    AiError, CortexModel, GenerateOptions, Result, TOKENIZER_FILE, Tokenizer, load_tokenizer,
+    AiError, CortexModel, GenerateOptions, Generation, Result, TOKENIZER_FILE, Tokenizer,
+    load_tokenizer,
 };
 
 #[derive(Clone, Debug)]
@@ -30,6 +34,8 @@ pub struct ServeConfig {
     pub max_new_tokens: usize,
     pub concurrency: usize,
     pub request_timeout: Duration,
+    pub embedding_dir: Option<PathBuf>,
+    pub rag_index: Option<PathBuf>,
 }
 
 impl Default for ServeConfig {
@@ -42,14 +48,65 @@ impl Default for ServeConfig {
             max_new_tokens: 512,
             concurrency: 4,
             request_timeout: Duration::from_secs(120),
+            embedding_dir: None,
+            rag_index: None,
         }
     }
 }
 
+enum ServedModel {
+    Cortex(CortexModel),
+    Hf(Box<HfCausalModel>),
+}
+
+impl ServedModel {
+    fn generate_result(
+        &self,
+        tokenizer: &Tokenizer,
+        prompt: &str,
+        options: &GenerateOptions,
+    ) -> Result<Generation> {
+        match self {
+            Self::Cortex(model) => model.generate_result(tokenizer, prompt, options),
+            Self::Hf(model) => model.generate(prompt, options),
+        }
+    }
+
+    fn parameter_count(&self) -> usize {
+        match self {
+            Self::Cortex(model) => model.parameter_count(),
+            Self::Hf(_) => 0,
+        }
+    }
+
+    fn info(&self) -> Value {
+        match self {
+            Self::Cortex(model) => json!({
+                "config": model.config(),
+                "parameters": model.parameter_count(),
+                "vocab_size": model.config().vocab_size,
+            }),
+            Self::Hf(model) => json!({
+                "backend": "hugging-face-causal",
+                "parameters": 0,
+                "max_position_embeddings": model.config().max_position_embeddings,
+                "vocab_size": model.config().vocab_size,
+            }),
+        }
+    }
+}
+
+struct EmbeddingState {
+    model: Box<dyn Embedder + Send + Sync>,
+    tokenizer: Tokenizer,
+}
+
 #[derive(Clone)]
 struct AppState {
-    model: Arc<CortexModel>,
+    model: Arc<ServedModel>,
     tokenizer: Arc<Tokenizer>,
+    embedding: Option<Arc<EmbeddingState>>,
+    rag: Option<Arc<RagIndex>>,
     api_key: Option<Arc<str>>,
     max_body_bytes: usize,
     max_prompt_bytes: usize,
@@ -65,6 +122,8 @@ struct Metrics {
     requests: AtomicU64,
     completions: AtomicU64,
     generated_tokens: AtomicU64,
+    embeddings: AtomicU64,
+    rag_queries: AtomicU64,
     errors: AtomicU64,
 }
 
@@ -102,9 +161,87 @@ struct TokenizeResponse {
     tokens: usize,
 }
 
+#[derive(Deserialize)]
+struct EmbeddingRequest {
+    input: EmbeddingInput,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum EmbeddingInput {
+    One(String),
+    Many(Vec<String>),
+}
+
+#[derive(Serialize)]
+struct EmbeddingItem {
+    index: usize,
+    embedding: Vec<f32>,
+}
+
+#[derive(Serialize)]
+struct EmbeddingResponse {
+    model: String,
+    dimension: usize,
+    data: Vec<EmbeddingItem>,
+}
+
+#[derive(Deserialize)]
+struct RagRequest {
+    question: String,
+    #[serde(default)]
+    top_k: Option<usize>,
+    #[serde(default)]
+    min_score: Option<f32>,
+    #[serde(default)]
+    lexical_weight: Option<f32>,
+    #[serde(default)]
+    max_context_chars: Option<usize>,
+    #[serde(default)]
+    generate: Option<bool>,
+    #[serde(default)]
+    max_new_tokens: Option<usize>,
+}
+
+#[derive(Serialize)]
+struct RagResponse {
+    question: String,
+    hits: Vec<SearchHit>,
+    answer: Option<String>,
+}
+
 pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
-    let model = Arc::new(CortexModel::load(dir)?);
-    let tokenizer = Arc::new(load_tokenizer(&dir.join(TOKENIZER_FILE))?);
+    let (model, tokenizer) = if crate::hf_generate::is_causal_lm(dir) {
+        let model = HfCausalModel::load(dir)?;
+        let tokenizer = model.tokenizer().clone();
+        (ServedModel::Hf(Box::new(model)), tokenizer)
+    } else {
+        (
+            ServedModel::Cortex(CortexModel::load(dir)?),
+            load_tokenizer(&dir.join(TOKENIZER_FILE))?,
+        )
+    };
+    let model = Arc::new(model);
+    let tokenizer = Arc::new(tokenizer);
+    let embedding = match &config.embedding_dir {
+        Some(path) => {
+            let model = load_embedder(path)?;
+            let tokenizer = load_tokenizer(&path.join(TOKENIZER_FILE))?;
+            Some(Arc::new(EmbeddingState { model, tokenizer }))
+        }
+        None => None,
+    };
+    let rag = match &config.rag_index {
+        Some(path) => {
+            if embedding.is_none() {
+                return Err(AiError::Invalid(
+                    "--rag-index requires --embedding-model".into(),
+                ));
+            }
+            Some(Arc::new(RagIndex::load(path)?))
+        }
+        None => None,
+    };
     let addr: SocketAddr = config.bind.parse().map_err(|error| {
         AiError::Invalid(format!("invalid bind address {}: {error}", config.bind))
     })?;
@@ -119,6 +256,8 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
     let state = AppState {
         model,
         tokenizer,
+        embedding,
+        rag,
         api_key: config.api_key.map(Arc::from),
         max_body_bytes: config.max_body_bytes,
         max_prompt_bytes: config.max_prompt_bytes,
@@ -148,6 +287,8 @@ fn router(state: AppState) -> Router {
         .route("/metrics", get(metrics))
         .route("/v1/model", get(model_info))
         .route("/v1/completions", post(completions))
+        .route("/v1/embeddings", post(embeddings))
+        .route("/v1/rag", post(rag_query))
         .route("/v1/tokenize", post(tokenize))
         .layer(DefaultBodyLimit::max(state.max_body_bytes))
         .with_state(state)
@@ -166,10 +307,12 @@ async fn metrics(State(state): State<AppState>, headers: HeaderMap) -> Response 
         return response;
     }
     let body = format!(
-        "cortex_ai_requests_total {}\ncortex_ai_completions_total {}\ncortex_ai_generated_tokens_total {}\ncortex_ai_errors_total {}\n",
+        "cortex_ai_requests_total {}\ncortex_ai_completions_total {}\ncortex_ai_generated_tokens_total {}\ncortex_ai_embeddings_total {}\ncortex_ai_rag_queries_total {}\ncortex_ai_errors_total {}\n",
         state.metrics.requests.load(Ordering::Relaxed),
         state.metrics.completions.load(Ordering::Relaxed),
         state.metrics.generated_tokens.load(Ordering::Relaxed),
+        state.metrics.embeddings.load(Ordering::Relaxed),
+        state.metrics.rag_queries.load(Ordering::Relaxed),
         state.metrics.errors.load(Ordering::Relaxed),
     );
     ([(header::CONTENT_TYPE, "text/plain; version=0.0.4")], body).into_response()
@@ -179,12 +322,7 @@ async fn model_info(State(state): State<AppState>, headers: HeaderMap) -> Respon
     if let Err(response) = authorize(&state, &headers) {
         return response;
     }
-    Json(json!({
-        "config": state.model.config(),
-        "parameters": state.model.parameter_count(),
-        "vocab_size": state.model.config().vocab_size,
-    }))
-    .into_response()
+    Json(state.model.info()).into_response()
 }
 
 async fn completions(
@@ -258,6 +396,201 @@ async fn completions(
                 completion: generation.completion,
                 prompt_tokens: generation.prompt_tokens,
                 completion_tokens: generation.generated_tokens,
+            })
+            .into_response()
+        }
+        Err(error) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            api_error(StatusCode::BAD_REQUEST, &error.to_string())
+        }
+    }
+}
+
+async fn embeddings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<EmbeddingRequest>,
+) -> Response {
+    if let Err(response) = authorize(&state, &headers) {
+        return response;
+    }
+    let Some(embedding) = state.embedding.clone() else {
+        return api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no embedding model is configured; start with --embedding-model",
+        );
+    };
+    let texts = match request.input {
+        EmbeddingInput::One(text) => vec![text],
+        EmbeddingInput::Many(texts) => texts,
+    };
+    if texts.is_empty() || texts.len() > 64 {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "input must contain between 1 and 64 strings",
+        );
+    }
+    let bytes: usize = texts.iter().map(String::len).sum();
+    if bytes > state.max_prompt_bytes {
+        return api_error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "embedding input exceeds the configured limit",
+        );
+    }
+    let permit = match state.permits.clone().acquire_owned().await {
+        Ok(permit) => permit,
+        Err(_) => {
+            return api_error(StatusCode::SERVICE_UNAVAILABLE, "inference queue is closed");
+        }
+    };
+    let task = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        embedding
+            .model
+            .embed_texts(&embedding.tokenizer, &texts)
+            .map(|vectors| {
+                (
+                    embedding.model.spec().kind.clone(),
+                    embedding.model.embedding_dim(),
+                    vectors,
+                )
+            })
+    });
+    let result = match tokio::time::timeout(state.request_timeout, task).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(error)) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                &format!("embedding task failed: {error}"),
+            );
+        }
+        Err(_) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            return api_error(StatusCode::GATEWAY_TIMEOUT, "embedding timed out");
+        }
+    };
+    match result {
+        Ok((model, dimension, vectors)) => {
+            state.metrics.embeddings.fetch_add(1, Ordering::Relaxed);
+            Json(EmbeddingResponse {
+                model,
+                dimension,
+                data: vectors
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, embedding)| EmbeddingItem { index, embedding })
+                    .collect(),
+            })
+            .into_response()
+        }
+        Err(error) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            api_error(StatusCode::BAD_REQUEST, &error.to_string())
+        }
+    }
+}
+
+async fn rag_query(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<RagRequest>,
+) -> Response {
+    if let Err(response) = authorize(&state, &headers) {
+        return response;
+    }
+    let (Some(embedding), Some(rag)) = (state.embedding.clone(), state.rag.clone()) else {
+        return api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "RAG is not configured; start with --embedding-model and --rag-index",
+        );
+    };
+    if request.question.trim().is_empty() || request.question.len() > state.max_prompt_bytes {
+        return api_error(StatusCode::BAD_REQUEST, "question is empty or too large");
+    }
+    let search = SearchOptions {
+        top_k: request.top_k.unwrap_or(4),
+        min_score: request.min_score.unwrap_or(0.0),
+        lexical_weight: request.lexical_weight.unwrap_or(0.4),
+    };
+    if search.top_k == 0 || search.top_k > 1000 {
+        return api_error(StatusCode::BAD_REQUEST, "top_k must be in 1..=1000");
+    }
+    if !search.min_score.is_finite() {
+        return api_error(StatusCode::BAD_REQUEST, "min_score must be finite");
+    }
+    if !(0.0..=1.0).contains(&search.lexical_weight) {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "lexical_weight must be between 0 and 1",
+        );
+    }
+    let generate = request.generate.unwrap_or(false);
+    let max_context_chars = request.max_context_chars.unwrap_or(4000);
+    if generate && max_context_chars < 128 {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "max_context_chars must be at least 128",
+        );
+    }
+    let generate_options = GenerateOptions {
+        max_new_tokens: request
+            .max_new_tokens
+            .unwrap_or(64)
+            .min(state.max_new_tokens),
+        ..GenerateOptions::default()
+    };
+    let question = request.question;
+    let task_state = state.clone();
+    let permit = match state.permits.clone().acquire_owned().await {
+        Ok(permit) => permit,
+        Err(_) => {
+            return api_error(StatusCode::SERVICE_UNAVAILABLE, "inference queue is closed");
+        }
+    };
+    let task_question = question.clone();
+    let task = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let hits = rag.search_with_options(
+            embedding.model.as_ref(),
+            &embedding.tokenizer,
+            &task_question,
+            &search,
+        )?;
+        let answer = if generate {
+            let prompt = build_prompt(&task_question, &hits, max_context_chars)?;
+            Some(
+                task_state
+                    .model
+                    .generate_result(&task_state.tokenizer, &prompt, &generate_options)?
+                    .completion,
+            )
+        } else {
+            None
+        };
+        Ok::<_, AiError>((hits, answer))
+    });
+    let result = match tokio::time::timeout(state.request_timeout, task).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(error)) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                &format!("RAG task failed: {error}"),
+            );
+        }
+        Err(_) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            return api_error(StatusCode::GATEWAY_TIMEOUT, "RAG query timed out");
+        }
+    };
+    match result {
+        Ok((hits, answer)) => {
+            state.metrics.rag_queries.fetch_add(1, Ordering::Relaxed);
+            Json(RagResponse {
+                question,
+                hits,
+                answer,
             })
             .into_response()
         }
@@ -343,6 +676,8 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::embedding::{EmbeddingConfig, EmbeddingTrainConfig, train_embeddings};
+    use crate::rag::{ChunkOptions, Document};
     use crate::{ModelConfig, TrainConfig, train_text};
 
     fn app() -> (Router, tempfile::TempDir) {
@@ -369,11 +704,13 @@ mod tests {
             },
         )
         .unwrap();
-        let model = Arc::new(CortexModel::load(dir.path()).unwrap());
+        let model = Arc::new(ServedModel::Cortex(CortexModel::load(dir.path()).unwrap()));
         let tokenizer = Arc::new(load_tokenizer(&dir.path().join(TOKENIZER_FILE)).unwrap());
         let state = AppState {
             model,
             tokenizer,
+            embedding: None,
+            rag: None,
             api_key: Some(Arc::from("test-key")),
             max_body_bytes: 1024 * 1024,
             max_prompt_bytes: 1024,
@@ -384,6 +721,99 @@ mod tests {
             started: Instant::now(),
         };
         (router(state), dir)
+    }
+
+    fn app_with_embedding() -> (Router, tempfile::TempDir) {
+        let root = tempfile::tempdir().unwrap();
+        let embedding_dir = root.path().join("embedding");
+        std::fs::create_dir_all(&embedding_dir).unwrap();
+        let pairs = crate::parse_embedding_pairs(
+            "query\tpositive\ncapital of Egypt\tCairo is the capital of Egypt.\nNile river\tThe Nile flows through Egypt.\n",
+        )
+        .unwrap();
+        let embedding_config = EmbeddingConfig::new(ModelConfig {
+            vocab_size: 300,
+            hidden_size: 16,
+            num_layers: 1,
+            num_heads: 2,
+            max_seq_len: 16,
+            intermediate_size: 32,
+            layer_norm_eps: 1e-5,
+        });
+        train_embeddings(
+            &pairs,
+            &embedding_dir,
+            embedding_config,
+            &EmbeddingTrainConfig {
+                steps: 1,
+                batch_size: 2,
+                validation_fraction: 0.0,
+                ..EmbeddingTrainConfig::default()
+            },
+        )
+        .unwrap();
+        let embedder = load_embedder(&embedding_dir).unwrap();
+        let embedding_tokenizer = load_tokenizer(&embedding_dir.join(TOKENIZER_FILE)).unwrap();
+        let documents = vec![Document {
+            source: "facts.md".into(),
+            text: "Cairo is the capital of Egypt and lies on the Nile. The Nile flows through Egypt and Sudan.".into(),
+        }];
+        let index = RagIndex::build(
+            embedder.as_ref(),
+            &embedding_tokenizer,
+            &documents,
+            &ChunkOptions::default(),
+        )
+        .unwrap();
+        let index_path = root.path().join("corpus.rag");
+        index.save(&index_path).unwrap();
+        let rag = Arc::new(RagIndex::load(&index_path).unwrap());
+
+        let generator_dir = root.path().join("generator");
+        std::fs::create_dir_all(&generator_dir).unwrap();
+        let text = "cortex serves language models over HTTP. ".repeat(40);
+        train_text(
+            &text,
+            &generator_dir,
+            ModelConfig {
+                vocab_size: 300,
+                hidden_size: 16,
+                num_layers: 1,
+                num_heads: 2,
+                max_seq_len: 16,
+                intermediate_size: 32,
+                layer_norm_eps: 1e-5,
+            },
+            &TrainConfig {
+                steps: 1,
+                batch_size: 1,
+                seq_len: 4,
+                ..TrainConfig::default()
+            },
+        )
+        .unwrap();
+        let model = Arc::new(ServedModel::Cortex(
+            CortexModel::load(&generator_dir).unwrap(),
+        ));
+        let tokenizer = Arc::new(load_tokenizer(&generator_dir.join(TOKENIZER_FILE)).unwrap());
+        let state = AppState {
+            model,
+            tokenizer,
+            embedding: Some(Arc::new(EmbeddingState {
+                model: embedder,
+                tokenizer: embedding_tokenizer,
+            })),
+            rag: Some(rag),
+            api_key: Some(Arc::from("test-key")),
+            max_body_bytes: 1024 * 1024,
+            max_prompt_bytes: 4096,
+            max_new_tokens: 4,
+            permits: Arc::new(Semaphore::new(1)),
+            request_timeout: Duration::from_secs(30),
+            metrics: Arc::new(Metrics::default()),
+            started: Instant::now(),
+        };
+        (router(state), root)
     }
 
     async fn body_json(response: axum::response::Response) -> Value {
@@ -460,5 +890,53 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn embeddings_endpoint_returns_vectors() {
+        let (app, _dir) = app_with_embedding();
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/embeddings")
+                    .header(header::AUTHORIZATION, "Bearer test-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"input":["Cairo","Nile"]}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_json(response).await;
+        assert_eq!(body["dimension"].as_u64().unwrap(), 16);
+        let data = body["data"].as_array().unwrap();
+        assert_eq!(data.len(), 2);
+        assert_eq!(data[0]["embedding"].as_array().unwrap().len(), 16);
+    }
+
+    #[tokio::test]
+    async fn rag_endpoint_returns_sources() {
+        let (app, _dir) = app_with_embedding();
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/rag")
+                    .header(header::AUTHORIZATION, "Bearer test-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"question":"capital of Egypt","top_k":1,"generate":false}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_json(response).await;
+        let hits = body["hits"].as_array().unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["source"].as_str().unwrap(), "facts.md");
+        assert!(body["answer"].is_null());
     }
 }

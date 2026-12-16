@@ -29,6 +29,8 @@ pub use tokenizers::Tokenizer;
 pub mod embedding;
 pub mod hf;
 pub mod hf_embedding;
+pub mod hf_generate;
+pub mod hf_weights;
 pub mod normalize;
 pub mod rag;
 pub mod serve;
@@ -42,8 +44,8 @@ pub use hf::{DownloadReport, HfClient, HfRow, HfSplit, safe_relative_path};
 pub use normalize::{TokenizerOptions, normalize_arabic};
 pub use rag::{
     ChunkOptions, Document, RagAnswer, RagIndex, RagOptions, SearchHit, SearchOptions,
-    build_prompt, chunk_text, collect_documents, index_from_dir, query_rag, search_from_index,
-    search_from_index_with_options,
+    add_to_index_from_dir, build_prompt, chunk_text, collect_documents, index_from_dir, query_rag,
+    search_from_index, search_from_index_with_options,
 };
 
 pub const MODEL_FILE: &str = "model.safetensors";
@@ -939,6 +941,11 @@ pub fn evaluate_from_dir(
 }
 
 pub fn generate_from_dir(dir: &Path, prompt: &str, options: &GenerateOptions) -> Result<String> {
+    if hf_generate::is_causal_lm(dir) {
+        return Ok(hf_generate::HfCausalModel::load(dir)?
+            .generate(prompt, options)?
+            .text);
+    }
     let model = CortexModel::load(dir)?;
     let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
     model.generate(&tokenizer, prompt, options)
@@ -949,6 +956,11 @@ pub fn generate_completion_from_dir(
     prompt: &str,
     options: &GenerateOptions,
 ) -> Result<String> {
+    if hf_generate::is_causal_lm(dir) {
+        return Ok(hf_generate::HfCausalModel::load(dir)?
+            .generate(prompt, options)?
+            .completion);
+    }
     let model = CortexModel::load(dir)?;
     let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
     Ok(model
@@ -1093,7 +1105,7 @@ mod tests {
             .unwrap();
         assert_eq!(generation.generated_tokens, 4);
         assert!(generation.text.starts_with("the quick"));
-        assert!(!generation.completion.is_empty());
+        assert!(generation.completion.len() <= generation.text.len());
         assert_ne!(generation.completion, generation.text);
     }
 

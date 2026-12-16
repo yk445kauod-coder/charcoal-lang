@@ -195,6 +195,72 @@ impl RagIndex {
         self.embedding.dimension
     }
 
+    /// Add documents to an existing index without re-embedding old chunks.
+    pub fn add_documents(
+        &mut self,
+        model: &dyn Embedder,
+        tokenizer: &Tokenizer,
+        documents: &[Document],
+        options: &ChunkOptions,
+    ) -> Result<usize> {
+        options.validate()?;
+        if model.embedding_dim() != self.dimension() {
+            return Err(AiError::Invalid(format!(
+                "embedding dimension {} does not match index dimension {}",
+                model.embedding_dim(),
+                self.dimension()
+            )));
+        }
+        let mut pending = Vec::new();
+        for document in documents {
+            for (start, end, text) in chunk_text(&document.text, options)? {
+                pending.push((document.source.clone(), start, end, text));
+            }
+        }
+        if self.chunks.len() + pending.len() > MAX_CHUNKS {
+            return Err(AiError::Invalid(format!(
+                "RAG index exceeds {MAX_CHUNKS} chunks"
+            )));
+        }
+        if pending.is_empty() {
+            return Ok(0);
+        }
+        let texts: Vec<String> = pending.iter().map(|chunk| chunk.3.clone()).collect();
+        let vectors = model.embed_texts(tokenizer, &texts)?;
+        if vectors.len() != pending.len() {
+            return Err(AiError::Invalid(
+                "embedding model returned the wrong number of vectors".into(),
+            ));
+        }
+        let next_id = self
+            .chunks
+            .iter()
+            .map(|chunk| chunk.id)
+            .max()
+            .map_or(0, |id| id + 1);
+        let added = pending.len();
+        for (offset, ((source, start, end, text), vector)) in
+            pending.into_iter().zip(vectors).enumerate()
+        {
+            if vector.len() != self.dimension() {
+                return Err(AiError::Invalid(format!(
+                    "embedding vector has length {}, expected {}",
+                    vector.len(),
+                    self.dimension()
+                )));
+            }
+            self.chunks.push(RagChunk {
+                id: next_id + offset as u64,
+                source,
+                text,
+                start,
+                end,
+                vector,
+            });
+        }
+        Ok(added)
+    }
+
     pub fn save(&self, path: &Path) -> Result<()> {
         if self.chunks.len() > MAX_CHUNKS {
             return Err(AiError::Invalid(format!(
@@ -684,6 +750,21 @@ pub fn index_from_dir(
     Ok(index)
 }
 
+pub fn add_to_index_from_dir(
+    index_path: &Path,
+    corpus: &Path,
+    embedding_dir: &Path,
+    options: &ChunkOptions,
+) -> Result<(RagIndex, usize)> {
+    let mut index = RagIndex::load(index_path)?;
+    let model = load_embedder(embedding_dir)?;
+    let tokenizer = load_tokenizer(&embedding_dir.join(TOKENIZER_FILE))?;
+    let documents = collect_documents(corpus)?;
+    let added = index.add_documents(model.as_ref(), &tokenizer, &documents, options)?;
+    index.save(index_path)?;
+    Ok((index, added))
+}
+
 pub fn search_from_index(
     index_path: &Path,
     embedding_dir: &Path,
@@ -892,6 +973,40 @@ mod tests {
         assert_eq!(hits.len(), 2);
         assert!(hits[0].score >= hits[1].score);
         assert_eq!(hits[0].source, "egypt.txt");
+    }
+
+    #[test]
+    fn incremental_add_keeps_existing_chunks_and_ids() {
+        let tokenizer =
+            train_tokenizer("Cairo is the capital of Egypt. Rome is in Italy.", 300).unwrap();
+        let model = tiny_embedding();
+        let mut index = RagIndex::build(
+            &model,
+            &tokenizer,
+            &[Document {
+                source: "egypt.txt".into(),
+                text: "Cairo is the capital of Egypt.".into(),
+            }],
+            &ChunkOptions::default(),
+        )
+        .unwrap();
+        let first_id = index.chunks[0].id;
+        let added = index
+            .add_documents(
+                &model,
+                &tokenizer,
+                &[Document {
+                    source: "italy.txt".into(),
+                    text: "Rome is the capital of Italy.".into(),
+                }],
+                &ChunkOptions::default(),
+            )
+            .unwrap();
+        assert_eq!(added, 1);
+        assert_eq!(index.chunks.len(), 2);
+        assert_eq!(index.chunks[0].id, first_id);
+        assert_eq!(index.chunks[1].id, first_id + 1);
+        assert_eq!(index.chunks[1].source, "italy.txt");
     }
 
     #[test]

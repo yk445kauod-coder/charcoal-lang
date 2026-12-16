@@ -349,6 +349,12 @@ enum AiCommand {
         concurrency: usize,
         #[arg(long, default_value_t = 120)]
         timeout_secs: u64,
+        /// Optional embedding model directory for /v1/embeddings and /v1/rag.
+        #[arg(long)]
+        embedding_model: Option<PathBuf>,
+        /// Optional RAG index for /v1/rag; requires --embedding-model.
+        #[arg(long)]
+        rag_index: Option<PathBuf>,
     },
     /// Generate text from a trained model.
     Generate {
@@ -458,6 +464,20 @@ enum RagCommand {
         embedding_model: PathBuf,
         #[arg(long, default_value = "corpus.rag")]
         out: PathBuf,
+        #[arg(long, default_value_t = 800)]
+        max_chars: usize,
+        #[arg(long, default_value_t = 120)]
+        overlap: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add a corpus to an existing RAG index without re-embedding old chunks.
+    Add {
+        corpus: PathBuf,
+        #[arg(long, default_value = "corpus.rag")]
+        index: PathBuf,
+        #[arg(long, default_value = "embedding")]
+        embedding_model: PathBuf,
         #[arg(long, default_value_t = 800)]
         max_chars: usize,
         #[arg(long, default_value_t = 120)]
@@ -1414,6 +1434,8 @@ fn ai_command(command: AiCommand) -> i32 {
             max_new,
             concurrency,
             timeout_secs,
+            embedding_model,
+            rag_index,
         } => {
             let api_key = api_key.or_else(|| std::env::var("CORTEX_AI_API_KEY").ok());
             let config = cortex_ai::serve::ServeConfig {
@@ -1424,6 +1446,8 @@ fn ai_command(command: AiCommand) -> i32 {
                 max_new_tokens: max_new,
                 concurrency,
                 request_timeout: std::time::Duration::from_secs(timeout_secs),
+                embedding_dir: embedding_model,
+                rag_index,
             };
             match cortex_ai::serve::serve(&model, config) {
                 Ok(()) => 0,
@@ -1622,8 +1646,8 @@ fn ai_command(command: AiCommand) -> i32 {
 
 fn rag_command(command: RagCommand) -> i32 {
     use cortex_ai::{
-        ChunkOptions, GenerateOptions, RagOptions, SearchOptions, index_from_dir, query_rag,
-        search_from_index_with_options,
+        ChunkOptions, GenerateOptions, RagOptions, SearchOptions, add_to_index_from_dir,
+        index_from_dir, query_rag, search_from_index_with_options,
     };
     match command {
         RagCommand::Index {
@@ -1661,6 +1685,46 @@ fn rag_command(command: RagCommand) -> i32 {
                 }
                 Err(error) => {
                     eprintln!("cortex ai: RAG indexing failed: {error}");
+                    1
+                }
+            }
+        }
+        RagCommand::Add {
+            corpus,
+            index,
+            embedding_model,
+            max_chars,
+            overlap,
+            json,
+        } => {
+            let options = ChunkOptions {
+                max_chars,
+                overlap_chars: overlap,
+            };
+            match add_to_index_from_dir(&index, &corpus, &embedding_model, &options) {
+                Ok((updated, added)) => {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::json!({
+                                "index": index,
+                                "added": added,
+                                "chunks": updated.chunks.len(),
+                                "dimension": updated.dimension(),
+                            })
+                        );
+                    } else {
+                        println!(
+                            "added {} chunks; index now has {} chunks at {} dimensions",
+                            added,
+                            updated.chunks.len(),
+                            updated.dimension()
+                        );
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: RAG add failed: {error}");
                     1
                 }
             }

@@ -372,9 +372,16 @@ impl HfClient {
         }
         let available = self.model_files(repo, revision)?;
         let selected: Vec<String> = if requested.is_empty() {
+            let has_safetensors = available.iter().any(|name| {
+                name.ends_with(".safetensors") || name == "model.safetensors.index.json"
+            });
             available
                 .iter()
                 .filter(|name| default_model_file(name))
+                .filter(|name| {
+                    !has_safetensors
+                        || (!name.ends_with(".bin") && !name.ends_with(".bin.index.json"))
+                })
                 .cloned()
                 .collect()
         } else {
@@ -533,6 +540,8 @@ fn default_model_file(name: &str) -> bool {
             | "special_tokens_map.json"
             | "generation_config.json"
             | "model.safetensors.index.json"
+            | "pytorch_model.bin"
+            | "pytorch_model.bin.index.json"
     ) || name.ends_with(".safetensors")
         || name.ends_with(".safetensors.index.json")
 }
