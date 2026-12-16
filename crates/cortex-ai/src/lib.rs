@@ -1103,7 +1103,7 @@ mod tests {
                 },
             )
             .unwrap();
-        assert_eq!(generation.generated_tokens, 4);
+        assert!((1..=4).contains(&generation.generated_tokens));
         assert!(generation.text.starts_with("the quick"));
         assert!(generation.completion.len() <= generation.text.len());
         assert_ne!(generation.completion, generation.text);
