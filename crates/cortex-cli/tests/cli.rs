@@ -2919,3 +2919,16 @@ fn ai_embedding_and_rag_roundtrip() {
         .success()
         .stdout(predicate::str::contains("\"vector\""));
 }
+
+#[test]
+fn plain_repl_accepts_multiline_functions_classes_and_loops() {
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["repl", "--plain"]).write_stdin(
+        "func twice n {\n  return n * 2\n}\nshow twice(21)\nclass Person {\n  func init name {\n    me.name = name\n  }\n  func greet {\n    return \"Hi \" + me.name\n  }\n}\np = Person(\"Ali\")\nshow p.greet()\nfor i from 1 to 3 {\n  show str(i)\n}\nexit\n",
+    );
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("42\n"))
+        .stdout(predicate::str::contains("Hi Ali\n"))
+        .stdout(predicate::str::contains("1\n2\n3\n"));
+}

@@ -35,6 +35,9 @@ Versioning: breaking changes require a major release.
 
 ### Changed
 
+- The REPL accepts multi-line `func`, `class` and `for`/`while` blocks,
+  evaluates each block once, and keeps definitions and `:load` imports for
+  later snippets; `:clear` resets them.
 - The embedding/RAG path is covered end to end through the CLI:
   `ai train-embedding` -> `ai rag index` -> `ai rag search` -> `ai embed`
   in one test, plus a local Hugging Face API mock that checks the `/splits`
