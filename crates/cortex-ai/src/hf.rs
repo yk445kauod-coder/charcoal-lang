@@ -567,6 +567,51 @@ mod tests {
     }
 
     #[test]
+    fn splits_send_the_token_and_parse_the_response() {
+        use std::net::TcpListener;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let read = stream.read(&mut buffer).unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            let body = r#"{"splits":[{"dataset":"org/data","config":"default","split":"train"}]}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+            request
+        });
+        let client = HfClient {
+            endpoint: format!("http://{address}"),
+            datasets_endpoint: format!("http://{address}"),
+            token: Some("secret".into()),
+            agent: ureq::AgentBuilder::new().build(),
+        };
+        let splits = client.splits("org/data").unwrap();
+        assert_eq!(splits.len(), 1);
+        assert_eq!(splits[0].config, "default");
+        assert_eq!(splits[0].split, "train");
+        let request = server.join().unwrap();
+        assert!(
+            request.starts_with("GET /splits?dataset=org%2Fdata "),
+            "{request}"
+        );
+        assert!(
+            request
+                .to_ascii_lowercase()
+                .contains("authorization: bearer secret"),
+            "{request}"
+        );
+    }
+
+    #[test]
     fn selects_expected_default_files() {
         assert!(default_model_file("config.json"));
         assert!(default_model_file("model-00001-of-00002.safetensors"));

@@ -2837,3 +2837,85 @@ fn push_100k_finishes_with_linear_growth() {
         started.elapsed()
     );
 }
+
+#[test]
+fn ai_embedding_and_rag_roundtrip() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("pairs.tsv"),
+        "query\tpositive\ncapital of Egypt\tCairo is the capital of Egypt.\nNile river\tThe Nile flows through Egypt.\nartificial intelligence\tAI is a branch of computer science.\nParis\tParis is the capital of France.\n",
+    )
+    .unwrap();
+    let mut train = Command::cargo_bin("cortex").unwrap();
+    train.current_dir(dir.path()).args([
+        "ai",
+        "train-embedding",
+        "pairs.tsv",
+        "--out",
+        "embedding",
+        "--vocab",
+        "300",
+        "--hidden",
+        "16",
+        "--layers",
+        "1",
+        "--heads",
+        "2",
+        "--max-seq",
+        "16",
+        "--ffn",
+        "32",
+        "--steps",
+        "1",
+        "--batch",
+        "2",
+        "--validation-fraction",
+        "0.0",
+    ]);
+    train.assert().success();
+
+    std::fs::write(
+        dir.path().join("facts.md"),
+        "Cairo is the capital of Egypt and lies on the Nile. The Nile flows through Egypt and Sudan.\n",
+    )
+    .unwrap();
+    let mut index = Command::cargo_bin("cortex").unwrap();
+    index.current_dir(dir.path()).args([
+        "ai",
+        "rag",
+        "index",
+        "facts.md",
+        "--embedding-model",
+        "embedding",
+        "--out",
+        "corpus.rag",
+    ]);
+    index.assert().success();
+
+    let mut search = Command::cargo_bin("cortex").unwrap();
+    search.current_dir(dir.path()).args([
+        "ai",
+        "rag",
+        "search",
+        "capital of Egypt",
+        "--index",
+        "corpus.rag",
+        "--embedding-model",
+        "embedding",
+        "--top-k",
+        "1",
+    ]);
+    search
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Cairo"));
+
+    let mut embed = Command::cargo_bin("cortex").unwrap();
+    embed
+        .current_dir(dir.path())
+        .args(["ai", "embed", "--model", "embedding", "Cairo", "--json"]);
+    embed
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"vector\""));
+}

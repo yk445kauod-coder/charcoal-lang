@@ -35,6 +35,10 @@ Versioning: breaking changes require a major release.
 
 ### Changed
 
+- The embedding/RAG path is covered end to end through the CLI:
+  `ai train-embedding` -> `ai rag index` -> `ai rag search` -> `ai embed`
+  in one test, plus a local Hugging Face API mock that checks the `/splits`
+  URL encoding and `Authorization: Bearer` token without network access.
 - List append is verified amortised O(1): the release benchmark now measures
   100,000 pushes at 54 ms (2k 27 ms, 10k 27 ms, 50k 40 ms), and the debug
   regression test `push_100k_finishes_with_linear_growth` runs in 0.52 s.
