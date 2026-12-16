@@ -422,6 +422,7 @@ async fn completions(
         top_k: request.top_k.unwrap_or(40),
         top_p: request.top_p.unwrap_or(0.95),
         seed: request.seed.unwrap_or(42),
+        deadline: Some(Instant::now() + state.request_timeout),
         ..GenerateOptions::default()
     };
     if options.temperature <= 0.0 || !options.temperature.is_finite() {
@@ -473,6 +474,10 @@ async fn completions(
                 completion_tokens: generation.generated_tokens,
             })
             .into_response()
+        }
+        Err(AiError::Timeout) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            api_error(StatusCode::GATEWAY_TIMEOUT, "inference timed out")
         }
         Err(error) => {
             state.metrics.errors.fetch_add(1, Ordering::Relaxed);
@@ -534,6 +539,7 @@ async fn chat_completions(
         top_p: request.top_p.unwrap_or(0.95),
         seed: request.seed.unwrap_or(42),
         stop_sequences: chat_stops(state.chat_template),
+        deadline: Some(Instant::now() + state.request_timeout),
     };
     if options.temperature <= 0.0 || !options.temperature.is_finite() {
         return api_error(StatusCode::BAD_REQUEST, "temperature must be positive");
@@ -592,6 +598,10 @@ async fn chat_completions(
                 }
             }))
             .into_response()
+        }
+        Err(AiError::Timeout) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            api_error(StatusCode::GATEWAY_TIMEOUT, "chat timed out")
         }
         Err(error) => {
             state.metrics.errors.fetch_add(1, Ordering::Relaxed);
@@ -732,6 +742,7 @@ async fn rag_query(
             .max_new_tokens
             .unwrap_or(64)
             .min(state.max_new_tokens),
+        deadline: Some(Instant::now() + state.request_timeout),
         ..GenerateOptions::default()
     };
     let question = request.question;
@@ -787,6 +798,10 @@ async fn rag_query(
                 answer,
             })
             .into_response()
+        }
+        Err(AiError::Timeout) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            api_error(StatusCode::GATEWAY_TIMEOUT, "RAG timed out")
         }
         Err(error) => {
             state.metrics.errors.fetch_add(1, Ordering::Relaxed);

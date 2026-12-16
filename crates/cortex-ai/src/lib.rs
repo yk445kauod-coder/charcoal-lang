@@ -77,6 +77,7 @@ pub enum AiError {
     SafeTensor(safetensors::SafeTensorError),
     Http(String),
     Invalid(String),
+    Timeout,
 }
 
 impl fmt::Display for AiError {
@@ -89,6 +90,7 @@ impl fmt::Display for AiError {
             Self::SafeTensor(error) => write!(f, "{error}"),
             Self::Http(message) => f.write_str(message),
             Self::Invalid(message) => f.write_str(message),
+            Self::Timeout => f.write_str("inference timed out"),
         }
     }
 }
@@ -223,6 +225,7 @@ pub struct GenerateOptions {
     pub top_p: f32,
     pub seed: u64,
     pub stop_sequences: Vec<String>,
+    pub deadline: Option<Instant>,
 }
 
 impl Default for GenerateOptions {
@@ -234,6 +237,7 @@ impl Default for GenerateOptions {
             top_p: 0.95,
             seed: 42,
             stop_sequences: Vec::new(),
+            deadline: None,
         }
     }
 }
@@ -835,6 +839,12 @@ impl CortexModel {
         let mut rng = StdRng::seed_from_u64(options.seed);
 
         for _ in 0..options.max_new_tokens {
+            if options
+                .deadline
+                .is_some_and(|deadline| Instant::now() >= deadline)
+            {
+                return Err(AiError::Timeout);
+            }
             let start = ids.len().saturating_sub(self.config.max_seq_len);
             let context = &ids[start..];
             let input = Tensor::from_vec(context.to_vec(), (1, context.len()), &self.device)?;
@@ -1806,6 +1816,16 @@ mod tests {
             .unwrap();
         assert!((1..=4).contains(&generation.generated_tokens));
         assert!(generation.text.starts_with("the quick"));
+        let timed = loaded.generate_result(
+            &tokenizer,
+            "the quick",
+            &GenerateOptions {
+                max_new_tokens: 4,
+                deadline: Some(Instant::now() - std::time::Duration::from_secs(1)),
+                ..GenerateOptions::default()
+            },
+        );
+        assert!(matches!(timed, Err(AiError::Timeout)));
         assert!(generation.completion.len() <= generation.text.len());
         assert_ne!(generation.completion, generation.text);
     }

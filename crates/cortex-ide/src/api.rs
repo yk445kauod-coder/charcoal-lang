@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Request, State};
@@ -17,6 +18,7 @@ pub struct AppState {
     pub client: reqwest::Client,
     pub token: String,
     pub running: Arc<AtomicU32>,
+    pub run_timeout: Duration,
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
@@ -272,6 +274,8 @@ pub async fn run(
     let mut command = tokio::process::Command::new(&binary);
     command
         .arg("run")
+        .arg("--timeout")
+        .arg("10")
         .arg(&file)
         .current_dir(&state.root)
         .env("CORTEX_SANDBOX_ROOT", &state.root)
@@ -293,8 +297,7 @@ pub async fn run(
     };
     let pid = child.id().unwrap_or(0);
     state.running.store(pid, Ordering::SeqCst);
-    let outcome =
-        tokio::time::timeout(std::time::Duration::from_secs(10), child.wait_with_output()).await;
+    let outcome = tokio::time::timeout(state.run_timeout, child.wait_with_output()).await;
     state.running.store(0, Ordering::SeqCst);
     let _ = tokio::fs::remove_file(&file).await;
     match outcome {
@@ -338,8 +341,11 @@ pub async fn run(
         )),
         Err(_) => Json(error_response(
             &name,
-            "run timed out after 10s".into(),
-            "انتهت مهلة التشغيل بعد 10 ثوانٍ",
+            format!("run timed out after {}s", state.run_timeout.as_secs()),
+            &format!(
+                "انتهت مهلة التشغيل بعد {} ثوانٍ",
+                state.run_timeout.as_secs()
+            ),
             None,
         )),
     }
@@ -441,8 +447,14 @@ fn diagnostic_dto(diagnostic: &LocatedDiagnostic) -> DiagnosticDto {
 #[cfg(test)]
 mod tests {
     use super::{
-        error_response, host_allowed, host_name, origin_allowed, session_token, token_matches,
+        AppState, SourceRequest, error_response, host_allowed, host_name, origin_allowed, run,
+        session_token, token_matches,
     };
+    use axum::Json;
+    use axum::extract::State;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicU32;
+    use std::time::Duration;
 
     #[test]
     fn tokens_must_match_exactly() {
@@ -498,6 +510,44 @@ mod tests {
             "evil.example:12001",
             None
         ));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn run_api_enforces_the_configured_timeout() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let slow = dir.path().join("slow.sh");
+        std::fs::write(&slow, "#!/bin/sh\nsleep 30\n").unwrap();
+        let mut permissions = std::fs::metadata(&slow).unwrap().permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&slow, permissions).unwrap();
+        // SAFETY: no other test reads CORTEX_BIN concurrently.
+        unsafe { std::env::set_var("CORTEX_BIN", &slow) };
+        let state = Arc::new(AppState {
+            root: dir.path().to_path_buf(),
+            client: reqwest::Client::new(),
+            token: "test".into(),
+            running: Arc::new(AtomicU32::new(0)),
+            run_timeout: Duration::from_secs(1),
+        });
+        let Json(response) = run(
+            State(state),
+            Json(SourceRequest {
+                source: "show 1".into(),
+                name: Some("main.cortex".into()),
+            }),
+        )
+        .await;
+        // SAFETY: see above.
+        unsafe { std::env::remove_var("CORTEX_BIN") };
+        assert!(!response.ok);
+        assert!(
+            response.diagnostics[0].message_en.contains("timed out"),
+            "{:?}",
+            response.diagnostics[0].message_en
+        );
     }
 
     #[test]

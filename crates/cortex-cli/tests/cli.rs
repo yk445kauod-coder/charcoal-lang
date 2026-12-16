@@ -2777,3 +2777,43 @@ fn dap_runs_stdlib_and_for_from_loop() {
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn run_timeout_stops_an_infinite_loop() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("loop.cortex");
+    std::fs::write(&file, "set i to 0\nwhile true {\n  set i to i + 1\n}\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args([
+        "run",
+        "--fuel",
+        "1000000000",
+        "--timeout",
+        "1",
+        file.to_str().unwrap(),
+    ]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("timed out"))
+        .stderr(predicate::str::contains("CTX301"));
+}
+
+#[test]
+fn run_fuel_exhaustion_is_reported_honestly() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("loop.cortex");
+    std::fs::write(&file, "while true {\n}\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args([
+        "run",
+        "--fuel",
+        "1000",
+        "--timeout",
+        "10",
+        file.to_str().unwrap(),
+    ]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("fuel exhausted"))
+        .stderr(predicate::str::contains("CTX301"));
+}

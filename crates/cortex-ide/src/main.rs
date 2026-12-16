@@ -40,6 +40,7 @@ async fn main() {
         client: reqwest::Client::new(),
         token: api::session_token(),
         running: Arc::new(AtomicU32::new(0)),
+        run_timeout: std::time::Duration::from_secs(10),
     });
 
     let app = Router::new()

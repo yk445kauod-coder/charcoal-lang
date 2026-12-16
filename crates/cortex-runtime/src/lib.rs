@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use cortex_semantic::resolve_with_known;
 use cortex_std::Stdlib;
@@ -43,6 +44,7 @@ pub struct RunOptions {
     pub fuel: u64,
     pub max_heap_bytes: usize,
     pub args: Vec<String>,
+    pub timeout: Option<Duration>,
 }
 
 impl Default for RunOptions {
@@ -51,6 +53,7 @@ impl Default for RunOptions {
             fuel: 100_000_000,
             max_heap_bytes: 64 * 1024 * 1024,
             args: Vec::new(),
+            timeout: None,
         }
     }
 }
@@ -422,6 +425,7 @@ fn run_module_with_host_options(
     let mut vm = new_vm(module, host);
     vm.set_fuel(options.fuel);
     vm.set_memory_limit(options.max_heap_bytes);
+    vm.set_deadline(options.timeout.map(|timeout| Instant::now() + timeout));
     match vm.run() {
         Ok(value) => Ok(RunResult {
             output: capture.borrow().clone(),

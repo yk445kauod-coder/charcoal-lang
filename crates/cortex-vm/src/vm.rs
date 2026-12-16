@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use cortex_bytecode::{Constant, Module, Op};
 
@@ -258,6 +259,8 @@ pub struct Vm {
     active_cancelled: bool,
     max_heap_bytes: usize,
     graphics: Option<Graphics>,
+    deadline: Option<Instant>,
+    deadline_ticks: u32,
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
@@ -331,6 +334,8 @@ impl Vm {
             active_cancelled: false,
             max_heap_bytes: 64 * 1024 * 1024,
             graphics: None,
+            deadline: None,
+            deadline_ticks: 0,
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm
@@ -370,11 +375,18 @@ impl Vm {
         self.max_heap_bytes = bytes;
     }
 
+    /// Sets a wall-clock deadline checked while executing bytecode.
+    pub fn set_deadline(&mut self, deadline: Option<Instant>) {
+        self.deadline = deadline;
+        self.deadline_ticks = 0;
+    }
+
     pub fn heap_bytes(&self) -> usize {
         self.heap.bytes()
     }
 
     pub fn charge(&mut self, units: u64) -> Result<(), RuntimeError> {
+        self.check_deadline()?;
         if self.fuel < units {
             self.fuel = 0;
             return Err(self.error(
@@ -789,8 +801,27 @@ impl Vm {
         }
     }
 
+    fn check_deadline(&mut self) -> Result<(), RuntimeError> {
+        let Some(deadline) = self.deadline else {
+            return Ok(());
+        };
+        self.deadline_ticks = self.deadline_ticks.wrapping_add(1);
+        if self.deadline_ticks & 0x3ff == 0 && Instant::now() >= deadline {
+            return Err(self.error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+        }
+        Ok(())
+    }
+
     fn run_active(&mut self) -> ActiveOutcome {
         loop {
+            if self.deadline.is_some()
+                && let Err(error) = self.check_deadline()
+            {
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return self.fail_active(error);
+            }
             if self.active_cancelled {
                 self.active_cancelled = false;
                 return ActiveOutcome::TaskCancelled;

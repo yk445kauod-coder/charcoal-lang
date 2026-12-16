@@ -50,6 +50,9 @@ enum Command {
         /// Heap limit in bytes (default 67108864).
         #[arg(long = "heap")]
         heap: Option<usize>,
+        /// Wall-clock limit in seconds (default: no limit).
+        #[arg(long, value_name = "SECS")]
+        timeout: Option<u64>,
         /// Open a native window and present the canvas each frame.
         #[arg(long)]
         window: bool,
@@ -745,6 +748,7 @@ pub fn run_cli() -> i32 {
             json,
             fuel,
             heap,
+            timeout,
             window,
             sandbox,
             sandbox_root,
@@ -776,6 +780,7 @@ pub fn run_cli() -> i32 {
                     fuel: fuel.unwrap_or(defaults.fuel),
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
                     args: program_args,
+                    timeout: timeout.map(std::time::Duration::from_secs),
                 },
                 window,
             )
@@ -1864,6 +1869,7 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
                 top_k,
                 top_p,
                 seed,
+                deadline: None,
                 stop_sequences: match template {
                     ChatTemplate::ChatMl => vec!["<|im_end|>".into(), "<|im_start|>".into()],
                     ChatTemplate::Llama2 => vec!["[INST]".into(), "</s>".into()],
@@ -2099,6 +2105,7 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
                 top_p,
                 seed,
                 stop_sequences: stop,
+                deadline: None,
             };
             let device = match resolve_device() {
                 Ok(device) => device,

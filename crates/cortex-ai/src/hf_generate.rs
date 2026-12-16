@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::Instant;
 
 use candle_core::{DType, Device, Tensor};
 use candle_transformers::models::llama::{
@@ -118,6 +119,12 @@ impl HfCausalModel {
         let mut rng = StdRng::seed_from_u64(options.seed);
         let mut first = true;
         for _ in 0..options.max_new_tokens {
+            if options
+                .deadline
+                .is_some_and(|deadline| Instant::now() >= deadline)
+            {
+                return Err(AiError::Timeout);
+            }
             if ids.len() >= self.runtime.max_position_embeddings {
                 break;
             }
