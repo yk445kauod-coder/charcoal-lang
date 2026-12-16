@@ -10,12 +10,15 @@ Versioning: breaking changes require a major release.
 
 - `cortex-syntax-v2` Phase 1a/1b: a lossless rowan token tree that preserves
   comments and whitespace, legacy-parity AST and diagnostics,
-  `lower_to_legacy()` for the existing bytecode compiler, and a salsa 0.28
+  `lower_to_legacy()` for the existing bytecode compiler, and a salsa 0.28.5
   tracked `SourceText -> Parse` query with memoization and invalidation tests.
   Parity covers 53 conformance cases, 20 examples and 40 packages.
 - `cortex-runtime` optional `syntax-v2` feature with
   `CORTEX_SYNTAX_ENGINE=legacy` as a rollback selector; `cortex-engine`,
   `cortex-cli` and `cortex-conformance` pass the feature through.
+- `cortex-syntax-v2` criterion parse benchmark and
+  `benchmarks/baseline-syntax.json` record the 1.55x Phase 1a overhead
+  (legacy 100.76 µs vs v2 156.37 µs on 400 copies of `hello.cortex`).
 - `docs/rfc/0001-platform-transformation.md` records the measured 4.2.0
   baseline, the strangler architecture, dependency decisions, Phase 1 file
   plan, differential tests, benchmark/security/migration/release plans and the
@@ -28,6 +31,9 @@ Versioning: breaking changes require a major release.
 
 ### Changed
 
+- MSRV raised from 1.85 to 1.88 to use patched salsa 0.28.5. Salsa 0.28.2
+  and older are affected by RUSTSEC-2026-0308 (use-after-free); 0.28.5 is the
+  newest patched release that builds on Rust 1.88.
 - `docs/CONTRIBUTING.md` now states that `main` is the default integration
   branch and that side branches or pull requests are opt-in.
 - `scripts/m1a-acceptance.sh` runs the safe cleanup after a successful

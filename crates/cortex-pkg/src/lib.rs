@@ -142,13 +142,13 @@ impl Manifest {
                 self.version
             )));
         }
-        if let Some(framework) = &self.framework {
-            if !is_semver(&framework.version) {
-                return Err(ManifestError::Invalid(format!(
-                    "framework version '{}' must be Semantic Versioning",
-                    framework.version
-                )));
-            }
+        if let Some(framework) = &self.framework
+            && !is_semver(&framework.version)
+        {
+            return Err(ManifestError::Invalid(format!(
+                "framework version '{}' must be Semantic Versioning",
+                framework.version
+            )));
         }
         for name in self.dependencies.keys() {
             if !safe_name(name) {
@@ -291,14 +291,13 @@ pub fn is_semver(version: &str) -> bool {
         Some((version, build)) => (version, Some(build)),
         None => (version, None),
     };
-    if let Some(build) = build {
-        if build.is_empty()
+    if let Some(build) = build
+        && (build.is_empty()
             || !build.split('.').all(|part| {
                 !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-            })
-        {
-            return false;
-        }
+            }))
+    {
+        return false;
     }
     let (core, prerelease) = match version.split_once('-') {
         Some((core, prerelease)) => (core, Some(prerelease)),

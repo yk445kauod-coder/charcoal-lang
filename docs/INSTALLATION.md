@@ -11,7 +11,7 @@ Rust, Node.js, Python or any other language runtime on the target machine.
 
 Building from source requires:
 
-- Rust **1.85** or newer (the workspace uses edition 2024).
+- Rust **1.88** or newer (the workspace uses edition 2024).
 - A C linker/toolchain for your platform.
 - Node.js 20+ and npm, only when rebuilding IDE.
 - Git, only when installing from a repository clone.

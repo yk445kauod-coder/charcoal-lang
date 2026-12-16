@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-16",
+  "command": "cargo bench -p cortex-syntax-v2 --bench parse -- --quick",
+  "input": "examples/hello.cortex repeated 400 times",
+  "legacy_parse_us": 100.76,
+  "syntax_v2_parse_us": 156.37,
+  "syntax_v2_overhead_ratio": 1.55,
+  "note": "Phase 1a wraps legacy parsing and builds a rowan tree; the 1.55x overhead is expected until Phase 1b replaces the legacy parser."
+}

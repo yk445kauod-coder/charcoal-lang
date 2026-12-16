@@ -184,10 +184,9 @@ pub(crate) fn fill_defaults(value: &mut Value) {
     if object
         .get("num_key_value_heads")
         .is_some_and(Value::is_null)
+        && let Some(heads) = object.get("num_attention_heads").cloned()
     {
-        if let Some(heads) = object.get("num_attention_heads").cloned() {
-            object.insert("num_key_value_heads".into(), heads);
-        }
+        object.insert("num_key_value_heads".into(), heads);
     }
 }
 

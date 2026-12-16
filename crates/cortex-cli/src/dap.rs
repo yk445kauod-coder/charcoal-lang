@@ -74,7 +74,7 @@ fn hit_condition_met(condition: &str, hits: u64) -> Result<bool, String> {
         "<=" => hits <= value,
         ">" => hits > value,
         "<" => hits < value,
-        "%" => value != 0 && hits % value == 0,
+        "%" => value != 0 && hits.is_multiple_of(value),
         _ => hits == value,
     })
 }
@@ -240,21 +240,19 @@ pub fn run_stdio() -> i32 {
                         .map(str::to_string);
                     let mut message = None;
                     let mut verified = line > 0;
-                    if verified {
-                        if let Some(condition) = &condition {
-                            if let Err(error) = parse_expression(condition) {
-                                verified = false;
-                                message = Some(error.to_string());
-                            }
-                        }
+                    if verified
+                        && let Some(condition) = &condition
+                        && let Err(error) = parse_expression(condition)
+                    {
+                        verified = false;
+                        message = Some(error.to_string());
                     }
-                    if verified {
-                        if let Some(hit_condition) = &hit_condition {
-                            if let Err(error) = hit_condition_met(hit_condition, 0) {
-                                verified = false;
-                                message = Some(error);
-                            }
-                        }
+                    if verified
+                        && let Some(hit_condition) = &hit_condition
+                        && let Err(error) = hit_condition_met(hit_condition, 0)
+                    {
+                        verified = false;
+                        message = Some(error);
                     }
                     list.push(Breakpoint {
                         line: line as u32,
@@ -394,7 +392,7 @@ fn run_debuggee(
     let hook_out = out.clone();
     let hook = Box::new(move |vm: &mut Vm, _function: u32, line: u32| {
         ticks += 1;
-        if ticks % 128 == 0 {
+        if ticks.is_multiple_of(128) {
             while let Ok(request) = rx.try_recv() {
                 let Some(command) = request.get("command").and_then(Value::as_str) else {
                     continue;
@@ -751,10 +749,10 @@ fn read_message<R: BufRead>(reader: &mut R) -> io::Result<Option<Value>> {
         if line.is_empty() {
             break;
         }
-        if let Some((name, value)) = line.split_once(':') {
-            if name.eq_ignore_ascii_case("content-length") {
-                length = value.trim().parse::<usize>().ok();
-            }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse::<usize>().ok();
         }
     }
     let length = length

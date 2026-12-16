@@ -72,13 +72,13 @@ pub fn resolve_write(root: &Path, path: &str) -> Result<PathBuf, String> {
     if !canonical.starts_with(&root) {
         return Err(format!("path escapes the project sandbox: {path}"));
     }
-    if let Ok(metadata) = std::fs::symlink_metadata(&target) {
-        if metadata.file_type().is_symlink() {
-            let canonical = std::fs::canonicalize(&target)
-                .map_err(|error| format!("cannot resolve {path}: {error}"))?;
-            if !canonical.starts_with(&root) {
-                return Err(format!("path escapes the project sandbox: {path}"));
-            }
+    if let Ok(metadata) = std::fs::symlink_metadata(&target)
+        && metadata.file_type().is_symlink()
+    {
+        let canonical = std::fs::canonicalize(&target)
+            .map_err(|error| format!("cannot resolve {path}: {error}"))?;
+        if !canonical.starts_with(&root) {
+            return Err(format!("path escapes the project sandbox: {path}"));
         }
     }
     Ok(target)

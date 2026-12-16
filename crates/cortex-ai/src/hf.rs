@@ -344,10 +344,10 @@ impl HfClient {
             .ok_or_else(|| AiError::Http("Hugging Face model response has no siblings".into()))?;
         let mut files = Vec::new();
         for sibling in siblings {
-            if let Some(name) = sibling.get("rfilename").and_then(Value::as_str) {
-                if safe_relative_path(name).is_some() {
-                    files.push(name.to_string());
-                }
+            if let Some(name) = sibling.get("rfilename").and_then(Value::as_str)
+                && safe_relative_path(name).is_some()
+            {
+                files.push(name.to_string());
             }
         }
         Ok(files)
@@ -449,14 +449,13 @@ impl HfClient {
             request = request.set("Authorization", &format!("Bearer {token}"));
         }
         let response = request.call().map_err(http_error)?;
-        if let Some(length) = response.header("content-length") {
-            if let Ok(length) = length.parse::<u64>() {
-                if length > remaining {
-                    return Err(AiError::Invalid(format!(
-                        "file is {length} bytes but only {remaining} bytes remain in the limit"
-                    )));
-                }
-            }
+        if let Some(length) = response.header("content-length")
+            && let Ok(length) = length.parse::<u64>()
+            && length > remaining
+        {
+            return Err(AiError::Invalid(format!(
+                "file is {length} bytes but only {remaining} bytes remain in the limit"
+            )));
         }
         let temporary = destination.with_file_name(format!(
             ".{}.part",

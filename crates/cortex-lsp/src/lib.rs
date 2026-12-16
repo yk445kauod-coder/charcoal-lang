@@ -544,10 +544,8 @@ impl Server {
                     )
                 })
             });
-        if style_warning {
-            if let Some(edit) = self.format_edit(uri) {
-                actions.push(code_action(uri, "Fix style issues", "quickfix", edit));
-            }
+        if style_warning && let Some(edit) = self.format_edit(uri) {
+            actions.push(code_action(uri, "Fix style issues", "quickfix", edit));
         }
         let missing_brace = params
             .pointer("/context/diagnostics")
@@ -860,10 +858,10 @@ fn read_message<R: BufRead>(reader: &mut R) -> io::Result<Option<Vec<u8>>> {
         if line.is_empty() {
             break;
         }
-        if let Some((name, value)) = line.split_once(':') {
-            if name.eq_ignore_ascii_case("content-length") {
-                length = value.trim().parse::<usize>().ok();
-            }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse::<usize>().ok();
         }
     }
     let length = length

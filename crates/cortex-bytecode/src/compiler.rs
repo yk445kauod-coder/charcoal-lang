@@ -233,12 +233,13 @@ impl<'a> Compiler<'a> {
         self.async_allowed = true;
         let mut ctx = FnCtx::new("main", 0);
         for (index, statement) in statements.iter().enumerate() {
-            if repl && index + 1 == statements.len() {
-                if let Stmt::Expr { expr, .. } = statement {
-                    self.expr(expr, &mut ctx);
-                    ctx.emit(Op::Return);
-                    return ctx.finish();
-                }
+            if repl
+                && index + 1 == statements.len()
+                && let Stmt::Expr { expr, .. } = statement
+            {
+                self.expr(expr, &mut ctx);
+                ctx.emit(Op::Return);
+                return ctx.finish();
             }
             self.statement(statement, &mut ctx, true);
         }
@@ -339,10 +340,10 @@ impl<'a> Compiler<'a> {
     ) {
         ctx.all_locals = all_locals.clone();
         for param in params {
-            if captured.contains(param) {
-                if let Some(index) = ctx.local(param) {
-                    ctx.emit(Op::MakeCell(index));
-                }
+            if captured.contains(param)
+                && let Some(index) = ctx.local(param)
+            {
+                ctx.emit(Op::MakeCell(index));
             }
         }
         let mut names: Vec<&String> = captured.iter().collect();

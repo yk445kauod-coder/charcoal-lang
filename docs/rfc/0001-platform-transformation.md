@@ -1,7 +1,7 @@
 # RFC-0001: Cortex Platform Transformation
 
 - **Status:** Phase 1a implemented; Phase 1b pending review
-- **Baseline:** `main@9bde2cb`, Cortex `4.2.0`, Rust 2024, MSRV 1.85
+- **Baseline:** `main@9bde2cb`, Cortex `4.2.0`, Rust 2024, MSRV 1.85 (raised to 1.88 for patched salsa 0.28.5)
 - **Policy:** strangler pattern, no big-bang rewrite, CPU-first, no implicit
   network access, no telemetry by default
 - **Branch policy:** direct commits to `main` are the default. A specific
@@ -42,7 +42,7 @@ Phase 1a is implemented in `crates/cortex-syntax-v2`:
 - the legacy tokenizer and parser semantics are reused so the AST and
   diagnostics are byte-for-byte compatible;
 - `Parse::lower_to_legacy()` feeds the existing bytecode compiler;
-- a salsa 0.28 `SourceText -> Parse` tracked query is memoized and invalidated
+- a salsa 0.28.5 `SourceText -> Parse` tracked query is memoized and invalidated
   when the input text changes;
 - `cortex-runtime` has an optional `syntax-v2` feature, with
   `CORTEX_SYNTAX_ENGINE=legacy` as an escape hatch;
@@ -139,7 +139,7 @@ cortex-codegen      cranelift/wasmtime, only after measured need
 | Crate | Version | License | Phase | Decision |
 |---|---:|---|---|---|
 | `rowan` | 0.17.0 | MIT OR Apache-2.0 | 1a | Lossless CST. Stable; do not use 0.18 alpha. |
-| `salsa` | 0.28.2 | Apache-2.0 OR MIT | 1b | Incremental queries. 0.29 requires Rust 1.95; 0.28 keeps MSRV 1.85. Pin exact version. |
+| `salsa` | 0.28.5 | Apache-2.0 OR MIT | 1b | Incremental queries. 0.28.5 fixes RUSTSEC-2026-0308; it needs Rust 1.88. 0.28.6+ and 0.29 need Rust 1.95. Pin exact version. |
 | `logos` | 0.16.2 | MIT OR Apache-2.0 | 1b | Raw tokenization. Indentation handled by a separate pass. |
 | `chumsky` | 0.14.2 | MIT | 1 | Evaluated, not selected initially. 1.0 is alpha; rowan integration adds friction. |
 | `ariadne` | 0.6.0 | MIT | 1 | Human-readable span labels in CLI diagnostics. |
@@ -387,6 +387,20 @@ edits at 10k lines.
 - Existing `scripts/bench.py` for process-level VM/startup benchmarks.
 - `cargo-nextest` for CI test execution.
 - JSON baselines in `benchmarks/`.
+
+### Recorded baseline (2026-12-16)
+
+`cargo bench -p cortex-syntax-v2 --bench parse -- --quick`, with
+`examples/hello.cortex` repeated 400 times:
+
+| Engine | Time |
+|---|---:|
+| legacy parse | 100.76 µs |
+| syntax-v2 parse | 156.37 µs |
+
+The 1.55x overhead is the cost of building a rowan tree on top of the legacy
+parser. It is expected in Phase 1a; Phase 1b replaces the legacy parser and
+must bring this back under the 1.10x gate.
 
 ### Syntax
 

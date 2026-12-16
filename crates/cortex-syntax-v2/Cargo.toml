@@ -8,7 +8,12 @@ license.workspace = true
 [dependencies]
 cortex-syntax = { path = "../cortex-syntax", version = "4.1.0" }
 rowan = "0.17"
-salsa = "0.28.0"
+salsa = "=0.28.5"
 
 [dev-dependencies]
+criterion = "0.8.2"
 tempfile.workspace = true
+
+[[bench]]
+name = "parse"
+harness = false

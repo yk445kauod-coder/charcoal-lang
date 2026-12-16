@@ -17,7 +17,7 @@ pub fn hex_decode(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "hex_decode")?;
     let text = text.trim();
     let chars: Vec<char> = text.chars().collect();
-    if chars.len() % 2 != 0 {
+    if !chars.len().is_multiple_of(2) {
         return Err(type_error(
             vm,
             "hex_decode expects an even number of hex digits",

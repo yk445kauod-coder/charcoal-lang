@@ -470,11 +470,11 @@ impl Vm {
         else {
             return false;
         };
-        if let Value::Obj(id) = slot {
-            if matches!(self.heap.get(id), Object::Cell(_)) {
-                self.heap.replace(id, Object::Cell(value));
-                return true;
-            }
+        if let Value::Obj(id) = slot
+            && matches!(self.heap.get(id), Object::Cell(_))
+        {
+            self.heap.replace(id, Object::Cell(value));
+            return true;
         }
         let Some(frame) = self.frames.last_mut() else {
             return false;
@@ -531,10 +531,10 @@ impl Vm {
     }
 
     fn resolve_cell(&self, value: Value) -> Value {
-        if let Value::Obj(id) = value {
-            if let Object::Cell(inner) = self.heap.get(id) {
-                return *inner;
-            }
+        if let Value::Obj(id) = value
+            && let Object::Cell(inner) = self.heap.get(id)
+        {
+            return *inner;
         }
         value
     }
@@ -949,10 +949,10 @@ impl Vm {
     }
 
     fn fulfill(&mut self, id: ObjId, value: Value) {
-        if let Object::Future(future) = self.heap.get_mut(id) {
-            if matches!(future.state, FutureState::Pending) {
-                future.state = FutureState::Fulfilled(value);
-            }
+        if let Object::Future(future) = self.heap.get_mut(id)
+            && matches!(future.state, FutureState::Pending)
+        {
+            future.state = FutureState::Fulfilled(value);
         }
         self.unobserved.remove(&id);
         self.future_owner.remove(&id);
@@ -960,10 +960,10 @@ impl Vm {
     }
 
     fn reject(&mut self, id: ObjId, payload: Value) {
-        if let Object::Future(future) = self.heap.get_mut(id) {
-            if matches!(future.state, FutureState::Pending) {
-                future.state = FutureState::Rejected(payload);
-            }
+        if let Object::Future(future) = self.heap.get_mut(id)
+            && matches!(future.state, FutureState::Pending)
+        {
+            future.state = FutureState::Rejected(payload);
         }
         self.future_owner.remove(&id);
         let has_waiters = self
@@ -1183,11 +1183,11 @@ impl Vm {
                     .last()
                     .and_then(|frame| frame.locals.get(index as usize).copied());
                 let mut stored = false;
-                if let Some(Value::Obj(id)) = slot {
-                    if matches!(self.heap.get(id), Object::Cell(_)) {
-                        self.heap.replace(id, Object::Cell(value));
-                        stored = true;
-                    }
+                if let Some(Value::Obj(id)) = slot
+                    && matches!(self.heap.get(id), Object::Cell(_))
+                {
+                    self.heap.replace(id, Object::Cell(value));
+                    stored = true;
                 }
                 if !stored {
                     let frame = self.frames.last_mut().expect("frame");

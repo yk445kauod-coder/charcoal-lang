@@ -161,7 +161,7 @@ impl ModelConfig {
         {
             return Err(AiError::Invalid("model dimensions must be non-zero".into()));
         }
-        if self.hidden_size % self.num_heads != 0 {
+        if !self.hidden_size.is_multiple_of(self.num_heads) {
             return Err(AiError::Invalid(
                 "hidden_size must be divisible by num_heads".into(),
             ));
@@ -530,14 +530,14 @@ impl CortexModel {
 
     fn linear(&self, path: &str, input: &Tensor) -> Result<Tensor> {
         let mut output = input.broadcast_matmul(&self.weight(&format!("{path}.weight"))?)?;
-        if let Some(lora) = &self.lora {
-            if lora.targets.iter().any(|target| path.ends_with(target)) {
-                let a = self.weight(&format!("{path}.lora_a"))?;
-                let b = self.weight(&format!("{path}.lora_b"))?;
-                let delta = input.broadcast_matmul(&a)?.broadcast_matmul(&b)?;
-                let scale = f64::from(lora.alpha / lora.rank as f32);
-                output = output.add(&delta.affine(scale, 0.0)?)?;
-            }
+        if let Some(lora) = &self.lora
+            && lora.targets.iter().any(|target| path.ends_with(target))
+        {
+            let a = self.weight(&format!("{path}.lora_a"))?;
+            let b = self.weight(&format!("{path}.lora_b"))?;
+            let delta = input.broadcast_matmul(&a)?.broadcast_matmul(&b)?;
+            let scale = f64::from(lora.alpha / lora.rank as f32);
+            output = output.add(&delta.affine(scale, 0.0)?)?;
         }
         Ok(output)
     }

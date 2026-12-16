@@ -52,13 +52,12 @@ pub fn build_file(source: &Path, output: Option<&Path>, format: BuildFormat, qui
         );
         return 1;
     }
-    if let Some(parent) = output.parent() {
-        if !parent.as_os_str().is_empty() {
-            if let Err(error) = fs::create_dir_all(parent) {
-                eprintln!("cortex: {}: {error}", parent.display());
-                return 1;
-            }
-        }
+    if let Some(parent) = output.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(error) = fs::create_dir_all(parent)
+    {
+        eprintln!("cortex: {}: {error}", parent.display());
+        return 1;
     }
 
     let result = match format {

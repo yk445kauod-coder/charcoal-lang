@@ -55,14 +55,14 @@ fn run_app(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> io::Result<()> 
     let mut app = App::new();
     loop {
         terminal.draw(|frame| ui(frame, &mut app))?;
-        if event::poll(Duration::from_millis(120))? {
-            if let Event::Key(key) = event::read()? {
-                if key.kind == KeyEventKind::Press && !app.handle_key(key) {
-                    return Ok(());
-                }
-                if app.quit {
-                    return Ok(());
-                }
+        if event::poll(Duration::from_millis(120))?
+            && let Event::Key(key) = event::read()?
+        {
+            if key.kind == KeyEventKind::Press && !app.handle_key(key) {
+                return Ok(());
+            }
+            if app.quit {
+                return Ok(());
             }
         }
     }

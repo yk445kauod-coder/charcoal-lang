@@ -282,12 +282,12 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
     if config.concurrency == 0 {
         return Err(AiError::Invalid("concurrency must be positive".into()));
     }
-    if let Some(origin) = config.cors_origin.as_deref() {
-        if origin != "*" {
-            HeaderValue::from_str(origin).map_err(|error| {
-                AiError::Invalid(format!("invalid --cors-origin '{origin}': {error}"))
-            })?;
-        }
+    if let Some(origin) = config.cors_origin.as_deref()
+        && origin != "*"
+    {
+        HeaderValue::from_str(origin).map_err(|error| {
+            AiError::Invalid(format!("invalid --cors-origin '{origin}': {error}"))
+        })?;
     }
     let state = AppState {
         model,

@@ -70,10 +70,10 @@ fn token_matches(provided: Option<&str>, token: &str) -> bool {
 }
 
 fn host_name(host: &str) -> &str {
-    if let Some(rest) = host.strip_prefix('[') {
-        if let Some(end) = rest.find(']') {
-            return &rest[..end];
-        }
+    if let Some(rest) = host.strip_prefix('[')
+        && let Some(end) = rest.find(']')
+    {
+        return &rest[..end];
     }
     host.rsplit_once(':').map(|(name, _)| name).unwrap_or(host)
 }
@@ -230,17 +230,17 @@ fn cortex_binary() -> PathBuf {
     if let Ok(path) = std::env::var("CORTEX_BIN") {
         return PathBuf::from(path);
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let name = if cfg!(windows) {
-                "cortex.exe"
-            } else {
-                "cortex"
-            };
-            let candidate = dir.join(name);
-            if candidate.is_file() {
-                return candidate;
-            }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let name = if cfg!(windows) {
+            "cortex.exe"
+        } else {
+            "cortex"
+        };
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return candidate;
         }
     }
     PathBuf::from(if cfg!(windows) {

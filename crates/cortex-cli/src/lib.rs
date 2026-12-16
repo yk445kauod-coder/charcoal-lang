@@ -1203,7 +1203,9 @@ impl Host for WindowHost {
         }
         let window = self.window.as_mut().unwrap();
         let buffer: Vec<u32> = pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32)
             .collect();
         if window
@@ -2567,11 +2569,10 @@ fn hf_command(command: HfCommand) -> i32 {
                     if let Some(out) = out {
                         if let Some(parent) =
                             out.parent().filter(|parent| !parent.as_os_str().is_empty())
+                            && let Err(error) = fs::create_dir_all(parent)
                         {
-                            if let Err(error) = fs::create_dir_all(parent) {
-                                eprintln!("cortex ai: cannot create {}: {error}", parent.display());
-                                return 1;
-                            }
+                            eprintln!("cortex ai: cannot create {}: {error}", parent.display());
+                            return 1;
                         }
                         if let Err(error) = fs::write(&out, &payload) {
                             eprintln!("cortex ai: cannot write {}: {error}", out.display());
@@ -3094,11 +3095,11 @@ fn new_project(name: &str, framework_name: &str) -> i32 {
                 _ => Path::new("."),
             };
         }
-        if let Ok(canonical) = fs::canonicalize(ancestor) {
-            if !canonical.starts_with(&cwd) {
-                eprintln!("cortex: project path must stay inside the current directory");
-                return 1;
-            }
+        if let Ok(canonical) = fs::canonicalize(ancestor)
+            && !canonical.starts_with(&cwd)
+        {
+            eprintln!("cortex: project path must stay inside the current directory");
+            return 1;
         }
     }
     if directory.exists() {

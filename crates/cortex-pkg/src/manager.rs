@@ -205,14 +205,14 @@ impl PackageManager {
             }
         }
         for (name, version) in &self.manifest.dependencies {
-            if let Some(record) = self.info(name) {
-                if record.version != *version {
-                    return Err(PackageError::VersionUnavailable {
-                        name: name.clone(),
-                        requested: version.clone(),
-                        available: record.version.to_string(),
-                    });
-                }
+            if let Some(record) = self.info(name)
+                && record.version != *version
+            {
+                return Err(PackageError::VersionUnavailable {
+                    name: name.clone(),
+                    requested: version.clone(),
+                    available: record.version.to_string(),
+                });
             }
         }
         let packages = self.root.join("packages");
@@ -280,14 +280,14 @@ impl PackageManager {
             if self.dependency_source(name).is_none() {
                 return Err(PackageError::SourceMissing(name.clone()));
             }
-            if let Some(record) = self.info(name) {
-                if record.version != *version {
-                    return Err(PackageError::VersionUnavailable {
-                        name: name.clone(),
-                        requested: version.clone(),
-                        available: record.version.to_string(),
-                    });
-                }
+            if let Some(record) = self.info(name)
+                && record.version != *version
+            {
+                return Err(PackageError::VersionUnavailable {
+                    name: name.clone(),
+                    requested: version.clone(),
+                    available: record.version.to_string(),
+                });
             }
         }
         Ok(())
@@ -342,14 +342,14 @@ impl PackageManager {
                 .dependency_source(name)
                 .ok_or_else(|| PackageError::SourceMissing(name.clone()))?;
             self.validate_namespaces(name, &text, &self.manifest.dependencies)?;
-            if let Some(record) = self.info(name) {
-                if record.version != *version {
-                    return Err(PackageError::VersionUnavailable {
-                        name: name.clone(),
-                        requested: version.clone(),
-                        available: record.version.to_string(),
-                    });
-                }
+            if let Some(record) = self.info(name)
+                && record.version != *version
+            {
+                return Err(PackageError::VersionUnavailable {
+                    name: name.clone(),
+                    requested: version.clone(),
+                    available: record.version.to_string(),
+                });
             }
             resolved.push((name, version, text));
         }

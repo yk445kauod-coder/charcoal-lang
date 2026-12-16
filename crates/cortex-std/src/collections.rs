@@ -477,11 +477,11 @@ pub fn flatten(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let items = list_arg(vm, args, 0, "flatten")?;
     let mut result = Vec::new();
     for item in items {
-        if let Value::Obj(id) = item {
-            if let Object::List(inner) = vm.heap_get(id) {
-                result.extend(inner.iter().copied());
-                continue;
-            }
+        if let Value::Obj(id) = item
+            && let Object::List(inner) = vm.heap_get(id)
+        {
+            result.extend(inner.iter().copied());
+            continue;
         }
         result.push(item);
     }

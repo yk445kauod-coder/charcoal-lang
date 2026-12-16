@@ -171,10 +171,10 @@ pub fn verify_signature_document(
         ));
     }
     for key in keys {
-        if let Some(embedded) = &embedded_key {
-            if embedded != &key {
-                continue;
-            }
+        if let Some(embedded) = &embedded_key
+            && embedded != &key
+        {
+            continue;
         }
         if UnparsedPublicKey::new(&ED25519, &key)
             .verify(bytes, &signature_bytes)
@@ -212,7 +212,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn hex_decode(text: &str) -> Option<Vec<u8>> {
-    if text.len() % 2 != 0 {
+    if !text.len().is_multiple_of(2) {
         return None;
     }
     let mut bytes = Vec::with_capacity(text.len() / 2);

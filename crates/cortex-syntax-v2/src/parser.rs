@@ -1222,11 +1222,11 @@ impl Parser<'_> {
     }
 
     fn eat_ident_named(&mut self, name: &str) -> bool {
-        if let TokenKind::Ident(found) = &self.peek().kind {
-            if found == name {
-                self.advance();
-                return true;
-            }
+        if let TokenKind::Ident(found) = &self.peek().kind
+            && found == name
+        {
+            self.advance();
+            return true;
         }
         false
     }

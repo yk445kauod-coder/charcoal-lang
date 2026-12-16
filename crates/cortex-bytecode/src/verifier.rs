@@ -190,12 +190,11 @@ fn step(
     };
     let mut successors = Vec::new();
     let fallthrough = pc + 1;
-    if !matches!(function.code[pc], Op::Return) {
-        if let Some(handler) = state.handlers.last() {
-            if state.stack < handler.stack {
-                return fail("stack drops below the active handler depth");
-            }
-        }
+    if !matches!(function.code[pc], Op::Return)
+        && let Some(handler) = state.handlers.last()
+        && state.stack < handler.stack
+    {
+        return fail("stack drops below the active handler depth");
     }
     match function.code[pc] {
         Op::Const(_)
