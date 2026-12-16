@@ -967,8 +967,19 @@ mod tests {
         index.save(&path).unwrap();
         let loaded = RagIndex::load(&path).unwrap();
         assert_eq!(loaded.chunks.len(), 2);
+        // A tiny untrained embedding model has no useful semantics; use the
+        // lexical half alone so the ranking is deterministic.
         let hits = loaded
-            .search(&model, &tokenizer, "capital of Egypt", 2, -1.0)
+            .search_with_options(
+                &model,
+                &tokenizer,
+                "capital of Egypt",
+                &SearchOptions {
+                    top_k: 2,
+                    min_score: -1.0,
+                    lexical_weight: 1.0,
+                },
+            )
             .unwrap();
         assert_eq!(hits.len(), 2);
         assert!(hits[0].score >= hits[1].score);
