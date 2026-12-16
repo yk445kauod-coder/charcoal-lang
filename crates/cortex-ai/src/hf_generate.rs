@@ -39,6 +39,11 @@ pub fn is_causal_lm(dir: &Path) -> bool {
 
 impl HfCausalModel {
     pub fn load(dir: &Path) -> Result<Self> {
+        Self::load_on(dir, Device::Cpu)
+    }
+
+    /// Load a Hugging Face causal model onto an explicit device.
+    pub fn load_on(dir: &Path, device: Device) -> Result<Self> {
         let text = fs::read_to_string(dir.join(crate::CONFIG_FILE))?;
         let mut value: Value = serde_json::from_str(&text)?;
         let model_type = value
@@ -53,7 +58,7 @@ impl HfCausalModel {
         fill_defaults(&mut value);
         let config: LlamaConfig = serde_json::from_value(value)?;
         let runtime = config.clone().into_config(false);
-        let vb = crate::hf_weights::load_var_builder(dir)?;
+        let vb = crate::hf_weights::load_var_builder_on(dir, &device)?;
         let model = Llama::load(vb, &runtime)?;
         let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
         Ok(Self {
@@ -61,7 +66,7 @@ impl HfCausalModel {
             runtime,
             model,
             tokenizer,
-            device: Device::Cpu,
+            device,
         })
     }
 

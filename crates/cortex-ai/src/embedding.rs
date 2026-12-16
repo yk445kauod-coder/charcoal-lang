@@ -110,8 +110,12 @@ pub struct EmbeddingModel {
 
 impl EmbeddingModel {
     pub fn new(config: EmbeddingConfig) -> Result<Self> {
+        Self::new_on(config, Device::Cpu)
+    }
+
+    pub fn new_on(config: EmbeddingConfig, device: Device) -> Result<Self> {
         config.validate()?;
-        let model = CortexModel::new(config.model.clone())?;
+        let model = CortexModel::new_on(config.model.clone(), None, device)?;
         let spec = EmbeddingSpec {
             kind: "cortex".into(),
             dimension: config.model.hidden_size,
@@ -128,10 +132,14 @@ impl EmbeddingModel {
     }
 
     pub fn load(dir: &Path) -> Result<Self> {
+        Self::load_on(dir, Device::Cpu)
+    }
+
+    pub fn load_on(dir: &Path, device: Device) -> Result<Self> {
         let config: EmbeddingConfig =
             serde_json::from_str(&fs::read_to_string(dir.join(EMBEDDING_CONFIG_FILE))?)?;
         config.validate()?;
-        let mut model = Self::new(config)?;
+        let mut model = Self::new_on(config, device)?;
         model.model.load_weights(dir.join(crate::MODEL_FILE))?;
         Ok(model)
     }
@@ -230,8 +238,8 @@ impl EmbeddingModel {
                 mask[row * max_len + column] = 1.0;
             }
         }
-        let tokens = Tensor::from_vec(tokens, (sequences.len(), max_len), &Device::Cpu)?;
-        let mask = Tensor::from_vec(mask, (sequences.len(), max_len), &Device::Cpu)?;
+        let tokens = Tensor::from_vec(tokens, (sequences.len(), max_len), self.model.device())?;
+        let mask = Tensor::from_vec(mask, (sequences.len(), max_len), self.model.device())?;
         let hidden = self.model.forward_hidden(&tokens, false, Some(&mask))?;
         let pooled = match self.config.pooling {
             Pooling::Mean => {
@@ -274,8 +282,8 @@ impl EmbeddingModel {
                 mask[row * max_len + column] = 1.0;
             }
         }
-        let tokens = Tensor::from_vec(tokens, (sequences.len(), max_len), &Device::Cpu)?;
-        let mask = Tensor::from_vec(mask, (sequences.len(), max_len), &Device::Cpu)?;
+        let tokens = Tensor::from_vec(tokens, (sequences.len(), max_len), self.model.device())?;
+        let mask = Tensor::from_vec(mask, (sequences.len(), max_len), self.model.device())?;
         let hidden = self.model.forward_hidden(&tokens, false, Some(&mask))?;
         let pooled = match self.config.pooling {
             Pooling::Mean => {
@@ -641,7 +649,7 @@ fn contrastive_loss(
     let labels = Tensor::from_vec(
         (0..queries.len() as u32).collect::<Vec<_>>(),
         (queries.len(),),
-        &Device::Cpu,
+        model.model.device(),
     )?;
     let forward = candle_nn::loss::cross_entropy(&logits, &labels)?;
     let reverse = candle_nn::loss::cross_entropy(&logits.transpose(0, 1)?.contiguous()?, &labels)?;
@@ -649,10 +657,16 @@ fn contrastive_loss(
 }
 
 pub fn load_embedder(dir: &Path) -> Result<Box<dyn Embedder + Send + Sync>> {
+    load_embedder_on(dir, Device::Cpu)
+}
+
+pub fn load_embedder_on(dir: &Path, device: Device) -> Result<Box<dyn Embedder + Send + Sync>> {
     if dir.join(EMBEDDING_CONFIG_FILE).exists() {
-        Ok(Box::new(EmbeddingModel::load(dir)?))
+        Ok(Box::new(EmbeddingModel::load_on(dir, device)?))
     } else if dir.join(crate::CONFIG_FILE).exists() {
-        Ok(Box::new(crate::hf_embedding::HfEmbedding::load(dir)?))
+        Ok(Box::new(crate::hf_embedding::HfEmbedding::load_on(
+            dir, device,
+        )?))
     } else {
         Err(AiError::Invalid(format!(
             "{} has neither embedding.json nor a Hugging Face config.json",
@@ -662,7 +676,11 @@ pub fn load_embedder(dir: &Path) -> Result<Box<dyn Embedder + Send + Sync>> {
 }
 
 pub fn embed_from_dir(dir: &Path, text: &str) -> Result<Vec<f32>> {
-    let model = load_embedder(dir)?;
+    embed_from_dir_on(dir, text, Device::Cpu)
+}
+
+pub fn embed_from_dir_on(dir: &Path, text: &str, device: Device) -> Result<Vec<f32>> {
+    let model = load_embedder_on(dir, device)?;
     let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
     model.embed_text(&tokenizer, text)
 }

@@ -1,0 +1,19 @@
+[package]
+name = "cortex-gpu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Portable GPU compute kernels for Cortex AI"
+
+[dependencies]
+serde.workspace = true
+cubecl = { version = "0.4", default-features = false, features = ["std"] }
+cubecl-core = "0.4"
+
+[features]
+default = []
+cuda = ["cubecl/cuda"]
+metal = ["cubecl/wgpu"]
+rocm = ["cubecl/hip"]
+webgpu = ["cubecl/wgpu"]

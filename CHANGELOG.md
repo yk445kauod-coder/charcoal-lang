@@ -4,6 +4,27 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
+## [Unreleased]
+
+### Added
+
+- `cortex-gpu` portable compute kernels (vector add, matmul, softmax, layer
+  norm and RMS norm) written once in CubeCL and compiled for CUDA, HIP/ROCm,
+  Metal and WebGPU/WGSL, with a CPU reference and checksum tests.
+- `cortex ai gpu` runs the kernels, lists compiled backends and reports JSON
+  checksums and timing.
+- `cuda` and `metal` features move Cortex checkpoints,
+  embeddings and Hugging Face adapters to Candle GPU devices. `--device` and
+  `CORTEX_DEVICE` select `auto`, `cpu`, `cuda:N` or `metal:N`; model commands
+  fail clearly when a backend is not compiled instead of silently using CPU.
+- `docs/GPU.md` documents build features, kernel coverage and the remaining
+  ROCm/WebGPU model-execution gap.
+
+### Changed
+
+- `docs/AI.md`, `README.md` and `docs/CORTEX_TRANSFORMATION_REPORT.md` no
+  longer describe the runtime as unconditionally CPU-only.
+
 ## [4.1.0] - 2026-12-16
 
 ### Added

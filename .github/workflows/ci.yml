@@ -93,6 +93,22 @@ jobs:
           mkdir -p smoke/tests
           for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.cortex"; done
           docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work arm64v8/ubuntu:22.04 "$BIN" test smoke
+  gpu-kernels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile ROCm and WebGPU kernels
+        run: cargo check -p cortex-cli --features gpu-rocm,gpu-webgpu
+      - name: Compile CUDA kernels when nvcc is present
+        run: |
+          if command -v nvcc >/dev/null 2>&1; then
+            cargo check -p cortex-cli --features gpu-cuda
+          else
+            echo "CUDA toolkit not installed; skipping gpu-cuda compile"
+          fi
+      - name: CPU reference smoke test
+        run: cargo run -p cortex-cli --bin cortex -- ai gpu --device cpu --size 16 --json
   fuzz-build:
     runs-on: ubuntu-latest
     steps:

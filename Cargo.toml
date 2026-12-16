@@ -19,6 +19,7 @@ members = [
     "crates/cortex-graphics",
     "crates/cortex-web",
     "crates/cortex-ai",
+    "crates/cortex-gpu",
 ]
 
 [workspace.package]

@@ -27,6 +27,7 @@ pub use candle_nn as nn;
 pub use tokenizers::Tokenizer;
 
 pub mod chat;
+pub mod device;
 pub mod embedding;
 pub mod hf;
 pub mod hf_embedding;
@@ -41,10 +42,11 @@ pub mod serve;
 pub mod tuning;
 
 pub use chat::{ChatTemplate, format_prompt, trim_completion};
+pub use device::{Accelerator, DeviceSpec};
 pub use embedding::{
     Embedder, EmbeddingConfig, EmbeddingModel, EmbeddingPair, EmbeddingSpec, EmbeddingTrainConfig,
-    EmbeddingTrainReport, Pooling, embed_from_dir, load_embedder, parse_embedding_pairs,
-    train_embeddings,
+    EmbeddingTrainReport, Pooling, embed_from_dir, embed_from_dir_on, load_embedder,
+    load_embedder_on, parse_embedding_pairs, train_embeddings,
 };
 pub use hf::{DownloadReport, HfClient, HfRow, HfSplit, safe_relative_path};
 pub use hf_finetune::{HfFinetuneReport, finetune_hf, is_trainable_hf};
@@ -335,15 +337,19 @@ pub struct CortexModel {
 
 impl CortexModel {
     pub fn new(config: ModelConfig) -> Result<Self> {
-        Self::new_with_lora(config, None)
+        Self::new_on(config, None, Device::Cpu)
     }
 
     pub fn new_with_lora(config: ModelConfig, lora: Option<LoraConfig>) -> Result<Self> {
+        Self::new_on(config, lora, Device::Cpu)
+    }
+
+    /// Create a model on an explicit Candle device.
+    pub fn new_on(config: ModelConfig, lora: Option<LoraConfig>, device: Device) -> Result<Self> {
         config.validate()?;
         if let Some(lora) = &lora {
             lora.validate()?;
         }
-        let device = Device::Cpu;
         let varmap = VarMap::new();
         let vb = VarBuilder::from_varmap(&varmap, DType::F32, &device);
         let hidden = config.hidden_size;
@@ -448,6 +454,10 @@ impl CortexModel {
         &self.config
     }
 
+    pub fn device(&self) -> &Device {
+        &self.device
+    }
+
     pub fn variables(&self) -> Vec<candle_core::Var> {
         self.varmap.all_vars()
     }
@@ -486,7 +496,8 @@ impl CortexModel {
     }
 
     pub fn set_weight(&mut self, name: &str, value: &Tensor) -> Result<()> {
-        self.varmap.set_one(name, value)?;
+        let value = value.to_device(&self.device)?;
+        self.varmap.set_one(name, &value)?;
         Ok(())
     }
 
@@ -750,6 +761,11 @@ impl CortexModel {
     }
 
     pub fn load(dir: &Path) -> Result<Self> {
+        Self::load_on(dir, Device::Cpu)
+    }
+
+    /// Load a checkpoint onto an explicit Candle device.
+    pub fn load_on(dir: &Path, device: Device) -> Result<Self> {
         let config: ModelConfig =
             serde_json::from_str(&fs::read_to_string(dir.join(CONFIG_FILE))?)?;
         let lora = if dir.join(LORA_FILE).exists() {
@@ -760,7 +776,7 @@ impl CortexModel {
             None
         };
         let quantized = quant::bits(dir)?;
-        let mut model = Self::new_with_lora(config, lora)?;
+        let mut model = Self::new_on(config, lora, device)?;
         if quantized.is_some() {
             for (name, value) in quant::load_quantized(dir)? {
                 model.set_weight(&name, &value)?;
@@ -942,8 +958,19 @@ pub fn load_tokenizer(path: &Path) -> Result<Tokenizer> {
 pub fn train_text(
     text: &str,
     out_dir: &Path,
+    config: ModelConfig,
+    train: &TrainConfig,
+) -> Result<TrainReport> {
+    train_text_on(text, out_dir, config, train, &Device::Cpu)
+}
+
+/// Train a Cortex checkpoint on an explicit device.
+pub fn train_text_on(
+    text: &str,
+    out_dir: &Path,
     mut config: ModelConfig,
     train: &TrainConfig,
+    device: &Device,
 ) -> Result<TrainReport> {
     if text.trim().is_empty() {
         return Err(AiError::Invalid("training text is empty".into()));
@@ -985,7 +1012,7 @@ pub fn train_text(
                 "resume needs config.json, model.safetensors and tokenizer.json".into(),
             ));
         }
-        let model = CortexModel::load(out_dir)?;
+        let model = CortexModel::load_on(out_dir, device.clone())?;
         let tokenizer = load_tokenizer(&tokenizer_path)?;
         if tokenizer.get_vocab_size(true) != model.config().vocab_size {
             return Err(AiError::Invalid(format!(
@@ -1012,7 +1039,7 @@ pub fn train_text(
         };
         config.vocab_size = tokenizer.get_vocab_size(true);
         config.validate()?;
-        let model = CortexModel::new(config.clone())?;
+        let model = CortexModel::new_on(config.clone(), None, device.clone())?;
         (model, config, tokenizer)
     };
     if train.seq_len > config.max_seq_len {
@@ -1068,8 +1095,8 @@ pub fn train_text(
             inputs.extend_from_slice(&window[..train.seq_len]);
             targets.extend_from_slice(&window[1..]);
         }
-        let input = Tensor::from_vec(inputs, (train.batch_size, train.seq_len), &Device::Cpu)?;
-        let target = Tensor::from_vec(targets, (train.batch_size, train.seq_len), &Device::Cpu)?;
+        let input = Tensor::from_vec(inputs, (train.batch_size, train.seq_len), model.device())?;
+        let target = Tensor::from_vec(targets, (train.batch_size, train.seq_len), model.device())?;
         let logits = model.forward(&input)?;
         let logits = logits.reshape((train.batch_size * train.seq_len, config.vocab_size))?;
         let loss = candle_nn::loss::cross_entropy(&logits, &target.flatten_all()?)?;
@@ -1104,6 +1131,17 @@ pub fn finetune_text(
     source_dir: &Path,
     out_dir: &Path,
     config: &FinetuneConfig,
+) -> Result<FinetuneReport> {
+    finetune_text_on(text, source_dir, out_dir, config, &Device::Cpu)
+}
+
+/// Fine-tune a Cortex checkpoint on an explicit device.
+pub fn finetune_text_on(
+    text: &str,
+    source_dir: &Path,
+    out_dir: &Path,
+    config: &FinetuneConfig,
+    device: &Device,
 ) -> Result<FinetuneReport> {
     if text.trim().is_empty() {
         return Err(AiError::Invalid("fine-tuning text is empty".into()));
@@ -1158,11 +1196,14 @@ pub fn finetune_text(
             out_dir.join(TOKENIZER_FILE),
         )?;
     }
-    let mut model = CortexModel::load(if config.qlora_bits.is_some() {
-        out_dir
-    } else {
-        load_dir
-    })?;
+    let mut model = CortexModel::load_on(
+        if config.qlora_bits.is_some() {
+            out_dir
+        } else {
+            load_dir
+        },
+        device.clone(),
+    )?;
     if let Some(lora) = &config.lora {
         if model.lora_config().is_none() {
             model.attach_lora(lora.clone())?;
@@ -1236,8 +1277,8 @@ pub fn finetune_text(
             inputs.extend_from_slice(&window[..train.seq_len]);
             targets.extend_from_slice(&window[1..]);
         }
-        let input = Tensor::from_vec(inputs, (train.batch_size, train.seq_len), &Device::Cpu)?;
-        let target = Tensor::from_vec(targets, (train.batch_size, train.seq_len), &Device::Cpu)?;
+        let input = Tensor::from_vec(inputs, (train.batch_size, train.seq_len), model.device())?;
+        let target = Tensor::from_vec(targets, (train.batch_size, train.seq_len), model.device())?;
         let logits = model.forward(&input)?;
         let logits =
             logits.reshape((train.batch_size * train.seq_len, model.config().vocab_size))?;
@@ -1339,7 +1380,7 @@ fn evaluate_ids(
             let window = &ids[offset..offset + seq_len + 1];
             inputs.extend_from_slice(&window[..seq_len]);
         }
-        let input = Tensor::from_vec(inputs, (count, seq_len), &Device::Cpu)?;
+        let input = Tensor::from_vec(inputs, (count, seq_len), model.device())?;
         let loss = model.loss(&input)?;
         total_loss += loss.to_scalar::<f32>()? as f64 * count as f64;
         seen += count;
@@ -1360,22 +1401,43 @@ pub fn evaluate_from_dir(
     batch_size: usize,
     seq_len: usize,
 ) -> Result<EvalReport> {
+    evaluate_from_dir_on(dir, text, batch_size, seq_len, &Device::Cpu)
+}
+
+/// Evaluate a Cortex checkpoint on an explicit device.
+pub fn evaluate_from_dir_on(
+    dir: &Path,
+    text: &str,
+    batch_size: usize,
+    seq_len: usize,
+    device: &Device,
+) -> Result<EvalReport> {
     if text.trim().is_empty() {
         return Err(AiError::Invalid("evaluation text is empty".into()));
     }
-    let model = CortexModel::load(dir)?;
+    let model = CortexModel::load_on(dir, device.clone())?;
     let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
     let ids = tokenizer.encode(text, false)?.get_ids().to_vec();
     evaluate_ids(&model, &ids, batch_size, seq_len)
 }
 
 pub fn generate_from_dir(dir: &Path, prompt: &str, options: &GenerateOptions) -> Result<String> {
+    generate_from_dir_on(dir, prompt, options, &Device::Cpu)
+}
+
+/// Generate text from a Cortex checkpoint on an explicit device.
+pub fn generate_from_dir_on(
+    dir: &Path,
+    prompt: &str,
+    options: &GenerateOptions,
+    device: &Device,
+) -> Result<String> {
     if hf_generate::is_causal_lm(dir) {
-        return Ok(hf_generate::HfCausalModel::load(dir)?
+        return Ok(hf_generate::HfCausalModel::load_on(dir, device.clone())?
             .generate(prompt, options)?
             .text);
     }
-    let model = CortexModel::load(dir)?;
+    let model = CortexModel::load_on(dir, device.clone())?;
     let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
     model.generate(&tokenizer, prompt, options)
 }
@@ -1385,12 +1447,22 @@ pub fn generate_completion_from_dir(
     prompt: &str,
     options: &GenerateOptions,
 ) -> Result<String> {
+    generate_completion_from_dir_on(dir, prompt, options, &Device::Cpu)
+}
+
+/// Generate a completion from a Cortex checkpoint on an explicit device.
+pub fn generate_completion_from_dir_on(
+    dir: &Path,
+    prompt: &str,
+    options: &GenerateOptions,
+    device: &Device,
+) -> Result<String> {
     if hf_generate::is_causal_lm(dir) {
-        return Ok(hf_generate::HfCausalModel::load(dir)?
+        return Ok(hf_generate::HfCausalModel::load_on(dir, device.clone())?
             .generate(prompt, options)?
             .completion);
     }
-    let model = CortexModel::load(dir)?;
+    let model = CortexModel::load_on(dir, device.clone())?;
     let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
     Ok(model
         .generate_result(&tokenizer, prompt, options)?
@@ -1403,7 +1475,11 @@ pub fn tokenize_from_dir(dir: &Path, text: &str) -> Result<Vec<u32>> {
 }
 
 pub fn describe_model(dir: &Path) -> Result<serde_json::Value> {
-    let model = CortexModel::load(dir)?;
+    describe_model_on(dir, &Device::Cpu)
+}
+
+pub fn describe_model_on(dir: &Path, device: &Device) -> Result<serde_json::Value> {
+    let model = CortexModel::load_on(dir, device.clone())?;
     Ok(serde_json::json!({
         "config": model.config(),
         "parameters": model.parameter_count(),

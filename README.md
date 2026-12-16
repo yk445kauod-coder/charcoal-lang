@@ -298,10 +298,12 @@ cortex ai hf model hf-internal-testing/tiny-random-LlamaForCausalLM --out tiny-l
 cortex ai generate --model tiny-llama --max-new 16 "Cairo"
 ```
 
-The runtime is CPU-only today. GPU kernels, ONNX import and Hugging Face
-LoRA/QLoRA are not implemented; full fine-tuning of single-file Hugging Face
-Llama/Mistral checkpoints is. Do not treat this as a GPU or hosted-LLM
-product. The HTTP server exposes `/`, `/v1/chat/completions`,
+The default runtime is CPU-only. CUDA and Metal model execution are available
+with the `cuda` and `metal` features; portable CUDA, Metal,
+ROCm and WebGPU kernels are available through `cortex ai gpu`. ONNX import and
+Hugging Face LoRA/QLoRA are not implemented; full fine-tuning of single-file
+Hugging Face Llama/Mistral checkpoints is. See
+[`docs/GPU.md`](docs/GPU.md). Do not treat this as a hosted-LLM product. The HTTP server exposes `/`, `/v1/chat/completions`,
 `/v1/embeddings` and `/v1/rag`; the first is a built-in chat page and the
 last two need `--embedding-model` and `--rag-index`. See
 [`docs/AI.md`](docs/AI.md).
@@ -341,10 +343,10 @@ have each completed 1,000,000 runs without a crash.
 
 Known limitations, stated plainly:
 
-- The AI runtime is CPU-only. It has real tensors, autograd, a transformer,
-  full fine-tuning, LoRA/QLoRA and 4/8-bit quantization, but no GPU kernels,
-  ONNX import or fused quantized kernels. The pure-Cortex ML packages remain
-  small utilities.
+- The AI runtime defaults to CPU. CUDA/Metal model execution is feature-gated;
+  portable CUDA/Metal/ROCm/WebGPU kernels are in `cortex-gpu`. There is no ONNX
+  import, fused quantized kernel, or ROCm/WebGPU autograd path yet. The
+  pure-Cortex ML packages remain small utilities.
 - Dictionary indexing is still linear; a hash-table path is future work.
 - Coverage is ~67% line, below the 80% target.
 - Native macOS arm64 is cross-built and architecture-checked, but not executed

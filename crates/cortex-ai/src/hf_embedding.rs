@@ -23,6 +23,7 @@ pub struct HfEmbedding {
     backend: Backend,
     tokenizer: Tokenizer,
     config: Value,
+    device: Device,
 }
 
 /// Backwards-compatible name for the original BERT-only adapter.
@@ -30,13 +31,17 @@ pub type HfBertEmbedding = HfEmbedding;
 
 impl HfEmbedding {
     pub fn load(dir: &Path) -> Result<Self> {
+        Self::load_on(dir, Device::Cpu)
+    }
+
+    pub fn load_on(dir: &Path, device: Device) -> Result<Self> {
         let config_text = fs::read_to_string(dir.join(crate::CONFIG_FILE))?;
         let config: Value = serde_json::from_str(&config_text)?;
         let model_type = config
             .get("model_type")
             .and_then(Value::as_str)
             .unwrap_or("bert");
-        let vb = crate::hf_weights::load_var_builder(dir)?;
+        let vb = crate::hf_weights::load_var_builder_on(dir, &device)?;
         let (backend, dimension, max_seq_len, kind) = match model_type {
             "bert" => {
                 let cfg: BertConfig = serde_json::from_value(config.clone())?;
@@ -109,6 +114,7 @@ impl HfEmbedding {
             backend,
             tokenizer,
             config,
+            device,
         })
     }
 
@@ -146,15 +152,15 @@ impl HfEmbedding {
                 mask[row * max_len + column] = 1.0;
             }
         }
-        let input_ids = Tensor::from_vec(tokens, (batch, max_len), &Device::Cpu)?;
-        let attention_mask = Tensor::from_vec(mask, (batch, max_len), &Device::Cpu)?;
+        let input_ids = Tensor::from_vec(tokens, (batch, max_len), &self.device)?;
+        let attention_mask = Tensor::from_vec(mask, (batch, max_len), &self.device)?;
         let hidden = match &self.backend {
             Backend::Bert(model) => {
-                let token_type_ids = Tensor::zeros((batch, max_len), DType::U32, &Device::Cpu)?;
+                let token_type_ids = Tensor::zeros((batch, max_len), DType::U32, &self.device)?;
                 model.forward(&input_ids, &token_type_ids, Some(&attention_mask))?
             }
             Backend::XlmRoberta(model) => {
-                let token_type_ids = Tensor::zeros((batch, max_len), DType::U32, &Device::Cpu)?;
+                let token_type_ids = Tensor::zeros((batch, max_len), DType::U32, &self.device)?;
                 model.forward(
                     &input_ids,
                     &attention_mask,

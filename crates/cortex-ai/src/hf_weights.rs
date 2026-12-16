@@ -15,13 +15,16 @@ const PYTORCH_WEIGHTS: &str = "pytorch_model.bin";
 /// Load a Hugging Face checkpoint from a single safetensors file, a sharded
 /// safetensors index, or a PyTorch `.bin` file.
 pub fn load_var_builder(dir: &Path) -> Result<VarBuilder<'static>> {
+    load_var_builder_on(dir, &Device::Cpu)
+}
+
+/// Load a Hugging Face checkpoint onto an explicit device.
+pub fn load_var_builder_on(dir: &Path, device: &Device) -> Result<VarBuilder<'static>> {
     let single = dir.join(MODEL_FILE);
     if single.exists() {
         // SAFETY: the checkpoint is a local file supplied by the caller. The
         // adapter does not mutate it while the mapping is alive.
-        return Ok(unsafe {
-            VarBuilder::from_mmaped_safetensors(&[single], DType::F32, &Device::Cpu)?
-        });
+        return Ok(unsafe { VarBuilder::from_mmaped_safetensors(&[single], DType::F32, device)? });
     }
     let index = dir.join(SAFETENSORS_INDEX);
     if index.exists() {
@@ -60,13 +63,11 @@ pub fn load_var_builder(dir: &Path) -> Result<VarBuilder<'static>> {
         }
         // SAFETY: the shards are local files supplied by the caller. The
         // adapter does not mutate them while the mapping is alive.
-        return Ok(unsafe {
-            VarBuilder::from_mmaped_safetensors(&paths, DType::F32, &Device::Cpu)?
-        });
+        return Ok(unsafe { VarBuilder::from_mmaped_safetensors(&paths, DType::F32, device)? });
     }
     let pytorch = dir.join(PYTORCH_WEIGHTS);
     if pytorch.exists() {
-        return Ok(VarBuilder::from_pth(pytorch, DType::F32, &Device::Cpu)?);
+        return Ok(VarBuilder::from_pth(pytorch, DType::F32, device)?);
     }
     Err(AiError::Invalid(format!(
         "{} has no model.safetensors, model.safetensors.index.json or pytorch_model.bin",

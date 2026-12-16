@@ -2,8 +2,9 @@
 
 Status: **Phase 1 complete in 4.0.0.** Phase 2A (CPU AI runtime,
 embeddings, RAG and local HTTP serving) is implemented in `cortex-ai`.
-Phase 2B (GPU, ONNX, data, hosted serving and external LLM fine-tuning) has
-not started. The Phase 0 measurements and risk notes below are kept as
+Phase 2B has started: CUDA/Metal model execution and portable
+CUDA/Metal/ROCm/WebGPU kernels are implemented. ONNX/GGUF import, Parquet/Arrow
+data loading, hosted serving and external-LLM LoRA remain open. The Phase 0 measurements and risk notes below are kept as
 historical context.
 
 ## Baseline
@@ -95,8 +96,9 @@ still at <https://yk445kauod-coder.github.io/charcoal-lang/playground/>.
 
 1. The full AI/data/training/hosted-serving stack required by the Definition of Done
    is not complete. `cortex-ai` now trains and runs a CPU transformer, but
-   GPU kernels, ONNX/GGUF import, Parquet/Arrow, hosted serving and external
-   LLM fine-tuning are still missing and cannot be validated here.
+   ONNX/GGUF import, Parquet/Arrow, hosted serving and external LLM LoRA are
+   still missing. CUDA/Metal execution and portable GPU kernels now exist, but
+   GPU hardware was not available in this environment for native validation.
 2. The rename itself is feasible but public namespace/trademark/domain checks
    are owner decisions.
 3. A rename release without the AI stack would still fail most of the

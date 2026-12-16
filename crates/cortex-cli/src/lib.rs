@@ -152,6 +152,9 @@ enum Command {
     },
     /// Train, inspect and run Cortex language models.
     Ai {
+        /// Execution device: auto, cpu, cuda:N or metal:N (also CORTEX_DEVICE).
+        #[arg(long, global = true)]
+        device: Option<String>,
         #[command(subcommand)]
         command: AiCommand,
     },
@@ -546,6 +549,17 @@ enum AiCommand {
         #[command(subcommand)]
         command: HfCommand,
     },
+    /// Run the portable CUDA, Metal, ROCm or WebGPU compute kernels.
+    Gpu {
+        /// Square matrix / row width used by the kernel smoke test.
+        #[arg(long, default_value_t = 64)]
+        size: usize,
+        /// List the GPU backends compiled into this binary and exit.
+        #[arg(long)]
+        list: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Normalize Arabic text with the same rules used by tokenizer training.
     Normalize {
         text: String,
@@ -804,9 +818,9 @@ pub fn run_cli() -> i32 {
             dry_run,
             json.as_deref(),
         ),
-        Command::Ai { command } => std::thread::Builder::new()
+        Command::Ai { device, command } => std::thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
-            .spawn(move || ai_command(command))
+            .spawn(move || ai_command(command, device))
             .map(|handle| handle.join().unwrap_or(1))
             .unwrap_or_else(|error| {
                 eprintln!("cortex: cannot start AI worker: {error}");
@@ -1422,17 +1436,84 @@ fn read_corpus(path: &Path) -> std::result::Result<String, String> {
     Ok(texts.join("\n\n"))
 }
 
-fn ai_command(command: AiCommand) -> i32 {
+fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
     use cortex_ai::{
-        ChatTemplate, DataFormat, EmbeddingConfig, EmbeddingTrainConfig, FinetuneConfig,
-        GenerateOptions, LoraConfig, ModelConfig, SearchOptions, SelfImproveConfig, TrainConfig,
-        describe_model, embed_from_dir, evaluate_from_dir, finetune_hf, finetune_text,
-        format_prompt, generate_completion_from_dir, generate_from_dir, is_trainable_hf,
-        parse_embedding_pairs, quantize_dir, read_finetune_text, search_from_index_with_options,
-        self_improve, tokenize_from_dir, train_embeddings, train_text, trim_completion,
+        ChatTemplate, DataFormat, DeviceSpec, EmbeddingConfig, EmbeddingTrainConfig,
+        FinetuneConfig, GenerateOptions, LoraConfig, ModelConfig, SearchOptions, SelfImproveConfig,
+        TrainConfig, describe_model_on, embed_from_dir_on, evaluate_from_dir_on, finetune_hf,
+        finetune_text_on, format_prompt, generate_completion_from_dir_on, generate_from_dir_on,
+        is_trainable_hf, parse_embedding_pairs, quantize_dir, read_finetune_text,
+        search_from_index_with_options, self_improve, tokenize_from_dir, train_embeddings,
+        train_text_on, trim_completion,
+    };
+
+    let device_spec: std::result::Result<DeviceSpec, String> = match requested_device.as_deref() {
+        Some(value) => value
+            .parse::<DeviceSpec>()
+            .map_err(|error| error.to_string()),
+        None => DeviceSpec::from_env().map_err(|error| error.to_string()),
+    };
+    let resolve_device = || -> std::result::Result<cortex_ai::Device, String> {
+        device_spec
+            .as_ref()
+            .map_err(|error| error.clone())?
+            .resolve()
+            .map_err(|error| error.to_string())
     };
 
     match command {
+        AiCommand::Gpu { size, list, json } => {
+            if list {
+                let backends = cortex_gpu::compiled_backends();
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "compiled_backends": backends
+                        }))
+                        .unwrap()
+                    );
+                } else {
+                    println!("compiled GPU backends: {}", backends.join(", "));
+                }
+                return 0;
+            }
+            let requested = requested_device
+                .clone()
+                .or_else(|| std::env::var("CORTEX_DEVICE").ok())
+                .unwrap_or_else(|| "cpu".into());
+            let device = match requested.parse::<cortex_gpu::Device>() {
+                Ok(device) => device,
+                Err(error) => {
+                    eprintln!("cortex ai gpu: {error}");
+                    return 2;
+                }
+            };
+            match cortex_gpu::run(&device, size) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                    } else {
+                        println!(
+                            "{} size={} vector_add={:.6} matmul={:.6} softmax={:.6} layer_norm={:.6} rms_norm={:.6} elapsed={}ms",
+                            report.backend,
+                            report.size,
+                            report.vector_add,
+                            report.matmul,
+                            report.softmax,
+                            report.layer_norm,
+                            report.rms_norm,
+                            report.elapsed_ms
+                        );
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai gpu: {error}");
+                    1
+                }
+            }
+        }
         AiCommand::Train {
             text,
             out,
@@ -1484,7 +1565,14 @@ fn ai_command(command: AiCommand) -> i32 {
                 resume,
                 arabic_normalization,
             };
-            match train_text(&corpus, &out, config, &train) {
+            let device = match resolve_device() {
+                Ok(device) => device,
+                Err(error) => {
+                    eprintln!("cortex ai: {error}");
+                    return 1;
+                }
+            };
+            match train_text_on(&corpus, &out, config, &train, &device) {
                 Ok(report) => {
                     if json {
                         println!("{}", serde_json::to_string_pretty(&report).unwrap());
@@ -1625,7 +1713,14 @@ fn ai_command(command: AiCommand) -> i32 {
                 lora,
                 qlora_bits,
             };
-            match finetune_text(&corpus, &model, &out, &config) {
+            let device = match resolve_device() {
+                Ok(device) => device,
+                Err(error) => {
+                    eprintln!("cortex ai: {error}");
+                    return 1;
+                }
+            };
+            match finetune_text_on(&corpus, &model, &out, &config, &device) {
                 Ok(report) => {
                     if json {
                         println!("{}", serde_json::to_string_pretty(&report).unwrap());
@@ -1766,6 +1861,13 @@ fn ai_command(command: AiCommand) -> i32 {
                 "You are Cortex, a concise and helpful assistant. If you do not know, say so."
                     .into()
             });
+            let device = match resolve_device() {
+                Ok(device) => device,
+                Err(error) => {
+                    eprintln!("cortex ai: {error}");
+                    return 1;
+                }
+            };
             let stdin = std::io::stdin();
             let interactive = std::io::IsTerminal::is_terminal(&stdin);
             let mut history: Vec<(String, String)> = Vec::new();
@@ -1817,7 +1919,7 @@ fn ai_command(command: AiCommand) -> i32 {
                     );
                     let prompt =
                         format_prompt(&[("user".into(), input)], Some(&rag_system), template);
-                    match generate_completion_from_dir(&model, &prompt, &options) {
+                    match generate_completion_from_dir_on(&model, &prompt, &options, &device) {
                         Ok(text) => {
                             let answer = trim_completion(&text);
                             if json {
@@ -1844,7 +1946,7 @@ fn ai_command(command: AiCommand) -> i32 {
                     history.drain(0..history.len() - 12);
                 }
                 let prompt = format_prompt(&history, Some(&system), template);
-                match generate_completion_from_dir(&model, &prompt, &options) {
+                match generate_completion_from_dir_on(&model, &prompt, &options, &device) {
                     Ok(text) => {
                         let answer = trim_completion(&text);
                         if json {
@@ -1903,7 +2005,14 @@ fn ai_command(command: AiCommand) -> i32 {
                     return 1;
                 }
             };
-            match evaluate_from_dir(&model, &corpus, batch, seq_len) {
+            let device = match resolve_device() {
+                Ok(device) => device,
+                Err(error) => {
+                    eprintln!("cortex ai: {error}");
+                    return 1;
+                }
+            };
+            match evaluate_from_dir_on(&model, &corpus, batch, seq_len, &device) {
                 Ok(report) => {
                     if json {
                         println!("{}", serde_json::to_string_pretty(&report).unwrap());
@@ -1969,7 +2078,14 @@ fn ai_command(command: AiCommand) -> i32 {
                 top_p,
                 seed,
             };
-            match generate_from_dir(&model, &prompt, &options) {
+            let device = match resolve_device() {
+                Ok(device) => device,
+                Err(error) => {
+                    eprintln!("cortex ai: {error}");
+                    return 1;
+                }
+            };
+            match generate_from_dir_on(&model, &prompt, &options, &device) {
                 Ok(text) => {
                     println!("{text}");
                     0
@@ -2066,30 +2182,39 @@ fn ai_command(command: AiCommand) -> i32 {
                 }
             }
         }
-        AiCommand::Embed { model, text, json } => match embed_from_dir(&model, &text) {
-            Ok(vector) => {
-                if json {
-                    println!(
-                        "{}",
-                        serde_json::json!({ "dimension": vector.len(), "vector": vector })
-                    );
-                } else {
-                    println!(
-                        "{}",
-                        vector
-                            .iter()
-                            .map(|value| format!("{value:.6}"))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    );
+        AiCommand::Embed { model, text, json } => {
+            let device = match resolve_device() {
+                Ok(device) => device,
+                Err(error) => {
+                    eprintln!("cortex ai: {error}");
+                    return 1;
                 }
-                0
+            };
+            match embed_from_dir_on(&model, &text, device) {
+                Ok(vector) => {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::json!({ "dimension": vector.len(), "vector": vector })
+                        );
+                    } else {
+                        println!(
+                            "{}",
+                            vector
+                                .iter()
+                                .map(|value| format!("{value:.6}"))
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        );
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: embedding failed: {error}");
+                    1
+                }
             }
-            Err(error) => {
-                eprintln!("cortex ai: embedding failed: {error}");
-                1
-            }
-        },
+        }
         AiCommand::Rag { command } => rag_command(command),
         AiCommand::Hf { command } => hf_command(command),
         AiCommand::Normalize { text, json } => {
@@ -2116,27 +2241,36 @@ fn ai_command(command: AiCommand) -> i32 {
                 1
             }
         },
-        AiCommand::Inspect { model, json } => match describe_model(&model) {
-            Ok(report) => {
-                if json {
-                    println!("{}", serde_json::to_string_pretty(&report).unwrap());
-                } else {
-                    let config = &report["config"];
-                    println!("model      {}", model.display());
-                    println!("parameters {}", report["parameters"]);
-                    println!("vocab_size {}", report["vocab_size"]);
-                    println!("hidden     {}", config["hidden_size"]);
-                    println!("layers     {}", config["num_layers"]);
-                    println!("heads      {}", config["num_heads"]);
-                    println!("max_seq    {}", config["max_seq_len"]);
+        AiCommand::Inspect { model, json } => {
+            let device = match resolve_device() {
+                Ok(device) => device,
+                Err(error) => {
+                    eprintln!("cortex ai: {error}");
+                    return 1;
                 }
-                0
+            };
+            match describe_model_on(&model, &device) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                    } else {
+                        let config = &report["config"];
+                        println!("model      {}", model.display());
+                        println!("parameters {}", report["parameters"]);
+                        println!("vocab_size {}", report["vocab_size"]);
+                        println!("hidden     {}", config["hidden_size"]);
+                        println!("layers     {}", config["num_layers"]);
+                        println!("heads      {}", config["num_heads"]);
+                        println!("max_seq    {}", config["max_seq_len"]);
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: cannot inspect model: {error}");
+                    1
+                }
             }
-            Err(error) => {
-                eprintln!("cortex ai: cannot inspect model: {error}");
-                1
-            }
-        },
+        }
     }
 }
 

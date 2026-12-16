@@ -325,9 +325,20 @@ sandbox tensor contents. Safetensors checkpoints are memory-mapped; PyTorch
 checkpoints are read into memory. Apply a download size cap and run untrusted
 repositories in a memory-limited process.
 
+## GPU execution
+
+The default build is CPU-only. CUDA and Metal can move Cortex and Hugging Face
+models to the GPU when built with `cuda` or `metal`; select
+them with `--device cuda:0`, `--device metal:0` or `CORTEX_DEVICE=auto`.
+`cortex ai gpu` runs the portable CubeCL kernels for CUDA, Metal, ROCm/HIP and
+WebGPU, including a CPU reference for checksum comparison. See
+[`docs/GPU.md`](GPU.md) for build features, the status matrix and limits.
+
 ## Limits
 
-- CPU only. There are no CUDA, Metal, ROCm or WebGPU kernels.
+- CUDA/Metal model execution is feature-gated and needs the native toolchain.
+  ROCm and WebGPU currently cover the portable kernels, not the Candle
+  autograd graph.
 - No ONNX import or GGUF loading.
 - Hugging Face support covers datasets, BERT/XLM-R/DistilBERT embedding
   inference and Llama/Mistral causal inference;
@@ -354,5 +365,6 @@ repositories in a memory-limited process.
   not RLHF and can amplify hallucinations.
 
 These limits are product boundaries, not hidden stubs. The next milestones are
-GPU kernels, ONNX/GGUF import, fused quantized kernels, Hugging Face LoRA,
-an ANN index and a broader set of Hugging Face generative architectures.
+ROCm/WebGPU model execution, ONNX/GGUF import, fused quantized kernels,
+Hugging Face LoRA, an ANN index and a broader set of Hugging Face generative
+architectures.

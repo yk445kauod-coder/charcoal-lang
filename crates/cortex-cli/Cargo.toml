@@ -14,6 +14,7 @@ cortex-bytecode = { path = "../cortex-bytecode", version = "4.1.0" }
 cortex-web = { path = "../cortex-web", version = "4.1.0" }
 cortex-pkg = { path = "../cortex-pkg", version = "4.1.0" }
 cortex-ai = { path = "../cortex-ai", version = "4.1.0" }
+cortex-gpu = { path = "../cortex-gpu", version = "4.1.0" }
 cortex-lsp = { path = "../cortex-lsp", version = "4.1.0" }
 clap.workspace = true
 serde_json.workspace = true
@@ -28,3 +29,12 @@ minifb = "0.27"
 assert_cmd.workspace = true
 predicates.workspace = true
 tempfile.workspace = true
+
+[features]
+default = []
+cuda = ["cortex-ai/cuda"]
+metal = ["cortex-ai/metal"]
+gpu-cuda = ["cortex-gpu/cuda"]
+gpu-metal = ["cortex-gpu/metal"]
+gpu-rocm = ["cortex-gpu/rocm"]
+gpu-webgpu = ["cortex-gpu/webgpu"]

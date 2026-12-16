@@ -291,8 +291,10 @@ for `search`, and one package object for `info`. Each object contains `name`,
 
 ## `cortex ai <command>`
 
-Trains, inspects and runs Cortex language models on the CPU. See
-[`AI.md`](AI.md) for the model and checkpoint details.
+Trains, inspects and runs Cortex language models. The default is CPU; build
+with `cuda` or `metal` and pass `--device cuda:N` or
+`--device metal:N` for GPU model execution. See [`AI.md`](AI.md) and
+[`GPU.md`](GPU.md).
 
 | Command | Purpose |
 | --- | --- |
@@ -310,6 +312,7 @@ Trains, inspects and runs Cortex language models on the CPU. See
 | `rag search --index FILE QUESTION` | Retrieve chunks without generation |
 | `rag query --index FILE QUESTION` | Retrieve chunks and generate an answer |
 | `hf splits\|dataset\|model` | Explicit Hugging Face downloads |
+| `gpu [--device B] [--size N] [--list]` | Run portable CUDA/Metal/ROCm/WebGPU kernels |
 
 `train` supports `--validation-fraction` (default `0.1`), `--grad-clip`
 (default `1.0`), `--warmup`, `--min-lr-ratio` (default `0.1`), `--resume` and
@@ -329,7 +332,14 @@ cortex ai inspect --model model --json
 cortex ai train-embedding pairs.tsv --out embedding --steps 200
 cortex ai rag index docs/ --embedding-model embedding --out corpus.rag
 cortex ai rag query --index corpus.rag --embedding-model embedding "ما هي عاصمة مصر؟"
+cortex ai gpu --list
+cortex ai gpu --device cpu --size 64
+cortex ai train corpus.txt --out model --device auto
 ```
+
+`--device` (or `CORTEX_DEVICE`) accepts `auto`, `cpu`, `cuda:N` and `metal:N`
+for model commands. `cortex ai gpu` additionally accepts `rocm:N` and
+`webgpu:N` for the portable kernels.
 
 `serve` refuses a non-loopback `--bind` unless `--api-key` or
 `CORTEX_AI_API_KEY` is set. It exposes `/healthz`, `/metrics`, `/v1/model`,
@@ -376,3 +386,4 @@ cortex new my-app --template web
 | `CORTEX_IDE_CORS` | Set to `1` to enable permissive CORS for a Vite dev server |
 | `CORTEX_IDE_PROJECT` | Project root used when launching `cortex-ide` directly |
 | `CORTEX_AI_API_KEY` | Bearer key for `cortex ai serve` |
+| `CORTEX_DEVICE` | Default `auto`/`cpu`/`cuda:N`/`metal:N` device for `cortex ai` model and kernel commands |
