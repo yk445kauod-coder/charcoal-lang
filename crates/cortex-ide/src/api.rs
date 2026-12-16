@@ -207,7 +207,7 @@ pub struct SourceRequest {
 
 #[derive(Serialize)]
 pub struct DiagnosticDto {
-    code: &'static str,
+    code: String,
     severity: &'static str,
     message_en: String,
     message_ar: String,
@@ -314,17 +314,7 @@ pub async fn run(
             let diagnostics = if ok {
                 Vec::new()
             } else {
-                vec![DiagnosticDto {
-                    code: "CTX100",
-                    severity: "error",
-                    message_en: "the program exited with a non-zero status".into(),
-                    message_ar: "انتهى البرنامج بحالة خطأ".into(),
-                    file: name,
-                    line: 1,
-                    column: 1,
-                    end_column: 2,
-                    hint: None,
-                }]
+                child_diagnostics(&name, &stderr)
             };
             Json(RunResponse {
                 ok,
@@ -405,7 +395,7 @@ fn error_response(
         output: String::new(),
         value: None,
         diagnostics: vec![DiagnosticDto {
-            code: "CTX100",
+            code: "CTX100".into(),
             severity: "error",
             message_ar: message_ar.into(),
             message_en,
@@ -416,6 +406,64 @@ fn error_response(
             hint: hint.map(str::to_string),
         }],
     }
+}
+
+fn child_diagnostics(name: &str, stderr: &str) -> Vec<DiagnosticDto> {
+    let mut diagnostics = Vec::new();
+    let mut lines = stderr.lines();
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.trim().strip_prefix("error[") else {
+            continue;
+        };
+        let Some((code, message)) = rest.split_once("]: ") else {
+            continue;
+        };
+        let mut file = name.to_string();
+        let (mut line_number, mut column) = (1, 1);
+        let mut message_ar = "انتهى البرنامج بحالة خطأ".to_string();
+        for detail in lines.by_ref() {
+            let detail = detail.trim();
+            if let Some(location) = detail.strip_prefix("--> ") {
+                let mut parts = location.rsplitn(3, ':');
+                if let (Some(col), Some(row), Some(path)) =
+                    (parts.next(), parts.next(), parts.next())
+                {
+                    file = path.to_string();
+                    line_number = row.parse().unwrap_or(1);
+                    column = col.parse().unwrap_or(1);
+                }
+            } else if let Some(arabic) = detail.strip_prefix("= Arabic: ") {
+                message_ar = arabic.to_string();
+            } else if !detail.starts_with('|') && !detail.starts_with('=') && !detail.is_empty() {
+                break;
+            }
+        }
+        diagnostics.push(DiagnosticDto {
+            code: code.to_string(),
+            severity: "error",
+            message_en: message.to_string(),
+            message_ar,
+            file,
+            line: line_number,
+            column,
+            end_column: column + 1,
+            hint: None,
+        });
+    }
+    if diagnostics.is_empty() {
+        diagnostics.push(DiagnosticDto {
+            code: "CTX100".into(),
+            severity: "error",
+            message_en: "the program exited with a non-zero status".into(),
+            message_ar: "انتهى البرنامج بحالة خطأ".into(),
+            file: name.into(),
+            line: 1,
+            column: 1,
+            end_column: 2,
+            hint: None,
+        });
+    }
+    diagnostics
 }
 
 fn project_error_response(name: &str, message: String) -> RunResponse {
@@ -429,7 +477,7 @@ fn project_error_response(name: &str, message: String) -> RunResponse {
 
 fn diagnostic_dto(diagnostic: &LocatedDiagnostic) -> DiagnosticDto {
     DiagnosticDto {
-        code: diagnostic.diagnostic.code,
+        code: diagnostic.diagnostic.code.to_string(),
         severity: match diagnostic.diagnostic.severity {
             Severity::Error => "error",
             Severity::Warning => "warning",
@@ -447,8 +495,8 @@ fn diagnostic_dto(diagnostic: &LocatedDiagnostic) -> DiagnosticDto {
 #[cfg(test)]
 mod tests {
     use super::{
-        AppState, SourceRequest, error_response, host_allowed, host_name, origin_allowed, run,
-        session_token, token_matches,
+        AppState, SourceRequest, child_diagnostics, error_response, host_allowed, host_name,
+        origin_allowed, run, session_token, token_matches,
     };
     use axum::Json;
     use axum::extract::State;
@@ -548,6 +596,20 @@ mod tests {
             "{:?}",
             response.diagnostics[0].message_en
         );
+    }
+
+    #[test]
+    fn child_errors_keep_the_real_code_and_location() {
+        let diagnostics = child_diagnostics(
+            "main.cortex",
+            "error[CTX003]: undefined name 'x'\n  --> /tmp/main.cortex:3:4\n   |\n  = Arabic: اسم غير معرّف\n",
+        );
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code, "CTX003");
+        assert_eq!(diagnostics[0].file, "/tmp/main.cortex");
+        assert_eq!(diagnostics[0].line, 3);
+        assert_eq!(diagnostics[0].column, 4);
+        assert_eq!(diagnostics[0].message_ar, "اسم غير معرّف");
     }
 
     #[test]
