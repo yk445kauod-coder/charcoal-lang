@@ -402,3 +402,17 @@
   budget; weekly `.github/workflows/cleanup.yml`; acceptance runs safe cleanup.
 - `llmfit-core 1.1.26` exists; `dap-types` is 0.0.1 (defer); `ollama-rs` license
   is non-standard (avoid); llama.cpp should be a sidecar first.
+
+## Syntax v2 and MSRV (2026-12-16)
+- `cortex-syntax-v2`: rowan 0.17 lossless CST (`SOURCE_FILE`, `STATEMENT`,
+  `EXPRESSION`, `BLOCK`), legacy-parity AST/diagnostics, `lower_to_legacy()`,
+  salsa 0.28.5 tracked `SourceText -> Parse` with invalidation tests.
+- `syntax-v2` is opt-in through runtime/engine/cli/conformance;
+  `CORTEX_SYNTAX_ENGINE=legacy` rolls back.
+- salsa 0.28.2 has RUSTSEC-2026-0308; 0.28.5 is the patched release that needs
+  Rust 1.88. MSRV is now 1.88 (was 1.85). 0.28.6+/0.29 need Rust 1.95.
+- Phase 1a overhead: legacy 100.76 us vs v2 156.37 us (1.55x) on 400x
+  `hello.cortex`; criterion bench + `benchmarks/baseline-syntax.json`.
+- MSRV 1.88 enables collapsible-if/is_multiple_of lints; clippy `--fix` cleaned
+  ~35 sites. Always run `cargo clippy --workspace --all-targets` after MSRV
+  changes.
