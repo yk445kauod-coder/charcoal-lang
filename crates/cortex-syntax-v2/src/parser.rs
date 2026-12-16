@@ -6,7 +6,7 @@ use rowan::GreenNodeBuilder;
 
 use crate::syntax_kind::SyntaxKind;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Parse {
     pub green: rowan::GreenNode,
     pub ast: Program,

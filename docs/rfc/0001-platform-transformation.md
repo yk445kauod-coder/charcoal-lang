@@ -42,14 +42,17 @@ Phase 1a is implemented in `crates/cortex-syntax-v2`:
 - the legacy tokenizer and parser semantics are reused so the AST and
   diagnostics are byte-for-byte compatible;
 - `Parse::lower_to_legacy()` feeds the existing bytecode compiler;
+- a salsa 0.28 `SourceText -> Parse` tracked query is memoized and invalidated
+  when the input text changes;
 - `cortex-runtime` has an optional `syntax-v2` feature, with
   `CORTEX_SYNTAX_ENGINE=legacy` as an escape hatch;
 - parity tests cover 113 corpus files (53 conformance cases, 20 examples and
   40 packages), lossless text round-trips and diagnostics equality;
 - runtime and conformance tests pass with the feature enabled.
 
-Phase 1b is not implemented yet: logos tokenization, salsa queries, a typed
-CST AST, structural expression nodes and incremental reparse benchmarks.
+Phase 1b is partially implemented: salsa queries are in place, but logos
+tokenization, a typed CST AST, structural expression/statement node types and
+incremental reparse benchmarks are still pending.
 
 ## 2. Scope
 
@@ -136,7 +139,7 @@ cortex-codegen      cranelift/wasmtime, only after measured need
 | Crate | Version | License | Phase | Decision |
 |---|---:|---|---|---|
 | `rowan` | 0.17.0 | MIT OR Apache-2.0 | 1a | Lossless CST. Stable; do not use 0.18 alpha. |
-| `salsa` | 0.29.0 | Apache-2.0 OR MIT | 1b | Incremental queries. Experimental API; pin exact version. |
+| `salsa` | 0.28.2 | Apache-2.0 OR MIT | 1b | Incremental queries. 0.29 requires Rust 1.95; 0.28 keeps MSRV 1.85. Pin exact version. |
 | `logos` | 0.16.2 | MIT OR Apache-2.0 | 1b | Raw tokenization. Indentation handled by a separate pass. |
 | `chumsky` | 0.14.2 | MIT | 1 | Evaluated, not selected initially. 1.0 is alpha; rowan integration adds friction. |
 | `ariadne` | 0.6.0 | MIT | 1 | Human-readable span labels in CLI diagnostics. |

@@ -8,10 +8,11 @@ Versioning: breaking changes require a major release.
 
 ### Added
 
-- `cortex-syntax-v2` Phase 1a: a lossless rowan token tree that preserves
-  comments and whitespace, legacy-parity AST and diagnostics, and
-  `lower_to_legacy()` for the existing bytecode compiler. Parity covers 53
-  conformance cases, 20 examples and 40 packages.
+- `cortex-syntax-v2` Phase 1a/1b: a lossless rowan token tree that preserves
+  comments and whitespace, legacy-parity AST and diagnostics,
+  `lower_to_legacy()` for the existing bytecode compiler, and a salsa 0.28
+  tracked `SourceText -> Parse` query with memoization and invalidation tests.
+  Parity covers 53 conformance cases, 20 examples and 40 packages.
 - `cortex-runtime` optional `syntax-v2` feature with
   `CORTEX_SYNTAX_ENGINE=legacy` as a rollback selector; `cortex-engine`,
   `cortex-cli` and `cortex-conformance` pass the feature through.

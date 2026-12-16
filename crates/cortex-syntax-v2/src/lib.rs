@@ -7,8 +7,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod db;
 pub mod parser;
 pub mod syntax_kind;
 
+pub use db::{Db, SourceText, SyntaxDb, parse as parse_tracked};
 pub use parser::{Parse, parse};
 pub use syntax_kind::{CortexLanguage, SyntaxKind, SyntaxNode, SyntaxToken};

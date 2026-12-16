@@ -11,6 +11,8 @@ Lossless front-end scaffolding for Cortex.
   `Parse::diagnostics` match `cortex-syntax` exactly on the frozen corpus.
 - `Parse::lower_to_legacy()` returns the legacy AST for the existing bytecode
   compiler.
+- A salsa 0.28 tracked `SourceText -> Parse` query memoizes parses and
+  invalidates them when the input text changes.
 - No unsafe code.
 
 ## Usage
@@ -34,9 +36,13 @@ compiled in.
 
 ## Phase 1b
 
+Implemented:
+
+- salsa 0.28 tracked queries (`SourceText`, `SyntaxDb`, `parse_tracked`);
+- memoization and invalidation tests.
+
 Not implemented yet:
 
 - `logos` raw tokenization;
-- salsa tracked queries and incremental invalidation;
-- typed CST AST wrappers and structural expression nodes;
+- typed CST AST wrappers and structural expression/statement node types;
 - incremental reparse benchmarks and formatter.
