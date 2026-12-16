@@ -343,3 +343,16 @@
   `Salesforce/wikitext` and `mteb/stsbenchmark-sts` pair export.
 - Full suite: 410 tests, clippy `-D warnings`, fmt clean. Commit `14ecde1`
   local on main (not pushed).
+
+## Cortex AI HF adapters + RAG API (2026-12-14)
+- `cortex-ai` supports HF embeddings for `bert`, `xlm-roberta`, `distilbert`
+  and HF causal generation for `llama`/`mistral`; auto-detected by `config.json`.
+- Checkpoints load from `model.safetensors`, `model.safetensors.index.json`
+  shards, or `pytorch_model.bin`; safetensors are memory-mapped, PyTorch is read.
+- DistilBERT attention mask is inverted (1 = padding) and cast to U8; XLM-R
+  weights may be prefixed `roberta.` or unprefixed, so load tries both.
+- `cortex ai serve --embedding-model DIR --rag-index FILE` adds
+  `/v1/embeddings` and `/v1/rag`; RAG returns citations and optional answers.
+- `cortex ai rag add` appends only new chunks and preserves existing ids.
+- `hf model` prefers safetensors and skips PyTorch weights when safetensors exist.
+- Tests: 416 passing; clippy/fmt clean.
