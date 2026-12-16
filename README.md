@@ -255,8 +255,9 @@ RSCode editor is **not implemented**.
 
 `cortex-ai` is a real CPU training and inference stack: byte-level BPE,
 safetensors checkpoints, a decoder-only transformer with causal multi-head
-attention, cross-entropy training and temperature/top-k/top-p sampling. It
-does not download models or call a hosted API.
+attention, cross-entropy training, temperature/top-k/top-p sampling,
+contrastive bi-encoder embeddings and hybrid RAG. It never downloads models
+implicitly; `cortex ai hf` is the explicit Hugging Face datasets/model client.
 
 ```bash
 # Train a small model on a UTF-8 corpus.
@@ -270,6 +271,18 @@ CORTEX_AI_API_KEY=change-me cortex ai serve --model model --bind 127.0.0.1:8080
 cortex ai inspect --model model --json
 cortex ai tokenize --model model "مرحبا"
 cortex ai generate --model model --max-new 64 "Cortex"
+
+# Embeddings and RAG.
+cortex ai train-embedding pairs.tsv --out embedding --steps 200
+cortex ai rag index docs/ --embedding-model embedding --out corpus.rag
+cortex ai rag query --index corpus.rag --embedding-model embedding \
+  --generator-model model "ما هي عاصمة مصر؟"
+
+# Explicit Hugging Face datasets and open embedding models.
+cortex ai hf dataset Salesforce/wikitext --config wikitext-2-raw-v1 \
+  --split train --limit 1000 --out corpus.jsonl
+cortex ai hf model sentence-transformers/all-MiniLM-L6-v2 --out minilm
+cortex ai rag index docs/ --embedding-model minilm --out minilm.rag
 ```
 
 The runtime is CPU-only today. GPU kernels, ONNX import, quantization and

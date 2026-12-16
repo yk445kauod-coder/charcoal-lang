@@ -6,6 +6,20 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+### Added
+
+- Bi-encoder embedding models with in-batch contrastive training, mean/CLS
+  pooling, L2 normalization, validation loss and resume.
+- RAG chunking, portable `corpus.rag` indexes, cosine + BM25 hybrid retrieval,
+  citation-aware prompts and `cortex ai rag index|search|query`.
+- Hugging Face datasets-server and Hub client: `cortex ai hf splits|dataset|model`,
+  `HF_TOKEN` authentication, paginated rows, bounded downloads and safe paths.
+- Hugging Face BERT-family embedding inference from `config.json`,
+  `tokenizer.json` and `model.safetensors`, used by `embed`, `rag index` and
+  `rag search`.
+- JSONL text corpora are accepted directly by `cortex ai train` and `eval`.
+- `cortex ai hf dataset --format text` for decoder training.
+
 ## [4.0.0] - 2026-12-14
 
 ### Changed

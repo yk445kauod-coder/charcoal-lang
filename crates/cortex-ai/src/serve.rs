@@ -86,6 +86,7 @@ struct CompletionRequest {
 #[derive(Serialize)]
 struct CompletionResponse {
     text: String,
+    completion: String,
     prompt_tokens: usize,
     completion_tokens: usize,
 }
@@ -254,6 +255,7 @@ async fn completions(
                 .fetch_add(generation.generated_tokens as u64, Ordering::Relaxed);
             Json(CompletionResponse {
                 text: generation.text,
+                completion: generation.completion,
                 prompt_tokens: generation.prompt_tokens,
                 completion_tokens: generation.generated_tokens,
             })
@@ -424,6 +426,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body = body_json(response).await;
         assert!(body["text"].as_str().unwrap().len() >= "cortex".len());
+        assert!(body["completion"].is_string());
         assert!(body["completion_tokens"].as_u64().unwrap() <= 2);
     }
 

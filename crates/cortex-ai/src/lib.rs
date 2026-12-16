@@ -1,8 +1,8 @@
 //! Cortex AI runtime.
 //!
 //! CPU tensors, a decoder-only transformer, byte-level BPE tokenization,
-//! training and generation. No model is downloaded and no network access is
-//! required.
+//! training, generation, embeddings and RAG. Network access happens only
+//! through the explicit Hugging Face client; every other path works offline.
 
 use std::fmt;
 use std::fs;
@@ -26,10 +26,25 @@ pub use candle_core::{DType, Device, Tensor};
 pub use candle_nn as nn;
 pub use tokenizers::Tokenizer;
 
+pub mod embedding;
+pub mod hf;
+pub mod hf_embedding;
 pub mod normalize;
+pub mod rag;
 pub mod serve;
 
+pub use embedding::{
+    Embedder, EmbeddingConfig, EmbeddingModel, EmbeddingPair, EmbeddingSpec, EmbeddingTrainConfig,
+    EmbeddingTrainReport, Pooling, embed_from_dir, load_embedder, parse_embedding_pairs,
+    train_embeddings,
+};
+pub use hf::{DownloadReport, HfClient, HfRow, HfSplit, safe_relative_path};
 pub use normalize::{TokenizerOptions, normalize_arabic};
+pub use rag::{
+    ChunkOptions, Document, RagAnswer, RagIndex, RagOptions, SearchHit, SearchOptions,
+    build_prompt, chunk_text, collect_documents, index_from_dir, query_rag, search_from_index,
+    search_from_index_with_options,
+};
 
 pub const MODEL_FILE: &str = "model.safetensors";
 pub const CONFIG_FILE: &str = "config.json";
@@ -41,6 +56,7 @@ pub enum AiError {
     Tokenizer(tokenizers::Error),
     Io(std::io::Error),
     Json(serde_json::Error),
+    Http(String),
     Invalid(String),
 }
 
@@ -51,6 +67,7 @@ impl fmt::Display for AiError {
             Self::Tokenizer(error) => write!(f, "{error}"),
             Self::Io(error) => write!(f, "{error}"),
             Self::Json(error) => write!(f, "{error}"),
+            Self::Http(message) => f.write_str(message),
             Self::Invalid(message) => f.write_str(message),
         }
     }
@@ -158,6 +175,7 @@ impl Default for GenerateOptions {
 #[derive(Clone, Debug, Serialize)]
 pub struct Generation {
     pub text: String,
+    pub completion: String,
     pub prompt_tokens: usize,
     pub generated_tokens: usize,
 }
@@ -309,6 +327,22 @@ impl CortexModel {
     }
 
     pub fn forward(&self, tokens: &Tensor) -> Result<Tensor> {
+        let hidden = self.forward_hidden(tokens, true, None)?;
+        let tok_emb = self.weight("tok_emb")?;
+        Ok(hidden.broadcast_matmul(&tok_emb.transpose(0, 1)?)?)
+    }
+
+    /// Run the transformer stack and return the final hidden states.
+    ///
+    /// `causal` enables the triangular language-model mask. Embedding models
+    /// disable it to attend bidirectionally. `attention_mask` is an optional
+    /// `[batch, seq]` tensor where 1 marks a real token and 0 marks padding.
+    pub fn forward_hidden(
+        &self,
+        tokens: &Tensor,
+        causal: bool,
+        attention_mask: Option<&Tensor>,
+    ) -> Result<Tensor> {
         let (batch, seq_len) = match tokens.dims() {
             [batch, seq_len] => (*batch, *seq_len),
             other => {
@@ -342,9 +376,33 @@ impl CortexModel {
             .unsqueeze(0)?;
         x = x.broadcast_add(&pos)?;
 
-        let mask = (Tensor::tril2(seq_len, DType::F32, &self.device)?.affine(-1.0, 1.0)? * 1e9)?
-            .unsqueeze(0)?
-            .unsqueeze(0)?;
+        let mut mask = if causal {
+            Some(
+                (Tensor::tril2(seq_len, DType::F32, &self.device)?.affine(-1.0, 1.0)? * 1e9)?
+                    .unsqueeze(0)?
+                    .unsqueeze(0)?,
+            )
+        } else {
+            None
+        };
+        if let Some(attention_mask) = attention_mask {
+            if attention_mask.dims() != [batch, seq_len] {
+                return Err(AiError::Invalid(format!(
+                    "attention mask must have shape [{batch}, {seq_len}], got {:?}",
+                    attention_mask.dims()
+                )));
+            }
+            let padding = attention_mask
+                .to_dtype(DType::F32)?
+                .affine(-1.0, 1.0)?
+                .affine(1e9, 0.0)?
+                .unsqueeze(1)?
+                .unsqueeze(1)?;
+            mask = Some(match mask {
+                Some(causal) => causal.broadcast_add(&padding)?,
+                None => padding,
+            });
+        }
 
         for layer in 0..self.config.num_layers {
             let prefix = format!("layers.{layer}");
@@ -366,7 +424,10 @@ impl CortexModel {
             let att = q
                 .broadcast_matmul(&k.transpose(2, 3)?.contiguous()?)?
                 .affine(scale, 0.0)?;
-            let att = att.broadcast_add(&mask)?;
+            let att = match &mask {
+                Some(mask) => att.broadcast_add(mask)?,
+                None => att,
+            };
             let att = candle_nn::ops::softmax_last_dim(&att)?;
             let out = att
                 .contiguous()?
@@ -394,8 +455,22 @@ impl CortexModel {
 
         let ln_w = self.weight("ln_f.weight")?;
         let ln_b = self.weight("ln_f.bias")?;
-        let x = candle_nn::ops::layer_norm(&x, &ln_w, &ln_b, self.config.layer_norm_eps as f32)?;
-        Ok(x.broadcast_matmul(&tok_emb.transpose(0, 1)?)?)
+        Ok(candle_nn::ops::layer_norm(
+            &x,
+            &ln_w,
+            &ln_b,
+            self.config.layer_norm_eps as f32,
+        )?)
+    }
+
+    pub fn save_weights(&self, path: impl AsRef<Path>) -> Result<()> {
+        self.varmap.save(path)?;
+        Ok(())
+    }
+
+    pub fn load_weights(&mut self, path: impl AsRef<Path>) -> Result<()> {
+        self.varmap.load(path)?;
+        Ok(())
     }
 
     pub fn loss(&self, tokens: &Tensor) -> Result<Tensor> {
@@ -458,6 +533,7 @@ impl CortexModel {
         if options.max_new_tokens == 0 {
             return Ok(Generation {
                 text: prompt.to_string(),
+                completion: String::new(),
                 prompt_tokens: tokenizer.encode(prompt, false)?.get_ids().len(),
                 generated_tokens: 0,
             });
@@ -495,8 +571,12 @@ impl CortexModel {
                 break;
             }
         }
+        let prompt_text = tokenizer.decode(&ids[..prompt_tokens], true)?;
+        let text = tokenizer.decode(&ids, true)?;
+        let completion = text.strip_prefix(&prompt_text).unwrap_or(&text).to_string();
         Ok(Generation {
-            text: tokenizer.decode(&ids, true)?,
+            text,
+            completion,
             prompt_tokens,
             generated_tokens: ids.len() - prompt_tokens,
         })
@@ -759,7 +839,13 @@ pub fn train_text(
     })
 }
 
-fn scheduled_lr(base: f64, step: usize, total: usize, warmup: usize, min_ratio: f64) -> f64 {
+pub(crate) fn scheduled_lr(
+    base: f64,
+    step: usize,
+    total: usize,
+    warmup: usize,
+    min_ratio: f64,
+) -> f64 {
     if warmup > 0 && step < warmup {
         return base * (step + 1) as f64 / warmup as f64;
     }
@@ -769,7 +855,7 @@ fn scheduled_lr(base: f64, step: usize, total: usize, warmup: usize, min_ratio: 
     base * (min_ratio + (1.0 - min_ratio) * cosine)
 }
 
-fn clip_gradients(grads: &mut GradStore, max_norm: f64) -> Result<()> {
+pub(crate) fn clip_gradients(grads: &mut GradStore, max_norm: f64) -> Result<()> {
     if max_norm <= 0.0 {
         return Ok(());
     }
@@ -856,6 +942,18 @@ pub fn generate_from_dir(dir: &Path, prompt: &str, options: &GenerateOptions) ->
     let model = CortexModel::load(dir)?;
     let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
     model.generate(&tokenizer, prompt, options)
+}
+
+pub fn generate_completion_from_dir(
+    dir: &Path,
+    prompt: &str,
+    options: &GenerateOptions,
+) -> Result<String> {
+    let model = CortexModel::load(dir)?;
+    let tokenizer = load_tokenizer(&dir.join(TOKENIZER_FILE))?;
+    Ok(model
+        .generate_result(&tokenizer, prompt, options)?
+        .completion)
 }
 
 pub fn tokenize_from_dir(dir: &Path, text: &str) -> Result<Vec<u32>> {
@@ -980,6 +1078,23 @@ mod tests {
         )
         .unwrap();
         assert!(!output.is_empty());
+        let generation = loaded
+            .generate_result(
+                &tokenizer,
+                "the quick",
+                &GenerateOptions {
+                    max_new_tokens: 4,
+                    temperature: 0.7,
+                    top_k: 10,
+                    top_p: 0.9,
+                    seed: 3,
+                },
+            )
+            .unwrap();
+        assert_eq!(generation.generated_tokens, 4);
+        assert!(generation.text.starts_with("the quick"));
+        assert!(!generation.completion.is_empty());
+        assert_ne!(generation.completion, generation.text);
     }
 
     #[test]

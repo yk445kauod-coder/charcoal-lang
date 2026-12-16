@@ -366,6 +366,66 @@ enum AiCommand {
         #[arg(long, default_value_t = 42)]
         seed: u64,
     },
+    /// Train a bi-encoder embedding model on query/positive pairs.
+    TrainEmbedding {
+        pairs: PathBuf,
+        #[arg(long, default_value = "embedding")]
+        out: PathBuf,
+        #[arg(long, default_value_t = 512)]
+        vocab: usize,
+        #[arg(long, default_value_t = 128)]
+        hidden: usize,
+        #[arg(long, default_value_t = 2)]
+        layers: usize,
+        #[arg(long, default_value_t = 4)]
+        heads: usize,
+        #[arg(long, default_value_t = 256)]
+        max_seq: usize,
+        #[arg(long, default_value_t = 512)]
+        ffn: usize,
+        #[arg(long, default_value_t = 200)]
+        steps: usize,
+        #[arg(long, default_value_t = 16)]
+        batch: usize,
+        #[arg(long, default_value_t = 2e-5)]
+        lr: f64,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        #[arg(long, default_value_t = 0.1)]
+        validation_fraction: f32,
+        #[arg(long, default_value_t = 1.0)]
+        grad_clip: f64,
+        #[arg(long, default_value_t = 0)]
+        warmup: usize,
+        #[arg(long, default_value_t = 0.1)]
+        min_lr_ratio: f64,
+        #[arg(long, default_value_t = 0.05)]
+        temperature: f64,
+        #[arg(long)]
+        resume: bool,
+        #[arg(long)]
+        arabic_normalization: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Embed text with a trained bi-encoder model.
+    Embed {
+        #[arg(long, default_value = "embedding")]
+        model: PathBuf,
+        text: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Retrieval-augmented generation commands.
+    Rag {
+        #[command(subcommand)]
+        command: RagCommand,
+    },
+    /// Hugging Face datasets and model downloads.
+    Hf {
+        #[command(subcommand)]
+        command: HfCommand,
+    },
     /// Normalize Arabic text with the same rules used by tokenizer training.
     Normalize {
         text: String,
@@ -384,6 +444,118 @@ enum AiCommand {
     Inspect {
         #[arg(long, default_value = "model")]
         model: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand, Clone)]
+enum RagCommand {
+    /// Build a RAG vector index from a text corpus.
+    Index {
+        corpus: PathBuf,
+        #[arg(long, default_value = "embedding")]
+        embedding_model: PathBuf,
+        #[arg(long, default_value = "corpus.rag")]
+        out: PathBuf,
+        #[arg(long, default_value_t = 800)]
+        max_chars: usize,
+        #[arg(long, default_value_t = 120)]
+        overlap: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Search a RAG vector index without generating an answer.
+    Search {
+        #[arg(long, default_value = "corpus.rag")]
+        index: PathBuf,
+        #[arg(long, default_value = "embedding")]
+        embedding_model: PathBuf,
+        question: String,
+        #[arg(long, default_value_t = 4)]
+        top_k: usize,
+        #[arg(long, default_value_t = 0.0)]
+        min_score: f32,
+        #[arg(long, default_value_t = 0.4)]
+        lexical_weight: f32,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Retrieve context and generate an answer with a decoder model.
+    Query {
+        #[arg(long, default_value = "corpus.rag")]
+        index: PathBuf,
+        #[arg(long, default_value = "embedding")]
+        embedding_model: PathBuf,
+        #[arg(long, default_value = "model")]
+        generator_model: PathBuf,
+        question: String,
+        #[arg(long, default_value_t = 4)]
+        top_k: usize,
+        #[arg(long, default_value_t = 0.0)]
+        min_score: f32,
+        #[arg(long, default_value_t = 0.4)]
+        lexical_weight: f32,
+        #[arg(long, default_value_t = 4000)]
+        max_context_chars: usize,
+        #[arg(long, default_value_t = 64)]
+        max_new: usize,
+        #[arg(long, default_value_t = 0.8)]
+        temperature: f32,
+        #[arg(long, default_value_t = 40)]
+        sample_top_k: usize,
+        #[arg(long, default_value_t = 0.95)]
+        top_p: f32,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand, Clone)]
+enum HfCommand {
+    /// List dataset configs and splits.
+    Splits {
+        dataset: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Download dataset rows as JSONL text records.
+    Dataset {
+        dataset: String,
+        #[arg(long)]
+        config: Option<String>,
+        #[arg(long, default_value = "train")]
+        split: String,
+        #[arg(long, default_value = "text")]
+        text_column: String,
+        #[arg(long, default_value = "query")]
+        query_column: String,
+        #[arg(long, default_value = "positive")]
+        positive_column: String,
+        #[arg(long, default_value_t = 1000)]
+        limit: usize,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        #[arg(long, default_value = "jsonl")]
+        format: String,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Download config, tokenizer and safetensors files from a model repo.
+    Model {
+        repo: String,
+        #[arg(long, default_value = "model")]
+        out: PathBuf,
+        #[arg(long = "file")]
+        files: Vec<String>,
+        #[arg(long, default_value = "main")]
+        revision: String,
+        #[arg(long, default_value_t = 21_474_836_480)]
+        max_bytes: u64,
+        #[arg(long)]
+        force: bool,
         #[arg(long)]
         json: bool,
     },
@@ -1073,10 +1245,47 @@ fn package_json(record: &cortex_pkg::PackageRecord, installed: bool) -> serde_js
     })
 }
 
+fn read_corpus(path: &Path) -> std::result::Result<String, String> {
+    let content = fs::read_to_string(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    if path.extension().and_then(|extension| extension.to_str()) != Some("jsonl") {
+        return Ok(content);
+    }
+    let mut texts = Vec::new();
+    for (line_number, line) in content.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let value: serde_json::Value = serde_json::from_str(line)
+            .map_err(|error| format!("{} line {}: {error}", path.display(), line_number + 1))?;
+        let text = value
+            .get("text")
+            .or_else(|| value.get("content"))
+            .or_else(|| value.get("document"))
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| {
+                format!(
+                    "{} line {} has no text field",
+                    path.display(),
+                    line_number + 1
+                )
+            })?;
+        if !text.trim().is_empty() {
+            texts.push(text.to_string());
+        }
+    }
+    if texts.is_empty() {
+        return Err(format!("{} contains no text rows", path.display()));
+    }
+    Ok(texts.join("\n\n"))
+}
+
 fn ai_command(command: AiCommand) -> i32 {
     use cortex_ai::{
-        GenerateOptions, ModelConfig, TrainConfig, describe_model, evaluate_from_dir,
-        generate_from_dir, tokenize_from_dir, train_text,
+        EmbeddingConfig, EmbeddingTrainConfig, GenerateOptions, ModelConfig, TrainConfig,
+        describe_model, embed_from_dir, evaluate_from_dir, generate_from_dir,
+        parse_embedding_pairs, tokenize_from_dir, train_embeddings, train_text,
     };
 
     match command {
@@ -1102,10 +1311,10 @@ fn ai_command(command: AiCommand) -> i32 {
             arabic_normalization,
             json,
         } => {
-            let corpus = match fs::read_to_string(&text) {
+            let corpus = match read_corpus(&text) {
                 Ok(corpus) => corpus,
                 Err(error) => {
-                    eprintln!("cortex ai: cannot read {}: {error}", text.display());
+                    eprintln!("cortex ai: {error}");
                     return 1;
                 }
             };
@@ -1171,10 +1380,10 @@ fn ai_command(command: AiCommand) -> i32 {
             seq_len,
             json,
         } => {
-            let corpus = match fs::read_to_string(&text) {
+            let corpus = match read_corpus(&text) {
                 Ok(corpus) => corpus,
                 Err(error) => {
-                    eprintln!("cortex ai: cannot read {}: {error}", text.display());
+                    eprintln!("cortex ai: {error}");
                     return 1;
                 }
             };
@@ -1251,6 +1460,118 @@ fn ai_command(command: AiCommand) -> i32 {
                 }
             }
         }
+        AiCommand::TrainEmbedding {
+            pairs,
+            out,
+            vocab,
+            hidden,
+            layers,
+            heads,
+            max_seq,
+            ffn,
+            steps,
+            batch,
+            lr,
+            seed,
+            validation_fraction,
+            grad_clip,
+            warmup,
+            min_lr_ratio,
+            temperature,
+            resume,
+            arabic_normalization,
+            json,
+        } => {
+            let content = match fs::read_to_string(&pairs) {
+                Ok(content) => content,
+                Err(error) => {
+                    eprintln!("cortex ai: cannot read {}: {error}", pairs.display());
+                    return 1;
+                }
+            };
+            let pairs = match parse_embedding_pairs(&content) {
+                Ok(pairs) => pairs,
+                Err(error) => {
+                    eprintln!("cortex ai: invalid embedding pairs: {error}");
+                    return 1;
+                }
+            };
+            let config = EmbeddingConfig::new(ModelConfig {
+                vocab_size: vocab,
+                hidden_size: hidden,
+                num_layers: layers,
+                num_heads: heads,
+                max_seq_len: max_seq,
+                intermediate_size: ffn,
+                layer_norm_eps: 1e-5,
+            });
+            let train = EmbeddingTrainConfig {
+                steps,
+                batch_size: batch,
+                learning_rate: lr,
+                seed,
+                validation_fraction,
+                grad_clip,
+                warmup_steps: warmup,
+                min_lr_ratio,
+                temperature,
+                resume,
+                arabic_normalization,
+            };
+            match train_embeddings(&pairs, &out, config, &train) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                    } else {
+                        println!(
+                            "trained embedding model on {} pairs ({} train / {} validation) for {} steps; parameters {}; final loss {:.4}; best train loss {:.4}; model {}",
+                            report.pairs,
+                            report.train_pairs,
+                            report.validation_pairs,
+                            report.steps,
+                            report.parameters,
+                            report.final_loss,
+                            report.best_train_loss,
+                            out.display()
+                        );
+                        if let Some(loss) = report.validation_loss {
+                            println!("validation loss {loss:.4}");
+                        }
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: embedding training failed: {error}");
+                    1
+                }
+            }
+        }
+        AiCommand::Embed { model, text, json } => match embed_from_dir(&model, &text) {
+            Ok(vector) => {
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::json!({ "dimension": vector.len(), "vector": vector })
+                    );
+                } else {
+                    println!(
+                        "{}",
+                        vector
+                            .iter()
+                            .map(|value| format!("{value:.6}"))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    );
+                }
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex ai: embedding failed: {error}");
+                1
+            }
+        },
+        AiCommand::Rag { command } => rag_command(command),
+        AiCommand::Hf { command } => hf_command(command),
         AiCommand::Normalize { text, json } => {
             let normalized = cortex_ai::normalize_arabic(&text);
             if json {
@@ -1293,6 +1614,296 @@ fn ai_command(command: AiCommand) -> i32 {
             }
             Err(error) => {
                 eprintln!("cortex ai: cannot inspect model: {error}");
+                1
+            }
+        },
+    }
+}
+
+fn rag_command(command: RagCommand) -> i32 {
+    use cortex_ai::{
+        ChunkOptions, GenerateOptions, RagOptions, SearchOptions, index_from_dir, query_rag,
+        search_from_index_with_options,
+    };
+    match command {
+        RagCommand::Index {
+            corpus,
+            embedding_model,
+            out,
+            max_chars,
+            overlap,
+            json,
+        } => {
+            let options = ChunkOptions {
+                max_chars,
+                overlap_chars: overlap,
+            };
+            match index_from_dir(&corpus, &embedding_model, &out, &options) {
+                Ok(index) => {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::json!({
+                                "index": out,
+                                "chunks": index.chunks.len(),
+                                "dimension": index.dimension(),
+                            })
+                        );
+                    } else {
+                        println!(
+                            "indexed {} chunks at {} dimensions into {}",
+                            index.chunks.len(),
+                            index.dimension(),
+                            out.display()
+                        );
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: RAG indexing failed: {error}");
+                    1
+                }
+            }
+        }
+        RagCommand::Search {
+            index,
+            embedding_model,
+            question,
+            top_k,
+            min_score,
+            lexical_weight,
+            json,
+        } => match search_from_index_with_options(
+            &index,
+            &embedding_model,
+            &question,
+            &SearchOptions {
+                top_k,
+                min_score,
+                lexical_weight,
+            },
+        ) {
+            Ok(hits) => {
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::json!({ "question": question, "hits": hits })
+                    );
+                } else if hits.is_empty() {
+                    println!("no chunks matched the question");
+                } else {
+                    for hit in hits {
+                        println!(
+                            "{:.4} {} [{}..{}]\n{}",
+                            hit.score,
+                            hit.source,
+                            hit.start,
+                            hit.end,
+                            hit.text.lines().next().unwrap_or_default()
+                        );
+                    }
+                }
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex ai: RAG search failed: {error}");
+                1
+            }
+        },
+        RagCommand::Query {
+            index,
+            embedding_model,
+            generator_model,
+            question,
+            top_k,
+            min_score,
+            lexical_weight,
+            max_context_chars,
+            max_new,
+            temperature,
+            sample_top_k,
+            top_p,
+            seed,
+            json,
+        } => {
+            let options = RagOptions {
+                top_k,
+                min_score,
+                lexical_weight,
+                max_context_chars,
+                generate: GenerateOptions {
+                    max_new_tokens: max_new,
+                    temperature,
+                    top_k: sample_top_k,
+                    top_p,
+                    seed,
+                },
+            };
+            match query_rag(
+                &index,
+                &embedding_model,
+                &generator_model,
+                &question,
+                &options,
+            ) {
+                Ok(answer) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&answer).unwrap());
+                    } else {
+                        println!("{}", answer.answer);
+                        if !answer.sources.is_empty() {
+                            println!("\nSources:");
+                            for (position, source) in answer.sources.iter().enumerate() {
+                                println!(
+                                    "[{}] {} ({:.4})",
+                                    position + 1,
+                                    source.source,
+                                    source.score
+                                );
+                            }
+                        }
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: RAG query failed: {error}");
+                    1
+                }
+            }
+        }
+    }
+}
+
+fn hf_command(command: HfCommand) -> i32 {
+    let client = cortex_ai::HfClient::new();
+    match command {
+        HfCommand::Splits { dataset, json } => match client.splits(&dataset) {
+            Ok(splits) => {
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&splits).unwrap());
+                } else {
+                    for split in splits {
+                        println!("{:<32} {:<24} {}", split.dataset, split.config, split.split);
+                    }
+                }
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex ai: Hugging Face splits failed: {error}");
+                1
+            }
+        },
+        HfCommand::Dataset {
+            dataset,
+            config,
+            split,
+            text_column,
+            query_column,
+            positive_column,
+            limit,
+            offset,
+            format,
+            out,
+        } => {
+            let config = match config {
+                Some(config) => config,
+                None => match client.splits(&dataset) {
+                    Ok(splits) => match splits
+                        .iter()
+                        .find(|candidate| candidate.split == split)
+                        .or_else(|| splits.first())
+                    {
+                        Some(split) => split.config.clone(),
+                        None => {
+                            eprintln!("cortex ai: dataset has no splits");
+                            return 1;
+                        }
+                    },
+                    Err(error) => {
+                        eprintln!("cortex ai: Hugging Face splits failed: {error}");
+                        return 1;
+                    }
+                },
+            };
+            let payload = match format.to_ascii_lowercase().as_str() {
+                "jsonl" => {
+                    client.dataset_jsonl(&dataset, &config, &split, &text_column, offset, limit)
+                }
+                "text" => client
+                    .dataset_text(&dataset, &config, &split, &text_column, offset, limit)
+                    .map(|texts| texts.join("\n\n")),
+                "pairs" => client.dataset_pairs(
+                    &dataset,
+                    &config,
+                    &split,
+                    (&query_column, &positive_column),
+                    offset,
+                    limit,
+                ),
+                other => {
+                    eprintln!(
+                        "cortex ai: unsupported dataset format '{other}'; use jsonl, text or pairs"
+                    );
+                    return 1;
+                }
+            };
+            match payload {
+                Ok(payload) => {
+                    if let Some(out) = out {
+                        if let Some(parent) =
+                            out.parent().filter(|parent| !parent.as_os_str().is_empty())
+                        {
+                            if let Err(error) = fs::create_dir_all(parent) {
+                                eprintln!("cortex ai: cannot create {}: {error}", parent.display());
+                                return 1;
+                            }
+                        }
+                        if let Err(error) = fs::write(&out, &payload) {
+                            eprintln!("cortex ai: cannot write {}: {error}", out.display());
+                            return 1;
+                        }
+                        println!(
+                            "wrote {} bytes of {} to {}",
+                            payload.len(),
+                            format,
+                            out.display()
+                        );
+                    } else {
+                        print!("{payload}");
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: Hugging Face dataset failed: {error}");
+                    1
+                }
+            }
+        }
+        HfCommand::Model {
+            repo,
+            out,
+            files,
+            revision,
+            max_bytes,
+            force,
+            json,
+        } => match client.download_model(&repo, &revision, &out, &files, force, max_bytes) {
+            Ok(report) => {
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                } else {
+                    println!(
+                        "downloaded {} file(s), {} bytes; skipped {}; destination {}",
+                        report.files.len(),
+                        report.bytes,
+                        report.skipped.len(),
+                        out.display()
+                    );
+                }
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex ai: Hugging Face model download failed: {error}");
                 1
             }
         },
