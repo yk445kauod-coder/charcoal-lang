@@ -326,3 +326,20 @@
 - Local container has no `file`; check ELF/Mach-O/PE arch with a small Python
   magic parser instead. `find ... -exec ... \;` through the terminal tool can
   break; prefer `find -print0 | xargs -0`.
+
+## Cortex AI embeddings/RAG/HF (2026-12-14)
+- `cortex-ai` now has `embedding`, `rag`, `hf`, `hf_embedding`; CLI adds
+  `train-embedding`, `embed`, `rag index|search|query`, `hf splits|dataset|model`.
+- Embeddings: Cortex bi-encoder (InfoNCE) or HF BERT-family safetensors via
+  `candle-transformers`; `load_embedder` auto-detects `embedding.json` vs
+  `config.json` + `model.safetensors`. RAG index stores an `EmbeddingSpec`.
+- RAG uses cosine + BM25 (`--lexical-weight`, default 0.4); `rag query` returns
+  only completion text. HF client uses `HF_TOKEN`, paginated datasets-server,
+  safe relative paths, atomic `.part` downloads.
+- HF API gotcha: model endpoint `/api/models/{repo}` wants unencoded slash;
+  datasets-server query wants `%2F`. Model `model.safetensors` must be single
+  file; sharded/PyTorch `.bin` rejected by the adapter.
+- Verified with `sentence-transformers/all-MiniLM-L6-v2` (384-d), real
+  `Salesforce/wikitext` and `mteb/stsbenchmark-sts` pair export.
+- Full suite: 410 tests, clippy `-D warnings`, fmt clean. Commit `14ecde1`
+  local on main (not pushed).
