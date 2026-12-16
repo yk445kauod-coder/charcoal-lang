@@ -43,6 +43,12 @@ jobs:
           mkdir -p smoke/tests
           for i in $(seq 1 22); do printf 'set value to %s\n' "$i" > "smoke/tests/test_$i.cortex"; done
           "$BIN" test smoke
+      - name: macOS arm64 cross build
+        if: matrix.os == 'macos-15-intel'
+        run: |
+          rustup target add aarch64-apple-darwin
+          cargo build --release --target aarch64-apple-darwin -p cortex-cli --bin cortex
+          file target/aarch64-apple-darwin/release/cortex | grep -q arm64
       - name: Windows installer round-trip
         if: runner.os == 'Windows'
         shell: pwsh
@@ -63,13 +69,6 @@ jobs:
           & (Join-Path $prefix "bin\cortex.exe") version --json
           & (Join-Path $prefix "uninstall.ps1") -Prefix $prefix
           if (Test-Path (Join-Path $prefix "bin\cortex.exe")) { throw "uninstall left the binary behind" }
-  macos-arm64-build:
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release -p cortex-cli --bin cortex
-      - run: file target/release/cortex | grep -q arm64
   linux-aarch64:
     # Match the release build's glibc baseline; ubuntu-latest is newer than
     # the arm64 container used for the smoke test.
