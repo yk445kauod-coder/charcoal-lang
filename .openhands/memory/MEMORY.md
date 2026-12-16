@@ -356,3 +356,24 @@
 - `cortex ai rag add` appends only new chunks and preserves existing ids.
 - `hf model` prefers safetensors and skips PyTorch weights when safetensors exist.
 - Tests: 416 passing; clippy/fmt clean.
+
+## GPU compute (2026-12-14)
+- New `crates/cortex-gpu` (CubeCL 0.4, `default-features=false` + direct
+  `cubecl-core` to avoid linalg): kernels vector add, matmul, softmax,
+  layer_norm, rms_norm; CPU references; `cortex ai gpu --device ... --size`.
+- Features: `cuda`/`metal` on `cortex-ai` (Candle), and `gpu-cuda`, `gpu-metal`,
+  `gpu-rocm`, `gpu-webgpu` on CLI. `cortex-gpu` metal/webgpu both map to
+  `cubecl/wgpu`; wgpu index 0 uses `DefaultDevice`, others `DiscreteGpu(n)`.
+- `cortex-ai` now exposes `DeviceSpec`/`Accelerator`, `CortexModel::{new_on,
+  load_on}`, `*_on` train/finetune/eval/generate/embed/describe, and
+  `HfCausalModel::load_on`, `HfEmbedding::load_on`, `load_var_builder_on`.
+  Default wrappers stay CPU, so existing tests/callers are unchanged.
+- CLI `cortex ai` has global `--device` (auto/cpu/cuda:N/metal:N) plus
+  `CORTEX_DEVICE`; `ai gpu` also accepts rocm:N/webgpu:N. Missing compiled
+  backend returns a clear error, never silent CPU fallback.
+- Backend init panics are caught and converted to an error; wgpu/no-adapter
+  still prints the underlying panic but exits 1 cleanly.
+- Verification: 433 tests, clippy `-D warnings`, fmt clean, acceptance script
+  passes. CUDA kernel feature needs `nvcc`; CI compiles ROCm/WebGPU and only
+  compiles CUDA when `nvcc` exists. GPU hardware was unavailable locally.
+- Commit `e0521e0` local on main (not pushed).
