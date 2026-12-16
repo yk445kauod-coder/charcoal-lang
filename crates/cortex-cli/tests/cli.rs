@@ -2583,3 +2583,129 @@ fn read_line_strips_bom() {
         .write_stdin("\u{FEFF}hello\n");
     cmd.assert().success().stdout("hello\n");
 }
+
+#[test]
+fn debug_runs_stdlib_calls_like_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.cortex");
+    std::fs::write(
+        &file,
+        "show sqrt(4)\nshow upper(\"abc\")\nshow split(\"a,b\", \",\")\n",
+    )
+    .unwrap();
+    let mut run = Command::cargo_bin("cortex").unwrap();
+    let expected = run.args(["run", file.to_str().unwrap()]).output().unwrap();
+    assert!(expected.status.success());
+    let expected = String::from_utf8(expected.stdout).unwrap();
+
+    let mut debug = Command::cargo_bin("cortex").unwrap();
+    debug
+        .args(["debug", file.to_str().unwrap()])
+        .write_stdin("c\nc\nc\nc\n");
+    debug
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(expected.trim_end()))
+        .stdout(predicate::str::contains("2"))
+        .stdout(predicate::str::contains("ABC"));
+}
+
+#[test]
+fn debug_runs_for_from_loop_with_body_breakpoint() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("loop.cortex");
+    std::fs::write(&file, "for i from 1 to 3 {\n  show i\n}\n").unwrap();
+    let mut debug = Command::cargo_bin("cortex").unwrap();
+    debug
+        .args(["debug", "--break", "2", file.to_str().unwrap()])
+        .write_stdin("c\nc\nc\nc\nq\n");
+    debug
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(":2 --"))
+        .stdout(predicate::str::contains("(cortex-debug) 1"))
+        .stdout(predicate::str::contains("(cortex-debug) 2"))
+        .stdout(predicate::str::contains("(cortex-debug) 3"));
+}
+
+#[test]
+fn dap_runs_stdlib_and_for_from_loop() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.cortex");
+    std::fs::write(&file, "show sqrt(4)\nfor i from 1 to 3 {\n  show i\n}\n").unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .arg("dap")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 1, "type": "request", "command": "initialize", "arguments": { "adapterID": "cortex" } }),
+    );
+    assert_eq!(dap_recv(&mut stdout)["command"], "initialize");
+    assert_eq!(dap_recv(&mut stdout)["event"], "initialized");
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 2, "type": "request", "command": "launch", "arguments": { "program": file, "stopOnEntry": false } }),
+    );
+    assert_eq!(dap_recv(&mut stdout)["command"], "launch");
+    dap_send(
+        &mut stdin,
+        &json!({
+            "seq": 3,
+            "type": "request",
+            "command": "setBreakpoints",
+            "arguments": {
+                "source": { "path": file },
+                "breakpoints": [{ "line": 3 }]
+            }
+        }),
+    );
+    assert_eq!(dap_recv(&mut stdout)["command"], "setBreakpoints");
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 4, "type": "request", "command": "configurationDone", "arguments": {} }),
+    );
+    let stopped = loop {
+        let message = dap_recv(&mut stdout);
+        if message["event"] == "stopped" {
+            break message;
+        }
+    };
+    assert_eq!(stopped["body"]["reason"], "breakpoint");
+    dap_send(
+        &mut stdin,
+        &json!({ "seq": 5, "type": "request", "command": "continue", "arguments": { "threadId": 1 } }),
+    );
+    assert_eq!(dap_recv(&mut stdout)["command"], "continue");
+
+    let mut output = String::new();
+    let mut seq = 6;
+    loop {
+        let message = dap_recv(&mut stdout);
+        if message["event"] == "output" {
+            output.push_str(message["body"]["output"].as_str().unwrap_or_default());
+        }
+        if message["event"] == "stopped" {
+            dap_send(
+                &mut stdin,
+                &json!({ "seq": seq, "type": "request", "command": "continue", "arguments": { "threadId": 1 } }),
+            );
+            seq += 1;
+            assert_eq!(dap_recv(&mut stdout)["command"], "continue");
+        }
+        if message["event"] == "exited" {
+            assert_eq!(message["body"]["exitCode"], 0);
+            break;
+        }
+    }
+    assert!(output.contains('2'), "output: {output:?}");
+    assert!(output.contains("1\n2\n3\n"), "output: {output:?}");
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+}

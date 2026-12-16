@@ -220,6 +220,16 @@ pub fn run_source_capture(source: &str, name: &str) -> Result<RunResult, RunFail
     run_module_with_source(module, Some(source))
 }
 
+/// Builds a VM with the standard library installed.
+///
+/// Every production entry point must use this constructor; a bare
+/// `Vm::new` leaves stdlib natives undefined.
+pub fn new_vm(module: cortex_bytecode::Module, host: Box<dyn Host>) -> Vm {
+    let mut vm = Vm::new(module, host);
+    Stdlib::install(&mut vm);
+    vm
+}
+
 pub fn compile_source_repl(
     source: &str,
     name: &str,
@@ -248,8 +258,7 @@ pub fn run_source_repl(source: &str, name: &str) -> Result<ReplResult, RunFailur
     let host = CaptureHost::default();
     let capture = host.out.clone();
     let options = RunOptions::default();
-    let mut vm = Vm::new(module, Box::new(host));
-    Stdlib::install(&mut vm);
+    let mut vm = new_vm(module, Box::new(host));
     vm.set_fuel(options.fuel);
     vm.set_memory_limit(options.max_heap_bytes);
     match vm.run() {
@@ -299,8 +308,7 @@ fn run_module_with_host_options(
     capture: Rc<RefCell<String>>,
     options: RunOptions,
 ) -> Result<RunResult, RunFailure> {
-    let mut vm = Vm::new(module, host);
-    Stdlib::install(&mut vm);
+    let mut vm = new_vm(module, host);
     vm.set_fuel(options.fuel);
     vm.set_memory_limit(options.max_heap_bytes);
     match vm.run() {

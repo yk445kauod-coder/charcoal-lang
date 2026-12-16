@@ -700,7 +700,7 @@ fn is_ident_continue(byte: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cortex_runtime::compile_source;
+    use cortex_runtime::{compile_source, new_vm};
 
     struct NullHost;
 
@@ -714,7 +714,7 @@ mod tests {
 
     fn run(source: &str) -> Vm {
         let module = compile_source(source, "eval.cortex").unwrap();
-        let mut vm = Vm::new(module, Box::new(NullHost));
+        let mut vm = new_vm(module, Box::new(NullHost));
         vm.run().unwrap();
         vm
     }

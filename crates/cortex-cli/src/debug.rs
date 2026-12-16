@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 use cortex_engine::{ExpandedSource, Project};
-use cortex_runtime::compile_source;
+use cortex_runtime::{compile_source, new_vm};
 use cortex_vm::{Host, Vm};
 
 struct ConsoleHost;
@@ -119,7 +119,7 @@ pub fn run(path: Option<PathBuf>, breakpoints: Vec<u32>, fuel: Option<u64>) -> i
             return 1;
         }
     };
-    let mut vm = Vm::new(module, Box::new(ConsoleHost));
+    let mut vm = new_vm(module, Box::new(ConsoleHost));
     if let Some(fuel) = fuel {
         vm.set_fuel(fuel);
     }

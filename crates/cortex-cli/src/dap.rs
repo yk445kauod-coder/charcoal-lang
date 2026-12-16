@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 
 use cortex_engine::Project;
-use cortex_runtime::compile_source;
+use cortex_runtime::{compile_source, new_vm};
 use cortex_vm::{Host, Vm};
 use serde_json::{Value, json};
 
@@ -383,7 +383,7 @@ fn run_debuggee(
             return 1;
         }
     };
-    let mut vm = Vm::new(module, Box::new(DapHost { out: out.clone() }));
+    let mut vm = new_vm(module, Box::new(DapHost { out: out.clone() }));
     let mut step = if stop_on_entry { Step::In } else { Step::None };
     let mut first_stop = stop_on_entry;
     let mut last_line = None;

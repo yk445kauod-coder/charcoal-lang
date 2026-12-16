@@ -1213,7 +1213,17 @@ impl Vm {
             Op::GetGlobal(index) => {
                 let value = self.globals.get(index as usize).copied().flatten();
                 let Some(value) = value else {
-                    return Err(self.error("CTX003", "undefined name", "اسم غير معرّف"));
+                    let name = self
+                        .module
+                        .globals
+                        .get(index as usize)
+                        .cloned()
+                        .unwrap_or_else(|| format!("#{index}"));
+                    return Err(self.error(
+                        "CTX003",
+                        format!("undefined name '{name}'"),
+                        format!("اسم غير معرّف '{name}'"),
+                    ));
                 };
                 self.stack.push(value);
             }

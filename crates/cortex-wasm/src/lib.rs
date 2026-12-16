@@ -11,7 +11,6 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Mutex;
 
-use cortex_std::Stdlib;
 use cortex_vm::{Canvas, Host, RuntimeError, Vm, WebRequest};
 
 #[cfg(target_arch = "wasm32")]
@@ -282,8 +281,7 @@ fn run_bytes_full(bytes: &[u8], input: VecDeque<String>) -> RunOutput {
         input: Rc::new(RefCell::new(input)),
     };
     let output = host.out.clone();
-    let mut vm = Vm::new(module, Box::new(host));
-    Stdlib::install(&mut vm);
+    let mut vm = cortex_runtime::new_vm(module, Box::new(host));
     let (text, failed) = match vm.run() {
         Ok(_) => (output.borrow().clone(), false),
         Err(error) => {
