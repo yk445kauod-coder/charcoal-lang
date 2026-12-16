@@ -9,7 +9,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-cortex-bytecode = { path = "../cortex-bytecode", version = "4.0.0" }
-cortex-runtime = { path = "../cortex-runtime", version = "4.0.0" }
-cortex-std = { path = "../cortex-std", version = "4.0.0" }
-cortex-vm = { path = "../cortex-vm", version = "4.0.0" }
+cortex-bytecode = { path = "../cortex-bytecode", version = "4.1.0" }
+cortex-runtime = { path = "../cortex-runtime", version = "4.1.0" }
+cortex-std = { path = "../cortex-std", version = "4.1.0" }
+cortex-vm = { path = "../cortex-vm", version = "4.1.0" }

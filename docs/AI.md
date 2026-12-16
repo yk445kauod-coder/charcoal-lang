@@ -34,9 +34,13 @@ Hugging Face Hub and datasets-server, and every other path works offline.
   and citation-aware prompt assembly.
 - Explicit Hugging Face datasets-server and Hub downloads for datasets and
   open model files.
-- CLI commands: `train`, `eval`, `serve`, `generate`, `train-embedding`,
-  `embed`, `rag index`, `rag add`, `rag search`, `rag query`, `hf splits`, `hf dataset`,
-  `hf model`, `tokenize` and `inspect`.
+- CLI commands: `train`, `finetune`, `quantize`, `self-improve`, `chat`, `eval`,
+  `serve`, `generate`, `train-embedding`, `embed`, `rag index`, `rag add`,
+  `rag search`, `rag query`, `hf splits`, `hf dataset`, `hf model`, `tokenize`
+  and `inspect`.
+- LoRA adapters, 4-bit and 8-bit weight-only quantization, QLoRA (quantized
+  base plus LoRA), instruction/chat JSONL formatting, a local chat loop and
+  self-training from local documentation.
 
 ## Commands
 
@@ -106,6 +110,64 @@ cortex ai rag index docs/ --embedding-model minilm --out minilm.rag
 # JSONL text rows are accepted directly by train and eval.
 cortex ai train corpus.jsonl --out model --seq-len 64
 ```
+
+## Fine-tuning, LoRA, QLoRA and chat
+
+`finetune` loads an existing Cortex or Hugging Face checkpoint instead of
+starting from random weights. Cortex checkpoints train every weight with
+`--full`, or only low-rank adapters by default:
+
+```bash
+# LoRA on a Cortex checkpoint.
+cortex ai finetune chat.jsonl --model base --out tuned \
+  --format chat --steps 200 --lora-rank 8 --lora-alpha 16
+
+# QLoRA: quantize the base to 4 bits, then train LoRA adapters.
+cortex ai finetune chat.jsonl --model base --out tuned-q4 \
+  --format chat --steps 200 --qlora-bits 4
+
+# Full fine-tuning of a Cortex checkpoint.
+cortex ai finetune data.txt --model base --out full --full --steps 100
+
+# Post-training weight-only quantization (4 or 8 bits).
+cortex ai quantize --model tuned --out tuned-q8 --bits 8
+cortex ai inspect --model tuned-q8 --json
+
+# Interactive chat. Auto-detects ChatML for instruct models.
+cortex ai chat --model tuned --max-new 128 --temperature 0.7
+cortex ai chat --model tuned --json
+```
+
+`--format` is `text`, `instruction` or `chat`. Instruction rows use
+`instruction`/`input`/`output` (or `prompt`/`response`); chat rows use
+`{"messages":[{"role":"user","content":"..."},{"role":"assistant","content":"..."}]}`.
+Chat data is rendered with `<|role|>` markers for Cortex models and ChatML
+`<|im_start|>` for models whose tokenizer contains those control tokens.
+
+Hugging Face Llama/Mistral checkpoints can be fully fine-tuned with `--full`.
+Their BF16/F16 weights are converted to F32 for training and saved as F32
+safetensors. Hugging Face LoRA/QLoRA is not implemented yet; use a Cortex
+checkpoint for adapter training. Sharded and PyTorch HF checkpoints remain
+inference-only.
+
+`chat` keeps a short conversation history, applies the detected template and
+trims control tokens from the answer. Add `--embedding-model` and
+`--rag-index` to ground each turn in retrieved documentation; sources are
+returned in JSON mode. `serve` exposes the same chat path over HTTP.
+
+`self-improve` builds instruction/response pairs from local documentation and
+runs one or more fine-tuning iterations:
+
+```bash
+cortex ai self-improve docs/ --model base --out improved \
+  --steps 20 --lora-rank 8 --iterations 2 --max-examples 200
+```
+
+The data builder is extractive: it asks the model to explain a passage or
+answer a question using a sentence from the documentation. It does not call an
+external model, Python or another language. This is a local self-training
+loop, not RLHF or a guarantee of better reasoning; inspect the output and keep
+the best checkpoint.
 
 ## Embeddings and RAG
 
@@ -184,11 +246,13 @@ explicitly.
 
 | Route | Method | Auth | Purpose |
 |---|---|---|---|
+| `/` | GET | public | Self-contained Cortex Chat web UI |
 | `/healthz` | GET | public | Liveness, parameter count and uptime |
 | `/metrics` | GET | bearer | Prometheus text counters |
 | `/v1/model` | GET | bearer | Model config, vocabulary and parameter count |
 | `/v1/tokenize` | POST | bearer | `{"text": "..."}` to token ids |
 | `/v1/completions` | POST | bearer | Text completion with sampling options |
+| `/v1/chat/completions` | POST | bearer | OpenAI-style chat messages |
 | `/v1/embeddings` | POST | bearer | `{"input": "text"}` or `{"input": ["a","b"]}` |
 | `/v1/rag` | POST | bearer | Retrieval plus optional generated answer |
 
@@ -208,7 +272,15 @@ curl -X POST http://127.0.0.1:8080/v1/embeddings \
 curl -X POST http://127.0.0.1:8080/v1/rag \
   -H "Authorization: Bearer change-me" -H "Content-Type: application/json" \
   -d '{"question":"capital of Egypt","top_k":2,"generate":true}'
+curl -X POST http://127.0.0.1:8080/v1/chat/completions \
+  -H "Authorization: Bearer change-me" -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"What is Cortex?"}],"max_tokens":64}'
 ```
+
+Open `http://127.0.0.1:8080/` for a built-in chat UI. It is a single embedded
+HTML page with no external assets; it stores an optional API key in
+`localStorage` and sends the same bearer header to `/v1/chat/completions`.
+This is the reference chatbot firmware: one process, one model, one page.
 
 The server refuses to bind a non-loopback address unless an API key is set
 (`--api-key` or `CORTEX_AI_API_KEY`). Requests are capped by `--max-body`,
@@ -242,6 +314,10 @@ to an uninterrupted run. `--grad-clip 0` disables clipping.
 | `tokenizer.json` | Byte-level BPE vocabulary and merges |
 | `embedding.json` | Bi-encoder config, pooling and normalization |
 | `corpus.rag` | Portable binary RAG index (magic, spec, chunks, vectors) |
+| `lora.json` | LoRA rank, alpha and target modules |
+| `lora.safetensors` | Low-rank adapter weights |
+| `quantization.json` | Quantization spec (bits, group size) |
+| `model.q4` / `model.q8` | Quantized weight groups with scales |
 
 Checkpoints are ordinary safetensors files. Do not load untrusted checkpoints
 into a process that has secrets; the loader validates shapes but does not
@@ -252,8 +328,7 @@ repositories in a memory-limited process.
 ## Limits
 
 - CPU only. There are no CUDA, Metal, ROCm or WebGPU kernels.
-- No ONNX import, GGUF loading, quantization, LoRA or fine-tuning of external
-  checkpoints.
+- No ONNX import or GGUF loading.
 - Hugging Face support covers datasets, BERT/XLM-R/DistilBERT embedding
   inference and Llama/Mistral causal inference;
   arbitrary generative architectures are downloaded but not loaded by the
@@ -269,11 +344,15 @@ repositories in a memory-limited process.
 - The transformer is intentionally compact. It is suitable for small
   domain-specific models and for testing the stack, not for frontier-scale
   pretraining.
-- Generation is not a chat product. It has no instruction tuning, safety
-  filter or tool use. RAG is available through `rag query`, but the decoder
-  still has no chat template or guardrail layer.
+- Chat has no safety filter, tool use or agent loop. `chat` and
+  `/v1/chat/completions` are local inference surfaces, not a hosted product.
+- Hugging Face LoRA/QLoRA and sharded/PyTorch training are not implemented;
+  full fine-tuning requires a single `model.safetensors`.
+- QLoRA saves memory and disk but is not a fused quantized kernel; matrix
+  multiplication still runs on F32 dequantized weights.
+- Self-improvement is extractive self-training from local documentation; it is
+  not RLHF and can amplify hallucinations.
 
 These limits are product boundaries, not hidden stubs. The next milestones are
-GPU kernels, ONNX/GGUF import, quantization, LoRA fine-tuning, sharded
-an ANN index and a broader set of Hugging Face generative architectures
-adapter.
+GPU kernels, ONNX/GGUF import, fused quantized kernels, Hugging Face LoRA,
+an ANN index and a broader set of Hugging Face generative architectures.

@@ -6,15 +6,15 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-cortex-engine = { path = "../cortex-engine", version = "4.0.0" }
-cortex-runtime = { path = "../cortex-runtime", version = "4.0.0" }
-cortex-syntax = { path = "../cortex-syntax", version = "4.0.0" }
-cortex-vm = { path = "../cortex-vm", version = "4.0.0" }
-cortex-bytecode = { path = "../cortex-bytecode", version = "4.0.0" }
-cortex-web = { path = "../cortex-web", version = "4.0.0" }
-cortex-pkg = { path = "../cortex-pkg", version = "4.0.0" }
-cortex-ai = { path = "../cortex-ai", version = "4.0.0" }
-cortex-lsp = { path = "../cortex-lsp", version = "4.0.0" }
+cortex-engine = { path = "../cortex-engine", version = "4.1.0" }
+cortex-runtime = { path = "../cortex-runtime", version = "4.1.0" }
+cortex-syntax = { path = "../cortex-syntax", version = "4.1.0" }
+cortex-vm = { path = "../cortex-vm", version = "4.1.0" }
+cortex-bytecode = { path = "../cortex-bytecode", version = "4.1.0" }
+cortex-web = { path = "../cortex-web", version = "4.1.0" }
+cortex-pkg = { path = "../cortex-pkg", version = "4.1.0" }
+cortex-ai = { path = "../cortex-ai", version = "4.1.0" }
+cortex-lsp = { path = "../cortex-lsp", version = "4.1.0" }
 clap.workspace = true
 serde_json.workspace = true
 ratatui.workspace = true

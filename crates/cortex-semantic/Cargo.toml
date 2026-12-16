@@ -6,4 +6,4 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-cortex-syntax = { path = "../cortex-syntax", version = "4.0.0" }
+cortex-syntax = { path = "../cortex-syntax", version = "4.1.0" }

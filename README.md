@@ -275,6 +275,13 @@ cortex ai inspect --model model --json
 cortex ai tokenize --model model "مرحبا"
 cortex ai generate --model model --max-new 64 "Cortex"
 
+# Fine-tune, adapt, quantize and chat.
+cortex ai finetune chat.jsonl --model model --out tuned --format chat --steps 200
+cortex ai finetune chat.jsonl --model model --out tuned-q4 --format chat --qlora-bits 4
+cortex ai quantize --model tuned --out tuned-q8 --bits 8
+cortex ai chat --model tuned
+cortex ai self-improve docs/ --model tuned --out improved --steps 20
+
 # Embeddings and RAG.
 cortex ai train-embedding pairs.tsv --out embedding --steps 200
 cortex ai rag index docs/ --embedding-model embedding --out corpus.rag
@@ -291,11 +298,13 @@ cortex ai hf model hf-internal-testing/tiny-random-LlamaForCausalLM --out tiny-l
 cortex ai generate --model tiny-llama --max-new 16 "Cairo"
 ```
 
-The runtime is CPU-only today. GPU kernels, ONNX import, quantization and
-fine-tuning of external LLM checkpoints are not implemented; do not treat
-this as a GPU or hosted-LLM product. The HTTP server exposes
-`/v1/embeddings` and `/v1/rag` when started with `--embedding-model` and
-`--rag-index`. See [`docs/AI.md`](docs/AI.md).
+The runtime is CPU-only today. GPU kernels, ONNX import and Hugging Face
+LoRA/QLoRA are not implemented; full fine-tuning of single-file Hugging Face
+Llama/Mistral checkpoints is. Do not treat this as a GPU or hosted-LLM
+product. The HTTP server exposes `/`, `/v1/chat/completions`,
+`/v1/embeddings` and `/v1/rag`; the first is a built-in chat page and the
+last two need `--embedding-model` and `--rag-index`. See
+[`docs/AI.md`](docs/AI.md).
 
 ## Arabic
 
@@ -332,9 +341,10 @@ have each completed 1,000,000 runs without a crash.
 
 Known limitations, stated plainly:
 
-- The AI runtime is CPU-only. It has real tensors, autograd, a transformer and
-  training, but no GPU kernels, ONNX import, quantization or external LLM
-  fine-tuning yet. The pure-Cortex ML packages remain small utilities.
+- The AI runtime is CPU-only. It has real tensors, autograd, a transformer,
+  full fine-tuning, LoRA/QLoRA and 4/8-bit quantization, but no GPU kernels,
+  ONNX import or fused quantized kernels. The pure-Cortex ML packages remain
+  small utilities.
 - Dictionary indexing is still linear; a hash-table path is future work.
 - Coverage is ~67% line, below the 80% target.
 - Native macOS arm64 is cross-built and architecture-checked, but not executed

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'">
+<title>Cortex Chat</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #0f1115; color: #e7e9ee; }
+  main { max-width: 760px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 18px 20px; border-bottom: 1px solid #242833; display: flex; gap: 12px; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  header input { width: 190px; background: #171a21; color: inherit; border: 1px solid #2c313d; border-radius: 8px; padding: 7px 9px; }
+  #log { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 85%; padding: 10px 13px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .user { align-self: flex-end; background: #2b5cff; }
+  .bot { align-self: flex-start; background: #1c2029; border: 1px solid #2a2f3b; }
+  .error { align-self: center; color: #ff8a8a; font-size: 14px; }
+  form { display: flex; gap: 10px; padding: 14px 20px 22px; border-top: 1px solid #242833; }
+  textarea { flex: 1; resize: none; min-height: 46px; max-height: 160px; background: #171a21; color: inherit; border: 1px solid #2c313d; border-radius: 10px; padding: 10px; font: inherit; }
+  button { background: #2b5cff; color: white; border: 0; border-radius: 10px; padding: 0 20px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Cortex Chat</h1>
+    <input id="key" type="password" placeholder="API key (if required)" autocomplete="off">
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <textarea id="prompt" placeholder="Ask Cortex..." autofocus></textarea>
+    <button id="send" type="submit">Send</button>
+  </form>
+</main>
+<script>
+const log = document.getElementById('log');
+const form = document.getElementById('form');
+const prompt = document.getElementById('prompt');
+const send = document.getElementById('send');
+const key = document.getElementById('key');
+const history = [];
+key.value = localStorage.getItem('cortex-key') || '';
+key.addEventListener('change', () => localStorage.setItem('cortex-key', key.value));
+function add(text, kind) {
+  const node = document.createElement('div');
+  node.className = 'msg ' + kind;
+  node.textContent = text;
+  log.appendChild(node);
+  log.scrollTop = log.scrollHeight;
+  return node;
+}
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const text = prompt.value.trim();
+  if (!text) return;
+  prompt.value = '';
+  add(text, 'user');
+  history.push({ role: 'user', content: text });
+  const pending = add('…', 'bot');
+  send.disabled = true;
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (key.value) headers.Authorization = 'Bearer ' + key.value;
+    const response = await fetch('/v1/chat/completions', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ messages: history, max_tokens: 256 })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error && data.error.message || response.statusText);
+    const answer = data.choices[0].message.content;
+    pending.textContent = answer;
+    history.push({ role: 'assistant', content: answer });
+  } catch (error) {
+    pending.remove();
+    add(String(error.message || error), 'error');
+    history.pop();
+  } finally {
+    send.disabled = false;
+    prompt.focus();
+  }
+});
+</script>
+</body>
+</html>

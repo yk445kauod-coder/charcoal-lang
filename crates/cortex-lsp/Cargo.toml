@@ -6,8 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-cortex-runtime = { path = "../cortex-runtime", version = "4.0.0" }
-cortex-syntax = { path = "../cortex-syntax", version = "4.0.0" }
+cortex-runtime = { path = "../cortex-runtime", version = "4.1.0" }
+cortex-syntax = { path = "../cortex-syntax", version = "4.1.0" }
 serde_json.workspace = true
 
 [dev-dependencies]

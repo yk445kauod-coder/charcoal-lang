@@ -4,6 +4,34 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
+## [4.1.0] - 2026-12-16
+
+### Added
+
+- `cortex ai finetune` for Cortex and Hugging Face checkpoints: instruction,
+  chat and plain-text corpora; full fine-tuning; LoRA adapters with
+  `lora.json` + `lora.safetensors`; QLoRA by quantizing the base before
+  adapter training.
+- `cortex ai quantize` writes 4-bit or 8-bit weight-only checkpoints
+  (`model.q4`/`model.q8`, `quantization.json`) and `inspect` reports the
+  quantization bits, LoRA config and adapter parameter count.
+- `cortex ai chat` interactive loop with simple, ChatML and Llama-2 templates,
+  automatic template detection, history, control-token trimming, JSON output
+  and optional RAG grounding.
+- `cortex ai self-improve` builds extractive instruction data from local
+  documentation and runs one or more fine-tuning iterations without Python or
+  another language.
+- `POST /v1/chat/completions` OpenAI-style chat endpoint on `cortex ai serve`.
+- Fine-tuned Hugging Face Llama/Mistral checkpoints convert BF16/F16 weights
+  to F32 for training and save F32 safetensors.
+
+### Fixed
+
+- AI commands run on a 64 MiB stack, fixing a Windows stack overflow during
+  tiny-model training.
+- Adapter-only `lora.safetensors` files are loaded by name instead of being
+  treated as full model checkpoints.
+
 ## [4.0.0] - 2026-12-14
 
 ### Changed

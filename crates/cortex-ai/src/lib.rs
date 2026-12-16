@@ -26,31 +26,45 @@ pub use candle_core::{DType, Device, Tensor};
 pub use candle_nn as nn;
 pub use tokenizers::Tokenizer;
 
+pub mod chat;
 pub mod embedding;
 pub mod hf;
 pub mod hf_embedding;
+pub mod hf_finetune;
 pub mod hf_generate;
 pub mod hf_weights;
 pub mod normalize;
+pub mod quant;
 pub mod rag;
+pub mod self_improve;
 pub mod serve;
+pub mod tuning;
 
+pub use chat::{ChatTemplate, format_prompt, trim_completion};
 pub use embedding::{
     Embedder, EmbeddingConfig, EmbeddingModel, EmbeddingPair, EmbeddingSpec, EmbeddingTrainConfig,
     EmbeddingTrainReport, Pooling, embed_from_dir, load_embedder, parse_embedding_pairs,
     train_embeddings,
 };
 pub use hf::{DownloadReport, HfClient, HfRow, HfSplit, safe_relative_path};
+pub use hf_finetune::{HfFinetuneReport, finetune_hf, is_trainable_hf};
 pub use normalize::{TokenizerOptions, normalize_arabic};
+pub use quant::{QuantReport, quantize_dir};
 pub use rag::{
     ChunkOptions, Document, RagAnswer, RagIndex, RagOptions, SearchHit, SearchOptions,
     add_to_index_from_dir, build_prompt, chunk_text, collect_documents, index_from_dir, query_rag,
     search_from_index, search_from_index_with_options,
 };
+pub use self_improve::{
+    SelfImproveConfig, SelfImproveReport, build_self_training_text, self_improve,
+};
+pub use tuning::{DataFormat, read_finetune_text};
 
 pub const MODEL_FILE: &str = "model.safetensors";
 pub const CONFIG_FILE: &str = "config.json";
 pub const TOKENIZER_FILE: &str = "tokenizer.json";
+pub const LORA_FILE: &str = "lora.json";
+pub const LORA_WEIGHTS_FILE: &str = "lora.safetensors";
 
 #[derive(Debug)]
 pub enum AiError {
@@ -58,6 +72,7 @@ pub enum AiError {
     Tokenizer(tokenizers::Error),
     Io(std::io::Error),
     Json(serde_json::Error),
+    SafeTensor(safetensors::SafeTensorError),
     Http(String),
     Invalid(String),
 }
@@ -69,6 +84,7 @@ impl fmt::Display for AiError {
             Self::Tokenizer(error) => write!(f, "{error}"),
             Self::Io(error) => write!(f, "{error}"),
             Self::Json(error) => write!(f, "{error}"),
+            Self::SafeTensor(error) => write!(f, "{error}"),
             Self::Http(message) => f.write_str(message),
             Self::Invalid(message) => f.write_str(message),
         }
@@ -98,6 +114,12 @@ impl From<std::io::Error> for AiError {
 impl From<serde_json::Error> for AiError {
     fn from(error: serde_json::Error) -> Self {
         Self::Json(error)
+    }
+}
+
+impl From<safetensors::SafeTensorError> for AiError {
+    fn from(error: safetensors::SafeTensorError) -> Self {
+        Self::SafeTensor(error)
     }
 }
 
@@ -150,6 +172,44 @@ impl ModelConfig {
 
     pub fn head_dim(&self) -> usize {
         self.hidden_size / self.num_heads
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LoraConfig {
+    pub rank: usize,
+    pub alpha: f32,
+    /// Base projection suffixes to adapt, e.g. `attn.qkv` or `mlp.fc1`.
+    pub targets: Vec<String>,
+}
+
+impl Default for LoraConfig {
+    fn default() -> Self {
+        Self {
+            rank: 8,
+            alpha: 16.0,
+            targets: vec![
+                "attn.qkv".into(),
+                "attn.proj".into(),
+                "mlp.fc1".into(),
+                "mlp.fc2".into(),
+            ],
+        }
+    }
+}
+
+impl LoraConfig {
+    pub fn validate(&self) -> Result<()> {
+        if self.rank == 0 {
+            return Err(AiError::Invalid("LoRA rank must be positive".into()));
+        }
+        if self.alpha <= 0.0 || !self.alpha.is_finite() {
+            return Err(AiError::Invalid("LoRA alpha must be positive".into()));
+        }
+        if self.targets.is_empty() {
+            return Err(AiError::Invalid("LoRA targets cannot be empty".into()));
+        }
+        Ok(())
     }
 }
 
@@ -230,6 +290,33 @@ pub struct TrainReport {
     pub elapsed_ms: u64,
 }
 
+#[derive(Clone, Debug)]
+pub struct FinetuneConfig {
+    pub train: TrainConfig,
+    /// `None` updates every weight. `Some` trains only low-rank adapters.
+    pub lora: Option<LoraConfig>,
+    /// Quantize the base checkpoint before attaching LoRA adapters.
+    pub qlora_bits: Option<u8>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct FinetuneReport {
+    pub steps: usize,
+    pub tokens: usize,
+    pub train_tokens: usize,
+    pub validation_tokens: usize,
+    pub parameters: usize,
+    pub trainable_parameters: usize,
+    pub lora_parameters: usize,
+    pub quantized_bits: Option<u8>,
+    pub final_loss: f32,
+    pub best_train_loss: f32,
+    pub validation_loss: Option<f32>,
+    pub validation_perplexity: Option<f64>,
+    pub resumed: bool,
+    pub elapsed_ms: u64,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct EvalReport {
     pub loss: f32,
@@ -242,11 +329,20 @@ pub struct CortexModel {
     config: ModelConfig,
     varmap: VarMap,
     device: Device,
+    lora: Option<LoraConfig>,
+    quantized: Option<u8>,
 }
 
 impl CortexModel {
     pub fn new(config: ModelConfig) -> Result<Self> {
+        Self::new_with_lora(config, None)
+    }
+
+    pub fn new_with_lora(config: ModelConfig, lora: Option<LoraConfig>) -> Result<Self> {
         config.validate()?;
+        if let Some(lora) = &lora {
+            lora.validate()?;
+        }
         let device = Device::Cpu;
         let varmap = VarMap::new();
         let vb = VarBuilder::from_varmap(&varmap, DType::F32, &device);
@@ -298,11 +394,54 @@ impl CortexModel {
         vb.get_with_hints((hidden,), "ln_f.weight", init::ONE)?;
         vb.get_with_hints((hidden,), "ln_f.bias", init::ZERO)?;
 
-        Ok(Self {
+        let mut model = Self {
             config,
             varmap,
             device,
-        })
+            lora,
+            quantized: None,
+        };
+        model.init_lora()?;
+        Ok(model)
+    }
+
+    fn init_lora(&mut self) -> Result<()> {
+        let Some(lora) = self.lora.clone() else {
+            return Ok(());
+        };
+        let hidden = self.config.hidden_size;
+        let inter = self.config.intermediate_size;
+        let rank = lora.rank;
+        for layer in 0..self.config.num_layers {
+            let prefix = format!("layers.{layer}");
+            let targets = [
+                ("attn.qkv", hidden, 3 * hidden),
+                ("attn.proj", hidden, hidden),
+                ("mlp.fc1", hidden, inter),
+                ("mlp.fc2", inter, hidden),
+            ];
+            for (target, input, output) in targets {
+                if !lora.targets.iter().any(|wanted| wanted == target) {
+                    continue;
+                }
+                let path = format!("{prefix}.{target}");
+                self.varmap.get(
+                    (input, rank),
+                    &format!("{path}.lora_a"),
+                    init::DEFAULT_KAIMING_NORMAL,
+                    DType::F32,
+                    &self.device,
+                )?;
+                self.varmap.get(
+                    (rank, output),
+                    &format!("{path}.lora_b"),
+                    init::ZERO,
+                    DType::F32,
+                    &self.device,
+                )?;
+            }
+        }
+        Ok(())
     }
 
     pub fn config(&self) -> &ModelConfig {
@@ -311,6 +450,54 @@ impl CortexModel {
 
     pub fn variables(&self) -> Vec<candle_core::Var> {
         self.varmap.all_vars()
+    }
+
+    /// Variables updated by the optimizer. With LoRA this is only the adapters.
+    pub fn trainable_variables(&self) -> Vec<candle_core::Var> {
+        if self.lora.is_none() {
+            return self.variables();
+        }
+        let data = self.varmap.data().lock().unwrap();
+        data.iter()
+            .filter(|(name, _)| name.contains(".lora_"))
+            .map(|(_, var)| var.clone())
+            .collect()
+    }
+
+    pub fn lora_config(&self) -> Option<&LoraConfig> {
+        self.lora.as_ref()
+    }
+
+    pub fn quantized_bits(&self) -> Option<u8> {
+        self.quantized
+    }
+
+    pub fn attach_lora(&mut self, lora: LoraConfig) -> Result<()> {
+        lora.validate()?;
+        self.lora = Some(lora);
+        self.init_lora()
+    }
+
+    pub fn weights(&self) -> std::collections::HashMap<String, Tensor> {
+        let data = self.varmap.data().lock().unwrap();
+        data.iter()
+            .map(|(name, var)| (name.clone(), var.as_tensor().clone()))
+            .collect()
+    }
+
+    pub fn set_weight(&mut self, name: &str, value: &Tensor) -> Result<()> {
+        self.varmap.set_one(name, value)?;
+        Ok(())
+    }
+
+    pub fn lora_parameter_count(&self) -> usize {
+        if self.lora.is_none() {
+            return 0;
+        }
+        self.trainable_variables()
+            .iter()
+            .map(|var| var.elem_count())
+            .sum()
     }
 
     pub fn parameter_count(&self) -> usize {
@@ -326,6 +513,20 @@ impl CortexModel {
         data.get(name)
             .map(|var| var.as_tensor().clone())
             .ok_or_else(|| AiError::Invalid(format!("missing model weight {name}")))
+    }
+
+    fn linear(&self, path: &str, input: &Tensor) -> Result<Tensor> {
+        let mut output = input.broadcast_matmul(&self.weight(&format!("{path}.weight"))?)?;
+        if let Some(lora) = &self.lora {
+            if lora.targets.iter().any(|target| path.ends_with(target)) {
+                let a = self.weight(&format!("{path}.lora_a"))?;
+                let b = self.weight(&format!("{path}.lora_b"))?;
+                let delta = input.broadcast_matmul(&a)?.broadcast_matmul(&b)?;
+                let scale = f64::from(lora.alpha / lora.rank as f32);
+                output = output.add(&delta.affine(scale, 0.0)?)?;
+            }
+        }
+        Ok(output)
     }
 
     pub fn forward(&self, tokens: &Tensor) -> Result<Tensor> {
@@ -413,8 +614,8 @@ impl CortexModel {
             let h =
                 candle_nn::ops::layer_norm(&x, &ln1_w, &ln1_b, self.config.layer_norm_eps as f32)?;
 
-            let qkv = h
-                .broadcast_matmul(&self.weight(&format!("{prefix}.attn.qkv.weight"))?)?
+            let qkv = self
+                .linear(&format!("{prefix}.attn.qkv"), &h)?
                 .broadcast_add(&self.weight(&format!("{prefix}.attn.qkv.bias"))?)?;
             let qkv = qkv
                 .reshape((batch, seq_len, 3, heads, head_dim))?
@@ -436,8 +637,8 @@ impl CortexModel {
                 .broadcast_matmul(&v)?
                 .transpose(1, 2)?
                 .reshape((batch, seq_len, hidden))?;
-            let out = out
-                .broadcast_matmul(&self.weight(&format!("{prefix}.attn.proj.weight"))?)?
+            let out = self
+                .linear(&format!("{prefix}.attn.proj"), &out)?
                 .broadcast_add(&self.weight(&format!("{prefix}.attn.proj.bias"))?)?;
             x = x.add(&out)?;
 
@@ -445,12 +646,12 @@ impl CortexModel {
             let ln2_b = self.weight(&format!("{prefix}.ln2.bias"))?;
             let h =
                 candle_nn::ops::layer_norm(&x, &ln2_w, &ln2_b, self.config.layer_norm_eps as f32)?;
-            let h = h
-                .broadcast_matmul(&self.weight(&format!("{prefix}.mlp.fc1.weight"))?)?
+            let h = self
+                .linear(&format!("{prefix}.mlp.fc1"), &h)?
                 .broadcast_add(&self.weight(&format!("{prefix}.mlp.fc1.bias"))?)?
                 .relu()?;
-            let h = h
-                .broadcast_matmul(&self.weight(&format!("{prefix}.mlp.fc2.weight"))?)?
+            let h = self
+                .linear(&format!("{prefix}.mlp.fc2"), &h)?
                 .broadcast_add(&self.weight(&format!("{prefix}.mlp.fc2.bias"))?)?;
             x = x.add(&h)?;
         }
@@ -505,15 +706,72 @@ impl CortexModel {
             dir.join(CONFIG_FILE),
             serde_json::to_string_pretty(&self.config)?,
         )?;
-        self.varmap.save(dir.join(MODEL_FILE))?;
+        if let Some(lora) = &self.lora {
+            fs::write(dir.join(LORA_FILE), serde_json::to_string_pretty(lora)?)?;
+        } else {
+            let _ = fs::remove_file(dir.join(LORA_FILE));
+        }
+        if self.quantized.is_none() {
+            self.varmap.save(dir.join(MODEL_FILE))?;
+        }
+        if self.lora.is_some() {
+            self.save_lora(dir.join(LORA_WEIGHTS_FILE))?;
+        }
+        Ok(())
+    }
+
+    pub fn save_lora(&self, path: impl AsRef<Path>) -> Result<()> {
+        let data = self.varmap.data().lock().unwrap();
+        let tensors = data
+            .iter()
+            .filter(|(name, _)| name.contains(".lora_"))
+            .map(|(name, var)| (name.as_str(), var.as_tensor()));
+        safetensors::tensor::serialize_to_file(tensors, None, path.as_ref())?;
+        Ok(())
+    }
+
+    fn load_lora(&mut self, path: &Path) -> Result<()> {
+        let data = unsafe { candle_core::safetensors::MmapedSafetensors::new(path)? };
+        let names: Vec<String> = self
+            .varmap
+            .data()
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|name| name.contains(".lora_"))
+            .cloned()
+            .collect();
+        for name in names {
+            if let Ok(value) = data.load(&name, &self.device) {
+                self.varmap.set_one(&name, &value)?;
+            }
+        }
         Ok(())
     }
 
     pub fn load(dir: &Path) -> Result<Self> {
         let config: ModelConfig =
             serde_json::from_str(&fs::read_to_string(dir.join(CONFIG_FILE))?)?;
-        let mut model = Self::new(config)?;
-        model.varmap.load(dir.join(MODEL_FILE))?;
+        let lora = if dir.join(LORA_FILE).exists() {
+            Some(serde_json::from_str::<LoraConfig>(&fs::read_to_string(
+                dir.join(LORA_FILE),
+            )?)?)
+        } else {
+            None
+        };
+        let quantized = quant::bits(dir)?;
+        let mut model = Self::new_with_lora(config, lora)?;
+        if quantized.is_some() {
+            for (name, value) in quant::load_quantized(dir)? {
+                model.set_weight(&name, &value)?;
+            }
+        } else {
+            model.varmap.load(dir.join(MODEL_FILE))?;
+        }
+        if dir.join(LORA_WEIGHTS_FILE).exists() {
+            model.load_lora(&dir.join(LORA_WEIGHTS_FILE))?;
+        }
+        model.quantized = quantized;
         Ok(model)
     }
 
@@ -841,6 +1099,177 @@ pub fn train_text(
     })
 }
 
+pub fn finetune_text(
+    text: &str,
+    source_dir: &Path,
+    out_dir: &Path,
+    config: &FinetuneConfig,
+) -> Result<FinetuneReport> {
+    if text.trim().is_empty() {
+        return Err(AiError::Invalid("fine-tuning text is empty".into()));
+    }
+    let train = &config.train;
+    if train.steps == 0 || train.batch_size == 0 || train.seq_len < 2 {
+        return Err(AiError::Invalid(
+            "steps, batch_size and seq_len must be positive".into(),
+        ));
+    }
+    if train.learning_rate <= 0.0 || !train.learning_rate.is_finite() {
+        return Err(AiError::Invalid(
+            "learning_rate must be positive and finite".into(),
+        ));
+    }
+    if !(0.0..=0.5).contains(&train.validation_fraction) || !train.validation_fraction.is_finite() {
+        return Err(AiError::Invalid(
+            "validation_fraction must be between 0 and 0.5".into(),
+        ));
+    }
+    if train.grad_clip < 0.0 || !train.grad_clip.is_finite() {
+        return Err(AiError::Invalid(
+            "grad_clip must be zero or a positive finite number".into(),
+        ));
+    }
+    if train.warmup_steps > train.steps {
+        return Err(AiError::Invalid("warmup_steps cannot exceed steps".into()));
+    }
+    if !(0.0..=1.0).contains(&train.min_lr_ratio) || !train.min_lr_ratio.is_finite() {
+        return Err(AiError::Invalid("min_lr_ratio must be in [0, 1]".into()));
+    }
+    if hf_generate::is_causal_lm(source_dir) {
+        return Err(AiError::Invalid(
+            "Hugging Face checkpoints are not supported by Cortex LoRA yet; use a Cortex checkpoint".into(),
+        ));
+    }
+    if !source_dir.join(CONFIG_FILE).exists() || !source_dir.join(TOKENIZER_FILE).exists() {
+        return Err(AiError::Invalid(
+            "fine-tuning needs a Cortex directory with config.json and tokenizer.json".into(),
+        ));
+    }
+
+    let started = Instant::now();
+    let resume = train.resume && out_dir.join(CONFIG_FILE).exists();
+    let load_dir = if resume { out_dir } else { source_dir };
+    if let Some(bits) = config.qlora_bits {
+        quant::quantize_dir(source_dir, out_dir, bits)?;
+    } else if out_dir != source_dir {
+        fs::create_dir_all(out_dir)?;
+        fs::copy(
+            source_dir.join(TOKENIZER_FILE),
+            out_dir.join(TOKENIZER_FILE),
+        )?;
+    }
+    let mut model = CortexModel::load(if config.qlora_bits.is_some() {
+        out_dir
+    } else {
+        load_dir
+    })?;
+    if let Some(lora) = &config.lora {
+        if model.lora_config().is_none() {
+            model.attach_lora(lora.clone())?;
+        }
+    } else if config.qlora_bits.is_some() && model.lora_config().is_none() {
+        model.attach_lora(LoraConfig::default())?;
+    }
+    let tokenizer = load_tokenizer(&load_dir.join(TOKENIZER_FILE))?;
+    if tokenizer.get_vocab_size(true) != model.config().vocab_size {
+        return Err(AiError::Invalid(format!(
+            "tokenizer vocabulary {} does not match model vocabulary {}",
+            tokenizer.get_vocab_size(true),
+            model.config().vocab_size
+        )));
+    }
+    if train.seq_len > model.config().max_seq_len {
+        return Err(AiError::Invalid(format!(
+            "seq_len {} exceeds max_seq_len {}",
+            train.seq_len,
+            model.config().max_seq_len
+        )));
+    }
+    let ids = tokenizer.encode(text, false)?.get_ids().to_vec();
+    if ids.len() <= train.seq_len {
+        return Err(AiError::Invalid(format!(
+            "corpus has {} tokens, need more than seq_len {}",
+            ids.len(),
+            train.seq_len
+        )));
+    }
+    let validation_start = if train.validation_fraction > 0.0 {
+        let start = (ids.len() as f64 * (1.0 - train.validation_fraction as f64)).floor() as usize;
+        if start <= train.seq_len || ids.len() - start <= train.seq_len {
+            return Err(AiError::Invalid(format!(
+                "corpus has {} tokens, too small for a {} validation split with seq_len {}",
+                ids.len(),
+                train.validation_fraction,
+                train.seq_len
+            )));
+        }
+        start
+    } else {
+        ids.len()
+    };
+    let train_ids = &ids[..validation_start];
+    let validation_ids = (train.validation_fraction > 0.0).then_some(&ids[validation_start..]);
+    let parameters = model.parameter_count();
+    let lora_parameters = model.lora_parameter_count();
+    let trainable = model.trainable_variables();
+    let trainable_parameters = trainable.iter().map(|var| var.elem_count()).sum();
+    if trainable.is_empty() {
+        return Err(AiError::Invalid("no trainable parameters".into()));
+    }
+    let mut optimizer = AdamW::new_lr(trainable, train.learning_rate)?;
+    let mut rng = StdRng::seed_from_u64(train.seed);
+    let mut final_loss = f32::NAN;
+    let mut best_train_loss = f32::INFINITY;
+    for step in 0..train.steps {
+        optimizer.set_learning_rate(scheduled_lr(
+            train.learning_rate,
+            step,
+            train.steps,
+            train.warmup_steps,
+            train.min_lr_ratio,
+        ));
+        let mut inputs = Vec::with_capacity(train.batch_size * train.seq_len);
+        let mut targets = Vec::with_capacity(train.batch_size * train.seq_len);
+        for _ in 0..train.batch_size {
+            let start = rng.random_range(0..=train_ids.len() - train.seq_len - 1);
+            let window = &train_ids[start..start + train.seq_len + 1];
+            inputs.extend_from_slice(&window[..train.seq_len]);
+            targets.extend_from_slice(&window[1..]);
+        }
+        let input = Tensor::from_vec(inputs, (train.batch_size, train.seq_len), &Device::Cpu)?;
+        let target = Tensor::from_vec(targets, (train.batch_size, train.seq_len), &Device::Cpu)?;
+        let logits = model.forward(&input)?;
+        let logits =
+            logits.reshape((train.batch_size * train.seq_len, model.config().vocab_size))?;
+        let loss = candle_nn::loss::cross_entropy(&logits, &target.flatten_all()?)?;
+        let mut grads = loss.backward()?;
+        clip_gradients(&mut grads, train.grad_clip)?;
+        optimizer.step(&grads)?;
+        final_loss = loss.to_scalar::<f32>()?;
+        best_train_loss = best_train_loss.min(final_loss);
+    }
+    let validation = validation_ids
+        .map(|ids| evaluate_ids(&model, ids, train.batch_size, train.seq_len))
+        .transpose()?;
+    model.save(out_dir)?;
+    Ok(FinetuneReport {
+        steps: train.steps,
+        tokens: ids.len(),
+        train_tokens: train_ids.len(),
+        validation_tokens: validation_ids.map_or(0, <[u32]>::len),
+        parameters,
+        trainable_parameters,
+        lora_parameters,
+        quantized_bits: model.quantized_bits(),
+        final_loss,
+        best_train_loss,
+        validation_loss: validation.as_ref().map(|report| report.loss),
+        validation_perplexity: validation.as_ref().map(|report| report.perplexity),
+        resumed: resume,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+    })
+}
+
 pub(crate) fn scheduled_lr(
     base: f64,
     step: usize,
@@ -979,6 +1408,9 @@ pub fn describe_model(dir: &Path) -> Result<serde_json::Value> {
         "config": model.config(),
         "parameters": model.parameter_count(),
         "vocab_size": model.config().vocab_size,
+        "lora": model.lora_config(),
+        "lora_parameters": model.lora_parameter_count(),
+        "quantized_bits": model.quantized_bits(),
     }))
 }
 
@@ -1008,6 +1440,98 @@ mod tests {
         assert!(loss.to_scalar::<f32>().unwrap().is_finite());
         let grads = loss.backward().unwrap();
         assert!(grads.get_ids().count() > 0);
+    }
+
+    #[test]
+    fn lora_adapters_are_small_and_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let lora = LoraConfig {
+            rank: 2,
+            alpha: 4.0,
+            ..LoraConfig::default()
+        };
+        let model = CortexModel::new_with_lora(tiny_config(), Some(lora)).unwrap();
+        assert!(model.lora_parameter_count() > 0);
+        assert!(model.lora_parameter_count() < model.parameter_count());
+        let tokens = Tensor::from_vec(vec![1u32, 2, 3], (1, 3), &Device::Cpu).unwrap();
+        assert_eq!(model.forward(&tokens).unwrap().dims(), &[1, 3, 64]);
+        model.save(dir.path()).unwrap();
+        assert!(dir.path().join(LORA_FILE).is_file());
+        assert!(dir.path().join(LORA_WEIGHTS_FILE).is_file());
+        let loaded = CortexModel::load(dir.path()).unwrap();
+        assert_eq!(loaded.lora_config().unwrap().rank, 2);
+        assert_eq!(loaded.lora_parameter_count(), model.lora_parameter_count());
+        assert_eq!(loaded.forward(&tokens).unwrap().dims(), &[1, 3, 64]);
+    }
+
+    #[test]
+    fn finetune_lora_and_qlora_update_only_adapters() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        let out = root.path().join("lora");
+        let qout = root.path().join("qlora");
+        let text = "Cortex can fine-tune small models. Cairo is in Egypt. ".repeat(20);
+        let tokenizer = train_tokenizer_with(
+            &text,
+            300,
+            &TokenizerOptions {
+                arabic_normalization: false,
+            },
+        )
+        .unwrap();
+        fs::create_dir_all(&source).unwrap();
+        tokenizer.save(source.join(TOKENIZER_FILE), true).unwrap();
+        let mut config = tiny_config();
+        config.vocab_size = tokenizer.get_vocab_size(true);
+        let model = CortexModel::new(config).unwrap();
+        model.save(&source).unwrap();
+        let train = TrainConfig {
+            steps: 1,
+            batch_size: 2,
+            seq_len: 8,
+            learning_rate: 1e-3,
+            validation_fraction: 0.0,
+            ..TrainConfig::default()
+        };
+        let lora = Some(LoraConfig {
+            rank: 2,
+            alpha: 4.0,
+            ..LoraConfig::default()
+        });
+        let report = finetune_text(
+            &text,
+            &source,
+            &out,
+            &FinetuneConfig {
+                train: train.clone(),
+                lora: lora.clone(),
+                qlora_bits: None,
+            },
+        )
+        .unwrap();
+        assert!(report.lora_parameters > 0);
+        assert!(report.trainable_parameters < report.parameters);
+        assert_eq!(
+            CortexModel::load(&out).unwrap().lora_config().unwrap().rank,
+            2
+        );
+
+        let report = finetune_text(
+            &text,
+            &source,
+            &qout,
+            &FinetuneConfig {
+                train,
+                lora,
+                qlora_bits: Some(4),
+            },
+        )
+        .unwrap();
+        assert_eq!(report.quantized_bits, Some(4));
+        assert!(qout.join("model.q4").is_file());
+        let loaded = CortexModel::load(&qout).unwrap();
+        assert_eq!(loaded.quantized_bits(), Some(4));
+        assert!(loaded.lora_config().is_some());
     }
 
     #[test]

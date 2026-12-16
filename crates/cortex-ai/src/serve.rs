@@ -10,13 +10,14 @@ use axum::Json;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
+use crate::chat::{ChatTemplate, format_prompt, trim_completion};
 use crate::embedding::{Embedder, load_embedder};
 use crate::hf_generate::HfCausalModel;
 use crate::rag::{RagIndex, SearchHit, SearchOptions, build_prompt};
@@ -105,6 +106,7 @@ struct EmbeddingState {
 struct AppState {
     model: Arc<ServedModel>,
     tokenizer: Arc<Tokenizer>,
+    chat_template: ChatTemplate,
     embedding: Option<Arc<EmbeddingState>>,
     rag: Option<Arc<RagIndex>>,
     api_key: Option<Arc<str>>,
@@ -148,6 +150,29 @@ struct CompletionResponse {
     completion: String,
     prompt_tokens: usize,
     completion_tokens: usize,
+}
+
+#[derive(Deserialize)]
+struct ChatMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+struct ChatCompletionRequest {
+    messages: Vec<ChatMessage>,
+    #[serde(default)]
+    max_tokens: Option<usize>,
+    #[serde(default)]
+    max_new_tokens: Option<usize>,
+    #[serde(default)]
+    temperature: Option<f32>,
+    #[serde(default)]
+    top_k: Option<usize>,
+    #[serde(default)]
+    top_p: Option<f32>,
+    #[serde(default)]
+    seed: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -256,6 +281,7 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
     let state = AppState {
         model,
         tokenizer,
+        chat_template: ChatTemplate::detect(dir),
         embedding,
         rag,
         api_key: config.api_key.map(Arc::from),
@@ -281,17 +307,25 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
     })
 }
 
+const CHAT_UI: &str = include_str!("chat_ui.html");
+
 fn router(state: AppState) -> Router {
     Router::new()
+        .route("/", get(chat_ui))
         .route("/healthz", get(health))
         .route("/metrics", get(metrics))
         .route("/v1/model", get(model_info))
         .route("/v1/completions", post(completions))
+        .route("/v1/chat/completions", post(chat_completions))
         .route("/v1/embeddings", post(embeddings))
         .route("/v1/rag", post(rag_query))
         .route("/v1/tokenize", post(tokenize))
         .layer(DefaultBodyLimit::max(state.max_body_bytes))
         .with_state(state)
+}
+
+async fn chat_ui() -> Html<&'static str> {
+    Html(CHAT_UI)
 }
 
 async fn health(State(state): State<AppState>) -> Json<Value> {
@@ -397,6 +431,124 @@ async fn completions(
                 prompt_tokens: generation.prompt_tokens,
                 completion_tokens: generation.generated_tokens,
             })
+            .into_response()
+        }
+        Err(error) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            api_error(StatusCode::BAD_REQUEST, &error.to_string())
+        }
+    }
+}
+
+async fn chat_completions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ChatCompletionRequest>,
+) -> Response {
+    if let Err(response) = authorize(&state, &headers) {
+        return response;
+    }
+    if request.messages.is_empty() || request.messages.len() > 128 {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "messages must contain between 1 and 128 entries",
+        );
+    }
+    let mut system = None;
+    let mut history = Vec::new();
+    for message in request.messages {
+        if !matches!(message.role.as_str(), "system" | "user" | "assistant") {
+            return api_error(StatusCode::BAD_REQUEST, "unsupported message role");
+        }
+        if message.content.len() > state.max_prompt_bytes {
+            return api_error(StatusCode::PAYLOAD_TOO_LARGE, "message exceeds the limit");
+        }
+        if message.role == "system" {
+            system = Some(message.content);
+        } else {
+            history.push((message.role, message.content));
+        }
+    }
+    if history.is_empty() {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "at least one user message is required",
+        );
+    }
+    let prompt = format_prompt(&history, system.as_deref(), state.chat_template);
+    if prompt.len() > state.max_prompt_bytes {
+        return api_error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "chat prompt exceeds the limit",
+        );
+    }
+    let options = GenerateOptions {
+        max_new_tokens: request
+            .max_new_tokens
+            .or(request.max_tokens)
+            .unwrap_or(128)
+            .min(state.max_new_tokens),
+        temperature: request.temperature.unwrap_or(0.7),
+        top_k: request.top_k.unwrap_or(40),
+        top_p: request.top_p.unwrap_or(0.95),
+        seed: request.seed.unwrap_or(42),
+    };
+    if options.temperature <= 0.0 || !options.temperature.is_finite() {
+        return api_error(StatusCode::BAD_REQUEST, "temperature must be positive");
+    }
+    if !(0.0..=1.0).contains(&options.top_p) {
+        return api_error(StatusCode::BAD_REQUEST, "top_p must be in [0, 1]");
+    }
+    let permit = match state.permits.clone().acquire_owned().await {
+        Ok(permit) => permit,
+        Err(_) => {
+            return api_error(StatusCode::SERVICE_UNAVAILABLE, "inference queue is closed");
+        }
+    };
+    let task_state = state.clone();
+    let task = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        task_state
+            .model
+            .generate_result(&task_state.tokenizer, &prompt, &options)
+    });
+    let result = match tokio::time::timeout(state.request_timeout, task).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(error)) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                &format!("chat task failed: {error}"),
+            );
+        }
+        Err(_) => {
+            state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+            return api_error(StatusCode::GATEWAY_TIMEOUT, "chat timed out");
+        }
+    };
+    match result {
+        Ok(generation) => {
+            state.metrics.requests.fetch_add(1, Ordering::Relaxed);
+            state.metrics.completions.fetch_add(1, Ordering::Relaxed);
+            state
+                .metrics
+                .generated_tokens
+                .fetch_add(generation.generated_tokens as u64, Ordering::Relaxed);
+            let answer = trim_completion(&generation.completion);
+            Json(json!({
+                "id": format!("chatcmpl-{}", state.metrics.requests.load(Ordering::Relaxed)),
+                "object": "chat.completion",
+                "choices": [{
+                    "index": 0,
+                    "message": {"role": "assistant", "content": answer},
+                    "finish_reason": "stop"
+                }],
+                "usage": {
+                    "prompt_tokens": generation.prompt_tokens,
+                    "completion_tokens": generation.generated_tokens,
+                    "total_tokens": generation.prompt_tokens + generation.generated_tokens
+                }
+            }))
             .into_response()
         }
         Err(error) => {
@@ -709,6 +861,7 @@ mod tests {
         let state = AppState {
             model,
             tokenizer,
+            chat_template: ChatTemplate::Simple,
             embedding: None,
             rag: None,
             api_key: Some(Arc::from("test-key")),
@@ -799,6 +952,7 @@ mod tests {
         let state = AppState {
             model,
             tokenizer,
+            chat_template: ChatTemplate::Simple,
             embedding: Some(Arc::new(EmbeddingState {
                 model: embedder,
                 tokenizer: embedding_tokenizer,
@@ -819,6 +973,22 @@ mod tests {
     async fn body_json(response: axum::response::Response) -> Value {
         let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
         serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[tokio::test]
+    async fn serves_the_chat_ui_without_a_key() {
+        let (app, _dir) = app();
+        let response = app
+            .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        assert!(html.contains("<title>Cortex Chat</title>"));
+        assert!(html.contains("/v1/chat/completions"));
     }
 
     #[tokio::test]

@@ -153,7 +153,7 @@ impl HfCausalModel {
     }
 }
 
-fn fill_defaults(value: &mut Value) {
+pub(crate) fn fill_defaults(value: &mut Value) {
     let Some(object) = value.as_object_mut() else {
         return;
     };

@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-cortex-runtime = { path = "../cortex-runtime", version = "4.0.0" }
+cortex-runtime = { path = "../cortex-runtime", version = "4.1.0" }
 
 [dev-dependencies]
 tempfile.workspace = true

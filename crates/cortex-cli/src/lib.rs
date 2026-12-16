@@ -320,6 +320,118 @@ enum AiCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Fine-tune an existing Cortex model, optionally with LoRA or QLoRA.
+    Finetune {
+        #[arg(long, default_value = "model")]
+        model: PathBuf,
+        text: PathBuf,
+        #[arg(long, default_value = "model-finetuned")]
+        out: PathBuf,
+        /// Dataset layout: text, instruction or chat.
+        #[arg(long, default_value = "text")]
+        format: String,
+        #[arg(long, default_value_t = 200)]
+        steps: usize,
+        #[arg(long, default_value_t = 8)]
+        batch: usize,
+        #[arg(long, default_value_t = 64)]
+        seq_len: usize,
+        #[arg(long, default_value_t = 1e-4)]
+        lr: f64,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        #[arg(long, default_value_t = 0.1)]
+        validation_fraction: f32,
+        #[arg(long, default_value_t = 1.0)]
+        grad_clip: f64,
+        #[arg(long, default_value_t = 0)]
+        warmup: usize,
+        #[arg(long, default_value_t = 0.1)]
+        min_lr_ratio: f64,
+        /// LoRA rank; use --full to update every weight instead.
+        #[arg(long, default_value_t = 8)]
+        lora_rank: usize,
+        #[arg(long, default_value_t = 16.0)]
+        lora_alpha: f32,
+        #[arg(long)]
+        full: bool,
+        /// Quantize the base to 4 or 8 bits and train LoRA adapters on it.
+        #[arg(long)]
+        qlora_bits: Option<u8>,
+        #[arg(long)]
+        resume: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Improve a model from local documentation with self-training.
+    SelfImprove {
+        #[arg(long, default_value = "model")]
+        model: PathBuf,
+        docs: PathBuf,
+        #[arg(long, default_value = "model-improved")]
+        out: PathBuf,
+        #[arg(long, default_value_t = 10)]
+        steps: usize,
+        #[arg(long, default_value_t = 1)]
+        batch: usize,
+        #[arg(long, default_value_t = 32)]
+        seq_len: usize,
+        #[arg(long, default_value_t = 1e-4)]
+        lr: f64,
+        #[arg(long, default_value_t = 8)]
+        lora_rank: usize,
+        #[arg(long, default_value_t = 16.0)]
+        lora_alpha: f32,
+        #[arg(long)]
+        full: bool,
+        #[arg(long)]
+        qlora_bits: Option<u8>,
+        #[arg(long, default_value_t = 1)]
+        iterations: usize,
+        #[arg(long, default_value_t = 200)]
+        max_examples: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Chat with a local model, optionally grounded by a RAG index.
+    Chat {
+        #[arg(long, default_value = "model")]
+        model: PathBuf,
+        #[arg(long)]
+        system: Option<String>,
+        /// Prompt template: auto, simple, chatml or llama2.
+        #[arg(long, default_value = "auto")]
+        template: String,
+        #[arg(long, default_value_t = 128)]
+        max_new: usize,
+        #[arg(long, default_value_t = 0.7)]
+        temperature: f32,
+        #[arg(long, default_value_t = 40)]
+        top_k: usize,
+        #[arg(long, default_value_t = 0.95)]
+        top_p: f32,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        #[arg(long)]
+        rag_index: Option<PathBuf>,
+        #[arg(long)]
+        embedding_model: Option<PathBuf>,
+        #[arg(long, default_value_t = 4)]
+        rag_top_k: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Weight-only post-training quantization of a Cortex checkpoint.
+    Quantize {
+        #[arg(long, default_value = "model")]
+        model: PathBuf,
+        #[arg(long, default_value = "model-q8")]
+        out: PathBuf,
+        #[arg(long, default_value_t = 8)]
+        bits: u8,
+        #[arg(long)]
+        json: bool,
+    },
     /// Evaluate a model on a UTF-8 text corpus.
     Eval {
         #[arg(long, default_value = "model")]
@@ -692,7 +804,14 @@ pub fn run_cli() -> i32 {
             dry_run,
             json.as_deref(),
         ),
-        Command::Ai { command } => ai_command(command),
+        Command::Ai { command } => std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(move || ai_command(command))
+            .map(|handle| handle.join().unwrap_or(1))
+            .unwrap_or_else(|error| {
+                eprintln!("cortex: cannot start AI worker: {error}");
+                1
+            }),
         Command::Dap => dap::run_stdio(),
         Command::Debug {
             file,
@@ -1305,9 +1424,12 @@ fn read_corpus(path: &Path) -> std::result::Result<String, String> {
 
 fn ai_command(command: AiCommand) -> i32 {
     use cortex_ai::{
-        EmbeddingConfig, EmbeddingTrainConfig, GenerateOptions, ModelConfig, TrainConfig,
-        describe_model, embed_from_dir, evaluate_from_dir, generate_from_dir,
-        parse_embedding_pairs, tokenize_from_dir, train_embeddings, train_text,
+        ChatTemplate, DataFormat, EmbeddingConfig, EmbeddingTrainConfig, FinetuneConfig,
+        GenerateOptions, LoraConfig, ModelConfig, SearchOptions, SelfImproveConfig, TrainConfig,
+        describe_model, embed_from_dir, evaluate_from_dir, finetune_hf, finetune_text,
+        format_prompt, generate_completion_from_dir, generate_from_dir, is_trainable_hf,
+        parse_embedding_pairs, quantize_dir, read_finetune_text, search_from_index_with_options,
+        self_improve, tokenize_from_dir, train_embeddings, train_text, trim_completion,
     };
 
     match command {
@@ -1395,6 +1517,378 @@ fn ai_command(command: AiCommand) -> i32 {
                 }
             }
         }
+        AiCommand::Finetune {
+            model,
+            text,
+            out,
+            format,
+            steps,
+            batch,
+            seq_len,
+            lr,
+            seed,
+            validation_fraction,
+            grad_clip,
+            warmup,
+            min_lr_ratio,
+            lora_rank,
+            lora_alpha,
+            full,
+            qlora_bits,
+            resume,
+            json,
+        } => {
+            if full && qlora_bits.is_some() {
+                eprintln!("cortex ai: --full and --qlora-bits cannot be combined");
+                return 1;
+            }
+            let format = match DataFormat::parse(&format) {
+                Ok(format) => format,
+                Err(error) => {
+                    eprintln!("cortex ai: {error}");
+                    return 1;
+                }
+            };
+            let corpus = match read_finetune_text(&text, format) {
+                Ok(corpus) => corpus,
+                Err(error) => {
+                    eprintln!("cortex ai: {error}");
+                    return 1;
+                }
+            };
+            if is_trainable_hf(&model) {
+                if !full {
+                    eprintln!(
+                        "cortex ai: Hugging Face LoRA is not implemented yet; pass --full for full fine-tuning or use a Cortex checkpoint for LoRA/QLoRA"
+                    );
+                    return 1;
+                }
+                if qlora_bits.is_some() {
+                    eprintln!("cortex ai: QLoRA currently requires a Cortex checkpoint");
+                    return 1;
+                }
+                let train = TrainConfig {
+                    steps,
+                    batch_size: batch,
+                    seq_len,
+                    learning_rate: lr,
+                    seed,
+                    validation_fraction,
+                    grad_clip,
+                    warmup_steps: warmup,
+                    min_lr_ratio,
+                    resume,
+                    arabic_normalization: false,
+                };
+                return match finetune_hf(&corpus, &model, &out, &train) {
+                    Ok(report) => {
+                        if json {
+                            println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                        } else {
+                            println!(
+                                "fine-tuned Hugging Face model for {} steps on {} tokens; parameters {}; final loss {:.4}; best train loss {:.4}; model {}",
+                                report.steps,
+                                report.tokens,
+                                report.parameters,
+                                report.final_loss,
+                                report.best_train_loss,
+                                out.display()
+                            );
+                        }
+                        0
+                    }
+                    Err(error) => {
+                        eprintln!("cortex ai: Hugging Face fine-tuning failed: {error}");
+                        1
+                    }
+                };
+            }
+            let lora = (!full).then(|| LoraConfig {
+                rank: lora_rank,
+                alpha: lora_alpha,
+                ..LoraConfig::default()
+            });
+            let config = FinetuneConfig {
+                train: TrainConfig {
+                    steps,
+                    batch_size: batch,
+                    seq_len,
+                    learning_rate: lr,
+                    seed,
+                    validation_fraction,
+                    grad_clip,
+                    warmup_steps: warmup,
+                    min_lr_ratio,
+                    resume,
+                    arabic_normalization: false,
+                },
+                lora,
+                qlora_bits,
+            };
+            match finetune_text(&corpus, &model, &out, &config) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                    } else {
+                        println!(
+                            "fine-tuned {} steps on {} tokens; base parameters {}; trainable {}; LoRA {}; final loss {:.4}; best train loss {:.4}; model {}",
+                            report.steps,
+                            report.tokens,
+                            report.parameters,
+                            report.trainable_parameters,
+                            report.lora_parameters,
+                            report.final_loss,
+                            report.best_train_loss,
+                            out.display()
+                        );
+                        if let Some(bits) = report.quantized_bits {
+                            println!("quantized base: {bits}-bit");
+                        }
+                        if let Some(loss) = report.validation_loss {
+                            println!(
+                                "validation loss {:.4}; perplexity {:.2}{}",
+                                loss,
+                                report.validation_perplexity.unwrap_or(f64::NAN),
+                                if report.resumed { "; resumed" } else { "" }
+                            );
+                        }
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: fine-tuning failed: {error}");
+                    1
+                }
+            }
+        }
+        AiCommand::SelfImprove {
+            model,
+            docs,
+            out,
+            steps,
+            batch,
+            seq_len,
+            lr,
+            lora_rank,
+            lora_alpha,
+            full,
+            qlora_bits,
+            iterations,
+            max_examples,
+            json,
+        } => {
+            let hf = is_trainable_hf(&model);
+            if hf && (!full || qlora_bits.is_some()) {
+                eprintln!(
+                    "cortex ai: Hugging Face self-improvement needs --full and does not support QLoRA yet"
+                );
+                return 1;
+            }
+            let config = SelfImproveConfig {
+                train: TrainConfig {
+                    steps,
+                    batch_size: batch,
+                    seq_len,
+                    learning_rate: lr,
+                    validation_fraction: 0.0,
+                    ..TrainConfig::default()
+                },
+                lora: (!full).then(|| LoraConfig {
+                    rank: lora_rank,
+                    alpha: lora_alpha,
+                    ..LoraConfig::default()
+                }),
+                qlora_bits,
+                max_examples,
+                iterations,
+            };
+            match self_improve(&model, &docs, &out, &config) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                    } else {
+                        println!(
+                            "self-improved with {} examples over {} iteration(s); parameters {}; trainable {}; final loss {:.4}; best train loss {:.4}; model {}",
+                            report.examples,
+                            report.iterations,
+                            report.parameters,
+                            report.trainable_parameters,
+                            report.final_loss,
+                            report.best_train_loss,
+                            out.display()
+                        );
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("cortex ai: self-improvement failed: {error}");
+                    1
+                }
+            }
+        }
+        AiCommand::Chat {
+            model,
+            system,
+            template,
+            max_new,
+            temperature,
+            top_k,
+            top_p,
+            seed,
+            rag_index,
+            embedding_model,
+            rag_top_k,
+            json,
+        } => {
+            let template = if template == "auto" {
+                ChatTemplate::detect(&model)
+            } else {
+                match ChatTemplate::parse(&template) {
+                    Ok(template) => template,
+                    Err(error) => {
+                        eprintln!("cortex ai: {error}");
+                        return 1;
+                    }
+                }
+            };
+            if rag_index.is_some() && embedding_model.is_none() {
+                eprintln!("cortex ai: --rag-index needs --embedding-model");
+                return 1;
+            }
+            let options = GenerateOptions {
+                max_new_tokens: max_new,
+                temperature,
+                top_k,
+                top_p,
+                seed,
+            };
+            let system = system.unwrap_or_else(|| {
+                "You are Cortex, a concise and helpful assistant. If you do not know, say so."
+                    .into()
+            });
+            let stdin = std::io::stdin();
+            let interactive = std::io::IsTerminal::is_terminal(&stdin);
+            let mut history: Vec<(String, String)> = Vec::new();
+            for line in std::io::BufRead::lines(stdin.lock()) {
+                let input = match line {
+                    Ok(input) => input.trim().to_string(),
+                    Err(error) => {
+                        eprintln!("cortex ai: cannot read input: {error}");
+                        return 1;
+                    }
+                };
+                if input.is_empty() {
+                    continue;
+                }
+                if matches!(input.as_str(), "/exit" | "/quit" | "exit" | "quit") {
+                    break;
+                }
+                if interactive {
+                    print!("cortex> ");
+                    let _ = std::io::Write::flush(&mut std::io::stdout());
+                }
+                if let (Some(index), Some(embedding)) = (&rag_index, &embedding_model) {
+                    let search = SearchOptions {
+                        top_k: rag_top_k,
+                        ..SearchOptions::default()
+                    };
+                    let hits =
+                        match search_from_index_with_options(index, embedding, &input, &search) {
+                            Ok(hits) => hits,
+                            Err(error) => {
+                                eprintln!("cortex ai: RAG search failed: {error}");
+                                return 1;
+                            }
+                        };
+                    let mut context = String::new();
+                    for (position, hit) in hits.iter().enumerate() {
+                        let excerpt: String = hit.text.chars().take(700).collect();
+                        context.push_str(&format!(
+                            "[{}] {} (chars {}..{})\n{}\n\n",
+                            position + 1,
+                            hit.source,
+                            hit.start,
+                            hit.end,
+                            excerpt
+                        ));
+                    }
+                    let rag_system = format!(
+                        "{system}\nAnswer using only this context and cite sources as [1], [2]. Say you do not know if the context is insufficient.\n\nContext:\n{context}"
+                    );
+                    let prompt =
+                        format_prompt(&[("user".into(), input)], Some(&rag_system), template);
+                    match generate_completion_from_dir(&model, &prompt, &options) {
+                        Ok(text) => {
+                            let answer = trim_completion(&text);
+                            if json {
+                                println!(
+                                    "{}",
+                                    serde_json::json!({
+                                        "answer": answer,
+                                        "sources": hits.iter().map(|hit| &hit.source).collect::<Vec<_>>(),
+                                    })
+                                );
+                            } else {
+                                println!("{answer}");
+                            }
+                        }
+                        Err(error) => {
+                            eprintln!("cortex ai: RAG chat generation failed: {error}");
+                            return 1;
+                        }
+                    }
+                    continue;
+                }
+                history.push(("user".into(), input));
+                if history.len() > 12 {
+                    history.drain(0..history.len() - 12);
+                }
+                let prompt = format_prompt(&history, Some(&system), template);
+                match generate_completion_from_dir(&model, &prompt, &options) {
+                    Ok(text) => {
+                        let answer = trim_completion(&text);
+                        if json {
+                            println!("{}", serde_json::json!({ "answer": answer }));
+                        } else {
+                            println!("{answer}");
+                        }
+                        history.push(("assistant".into(), answer));
+                    }
+                    Err(error) => {
+                        eprintln!("cortex ai: chat generation failed: {error}");
+                        return 1;
+                    }
+                }
+            }
+            0
+        }
+        AiCommand::Quantize {
+            model,
+            out,
+            bits,
+            json,
+        } => match quantize_dir(&model, &out, bits) {
+            Ok(report) => {
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                } else {
+                    println!(
+                        "quantized {} tensors to {}-bit; {:.1} MiB -> {:.1} MiB ({:.2}x); model {}",
+                        report.tensors,
+                        report.bits,
+                        report.bytes_before as f64 / 1_048_576.0,
+                        report.bytes_after as f64 / 1_048_576.0,
+                        report.compression,
+                        out.display()
+                    );
+                }
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex ai: quantization failed: {error}");
+                1
+            }
+        },
         AiCommand::Eval {
             model,
             text,
