@@ -75,7 +75,7 @@ impl ServedModel {
     fn parameter_count(&self) -> usize {
         match self {
             Self::Cortex(model) => model.parameter_count(),
-            Self::Hf(_) => 0,
+            Self::Hf(model) => model.parameter_count(),
         }
     }
 
@@ -88,7 +88,7 @@ impl ServedModel {
             }),
             Self::Hf(model) => json!({
                 "backend": "hugging-face-causal",
-                "parameters": 0,
+                "parameters": model.parameter_count(),
                 "max_position_embeddings": model.config().max_position_embeddings,
                 "vocab_size": model.config().vocab_size,
             }),

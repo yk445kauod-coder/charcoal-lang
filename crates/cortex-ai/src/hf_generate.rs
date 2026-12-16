@@ -73,6 +73,24 @@ impl HfCausalModel {
         &self.config
     }
 
+    /// Approximate parameter count from the architecture, excluding tied output
+    /// weights when the checkpoint reuses the token embedding matrix.
+    pub fn parameter_count(&self) -> usize {
+        let hidden = self.config.hidden_size;
+        let intermediate = self.config.intermediate_size;
+        let layers = self.config.num_hidden_layers;
+        let embeddings = self.config.vocab_size.saturating_mul(hidden);
+        let per_layer = hidden
+            .saturating_mul(hidden)
+            .saturating_mul(4)
+            .saturating_add(hidden.saturating_mul(intermediate).saturating_mul(3));
+        let norms = hidden.saturating_mul(layers).saturating_mul(2);
+        embeddings
+            .saturating_add(per_layer.saturating_mul(layers))
+            .saturating_add(norms)
+            .saturating_add(hidden)
+    }
+
     fn eos_token(&self, token: u32) -> bool {
         match &self.config.eos_token_id {
             Some(LlamaEosToks::Single(id)) => *id == token,
