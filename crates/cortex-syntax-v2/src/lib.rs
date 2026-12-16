@@ -7,10 +7,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ast;
 pub mod db;
+pub mod lexer;
 pub mod parser;
 pub mod syntax_kind;
 
+pub use ast::{Block, Expression, SourceFile, Statement};
 pub use db::{Db, SourceText, SyntaxDb, parse as parse_tracked};
 pub use parser::{Parse, parse};
 pub use syntax_kind::{CortexLanguage, SyntaxKind, SyntaxNode, SyntaxToken};

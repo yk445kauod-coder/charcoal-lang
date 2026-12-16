@@ -135,3 +135,85 @@ fn edge_cases_are_lossless() {
         assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
     }
 }
+
+#[test]
+fn logos_lexer_matches_legacy_on_corpus() {
+    let mut failures = Vec::new();
+    for path in corpus() {
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let expected = cortex_syntax::lex(&text, 0);
+        let actual = cortex_syntax_v2::lexer::lex(&text, 0);
+        if expected.tokens != actual.tokens {
+            failures.push(format!("{}: tokens differ", path.display()));
+        }
+        if expected.diagnostics != actual.diagnostics {
+            failures.push(format!(
+                "{}: diagnostics differ: expected {:?}, got {:?}",
+                path.display(),
+                expected.diagnostics,
+                actual.diagnostics
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn logos_lexer_matches_legacy_on_edge_cases() {
+    for source in [
+        "",
+        "   \n",
+        "# comment\n",
+        "\u{FEFF}show 1\n",
+        "show 0x\n",
+        "show 0x1G\n",
+        "show 0b102\n",
+        "show 1e\n",
+        "show 1e+\n",
+        "show 1__2\n",
+        "show \"abc\n",
+        "show @\n",
+        "if true {\n\tshow 1\n        show 2\n}\n",
+        "show \"عربي\"\r\nshow \"🙂\"\n",
+    ] {
+        let expected = cortex_syntax::lex(source, 0);
+        let actual = cortex_syntax_v2::lexer::lex(source, 0);
+        assert_eq!(expected.tokens, actual.tokens, "tokens for {source:?}");
+        assert_eq!(
+            expected.diagnostics, actual.diagnostics,
+            "diagnostics for {source:?}"
+        );
+    }
+}
+
+#[test]
+fn typed_tree_exposes_statements_blocks_and_leaf_kinds() {
+    use cortex_syntax_v2::SyntaxKind;
+    use std::collections::HashSet;
+
+    let parsed = cortex_syntax_v2::parse("if true {\n  show x + 2\n}\n", 0);
+    let file = parsed.source_file();
+    assert_eq!(file.syntax().kind(), SyntaxKind::SourceFile);
+
+    let statements: Vec<_> = file.statements().collect();
+    assert_eq!(statements.len(), 1);
+    assert!(statements[0].text().contains("if true"));
+
+    let block = statements[0].blocks().next().expect("if block");
+    assert_eq!(block.statements().count(), 1);
+
+    let expression = statements[0]
+        .expressions()
+        .find(|expression| expression.text().contains("x + 2"))
+        .expect("inner expression");
+    let token_kinds: HashSet<_> = expression.tokens().map(|token| token.kind()).collect();
+    assert!(token_kinds.contains(&SyntaxKind::Int));
+    assert!(token_kinds.contains(&SyntaxKind::Punct));
+    assert!(token_kinds.contains(&SyntaxKind::Whitespace));
+
+    let file_kinds: HashSet<_> = file.tokens().map(|token| token.kind()).collect();
+    assert!(file_kinds.contains(&SyntaxKind::Keyword));
+    assert!(file_kinds.contains(&SyntaxKind::Ident));
+}

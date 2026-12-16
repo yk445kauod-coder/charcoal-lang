@@ -50,9 +50,11 @@ Phase 1a is implemented in `crates/cortex-syntax-v2`:
   40 packages), lossless text round-trips and diagnostics equality;
 - runtime and conformance tests pass with the feature enabled.
 
-Phase 1b is partially implemented: salsa queries are in place, but logos
-tokenization, a typed CST AST, structural expression/statement node types and
-incremental reparse benchmarks are still pending.
+Phase 1b is partially implemented: salsa queries, logos tokenization, typed CST
+wrappers, leaf token kinds, block-level `STATEMENT` nodes and an edit/reparse
+benchmark are in place. Specific structural node kinds (`IF_STMT`, `FOR_STMT`,
+`CALL_EXPR`), true subtree reuse after edits, and the formatter are still
+pending.
 
 ## 2. Scope
 
@@ -247,8 +249,7 @@ No phase may start before the previous gate is recorded in
 | `Cargo.toml` | deps: `rowan 0.17`, `logos 0.16.2`, `salsa 0.29`, `miette 7.6`, `serde`, `cortex-syntax` for lowering; dev: `insta`, `proptest`, `criterion` |
 | `src/lib.rs` | Public API: `parse`, `parse_with_db`, `lower_to_legacy`, `format_source`, `SyntaxKind`, `CortexLanguage`, `Parse` |
 | `src/syntax_kind.rs` | `SyntaxKind` for tokens and nodes; trivia predicates; `rowan::Language` impl |
-| `src/lexer.rs` | `logos` token definitions; strings, numbers, comments, keywords, operators; preserves trivia |
-| `src/indent.rs` | Indentation stack; emits `INDENT`/`DEDENT`; blank/comment lines; tabs-vs-spaces diagnostic |
+| `src/lexer.rs` | `logos` token definitions plus the indentation stack (`INDENT`/`DEDENT`), blank/comment lines and tabs-vs-spaces diagnostic |
 | `src/parser.rs` | Recursive-descent + Pratt parser; `GreenNodeBuilder`; error recovery; max depth 64; progress guard |
 | `src/ast.rs` | Typed AST wrappers over `SyntaxNode`; `AstNode` casts |
 | `src/lower.rs` | Exhaustive CST to `cortex_syntax::ast::Program`; maps `TextRange` to legacy `Span` |
@@ -395,12 +396,14 @@ edits at 10k lines.
 
 | Engine | Time |
 |---|---:|
-| legacy parse | 100.76 µs |
-| syntax-v2 parse | 156.37 µs |
+| legacy parse | 104.46 µs |
+| syntax-v2 parse (logos) | 167.85 µs |
+| tracked edit + reparse, 20 copies | 11.36 µs |
 
-The 1.55x overhead is the cost of building a rowan tree on top of the legacy
-parser. It is expected in Phase 1a; Phase 1b replaces the legacy parser and
-must bring this back under the 1.10x gate.
+The ~1.6x overhead is the cost of building a rowan tree and running the logos
+tokenizer. The tracked-edit case is still a full reparse, not structural reuse,
+so it is slower per line than the bulk parse. Phase 1b must add subtree reuse
+and bring the parse gate back under 1.10x.
 
 ### Syntax
 

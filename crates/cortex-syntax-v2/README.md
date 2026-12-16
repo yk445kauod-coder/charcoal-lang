@@ -38,11 +38,19 @@ compiled in.
 
 Implemented:
 
-- salsa 0.28 tracked queries (`SourceText`, `SyntaxDb`, `parse_tracked`);
-- memoization and invalidation tests.
+- salsa 0.28.5 tracked queries (`SourceText`, `SyntaxDb`, `parse_tracked`);
+- memoization and invalidation tests;
+- a `logos` tokenizer that reproduces the legacy token stream, including
+  indentation, `INDENT`/`DEDENT`, comments, strings, numbers and diagnostics;
+- typed CST wrappers (`SourceFile`, `Statement`, `Expression`, `Block`) and
+  leaf token kinds (`Ident`, `Int`, `Float`, `Str`, `Keyword`, `Punct`,
+  `Whitespace`, `Comment`);
+- `STATEMENT` nodes inside indented and brace blocks, not just at top level;
+- a criterion benchmark for an edit followed by a tracked reparse.
 
 Not implemented yet:
 
-- `logos` raw tokenization;
-- typed CST AST wrappers and structural expression/statement node types;
-- incremental reparse benchmarks and formatter.
+- specific structural node kinds such as `IF_STMT`, `FOR_STMT` and `CALL_EXPR`;
+- true structural reuse of unchanged subtrees; the current tracked query
+  re-parses the whole file after an edit;
+- a CST formatter.

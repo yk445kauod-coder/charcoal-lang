@@ -5,5 +5,8 @@
   "legacy_parse_us": 100.76,
   "syntax_v2_parse_us": 156.37,
   "syntax_v2_overhead_ratio": 1.55,
-  "note": "Phase 1a wraps legacy parsing and builds a rowan tree; the 1.55x overhead is expected until Phase 1b replaces the legacy parser."
+  "note": "Phase 1a wraps legacy parsing and builds a rowan tree; the 1.55x overhead is expected until Phase 1b replaces the legacy parser.",
+  "logos_v2_parse_us": 167.85,
+  "tracked_edit_reparse_us_20_copies": 11.364,
+  "tracked_edit_reparse_note": "Edit + full reparse through salsa; no structural subtree reuse yet."
 }

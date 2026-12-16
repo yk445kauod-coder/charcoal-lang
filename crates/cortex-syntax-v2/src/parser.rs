@@ -4,7 +4,8 @@ use cortex_syntax::source::{SourceId, Span};
 use cortex_syntax::token::{Keyword, Op, Token, TokenKind};
 use rowan::GreenNodeBuilder;
 
-use crate::syntax_kind::SyntaxKind;
+use crate::lexer;
+use crate::syntax_kind::{SyntaxKind, SyntaxNode};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parse {
@@ -17,10 +18,15 @@ impl Parse {
     pub fn lower_to_legacy(&self) -> Program {
         self.ast.clone()
     }
+
+    pub fn source_file(&self) -> crate::ast::SourceFile {
+        crate::ast::SourceFile::cast(SyntaxNode::new_root(self.green.clone()))
+            .expect("root is always a source file")
+    }
 }
 
 pub fn parse(source: &str, source_id: SourceId) -> Parse {
-    let lexed = cortex_syntax::lex(source, source_id);
+    let lexed = lexer::lex(source, source_id);
     let mut tokens = lexed.tokens;
     if tokens.is_empty() {
         tokens.push(Token::new(
@@ -75,7 +81,7 @@ impl Parser<'_> {
             let end = pos.min(self.source.len());
             let text = &self.source[self.last_end..end];
             if !text.is_empty() {
-                self.builder.token(SyntaxKind::Trivia.into(), text);
+                self.builder.token(gap_kind(text).into(), text);
             }
             self.last_end = end;
         }
@@ -87,7 +93,7 @@ impl Parser<'_> {
         self.emit_gap(start);
         if end > start {
             let text = &self.source[start..end];
-            self.builder.token(SyntaxKind::Token.into(), text);
+            self.builder.token(leaf_kind(&token.kind).into(), text);
         }
         self.last_end = self.last_end.max(end);
     }
@@ -96,7 +102,7 @@ impl Parser<'_> {
         if self.last_end < self.source.len() {
             let text = &self.source[self.last_end..];
             if !text.is_empty() {
-                self.builder.token(SyntaxKind::Trivia.into(), text);
+                self.builder.token(gap_kind(text).into(), text);
             }
             self.last_end = self.source.len();
         }
@@ -114,13 +120,9 @@ impl Parser<'_> {
             }
             let before = self.pos;
             let errors = self.diagnostics.len();
-            let checkpoint = self.builder.checkpoint();
-            if let Some(stmt) = self.parse_statement() {
+            if let Some(stmt) = self.parse_statement_node() {
                 statements.push(stmt);
             }
-            self.builder
-                .start_node_at(checkpoint, SyntaxKind::Statement.into());
-            self.builder.finish_node();
             if self.diagnostics.len() > errors {
                 self.synchronize();
             }
@@ -129,6 +131,18 @@ impl Parser<'_> {
             }
         }
         Program { statements }
+    }
+
+    fn parse_statement_node(&mut self) -> Option<Stmt> {
+        let before = self.pos;
+        let checkpoint = self.builder.checkpoint();
+        let stmt = self.parse_statement();
+        if self.pos > before {
+            self.builder
+                .start_node_at(checkpoint, SyntaxKind::Statement.into());
+            self.builder.finish_node();
+        }
+        stmt
     }
 
     fn parse_statement(&mut self) -> Option<Stmt> {
@@ -614,7 +628,7 @@ impl Parser<'_> {
                 }
                 let before = self.pos;
                 let errors = self.diagnostics.len();
-                if let Some(stmt) = self.parse_statement() {
+                if let Some(stmt) = self.parse_statement_node() {
                     statements.push(stmt);
                 }
                 if self.diagnostics.len() > errors {
@@ -627,7 +641,7 @@ impl Parser<'_> {
             self.eat_kind(TokenKind::Dedent);
             Block { statements }
         } else {
-            let stmt = self.parse_statement();
+            let stmt = self.parse_statement_node();
             Block {
                 statements: stmt.into_iter().collect(),
             }
@@ -640,7 +654,7 @@ impl Parser<'_> {
         while !matches!(self.peek().kind, TokenKind::Op(Op::RBrace) | TokenKind::Eof) {
             let before = self.pos;
             let errors = self.diagnostics.len();
-            if let Some(stmt) = self.parse_statement() {
+            if let Some(stmt) = self.parse_statement_node() {
                 statements.push(stmt);
             }
             if self.diagnostics.len() > errors {
@@ -1288,4 +1302,29 @@ fn is_callable(expr: &Expr) -> bool {
         expr,
         Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. } | Expr::Call { .. }
     )
+}
+
+fn gap_kind(text: &str) -> SyntaxKind {
+    if text.chars().all(char::is_whitespace) {
+        SyntaxKind::Whitespace
+    } else if text.trim_start().starts_with('#') {
+        SyntaxKind::Comment
+    } else {
+        SyntaxKind::Trivia
+    }
+}
+
+fn leaf_kind(kind: &TokenKind) -> SyntaxKind {
+    match kind {
+        TokenKind::Int(_) => SyntaxKind::Int,
+        TokenKind::Float(_) => SyntaxKind::Float,
+        TokenKind::Str(_) => SyntaxKind::Str,
+        TokenKind::Ident(_) => SyntaxKind::Ident,
+        TokenKind::Keyword(_) => SyntaxKind::Keyword,
+        TokenKind::Op(_) => SyntaxKind::Punct,
+        TokenKind::Newline => SyntaxKind::Newline,
+        TokenKind::Indent => SyntaxKind::Indent,
+        TokenKind::Dedent => SyntaxKind::Dedent,
+        TokenKind::Eof => SyntaxKind::Eof,
+    }
 }

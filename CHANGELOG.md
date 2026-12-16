@@ -16,6 +16,10 @@ Versioning: breaking changes require a major release.
 - `cortex-runtime` optional `syntax-v2` feature with
   `CORTEX_SYNTAX_ENGINE=legacy` as a rollback selector; `cortex-engine`,
   `cortex-cli` and `cortex-conformance` pass the feature through.
+- `cortex-syntax-v2` now uses a `logos` tokenizer that reproduces the legacy
+  token stream and diagnostics, adds leaf token kinds and typed
+  `SourceFile`/`Statement`/`Expression`/`Block` wrappers, and wraps statements
+  inside indented and brace blocks.
 - `cortex-syntax-v2` criterion parse benchmark and
   `benchmarks/baseline-syntax.json` record the 1.55x Phase 1a overhead
   (legacy 100.76 µs vs v2 156.37 µs on 400 copies of `hello.cortex`).

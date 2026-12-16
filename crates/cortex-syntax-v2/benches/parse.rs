@@ -1,4 +1,6 @@
+use cortex_syntax_v2::{SourceText, SyntaxDb, parse_tracked};
 use criterion::{Criterion, criterion_group, criterion_main};
+use salsa::Setter;
 
 const UNIT: &str = include_str!("../../../examples/hello.cortex");
 
@@ -19,5 +21,19 @@ fn bench_parse(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, bench_parse);
+fn bench_incremental(c: &mut Criterion) {
+    let base = UNIT.repeat(20);
+    let edited = base.replacen("show", "show ", 1);
+    let mut db = SyntaxDb::default();
+    let input = SourceText::new(&db, 0, base);
+    let _ = parse_tracked(&db, input).clone();
+    c.bench_function("tracked_reparse_one_edit", |b| {
+        b.iter(|| {
+            input.set_text(&mut db).to(edited.clone());
+            parse_tracked(&db, input).clone()
+        });
+    });
+}
+
+criterion_group!(benches, bench_parse, bench_incremental);
 criterion_main!(benches);
