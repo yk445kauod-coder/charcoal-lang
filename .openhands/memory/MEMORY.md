@@ -416,3 +416,15 @@
 - MSRV 1.88 enables collapsible-if/is_multiple_of lints; clippy `--fix` cleaned
   ~35 sites. Always run `cargo clippy --workspace --all-targets` after MSRV
   changes.
+
+## Syntax v2 logos/CST (2026-12-16)
+- `cortex-syntax-v2` uses `logos 0.16.2` for token shapes; the line loop still
+  handles indentation, `INDENT`/`DEDENT`, comments and diagnostics.
+- Logos needs `allow_greedy = true` on `#[^\n]*` comments, a priority-1
+  catch-all `.` below priority-2 tokens, and explicit `Space` skipping.
+- Leaf `SyntaxKind`s and typed `SourceFile`/`Statement`/`Expression`/`Block`
+  wrappers live in `src/syntax_kind.rs` and `src/ast.rs`; `Parse::source_file()`.
+- `STATEMENT` nodes wrap block statements too. Lexer/AST parity is exact over
+  the corpus and edge cases.
+- Bench: legacy 104.46 us, v2 logos 167.85 us, tracked edit 11.36 us / 20
+  copies; tracked edit is still a full reparse, not structural reuse.
