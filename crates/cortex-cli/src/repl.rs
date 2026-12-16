@@ -1,12 +1,12 @@
 use std::io::{self, IsTerminal, Write};
 
-use cortex_runtime::{RunFailure, run_source_repl};
+use cortex_runtime::{ReplSession, RunFailure};
 
 const HELP: &str = "\
 commands:
   :help            show this help
-  :load <file>     evaluate a Cortex file
-  :clear           clear the screen
+  :load <file>     add a Cortex file to this session
+  :clear           clear the screen and session state
   :quit / exit     leave the REPL
 enter an expression to print its value; blocks may span lines.
 ";
@@ -33,6 +33,7 @@ fn print_banner() {
 
 fn start_plain() {
     print_banner();
+    let mut session = ReplSession::new("<repl>");
     let stdin = io::stdin();
     let mut buffer = String::new();
     let mut depth = 0i64;
@@ -59,33 +60,36 @@ fn start_plain() {
                 break;
             }
             if let Some(command) = trimmed.strip_prefix(':') {
-                handle_command(command);
+                handle_command(command, &mut session);
                 continue;
             }
         }
         buffer.push_str(&line);
         depth += brace_delta(&line);
         if depth <= 0 {
-            evaluate(&buffer);
+            evaluate(&mut session, &buffer);
             buffer.clear();
             depth = 0;
         }
     }
     if !buffer.trim().is_empty() {
-        evaluate(&buffer);
+        evaluate(&mut session, &buffer);
     }
 }
 
-fn handle_command(command: &str) {
+fn handle_command(command: &str, session: &mut ReplSession) {
     let (name, argument) = match command.split_once(char::is_whitespace) {
         Some((name, rest)) => (name, rest.trim()),
         None => (command, ""),
     };
     match name {
         "help" | "h" | "?" => print!("{HELP}"),
-        "clear" => print!("\x1b[2J\x1b[H"),
+        "clear" => {
+            session.clear();
+            print!("\x1b[2J\x1b[H");
+        }
         "load" if !argument.is_empty() => match std::fs::read_to_string(argument) {
-            Ok(source) => evaluate(&source),
+            Ok(source) => evaluate(session, &source),
             Err(error) => eprintln!("cortex: cannot read {argument}: {error}"),
         },
         "load" => eprintln!("usage: :load <file>"),
@@ -93,8 +97,8 @@ fn handle_command(command: &str) {
     }
 }
 
-fn evaluate(source: &str) {
-    match run_source_repl(source, "<repl>") {
+fn evaluate(session: &mut ReplSession, source: &str) {
+    match session.eval(source, "<repl>") {
         Ok(result) => {
             print!("{}", result.output);
             if let Some(value) = result.value {

@@ -2450,6 +2450,74 @@ fn plain_repl_loads_files_and_reports_unknown_commands() {
 }
 
 #[test]
+fn plain_repl_preserves_globals_functions_and_classes() {
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["repl", "--plain"]).write_stdin(
+        "set x to 41\nshow x + 1\nfunc sq n { return n * n }\nshow sq(7)\nclass Person { func init name { me.name = name } func greet { return \"Hi \" + me.name } }\np = Person(\"Ali\")\nshow p.greet()\nexit\n",
+    );
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("42\n"))
+        .stdout(predicate::str::contains("49\n"))
+        .stdout(predicate::str::contains("Hi Ali\n"));
+}
+
+#[test]
+fn plain_repl_load_adds_to_session_and_clear_resets_it() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("lib.cortex"),
+        "func twice n { return n * 2 }\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.current_dir(dir.path())
+        .args(["repl", "--plain"])
+        .write_stdin(":load lib.cortex\nshow twice(21)\n:clear\nshow twice(21)\nexit\n");
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("42\n"))
+        .stderr(predicate::str::contains("CTX003"));
+}
+
+#[test]
+fn plain_repl_does_not_replay_previous_side_effects() {
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    let output = cmd
+        .args(["repl", "--plain"])
+        .write_stdin("show \"once\"\nset x to 1\nshow x\nexit\n")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(stdout.matches("once").count(), 1, "stdout: {stdout:?}");
+}
+
+#[test]
+fn plain_repl_handles_500_lines_in_one_session() {
+    let mut input = String::new();
+    for index in 0..500 {
+        input.push_str(&format!("set v{index} to {index}\n"));
+    }
+    input.push_str("show v499\nexit\n");
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    let started = std::time::Instant::now();
+    let output = cmd
+        .args(["repl", "--plain"])
+        .write_stdin(input)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("499\n"), "stdout: {stdout:?}");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "500-line REPL took {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
 fn pkg_sign_trust_and_verify_reject_unsigned_packages() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(

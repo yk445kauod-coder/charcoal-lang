@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
 use std::rc::Rc;
 
@@ -240,6 +240,117 @@ pub fn compile_source_repl(
         return Err(resolved.diagnostics);
     }
     cortex_bytecode::compile_repl(&program, name)
+}
+
+fn empty_repl_module(name: &str) -> cortex_bytecode::Module {
+    cortex_bytecode::Module {
+        name: name.to_string(),
+        globals: Vec::new(),
+        functions: vec![cortex_bytecode::FunctionProto {
+            name: "main".to_string(),
+            arity: 0,
+            locals: 0,
+            constants: Vec::new(),
+            code: vec![cortex_bytecode::Op::Null, cortex_bytecode::Op::Return],
+            lines: vec![0, 0],
+        }],
+        main: 0,
+    }
+}
+
+/// A live REPL session: one VM, one module and one heap across snippets.
+pub struct ReplSession {
+    module: cortex_bytecode::Module,
+    vm: Vm,
+    capture: Rc<RefCell<String>>,
+    function_indices: HashMap<String, usize>,
+    method_indices: HashMap<(String, String), usize>,
+    fuel: u64,
+    max_heap_bytes: usize,
+}
+
+impl ReplSession {
+    pub fn new(name: &str) -> Self {
+        let module = empty_repl_module(name);
+        let host = CaptureHost::default();
+        let capture = host.out.clone();
+        let mut vm = new_vm(module, Box::new(host));
+        let options = RunOptions::default();
+        vm.set_fuel(options.fuel);
+        vm.set_memory_limit(options.max_heap_bytes);
+        let module = vm.module().clone();
+        Self {
+            module,
+            vm,
+            capture,
+            function_indices: HashMap::new(),
+            method_indices: HashMap::new(),
+            fuel: options.fuel,
+            max_heap_bytes: options.max_heap_bytes,
+        }
+    }
+
+    /// Clears values, functions, classes and heap objects.
+    pub fn clear(&mut self) {
+        *self = Self::new("<repl>");
+    }
+
+    pub fn eval(&mut self, source: &str, name: &str) -> Result<ReplResult, RunFailure> {
+        let program = parse_source(source).map_err(|diagnostics| RunFailure {
+            output: String::new(),
+            diagnostics,
+        })?;
+        let mut known = known_natives();
+        known.extend(self.module.globals.iter().cloned());
+        known.extend(self.function_indices.keys().cloned());
+        let resolved = resolve_with_known(&program, &known);
+        if !resolved.diagnostics.is_empty() {
+            return Err(RunFailure {
+                output: String::new(),
+                diagnostics: resolved.diagnostics,
+            });
+        }
+        let compiled = cortex_bytecode::compile_repl_incremental(
+            &program,
+            name,
+            source,
+            &self.module,
+            &self.function_indices,
+            &self.method_indices,
+        )
+        .map_err(|diagnostics| RunFailure {
+            output: String::new(),
+            diagnostics,
+        })?;
+        self.module = compiled.module;
+        self.function_indices = compiled.function_indices;
+        self.method_indices = compiled.method_indices;
+        self.vm.replace_module(self.module.clone());
+        self.vm.reset_execution();
+        self.vm.set_fuel(self.fuel);
+        self.vm.set_memory_limit(self.max_heap_bytes);
+        self.capture.borrow_mut().clear();
+        match self.vm.run() {
+            Ok(value) => {
+                let value = if matches!(value, Value::Null) {
+                    None
+                } else {
+                    Some(self.vm.value_to_string(value))
+                };
+                Ok(ReplResult {
+                    output: self.capture.borrow().clone(),
+                    value,
+                })
+            }
+            Err(error) => {
+                self.vm.reset_execution();
+                Err(RunFailure {
+                    output: self.capture.borrow().clone(),
+                    diagnostics: vec![runtime_diagnostic(error, Some(source))],
+                })
+            }
+        }
+    }
 }
 
 /// Runs a REPL snippet and formats its final expression value while the VM

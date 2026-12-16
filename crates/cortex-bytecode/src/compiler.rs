@@ -25,6 +25,85 @@ pub fn compile_repl(program: &Program, name: &str) -> Result<Module, Vec<Diagnos
     compile_inner(program, name, None, true)
 }
 
+#[derive(Clone, Debug)]
+pub struct ReplCompilation {
+    pub module: Module,
+    pub function_indices: HashMap<String, usize>,
+    pub method_indices: HashMap<(String, String), usize>,
+}
+
+/// Compiles one REPL snippet against the symbols of a live session.
+///
+/// Existing functions stay at their indices; redefinitions and new functions
+/// are appended. Only the snippet's statements are compiled into the new
+/// main, so earlier side effects never run again.
+pub fn compile_repl_incremental(
+    program: &Program,
+    name: &str,
+    source: &str,
+    base: &Module,
+    function_indices: &HashMap<String, usize>,
+    method_indices: &HashMap<(String, String), usize>,
+) -> Result<ReplCompilation, Vec<Diagnostic>> {
+    let mut compiler = Compiler::new_repl(
+        program,
+        Some(source),
+        base,
+        function_indices,
+        method_indices,
+    );
+    compiler.collect_globals();
+    let main = compiler.compile_main_repl();
+    let mut functions = base.functions.clone();
+    functions[base.main] = main;
+    for statement in &program.statements {
+        match statement {
+            Stmt::Func {
+                name,
+                params,
+                body,
+                is_async,
+                span,
+            } => {
+                functions.push(compiler.compile_function(name, params, body, *is_async, *span));
+            }
+            Stmt::Class { name, body, .. } => {
+                for statement in &body.statements {
+                    if let Stmt::Func {
+                        name: method,
+                        params,
+                        body,
+                        is_async,
+                        span,
+                    } = statement
+                    {
+                        functions.push(
+                            compiler.compile_method(name, method, params, body, *is_async, *span),
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    functions.extend(compiler.nested_protos);
+    let module = Module {
+        name: name.to_string(),
+        globals: compiler.globals,
+        functions,
+        main: base.main,
+    };
+    if !compiler.diagnostics.is_empty() {
+        return Err(compiler.diagnostics);
+    }
+    verify(&module)?;
+    Ok(ReplCompilation {
+        module,
+        function_indices: compiler.function_indices,
+        method_indices: compiler.method_indices,
+    })
+}
+
 fn compile_inner(
     program: &Program,
     name: &str,
@@ -168,6 +247,67 @@ impl<'a> Compiler<'a> {
             function_indices,
             method_indices,
             diagnostics,
+            loops: Vec::new(),
+            next_hidden: 0,
+            line_starts,
+            try_depth: 0,
+            async_allowed: true,
+            nested_protos: Vec::new(),
+            first_nested_index: next,
+            nested_depth: 0,
+        }
+    }
+
+    fn new_repl(
+        program: &'a Program,
+        source: Option<&str>,
+        base: &Module,
+        function_indices: &HashMap<String, usize>,
+        method_indices: &HashMap<(String, String), usize>,
+    ) -> Self {
+        let line_starts = source.map(|text| {
+            let mut starts = vec![0u32];
+            for (index, ch) in text.char_indices() {
+                if ch == '\n' {
+                    starts.push((index + 1) as u32);
+                }
+            }
+            starts
+        });
+        let mut globals = base.globals.clone();
+        let global_indices: HashMap<String, u32> = globals
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name.clone(), index as u32))
+            .collect();
+        let mut function_indices = function_indices.clone();
+        let mut method_indices = method_indices.clone();
+        let mut next = base.functions.len();
+        for statement in &program.statements {
+            match statement {
+                Stmt::Func { name, .. } => {
+                    function_indices.insert(name.clone(), next);
+                    next += 1;
+                }
+                Stmt::Class { name, body, .. } => {
+                    for statement in &body.statements {
+                        if let Stmt::Func { name: method, .. } = statement {
+                            method_indices.insert((name.clone(), method.clone()), next);
+                            next += 1;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        globals.shrink_to_fit();
+        Self {
+            program,
+            globals,
+            global_indices,
+            function_indices,
+            method_indices,
+            diagnostics: Vec::new(),
             loops: Vec::new(),
             next_hidden: 0,
             line_starts,

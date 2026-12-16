@@ -637,6 +637,46 @@ impl Vm {
         }
     }
 
+    pub fn module(&self) -> &Module {
+        &self.module
+    }
+
+    /// Replaces the code while preserving globals by name and the live heap.
+    /// REPL sessions use this to add snippets without rebuilding the VM.
+    pub fn replace_module(&mut self, module: Module) {
+        let old: std::collections::HashMap<&str, Value> = self
+            .module
+            .globals
+            .iter()
+            .zip(self.globals.iter())
+            .filter_map(|(name, value)| value.map(|value| (name.as_str(), value)))
+            .collect();
+        let globals = module
+            .globals
+            .iter()
+            .map(|name| old.get(name.as_str()).copied())
+            .collect();
+        self.module = module;
+        self.globals = globals;
+    }
+
+    /// Clears execution state after a failed snippet while keeping globals and
+    /// heap objects alive.
+    pub fn reset_execution(&mut self) {
+        self.frames.clear();
+        self.stack.clear();
+        self.handlers.clear();
+        self.exception = None;
+        self.tasks.clear();
+        self.run_queue.clear();
+        self.future_waiters.clear();
+        self.future_owner.clear();
+        self.unobserved.clear();
+        self.active_future = None;
+        self.active_task = None;
+        self.active_cancelled = false;
+    }
+
     pub fn run(&mut self) -> Result<Value, RuntimeError> {
         let main = self.module.main;
         let locals = match self.module.functions.get(main) {

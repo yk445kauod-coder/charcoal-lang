@@ -6,8 +6,7 @@ use cortex_pkg::{
     FrameworkTemplate, Manifest, PackageManager, PackageRecord, PluginTemplate, catalog, find_root,
     frameworks, plugins,
 };
-use cortex_runtime::run_source_capture;
-use cortex_vm::Value;
+use cortex_runtime::ReplSession;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::execute;
 use crossterm::terminal::{
@@ -190,6 +189,7 @@ struct App {
     package_searching: bool,
     framework_selected: usize,
     plugin_selected: usize,
+    session: ReplSession,
 }
 
 impl App {
@@ -214,6 +214,7 @@ impl App {
             package_searching: false,
             framework_selected: 0,
             plugin_selected: 0,
+            session: ReplSession::new("<repl>"),
         };
         app.push_info(format!(
             "Cortex {} · native REPL · type :help for commands",
@@ -277,16 +278,13 @@ impl App {
     }
 
     fn evaluate(&mut self, source: &str) {
-        match run_source_capture(source, "<repl>") {
+        match self.session.eval(source, "<repl>") {
             Ok(result) => {
                 if !result.output.is_empty() {
                     self.push(OutputKind::Output, trim_trailing_newline(&result.output));
                 }
-                if !matches!(result.value, Value::Null) {
-                    self.push(
-                        OutputKind::Value,
-                        format!("= {}", format_value(result.value)),
-                    );
+                if let Some(value) = result.value {
+                    self.push(OutputKind::Value, format!("= {value}"));
                 }
                 self.status = "ok".into();
             }
@@ -321,6 +319,7 @@ impl App {
             "clear" | "cls" => {
                 self.output.clear();
                 self.scroll = 0;
+                self.session.clear();
                 self.status = "cleared".into();
             }
             "logo" => {
@@ -362,7 +361,8 @@ impl App {
             }
             "load" | "open" if !argument.is_empty() => match std::fs::read_to_string(argument) {
                 Ok(source) => {
-                    self.set_input(source);
+                    self.push_prompt(&source);
+                    self.evaluate(&source);
                     self.status = format!("loaded {argument}");
                 }
                 Err(error) => {
@@ -1713,16 +1713,6 @@ fn needs_more_input(source: &str) -> bool {
 
 fn trim_trailing_newline(text: &str) -> String {
     text.trim_end_matches('\n').to_string()
-}
-
-fn format_value(value: Value) -> String {
-    match value {
-        Value::Null => "null".into(),
-        Value::Bool(value) => value.to_string(),
-        Value::Int(value) => value.to_string(),
-        Value::Float(value) => value.to_string(),
-        Value::Obj(_) => "<object>".into(),
-    }
 }
 
 fn ellipsize(text: &str, max: usize) -> String {
