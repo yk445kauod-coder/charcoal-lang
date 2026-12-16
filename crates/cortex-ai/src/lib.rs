@@ -314,6 +314,7 @@ pub struct FinetuneReport {
     pub train_tokens: usize,
     pub validation_tokens: usize,
     pub parameters: usize,
+    pub base_parameters: usize,
     pub trainable_parameters: usize,
     pub lora_parameters: usize,
     pub quantized_bits: Option<u8>,
@@ -971,6 +972,7 @@ pub fn train_tokenizer_with(
     let mut trainer = BpeTrainerBuilder::new()
         .vocab_size(vocab_size)
         .show_progress(false)
+        .initial_alphabet(ByteLevel::alphabet().into_iter().collect())
         .special_tokens(vec![
             AddedToken::from("<unk>", true),
             AddedToken::from("<bos>", true),
@@ -985,7 +987,11 @@ pub fn train_tokenizer_with(
         PostProcessorWrapper,
         DecoderWrapper,
     >;
-    let mut tokenizer: BpeTokenizer = TokenizerImpl::new(BPE::default());
+    let model = BPE::builder()
+        .unk_token("<unk>".into())
+        .byte_fallback(true)
+        .build()?;
+    let mut tokenizer: BpeTokenizer = TokenizerImpl::new(model);
     tokenizer.with_normalizer(normalize::normalizers(options)?)?;
     tokenizer.with_pre_tokenizer(Some(ByteLevel::default().add_prefix_space(false)));
     tokenizer.with_decoder(Some(ByteLevel::default().add_prefix_space(false)));
@@ -994,7 +1000,51 @@ pub fn train_tokenizer_with(
 }
 
 pub fn load_tokenizer(path: &Path) -> Result<Tokenizer> {
+    reject_legacy_cortex_tokenizer(path)?;
     Ok(Tokenizer::from_file(path)?)
+}
+
+fn reject_legacy_cortex_tokenizer(path: &Path) -> Result<()> {
+    let Some(dir) = path.parent() else {
+        return Ok(());
+    };
+    let Ok(config) = fs::read_to_string(dir.join(CONFIG_FILE)) else {
+        return Ok(());
+    };
+    let Ok(config) = serde_json::from_str::<serde_json::Value>(&config) else {
+        return Ok(());
+    };
+    let is_cortex_model = config.get("model_type").is_none()
+        && config.get("hidden_size").is_some()
+        && config.get("num_layers").is_some();
+    if !is_cortex_model {
+        return Ok(());
+    }
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Ok(());
+    };
+    let Ok(tokenizer) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return Ok(());
+    };
+    let model = &tokenizer["model"];
+    if model.get("type").and_then(serde_json::Value::as_str) != Some("BPE") {
+        return Ok(());
+    }
+    let byte_fallback = model
+        .get("byte_fallback")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let has_unk = model
+        .get("unk_token")
+        .and_then(serde_json::Value::as_str)
+        .is_some();
+    if !byte_fallback || !has_unk {
+        return Err(AiError::Invalid(format!(
+            "{} was produced by an older Cortex tokenizer without byte fallback; retrain it with Cortex 4.2.1 or newer",
+            path.display()
+        )));
+    }
+    Ok(())
 }
 
 pub fn train_text(
@@ -1341,6 +1391,7 @@ pub fn finetune_text_on(
         train_tokens: train_ids.len(),
         validation_tokens: validation_ids.map_or(0, <[u32]>::len),
         parameters,
+        base_parameters: parameters.saturating_sub(lora_parameters),
         trainable_parameters,
         lora_parameters,
         quantized_bits: model.quantized_bits(),
@@ -1697,6 +1748,10 @@ mod tests {
         assert!(report.lora_parameters > 0);
         assert!(report.trainable_parameters < report.parameters);
         assert_eq!(
+            report.base_parameters + report.lora_parameters,
+            report.parameters
+        );
+        assert_eq!(
             CortexModel::load(&out).unwrap().lora_config().unwrap().rank,
             2
         );
@@ -1750,11 +1805,63 @@ mod tests {
 
     #[test]
     fn tokenizer_roundtrip() {
-        let text = "Cortex is an Arabic-first language. مرحبا بالعالم.";
+        let text = "Cortex is an Arabic-first language. مرحبا بالعالم. 🐄";
         let tokenizer = train_tokenizer(text, 300).unwrap();
+        let model = serde_json::to_value(&tokenizer).unwrap();
+        assert_eq!(model["model"]["byte_fallback"], serde_json::json!(true));
+        assert_eq!(model["model"]["unk_token"], serde_json::json!("<unk>"));
         let ids = tokenizer.encode(text, false).unwrap().get_ids().to_vec();
         let decoded = tokenizer.decode(&ids, true).unwrap();
         assert_eq!(decoded, text);
+    }
+
+    #[test]
+    fn tokenizer_roundtrips_one_million_generated_chars() {
+        let alphabet: Vec<char> = "abcXYZ 0123مرحبا🐄🚀\n\t".chars().collect();
+        let mut state = 0x1234_5678_9abc_def0u64;
+        let mut text = String::with_capacity(1_000_000 * 2);
+        for _ in 0..1_000_000 {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            text.push(alphabet[(state >> 33) as usize % alphabet.len()]);
+        }
+        let tokenizer = train_tokenizer(&text, 300).unwrap();
+        let ids = tokenizer
+            .encode(text.as_str(), false)
+            .unwrap()
+            .get_ids()
+            .to_vec();
+        let decoded = tokenizer.decode(&ids, true).unwrap();
+        assert_eq!(decoded, text);
+    }
+
+    #[test]
+    fn rejects_legacy_cortex_tokenizers_with_an_explicit_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let tokenizer = train_tokenizer("Cairo is the capital of Egypt.", 300).unwrap();
+        let path = dir.path().join(TOKENIZER_FILE);
+        tokenizer.save(&path, true).unwrap();
+        let mut value: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        value["model"]["byte_fallback"] = serde_json::json!(false);
+        value["model"]["unk_token"] = serde_json::Value::Null;
+        fs::write(&path, serde_json::to_string(&value).unwrap()).unwrap();
+        fs::write(
+            dir.path().join(CONFIG_FILE),
+            serde_json::json!({
+                "vocab_size": 300,
+                "hidden_size": 16,
+                "num_layers": 1,
+                "num_heads": 2,
+                "max_seq_len": 16,
+                "intermediate_size": 32,
+                "layer_norm_eps": 1e-5
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let error = load_tokenizer(&path).unwrap_err().to_string();
+        assert!(error.contains("older Cortex tokenizer"), "{error}");
+        assert!(error.contains("retrain"), "{error}");
     }
 
     #[test]

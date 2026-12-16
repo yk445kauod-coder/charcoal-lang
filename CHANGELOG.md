@@ -6,6 +6,8 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-16
+
 ### Added
 
 - `cortex-syntax-v2` Phase 1a/1b: a lossless rowan token tree that preserves
@@ -32,9 +34,23 @@ Versioning: breaking changes require a major release.
 - `.github/workflows/cleanup.yml` deletes GitHub Actions caches older than 14
   days and workflow artifacts older than 30 days.
 - `docs/DEVELOPMENT.md` documents the disk budget and cleanup workflow.
+- `scripts/check-vm-construction.sh` rejects direct `Vm::new(` in the CLI and
+  IDE production sources; the CI `test` job and `m1a-acceptance.sh` run it, so
+  entry points must use `cortex_runtime::new_vm()` and install the standard
+  library.
+- A `tokenizer` fuzz target and `scripts/fuzz-tokenizer.sh` round-trip arbitrary
+  UTF-8 through the trained BPE tokenizer; CI runs 1,000,000 fuzz iterations.
 
 ### Changed
 
+- Tokenizer training now sets `unk_token = "<unk>"`, `byte_fallback = true` and
+  `initial_alphabet(ByteLevel::alphabet())`, so every byte and Unicode scalar
+  survives encode/decode. A deterministic 1,000,000-character round-trip test
+  covers Arabic, emoji and control characters. Cortex checkpoints whose
+  tokenizer lacks byte fallback are rejected with an explicit "retrain with
+  Cortex 4.2.1 or newer" message instead of failing later in generation.
+- `cortex ai finetune` reports `base parameters`, `LoRA` and `total` separately;
+  `base` excludes the adapters instead of labelling the total as the base.
 - The REPL accepts multi-line `func`, `class` and `for`/`while` blocks,
   evaluates each block once, and keeps definitions and `:load` imports for
   later snippets; `:clear` resets them.
@@ -53,6 +69,16 @@ Versioning: breaking changes require a major release.
   branch and that side branches or pull requests are opt-in.
 - `scripts/m1a-acceptance.sh` runs the safe cleanup after a successful
   acceptance run; `CORTEX_SKIP_CLEAN=1` keeps artifacts.
+
+### Fixed
+
+- The REPL keeps its globals, functions, classes and imports after a runtime
+  error, and recursive functions resolve themselves from later snippets.
+  Regression tests cover `set x to 41; 1/0; show x` and `fact(5) == 120`.
+- The IDE `/api/run` response preserves the child's real `CTX` code, file, line,
+  column and Arabic message instead of collapsing every failure to `CTX100`.
+- VM execution now honours a wall-clock deadline (`CTX301`) and the CLI/IDE/AI
+  serve paths surface timeouts as failures rather than successful results.
 
 ## [4.2.0] - 2026-12-16
 

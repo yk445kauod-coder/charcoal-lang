@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 cargo fmt --all --check
+bash scripts/check-vm-construction.sh
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo test -p cortex-conformance --test runner

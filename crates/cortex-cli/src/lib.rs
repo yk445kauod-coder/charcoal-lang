@@ -1738,17 +1738,7 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
                     if json {
                         println!("{}", serde_json::to_string_pretty(&report).unwrap());
                     } else {
-                        println!(
-                            "fine-tuned {} steps on {} tokens; base parameters {}; trainable {}; LoRA {}; final loss {:.4}; best train loss {:.4}; model {}",
-                            report.steps,
-                            report.tokens,
-                            report.parameters,
-                            report.trainable_parameters,
-                            report.lora_parameters,
-                            report.final_loss,
-                            report.best_train_loss,
-                            out.display()
-                        );
+                        println!("{}", format_finetune_summary(&report, &out));
                         if let Some(bits) = report.quantized_bits {
                             println!("quantized base: {bits}-bit");
                         }
@@ -3657,4 +3647,46 @@ fn is_broken_pipe(payload: &(dyn std::any::Any + Send)) -> bool {
         return text.contains("Broken pipe");
     }
     false
+}
+
+fn format_finetune_summary(report: &cortex_ai::FinetuneReport, out: &Path) -> String {
+    format!(
+        "fine-tuned {} steps on {} tokens; base parameters {}; LoRA {}; total {}; final loss {:.4}; best train loss {:.4}; model {}",
+        report.steps,
+        report.tokens,
+        report.base_parameters,
+        report.lora_parameters,
+        report.parameters,
+        report.final_loss,
+        report.best_train_loss,
+        out.display()
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finetune_summary_separates_base_lora_and_total() {
+        let report = cortex_ai::FinetuneReport {
+            steps: 1,
+            tokens: 8,
+            train_tokens: 8,
+            validation_tokens: 0,
+            parameters: 29472,
+            base_parameters: 26400,
+            trainable_parameters: 3072,
+            lora_parameters: 3072,
+            quantized_bits: None,
+            final_loss: 1.5,
+            best_train_loss: 1.5,
+            validation_loss: None,
+            validation_perplexity: None,
+            resumed: false,
+            elapsed_ms: 1,
+        };
+        let summary = format_finetune_summary(&report, Path::new("out"));
+        assert!(summary.contains("base parameters 26400; LoRA 3072; total 29472"));
+    }
 }

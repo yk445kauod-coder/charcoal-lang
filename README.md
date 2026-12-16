@@ -329,7 +329,7 @@ Cortex لغة برمجة عربية أولاً، مكتوبة بلغة Rust، م
 
 ## Status and limitations
 
-Cortex **4.2.0** is the current release. It renames the language, CLI, file
+Cortex **4.2.1** is the current release. It renames the language, CLI, file
 extensions, diagnostics and packages from CharCoal to Cortex, adds
 `cortex migrate`, and keeps the parser-depth fix, installer signature
 verification, web HTTP additions, the linear `for`-loop fix, the browser

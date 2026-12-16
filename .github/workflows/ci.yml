@@ -8,6 +8,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Reject direct Vm::new in production entry points
+        run: bash scripts/check-vm-construction.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -157,6 +159,7 @@ jobs:
       - run: cargo install cargo-fuzz --locked
       - run: cargo +nightly fuzz run parser -- -max_total_time=60
       - run: cargo +nightly fuzz run vm -- -max_total_time=60
+      - run: cargo +nightly fuzz run tokenizer -- -runs=1000000
   sbom:
     runs-on: ubuntu-latest
     steps:

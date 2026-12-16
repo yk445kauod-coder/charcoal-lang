@@ -12,6 +12,7 @@ libfuzzer-sys = "0.4"
 cortex-syntax = { path = "../crates/cortex-syntax" }
 cortex-bytecode = { path = "../crates/cortex-bytecode" }
 cortex-vm = { path = "../crates/cortex-vm" }
+cortex-ai = { path = "../crates/cortex-ai" }
 
 [[bin]]
 name = "lexer"
@@ -46,6 +47,12 @@ doc = false
 [[bin]]
 name = "vm"
 path = "fuzz_targets/vm.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "tokenizer"
+path = "fuzz_targets/tokenizer.rs"
 test = false
 doc = false
 

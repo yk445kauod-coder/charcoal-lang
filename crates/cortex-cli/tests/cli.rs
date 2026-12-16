@@ -2932,3 +2932,25 @@ fn plain_repl_accepts_multiline_functions_classes_and_loops() {
         .stdout(predicate::str::contains("Hi Ali\n"))
         .stdout(predicate::str::contains("1\n2\n3\n"));
 }
+
+#[test]
+fn plain_repl_survives_a_runtime_error() {
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["repl", "--plain"])
+        .write_stdin("set x to 41\n1/0\nshow x\nexit\n");
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("41\n"))
+        .stderr(predicate::str::contains("CTX"));
+}
+
+#[test]
+fn plain_repl_supports_recursive_functions() {
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["repl", "--plain"]).write_stdin(
+        "func fact n {\n  if n <= 1 { return 1 }\n  return n * fact(n - 1)\n}\nshow fact(5)\nexit\n",
+    );
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("120\n"));
+}
