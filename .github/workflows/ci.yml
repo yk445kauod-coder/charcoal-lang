@@ -8,6 +8,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Check workspace disk headroom
+        run: bash scripts/check-disk.sh
       - name: Reject direct Vm::new in production entry points
         run: bash scripts/check-vm-construction.sh
       - name: Reject unwrap/todo in production VM and bytecode

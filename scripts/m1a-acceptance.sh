@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 cargo fmt --all --check
+bash scripts/check-disk.sh
 bash scripts/check-vm-construction.sh
 bash scripts/check-panics.sh
 cargo clippy --workspace --all-targets -- -D warnings

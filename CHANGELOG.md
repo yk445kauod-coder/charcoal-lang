@@ -14,6 +14,8 @@ Versioning: breaking changes require a major release.
   87.90%, runtime 90.00% and workspace 71.78%.
 - `scripts/check-panics.sh` rejects `unwrap`, `todo!` and `unimplemented!` in
   production VM/bytecode code; CI and `m1a-acceptance.sh` run it.
+- `scripts/check-disk.sh` fails at 90% filesystem use and prints the largest
+  build caches, so a local or CI build cannot silently fill the workspace.
 - Nightly fuzzing workflow for the parser, VM and tokenizer targets with
   committed seed corpora under `fuzz/seeds/`.
 - `--fuel`, `--heap` and `--timeout` on `cortex repl`; the TUI, debugger and

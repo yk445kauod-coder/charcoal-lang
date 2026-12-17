@@ -21,12 +21,14 @@ bash scripts/m1a-acceptance.sh
 ## Quality gates
 
 ```bash
+bash scripts/check-disk.sh
 bash scripts/check-panics.sh
 bash scripts/coverage.sh
 cargo check --manifest-path fuzz/Cargo.toml
 ```
 
-`check-panics.sh` rejects `unwrap`, `todo!` and `unimplemented!` in production
+`check-disk.sh` fails at 90% filesystem use so a build cannot fill the
+workspace. `check-panics.sh` rejects `unwrap`, `todo!` and `unimplemented!` in production
 VM and bytecode code. `coverage.sh` enforces 80% line coverage for the VM,
 bytecode, syntax and runtime crates, and 70% for the workspace; see
 `docs/PRODUCTION_READINESS.md` for the current baseline. Nightly fuzzing runs
