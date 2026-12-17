@@ -386,7 +386,6 @@ fn run_debuggee(
     };
     let mut vm = new_vm(module, Box::new(DapHost { out: out.clone() }));
     let limits = RunOptions::from_env();
-    vm.set_fuel(limits.fuel);
     vm.set_memory_limit(limits.max_heap_bytes);
     vm.set_deadline(limits.timeout.map(|timeout| Instant::now() + timeout));
     let mut step = if stop_on_entry { Step::In } else { Step::None };

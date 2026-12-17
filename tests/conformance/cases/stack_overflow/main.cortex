@@ -1,0 +1,3 @@
+func recurse n:
+  return recurse(n + 1)
+show recurse(0)

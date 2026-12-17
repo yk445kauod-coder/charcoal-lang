@@ -1,0 +1,11 @@
+func recurse n {
+  return recurse(n + 1)
+}
+
+try {
+  recurse(0)
+} catch e {
+  show "caught"
+}
+
+show "done"

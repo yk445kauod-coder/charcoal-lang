@@ -21,7 +21,16 @@ fn growing_a_dict_counts_toward_memory() {
 }
 
 #[test]
-fn native_work_consumes_fuel() {
-    let (_, result) = run_with("show len(range(0, 10000))\n", |vm| vm.set_fuel(100));
-    assert_eq!(result.unwrap_err().code, "CTX301");
+fn deep_recursion_reports_stack_overflow() {
+    let (_, result) = run_with("func f n:\n  return f(n + 1)\nshow f 0\n", |_| {});
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "CTX312");
+    assert!(error.message_en.contains("stack overflow"));
+    assert!(error.stack.len() <= 51, "stack trace must be capped");
+    assert!(
+        error
+            .stack
+            .iter()
+            .any(|frame| frame.contains("frames omitted"))
+    );
 }

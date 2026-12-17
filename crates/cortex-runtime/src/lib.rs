@@ -41,7 +41,6 @@ pub struct CheckResult {
 
 #[derive(Clone, Debug)]
 pub struct RunOptions {
-    pub fuel: u64,
     pub max_heap_bytes: usize,
     pub args: Vec<String>,
     pub timeout: Option<Duration>,
@@ -50,7 +49,6 @@ pub struct RunOptions {
 impl Default for RunOptions {
     fn default() -> Self {
         Self {
-            fuel: 100_000_000,
             max_heap_bytes: 64 * 1024 * 1024,
             args: Vec::new(),
             timeout: None,
@@ -59,15 +57,11 @@ impl Default for RunOptions {
 }
 
 impl RunOptions {
-    /// Reads the shared `CORTEX_FUEL`, `CORTEX_HEAP` and `CORTEX_TIMEOUT_SECS`
-    /// overrides used by the CLI, REPL, IDE child process, debugger and DAP.
+    /// Reads the shared `CORTEX_HEAP` and `CORTEX_TIMEOUT_SECS` overrides used
+    /// by the CLI, REPL, IDE child process, debugger and DAP.
     pub fn from_env() -> Self {
         let defaults = Self::default();
         Self {
-            fuel: std::env::var("CORTEX_FUEL")
-                .ok()
-                .and_then(|value| value.parse().ok())
-                .unwrap_or(defaults.fuel),
             max_heap_bytes: std::env::var("CORTEX_HEAP")
                 .ok()
                 .and_then(|value| value.parse().ok())
@@ -304,7 +298,6 @@ impl ReplSession {
         let host = CaptureHost::default();
         let capture = host.out.clone();
         let mut vm = new_vm(module, Box::new(host));
-        vm.set_fuel(options.fuel);
         vm.set_memory_limit(options.max_heap_bytes);
         let module = vm.module().clone();
         Self {
@@ -354,7 +347,6 @@ impl ReplSession {
         self.method_indices = compiled.method_indices;
         self.vm.replace_module(self.module.clone());
         self.vm.reset_execution();
-        self.vm.set_fuel(self.options.fuel);
         self.vm.set_memory_limit(self.options.max_heap_bytes);
         self.vm
             .set_deadline(self.options.timeout.map(|timeout| Instant::now() + timeout));
@@ -399,7 +391,6 @@ pub fn run_source_repl(source: &str, name: &str) -> Result<ReplResult, RunFailur
     let capture = host.out.clone();
     let options = RunOptions::default();
     let mut vm = new_vm(module, Box::new(host));
-    vm.set_fuel(options.fuel);
     vm.set_memory_limit(options.max_heap_bytes);
     match vm.run() {
         Ok(value) => {
@@ -449,7 +440,6 @@ fn run_module_with_host_options(
     options: RunOptions,
 ) -> Result<RunResult, RunFailure> {
     let mut vm = new_vm(module, host);
-    vm.set_fuel(options.fuel);
     vm.set_memory_limit(options.max_heap_bytes);
     vm.set_deadline(options.timeout.map(|timeout| Instant::now() + timeout));
     match vm.run() {

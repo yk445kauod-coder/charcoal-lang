@@ -13,7 +13,7 @@
 - User errors exit with `1`. A missing launcher or another tool failure exits
   with `2`.
 
-## `cortex run [FILE] [--json] [--fuel N] [--heap BYTES] [--sandbox] [--sandbox-root DIR] [ARGS...]`
+## `cortex run [FILE] [--json] [--heap BYTES] [--timeout SECS] [--sandbox] [--sandbox-root DIR] [ARGS...]`
 
 Runs a `.cortex` source file or a compiled `.cortexc` module.
 
@@ -21,8 +21,9 @@ Runs a `.cortex` source file or a compiled `.cortexc` module.
 - A standalone `.cortex` file runs without a project.
 - A directory uses its manifest entry.
 - `--json` prints diagnostics as JSON.
-- `--fuel N` sets the VM instruction budget (default 100000000).
 - `--heap BYTES` sets the heap limit (default 67108864).
+- `--timeout SECS` stops execution after a wall-clock limit; without it,
+  execution has no instruction budget.
 - `--sandbox` confines `read_file`, `write_file`, `file_exists`, `read_dir` and
   `stat` to the project directory; absolute paths and `..` escapes are rejected.
 - `--sandbox-root DIR` sets an explicit sandbox root (implies `--sandbox`).
@@ -69,7 +70,7 @@ cortex build main.cortex -o build/app
 cortex build main.cortex --emit bytecode
 ```
 
-## `cortex debug [FILE] [--break LINE]... [--fuel N]`
+## `cortex debug [FILE] [--break LINE]...`
 
 Runs a program under the breakpoint debugger. See [DEBUGGER.md](DEBUGGER.md)
 for commands and limitations.

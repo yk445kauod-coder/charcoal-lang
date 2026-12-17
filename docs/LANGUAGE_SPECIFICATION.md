@@ -277,8 +277,9 @@ catch err:
 - A thrown value keeps its original type.
 - An uncaught throw is `CTX307`.
 - Leaving a `try` through `return`, `break` or `continue` removes its handler.
-- Fuel exhaustion and the heap/string limits are fatal and are not catchable;
-  fuel is not replenished when entering a handler.
+- Stack overflow at 1,000 active frames raises `CTX312`. The heap and string
+  limits raise `CTX310`/`CTX301`; these limits are enforced while the handler
+  runs, so a handler cannot allocate without bound.
 
 ## 11. Modules and packages
 
@@ -340,9 +341,9 @@ Stable diagnostic families:
 - `CTX004` malformed bytecode container
 - `CTX005` verifier
 - `CTX201`–`CTX204` resolver/compiler
-- `CTX301` arithmetic, overflow, division by zero, fuel
+- `CTX301` arithmetic, overflow, division by zero, timeout
 - `CTX302` type mismatch or wrong arity
-- `CTX303` call depth
+- `CTX303` debugger stop
 - `CTX304` index/key/field error
 - `CTX305` invalid regular expression
 - `CTX306` assertion failure
@@ -351,12 +352,12 @@ Stable diagnostic families:
 - `CTX309` async deadlock
 - `CTX310` heap byte limit
 - `CTX311` host I/O (`read_file`/`write_file`)
+- `CTX312` stack overflow (call depth)
 
 Runtime limits:
 
-- fuel: 100,000,000 instructions by default; exhaustion is `CTX301` and, as of
-  this audit, is fatal even when a `try` handler exists
-- call depth: 1,000 frames
+- execution: unlimited instructions; use `--timeout` for a wall-clock cap
+- call depth: 1,000 frames; exceeding it is `CTX312`
 - heap: 1,000,000 live objects
 - one string: 64 MiB
 - range and collection helpers: 1,000,000 elements
@@ -364,7 +365,6 @@ Runtime limits:
 - `read_dir`: 1,000,000 entries
 - `read_file`: 64 MiB of UTF-8 text
 - heap bytes: 64 MiB by default; exceeding it is `CTX310`
-- native calls are charged to fuel based on argument and result sizes
 - **LIMITATION:** there is no wall-clock cap for native regex matching.
 
 ## 14. Determinism and compatibility

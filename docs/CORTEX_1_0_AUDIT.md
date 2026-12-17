@@ -9,8 +9,8 @@
 
 > **Status update (2026-12-13, 2.1.0):** async is now a cooperative scheduler
 > with suspend/resume, `pending()`/`cancel()`, rejection and deadlock
-> diagnostics; the VM enforces a 64 MiB heap cap with byte accounting and
-> charges native work to fuel; registry indexes and packages can be verified
+> diagnostics; the VM enforces a 64 MiB heap cap with byte accounting and a
+> 1,000-frame stack guard; registry indexes and packages can be verified
 > with Ed25519 signatures. Rows below that describe 1.0 behavior are kept for
 > history.
 
@@ -82,11 +82,11 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 | Resolver | PARTIAL | Duplicate functions/methods, `break`/`continue`/`return` placement, nested functions. No undefined-variable pass, no async-context validation, no duplicate class/parameter coverage. |
 | Bytecode compiler | PARTIAL | Functions, classes, inheritance, try/catch, loops, async/await. Duplicate-name proto indices can shift if `compile` is called without `resolve`; this is a library/fuzz path, not the normal CLI path. |
 | Bytecode verifier | PARTIAL | Control-flow worklist with consistent stack/handler states, handler stack depths, constant/local/jump/global/property/arity/final-Return checks, and `TryBegin`/`TryEnd` pairing. |
-| VM | DONE | Correct calls/returns, frames, exception handlers, cooperative async scheduler, fuel, native-work charging, 1,000-frame and 64 MiB heap limits. |
+| VM | DONE | Correct calls/returns, frames, exception handlers, cooperative async scheduler, 1,000-frame stack guard and 64 MiB heap limits. |
 | GC | PARTIAL | Iterative mark-sweep, cycles handled, exception root fixed. No allocation ceiling; no class/instance/Future cycle stress tests yet. |
 | Classes / inheritance | VERIFIED | `me`, `init`, single inheritance, method override; conformance cases pass. |
 | Async/await | PARTIAL | `async func` and `await` work. Futures are eager: the body runs at call time and `await` unwraps one level. No scheduler, rejection state, or async validation. |
-| Exceptions | VERIFIED | `try`/`catch`/`throw`, nested handlers, return/break/continue through `try`; conformance covers these. Fuel exhaustion is not catchable. |
+| Exceptions | VERIFIED | `try`/`catch`/`throw`, nested handlers, return/break/continue through `try`; conformance covers these. Stack overflow raises `CTX312`. |
 | Standard library | PARTIAL | 149 native registrations plus 36 package modules / 353 functions. Not every function has a documented contract or edge-case test. Mixed-type `sort` is now rejected. |
 | Modules | PARTIAL | `use` is a project-loader textual expansion (`cortex-engine`), not an AST/module system. Depth 16, duplicate imports skipped, caller line numbers preserved. |
 | Package manager | PARTIAL | 36 packages install, manifest/lockfile written, BLAKE3 checksum. A checksum is integrity-against-accident, not authenticity; no registry, signatures, or conflict solver. |
@@ -108,8 +108,8 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 2. **Closed:** `TryBegin` must target `CatchValue`; `TryEnd` pops a handler and
    the VM guards it by frame index.
 3. **Partially closed:** heap, string, collection and text budgets are enforced;
-   fuel exhaustion is fatal and documented. Native regex and long scans still
-   have no wall-clock cap.
+   call depth raises `CTX312`. Native regex and long scans still have no
+   wall-clock cap.
 4. **Closed:** `input` reads real stdin in CLI file runs and standalone builds;
    REPL/TUI evaluation stays capture-based because the UI owns the terminal.
 5. **Closed:** `compile()` rejects duplicate function and method prototypes.
@@ -117,7 +117,7 @@ known limits; **MISSING** = not present; **BROKEN** = present but failing;
 ### P1 — reliability and ecosystem
 
 - Add fuzz targets for `deserialize`, `verify`, and VM execution with a
-  bounded fuel/instruction budget.
+  bounded wall-clock deadline.
 - Add GC stress tests for dict/class/instance/Future cycles.
 - **Closed:** lists and dictionaries compare structurally with a cycle guard;
   classes and instances remain identity values.

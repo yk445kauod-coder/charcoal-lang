@@ -18,18 +18,23 @@ Versioning: breaking changes require a major release.
   build caches, so a local or CI build cannot silently fill the workspace.
 - Nightly fuzzing workflow for the parser, VM and tokenizer targets with
   committed seed corpora under `fuzz/seeds/`.
-- `--fuel`, `--heap` and `--timeout` on `cortex repl`; the TUI, debugger and
-  DAP honour the same limits through `CORTEX_FUEL`, `CORTEX_HEAP` and
-  `CORTEX_TIMEOUT_SECS`.
+- `--heap` and `--timeout` on `cortex repl`; the TUI, debugger and DAP honour
+  the same limits through `CORTEX_HEAP` and `CORTEX_TIMEOUT_SECS`.
 - Conformance cases for stdlib collections/text/math/encoding, Unicode
-  grapheme width, JSON round-trip and arithmetic/index/property errors.
+  grapheme width, JSON round-trip, arithmetic/index/property errors and
+  catchable/uncaught stack overflow.
 - `docs/DEFECTS.md` severity policy and register; `docs/PRODUCTION_READINESS.md`
   records the measurable release gates.
 
 ### Changed
 
-- `ReplSession` keeps its `RunOptions` across `:clear`, so fuel, heap and
-  timeout limits persist for the whole session.
+- Removed VM fuel, `--fuel`, and `CORTEX_FUEL`; execution now has no instruction
+  budget. Deep recursion raises `CTX312` stack overflow at 1,000 frames. Use
+  `--timeout`/`CORTEX_TIMEOUT_SECS` or an external CPU limit for untrusted code.
+- Stack traces are capped at 50 frames with an omission marker, so deep
+  recursion cannot flood stderr.
+- `ReplSession` keeps its `RunOptions` across `:clear`, so heap and timeout
+  limits persist for the whole session.
 
 ## [4.2.1] - 2026-12-16
 

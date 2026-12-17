@@ -186,7 +186,8 @@ future raises `CTX308`; a set of tasks that cannot make progress raises
 
 ## Limits and safety
 
-- The VM enforces a 64 MiB heap cap (`CTX310`) and a fuel budget
-  (100,000,000 instructions by default, `CTX301`).
+- The VM enforces a 64 MiB heap cap (`CTX310`) and a 1,000-frame call-depth
+  guard (`CTX312` stack overflow). Execution has no instruction budget; use
+  `--timeout` for a wall-clock cap.
 - Package installs verify checksums and, when `trusted_keys` is configured,
   Ed25519 signatures. See `docs/PACKAGE_REGISTRY.md`.

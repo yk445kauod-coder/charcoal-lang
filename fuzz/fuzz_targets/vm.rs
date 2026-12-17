@@ -1,5 +1,7 @@
 #![no_main]
 
+use std::time::{Duration, Instant};
+
 use cortex_vm::{Host, Vm};
 use libfuzzer_sys::fuzz_target;
 
@@ -21,6 +23,6 @@ fuzz_target!(|data: &[u8]| {
         return;
     }
     let mut vm = Vm::new(module, Box::new(NullHost));
-    vm.set_fuel(10_000);
+    vm.set_deadline(Some(Instant::now() + Duration::from_millis(50)));
     let _ = vm.run();
 });

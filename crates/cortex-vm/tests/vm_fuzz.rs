@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use cortex_bytecode::{Constant, FunctionProto, Module, Op, verify};
 use cortex_vm::{Host, Vm};
 
@@ -71,7 +73,7 @@ fn verified_random_programs_do_not_panic_the_vm() {
         if verify(&module).is_ok() {
             accepted += 1;
             let mut vm = Vm::new(module, Box::new(NullHost));
-            vm.set_fuel(2_000);
+            vm.set_deadline(Some(Instant::now() + Duration::from_millis(50)));
             let _ = vm.run();
         }
     }

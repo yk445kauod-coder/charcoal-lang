@@ -6,12 +6,11 @@ It does not need a DAP client.
 ```bash
 cortex debug main.cortex
 cortex debug --break 12 --break 20 main.cortex
-cortex debug --fuel 5000000 main.cortex
 ```
 
 The debugger starts by stepping from the first source line. `--break` may be
-repeated; breakpoints are line numbers in the entry file. `--fuel` overrides
-the VM execution budget for the session.
+repeated; breakpoints are line numbers in the entry file. Execution has no
+instruction budget; set `CORTEX_TIMEOUT_SECS` when you need a wall-clock cap.
 
 ## Commands
 

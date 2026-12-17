@@ -22,9 +22,8 @@ any accepted program, and the specification matches observed behavior.
 - [x] Verify `TryBegin`/`TryEnd` pairing and frame ownership; guard `TryEnd` in
       the VM by frame index.
 - [x] Make `compile()` run the resolver or reject duplicate prototypes itself.
-- [x] Add allocation and native-work budgets to the VM; make fuel exhaustion
-      catchable or explicitly document that it is fatal. (Heap/string budgets
-      are enforced; fuel remains fatal.)
+- [x] Add allocation budgets to the VM. (Heap/string budgets are enforced;
+      fuel was later removed in favour of a `CTX312` stack-overflow guard.)
 - [x] Implement a real stdin `Host` for the CLI and test interactive input.
 - [x] Fix parser gaps: missing `}`, invalid `set` targets, multi-line
       `()`/`[]`/`{}`, `not`/comparison precedence, comparison chaining and

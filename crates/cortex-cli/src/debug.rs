@@ -70,7 +70,7 @@ impl LineMap {
     }
 }
 
-pub fn run(path: Option<PathBuf>, breakpoints: Vec<u32>, fuel: Option<u64>) -> i32 {
+pub fn run(path: Option<PathBuf>, breakpoints: Vec<u32>) -> i32 {
     let path = match crate::resolve_source(path) {
         Ok(path) => path,
         Err(code) => return code,
@@ -122,7 +122,6 @@ pub fn run(path: Option<PathBuf>, breakpoints: Vec<u32>, fuel: Option<u64>) -> i
     };
     let mut vm = new_vm(module, Box::new(ConsoleHost));
     let limits = RunOptions::from_env();
-    vm.set_fuel(fuel.unwrap_or(limits.fuel));
     vm.set_memory_limit(limits.max_heap_bytes);
     vm.set_deadline(limits.timeout.map(|timeout| Instant::now() + timeout));
     let mut breaks: BTreeSet<u32> = breakpoints.into_iter().filter(|line| *line > 0).collect();

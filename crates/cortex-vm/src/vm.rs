@@ -243,7 +243,6 @@ pub struct Vm {
     stack: Vec<Value>,
     frames: Vec<Frame>,
     natives: HashMap<&'static str, Native>,
-    fuel: u64,
     allocations: usize,
     gc_threshold: usize,
     handlers: Vec<Handler>,
@@ -265,6 +264,8 @@ pub struct Vm {
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
 const MAX_COLLECTION_ITEMS: usize = 1_000_000;
+const MAX_CALL_DEPTH: usize = 1_000;
+const MAX_TRACE_FRAMES: usize = 50;
 
 #[derive(Clone, Copy)]
 struct Handler {
@@ -318,7 +319,6 @@ impl Vm {
             stack: Vec::new(),
             frames: Vec::new(),
             natives: HashMap::new(),
-            fuel: 100_000_000,
             allocations: 0,
             gc_threshold: 4096,
             handlers: Vec::new(),
@@ -367,10 +367,6 @@ impl Vm {
         self.heap.get(id)
     }
 
-    pub fn set_fuel(&mut self, fuel: u64) {
-        self.fuel = fuel;
-    }
-
     pub fn set_memory_limit(&mut self, bytes: usize) {
         self.max_heap_bytes = bytes;
     }
@@ -383,20 +379,6 @@ impl Vm {
 
     pub fn heap_bytes(&self) -> usize {
         self.heap.bytes()
-    }
-
-    pub fn charge(&mut self, units: u64) -> Result<(), RuntimeError> {
-        self.check_deadline()?;
-        if self.fuel < units {
-            self.fuel = 0;
-            return Err(self.error(
-                "CTX301",
-                "execution fuel exhausted",
-                "تم استهلاك وقود التنفيذ",
-            ));
-        }
-        self.fuel -= units;
-        Ok(())
     }
 
     pub fn set_debug_hook(&mut self, hook: DebugHook) {
@@ -826,18 +808,6 @@ impl Vm {
                 self.active_cancelled = false;
                 return ActiveOutcome::TaskCancelled;
             }
-            if self.fuel == 0 {
-                let error = self.error(
-                    "CTX301",
-                    "execution fuel exhausted",
-                    "تم استهلاك وقود التنفيذ",
-                );
-                if self.handle_exception(&error) {
-                    continue;
-                }
-                return self.fail_active(error);
-            }
-            self.fuel -= 1;
             if self.allocations >= self.gc_threshold || self.heap.bytes() > self.max_heap_bytes / 2
             {
                 self.collect_gc();
@@ -1674,11 +1644,11 @@ impl Vm {
         constructor: bool,
         captures: Vec<Value>,
     ) -> Result<(), RuntimeError> {
-        if self.frames.len() >= 1000 {
+        if self.frames.len() >= MAX_CALL_DEPTH {
             return Err(self.error(
-                "CTX303",
-                "maximum call depth exceeded; use iteration",
-                "تم تجاوز الحد الأقصى لعمق الاستدعاء؛ استخدم التكرار",
+                "CTX312",
+                "stack overflow: maximum call depth exceeded; use iteration",
+                "تجاوز سعة المكدس: تم بلوغ الحد الأقصى لعمق الاستدعاء؛ استخدم التكرار",
             ));
         }
         let (arity, locals_count) = {
@@ -1828,63 +1798,9 @@ impl Vm {
                 "عدد الوسائط غير صحيح",
             ));
         }
-        let cost = self.native_cost(name, &args);
-        self.charge(cost)?;
         let value = (native.function)(self, &args)?;
         self.stack.push(value);
         Ok(())
-    }
-
-    fn native_cost(&self, name: &str, args: &[Value]) -> u64 {
-        let mut cost = 1u64;
-        for arg in args {
-            cost = cost.saturating_add(self.value_weight(*arg));
-        }
-        match (name, args) {
-            ("repeat_text", [Value::Obj(id), Value::Int(count)]) => {
-                if let Object::Str(text) = self.heap.get(*id) {
-                    cost = cost.saturating_add((*count).max(0) as u64 * text.len() as u64);
-                }
-            }
-            ("repeat_list", [Value::Obj(id), Value::Int(count)]) => {
-                if let Object::List(items) = self.heap.get(*id) {
-                    cost = cost.saturating_add((*count).max(0) as u64 * items.len() as u64);
-                }
-            }
-            ("range", [Value::Int(start), Value::Int(end)]) => {
-                cost = cost.saturating_add((end - start).max(0) as u64);
-            }
-            ("range_step", [Value::Int(start), Value::Int(end), Value::Int(step)])
-                if *step != 0 =>
-            {
-                cost = cost.saturating_add(((end - start).abs() / step.abs()).max(0) as u64);
-            }
-            // push/pop mutate the list in place, so the list's length must not
-            // be charged again; only the appended value contributes.
-            ("push", [Value::Obj(_), value]) => {
-                cost = 1u64.saturating_add(self.value_weight(*value));
-            }
-            ("pop", [Value::Obj(_)]) => {
-                cost = 1;
-            }
-            _ => {}
-        }
-        cost
-    }
-
-    fn value_weight(&self, value: Value) -> u64 {
-        match value {
-            Value::Obj(id) => match self.heap.get(id) {
-                Object::Str(text) => (text.len() as u64 / 4).saturating_add(1),
-                Object::List(items) => (items.len() as u64).saturating_add(1),
-                Object::Dict(entries) => (entries.len() as u64).saturating_mul(2).saturating_add(1),
-                Object::Class(class) => (class.methods.len() as u64).saturating_add(1),
-                Object::Instance(instance) => (instance.fields.len() as u64).saturating_add(1),
-                Object::Closure(closure) => (closure.captures.len() as u64).saturating_add(1),
-                _ => 1,
-            },
-            _ => 1,
-        }
     }
 
     fn iterate(&mut self, value: Value) -> Result<Value, RuntimeError> {
@@ -2526,7 +2442,8 @@ impl Vm {
     }
 
     fn trace(&self) -> Vec<String> {
-        self.frames
+        let names: Vec<String> = self
+            .frames
             .iter()
             .map(|frame| {
                 self.module
@@ -2535,7 +2452,19 @@ impl Vm {
                     .map(|proto| proto.name.clone())
                     .unwrap_or_else(|| "?".into())
             })
-            .collect()
+            .collect();
+        if names.len() <= MAX_TRACE_FRAMES {
+            return names;
+        }
+        let keep = MAX_TRACE_FRAMES / 2;
+        let mut trace = Vec::with_capacity(MAX_TRACE_FRAMES + 1);
+        trace.extend(names[..keep].iter().cloned());
+        trace.push(format!(
+            "... {} frames omitted ...",
+            names.len() - MAX_TRACE_FRAMES
+        ));
+        trace.extend(names[names.len() - keep..].iter().cloned());
+        trace
     }
 
     fn error(

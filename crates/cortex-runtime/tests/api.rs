@@ -44,9 +44,8 @@ fn every_public_run_entry_point_agrees() {
 }
 
 #[test]
-fn repl_session_keeps_limits_and_reports_values_and_errors() {
+fn repl_session_keeps_heap_limit_and_reports_values_and_errors() {
     let options = RunOptions {
-        fuel: 1000,
         max_heap_bytes: 64 * 1024,
         ..RunOptions::default()
     };
@@ -56,9 +55,9 @@ fn repl_session_keeps_limits_and_reports_values_and_errors() {
     assert_eq!(result.value.as_deref(), Some("2"));
 
     let failure = session
-        .eval("for i from 0 to 1000000 {\n  set x to i\n}", "<repl>")
+        .eval("set s to \"x\" * 100000", "<repl>")
         .unwrap_err();
-    assert!(failure.diagnostics.iter().any(|d| d.code == "CTX301"));
+    assert!(failure.diagnostics.iter().any(|d| d.code == "CTX310"));
 
     session.clear();
     assert_eq!(session.eval("show 3", "<repl>").unwrap().output, "3\n");

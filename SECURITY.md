@@ -47,12 +47,13 @@ non-loopback address.
 
 ## Controls
 
-- Fuel, heap and wall-clock limits in the VM. The CLI `run`, the REPL and
-  TUI, the debugger and DAP accept `--fuel`, `--heap` and `--timeout`; all of
-  them also honour `CORTEX_FUEL`, `CORTEX_HEAP` and `CORTEX_TIMEOUT_SECS`.
-  The IDE child process inherits the same limits. `CTX301`/`CTX310` report
-  exhaustion.
-- Builtin names cannot be redefined (`CTX312`).
+- Heap and wall-clock limits in the VM. `cortex run` and `cortex repl` accept
+  `--heap` and `--timeout`; the TUI, debugger, DAP and IDE child process honour
+  `CORTEX_HEAP` and `CORTEX_TIMEOUT_SECS`. `CTX301`/`CTX310` report exhaustion.
+  Execution has no instruction budget; use `--timeout` or an external CPU
+  limit for untrusted code.
+- Call depth is capped at 1,000 frames; exceeding it raises `CTX312` stack
+  overflow instead of aborting the process.
 - File I/O jail rejects `..`, absolute escapes, and symlinks that resolve
   outside the sandbox root.
 - `cargo-deny` for advisories, licenses and sources; `cargo audit` in CI.

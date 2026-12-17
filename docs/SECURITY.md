@@ -65,13 +65,13 @@ opt-in; a plain `cortex run` is not jailed.
 | Directory entries (`read_dir`) | 1,000,000 |
 | Text bytes | 64 MiB |
 | Heap bytes | 64 MiB |
-| VM fuel | 100,000,000 instructions by default |
-| Native work | charged to fuel |
+| Call depth | 1,000 frames; exceeding it raises `CTX312` |
 
-Limits raise a runtime error instead of aborting the process. Native calls are
-charged to fuel based on input size, but native regex matching and long scans do
-not have a wall-clock timeout; a pathological pattern can still consume CPU
-until the fuel or host limits stop the program. Run untrusted programs with an external CPU and memory limit.
+Limits raise a runtime error instead of aborting the process. Execution has no
+instruction budget, so an infinite loop runs until a `--timeout` or external
+CPU limit stops it. Native regex matching and long scans do not have a
+wall-clock timeout; a pathological pattern can still consume CPU. Run untrusted programs
+with an external CPU and memory limit.
 
 ## Integer and encoding safety
 

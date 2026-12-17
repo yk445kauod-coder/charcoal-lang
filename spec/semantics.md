@@ -112,7 +112,7 @@ bodies cannot contain nested functions, and there is no `super` keyword.
 otherwise the resolver reports `CTX202`. `repeat n` evaluates `n` once, requires a
 non-negative integer, and runs the body that many times. `for name in iterable`
 iterates lists, strings (Unicode scalar values), and dictionaries (keys in
-insertion order). `loop` runs until `break` or fuel exhaustion.
+insertion order). `loop` runs until `break`; use a host timeout to bound it.
 
 ## Regular expressions
 

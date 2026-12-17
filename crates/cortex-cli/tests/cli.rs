@@ -1709,23 +1709,8 @@ fn int_rejects_nan() {
 }
 
 #[test]
-fn run_respects_fuel_and_heap_limits() {
+fn run_respects_heap_limit() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("loop.cortex"),
-        r#"for i from 0 to 1000000 {
-  set x to i
-}
-"#,
-    )
-    .unwrap();
-    Command::cargo_bin("cortex")
-        .unwrap()
-        .current_dir(dir.path())
-        .args(["run", "--fuel", "1000", "loop.cortex"])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("execution fuel exhausted"));
     std::fs::write(
         dir.path().join("big.cortex"),
         r#"set s to "x" * 100000
@@ -2395,7 +2380,7 @@ fn unicode_display_width_and_graphemes_match_the_cowsay_bubble() {
 }
 
 #[test]
-fn push_scales_without_exhausting_fuel() {
+fn push_scales_linearly() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("main.cortex"),
@@ -2403,8 +2388,7 @@ fn push_scales_without_exhausting_fuel() {
     )
     .unwrap();
     let mut cmd = Command::cargo_bin("cortex").unwrap();
-    cmd.current_dir(dir.path())
-        .args(["run", "--fuel", "5000000", "main.cortex"]);
+    cmd.current_dir(dir.path()).args(["run", "main.cortex"]);
     cmd.assert().success().stdout("16000\n");
 }
 
@@ -2784,14 +2768,7 @@ fn run_timeout_stops_an_infinite_loop() {
     let file = dir.path().join("loop.cortex");
     std::fs::write(&file, "set i to 0\nwhile true {\n  set i to i + 1\n}\n").unwrap();
     let mut cmd = Command::cargo_bin("cortex").unwrap();
-    cmd.args([
-        "run",
-        "--fuel",
-        "1000000000",
-        "--timeout",
-        "1",
-        file.to_str().unwrap(),
-    ]);
+    cmd.args(["run", "--timeout", "1", file.to_str().unwrap()]);
     cmd.assert()
         .failure()
         .stderr(predicate::str::contains("timed out"))
@@ -2799,23 +2776,16 @@ fn run_timeout_stops_an_infinite_loop() {
 }
 
 #[test]
-fn run_fuel_exhaustion_is_reported_honestly() {
+fn run_reports_stack_overflow_for_deep_recursion() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("loop.cortex");
-    std::fs::write(&file, "while true {\n}\n").unwrap();
+    let file = dir.path().join("recursion.cortex");
+    std::fs::write(&file, "func f n:\n  return f(n + 1)\nshow f 0\n").unwrap();
     let mut cmd = Command::cargo_bin("cortex").unwrap();
-    cmd.args([
-        "run",
-        "--fuel",
-        "1000",
-        "--timeout",
-        "10",
-        file.to_str().unwrap(),
-    ]);
+    cmd.args(["run", file.to_str().unwrap()]);
     cmd.assert()
         .failure()
-        .stderr(predicate::str::contains("fuel exhausted"))
-        .stderr(predicate::str::contains("CTX301"));
+        .stderr(predicate::str::contains("stack overflow"))
+        .stderr(predicate::str::contains("CTX312"));
 }
 
 #[test]
@@ -2828,8 +2798,7 @@ fn push_100k_finishes_with_linear_growth() {
     .unwrap();
     let mut cmd = Command::cargo_bin("cortex").unwrap();
     let started = std::time::Instant::now();
-    cmd.current_dir(dir.path())
-        .args(["run", "--fuel", "5000000", "main.cortex"]);
+    cmd.current_dir(dir.path()).args(["run", "main.cortex"]);
     cmd.assert().success().stdout("100000\n");
     assert!(
         started.elapsed() < std::time::Duration::from_secs(10),
@@ -2956,15 +2925,7 @@ fn plain_repl_supports_recursive_functions() {
 }
 
 #[test]
-fn plain_repl_respects_fuel_heap_and_timeout_limits() {
-    let mut cmd = Command::cargo_bin("cortex").unwrap();
-    cmd.args(["repl", "--plain", "--fuel", "1000"])
-        .write_stdin("for i from 0 to 1000000 {\n  set x to i\n}\nexit\n");
-    cmd.assert()
-        .success()
-        .stderr(predicate::str::contains("execution fuel exhausted"))
-        .stderr(predicate::str::contains("CTX301"));
-
+fn plain_repl_respects_heap_and_timeout_limits() {
     let mut cmd = Command::cargo_bin("cortex").unwrap();
     cmd.args(["repl", "--plain", "--heap", "4096"])
         .write_stdin("set s to \"x\" * 100000\nexit\n");

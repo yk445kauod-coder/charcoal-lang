@@ -60,7 +60,7 @@ its own grammar, bytecode format and standard library.
 | Area | What ships today |
 | --- | --- |
 | Language | Classes, single inheritance, closures, `try`/`catch`, `match`, `async`/`await`, natural-language aliases (`set x to 1`, `repeat 3 times`, `for each`) |
-| Runtime | Rust bytecode VM, tracing GC, 64 MiB heap cap, fuel budget, deterministic bytecode verifier |
+| Runtime | Rust bytecode VM, tracing GC, 64 MiB heap cap, stack-overflow guard, deterministic bytecode verifier |
 | Diagnostics | English + Arabic messages, stable `CTX` codes, source frames, runtime stack traces |
 | Tools | `cortex` CLI, TUI/REPL, `cortex-ide`, LSP, DAP, formatter, linter, package manager, plugin hooks |
 | Targets | Linux, macOS and Windows binaries; `.cortexc`; WASM; static web; Android APK scaffold |
@@ -159,7 +159,7 @@ nested directories, and accept a project directory as well as a file.
 - **One binary, many jobs.** `cortex run`, `check`, `test`, `repl`, `build`,
   `pkg`, `framework`, `plugin`, `lsp`, `dap` and `debug` live in one CLI.
 - **Small surface, real semantics.** The language is deliberately compact, but
-  it has a verifier, a GC, fuel limits and a conformance suite rather than
+  it has a verifier, a GC, a stack-overflow guard and a conformance suite rather than
   hand-waved behavior.
 - **Open and auditable.** MIT / Apache-2.0, reproducible packaging scripts,
   signed artifacts and a public security policy.
@@ -776,13 +776,14 @@ Source files use the `.cortex` extension.
 | `CTX002` | Parser error: expected token or malformed statement |
 | `CTX003` | Unknown name |
 | `CTX201`–`CTX204` | Resolver / compiler errors |
-| `CTX301` | Arithmetic error, overflow, division by zero, or fuel exhaustion |
+| `CTX301` | Arithmetic error, overflow, division by zero, or timeout |
 | `CTX302` | Type mismatch or wrong arity |
-| `CTX303` | Call-depth limit |
+| `CTX303` | Debugger stop |
 | `CTX304` | Index or key out of range |
 | `CTX305` | Invalid regular expression |
 | `CTX306` | Assertion failed |
 | `CTX307` | Uncaught `throw` / `raise` value |
+| `CTX312` | Stack overflow: call depth exceeded |
 
 Every diagnostic includes English and Arabic text. The CLI prints a Rust-style
 code frame with the source line and caret:

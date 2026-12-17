@@ -44,9 +44,6 @@ enum Command {
         file: Option<PathBuf>,
         #[arg(long)]
         json: bool,
-        /// VM instruction budget (default 100000000).
-        #[arg(long)]
-        fuel: Option<u64>,
         /// Heap limit in bytes (default 67108864).
         #[arg(long = "heap")]
         heap: Option<usize>,
@@ -168,8 +165,6 @@ enum Command {
         file: Option<PathBuf>,
         #[arg(long = "break")]
         breakpoints: Vec<u32>,
-        #[arg(long)]
-        fuel: Option<u64>,
     },
     /// Format source files without changing program meaning.
     Fmt {
@@ -222,9 +217,6 @@ enum Command {
         /// Use the simple line-oriented REPL instead of the full-screen UI.
         #[arg(long)]
         plain: bool,
-        /// VM instruction budget per snippet (default 100000000).
-        #[arg(long)]
-        fuel: Option<u64>,
         /// Heap limit in bytes (default 67108864).
         #[arg(long = "heap")]
         heap: Option<usize>,
@@ -750,14 +742,12 @@ enum PluginCommand {
 pub fn run_cli() -> i32 {
     match Cli::parse().command.unwrap_or(Command::Repl {
         plain: false,
-        fuel: None,
         heap: None,
         timeout: None,
     }) {
         Command::Run {
             file,
             json,
-            fuel,
             heap,
             timeout,
             window,
@@ -788,7 +778,6 @@ pub fn run_cli() -> i32 {
                 source,
                 json,
                 RunOptions {
-                    fuel: fuel.unwrap_or(defaults.fuel),
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
                     args: program_args,
                     timeout: timeout
@@ -851,11 +840,7 @@ pub fn run_cli() -> i32 {
                 1
             }),
         Command::Dap => dap::run_stdio(),
-        Command::Debug {
-            file,
-            breakpoints,
-            fuel,
-        } => debug::run(file, breakpoints, fuel),
+        Command::Debug { file, breakpoints } => debug::run(file, breakpoints),
         Command::Fmt { path, check } => format_command(path, check),
         Command::Lint { path, json, fix } => lint_command(path, json, fix),
         Command::Lsp => cortex_lsp::run_stdio(),
@@ -887,7 +872,6 @@ pub fn run_cli() -> i32 {
         Command::Version { json } => print_version(json),
         Command::Repl {
             plain,
-            fuel,
             heap,
             timeout,
         } => {
@@ -895,7 +879,6 @@ pub fn run_cli() -> i32 {
             repl::start(
                 plain,
                 RunOptions {
-                    fuel: fuel.unwrap_or(defaults.fuel),
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
                     args: Vec::new(),
                     timeout: timeout

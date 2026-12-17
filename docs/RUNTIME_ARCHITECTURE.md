@@ -32,7 +32,7 @@ exposes `compile_source`, `run_source` and `run_module`.
 | `cortex-syntax` | Source maps, tokens, lexer, AST, parser, diagnostics |
 | `cortex-semantic` | Scope and name resolution |
 | `cortex-bytecode` | Opcodes, compiler, verifier, module serialization |
-| `cortex-vm` | Values, heap, GC, frames, execution, fuel |
+| `cortex-vm` | Values, heap, GC, frames, execution, stack guard |
 | `cortex-std` | Core native functions and limits |
 | `cortex-runtime` | Compile/run facade |
 | `cortex-engine` | Projects, manifests, imports and located diagnostics |
@@ -84,8 +84,8 @@ at that file, not at the concatenated unit.
 
 - Collection size: 1,000,000 items.
 - Text size: 64 MiB.
-- VM fuel counts instructions; exhaustion is fatal.
 - Heap bytes: 64 MiB by default; exceeding it is `CTX310`.
-- Native calls consume fuel proportional to their arguments and results.
+- Call depth is capped at 1,000 frames; exceeding it raises `CTX312`.
+- Execution has no instruction budget; use a deadline or an external CPU limit.
 - Async deadlock (no runnable task, pending futures): `CTX309`.
 - Native regex and long scans currently have no wall-clock cap.

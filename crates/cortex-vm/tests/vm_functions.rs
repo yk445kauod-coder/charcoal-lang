@@ -18,5 +18,5 @@ fn arity_mismatch_is_a_language_error() {
 #[test]
 fn deep_recursion_is_bounded() {
     let (_, err) = run("func f n:\n  return f(n + 1)\nshow f 0\n");
-    assert_eq!(err.unwrap_err().code, "CTX303");
+    assert_eq!(err.unwrap_err().code, "CTX312");
 }
