@@ -193,6 +193,42 @@ fn sandbox_blocks_reads_outside_the_project_root() {
 }
 
 #[test]
+fn sandbox_allows_appends_inside_the_project_root() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("data.txt"), "inside").unwrap();
+    std::fs::write(
+        dir.path().join("main.cortex"),
+        "append_file(\"data.txt\", \"!\")\nshow read_file(\"data.txt\")\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.current_dir(dir.path())
+        .env("CORTEX_SANDBOX_ROOT", dir.path())
+        .args(["run", "main.cortex"]);
+    cmd.assert().success().stdout("inside!\n");
+}
+
+#[test]
+fn sandbox_blocks_appends_outside_the_project_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("escape.txt");
+    let target_path = target.display().to_string().replace('\\', "/");
+    std::fs::write(
+        dir.path().join("main.cortex"),
+        format!("append_file(\"{target_path}\", \"bad\")\n"),
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.current_dir(dir.path())
+        .args(["run", "--sandbox", "main.cortex"]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("sandbox"));
+    assert!(!target.exists());
+}
+
+#[test]
 fn sandbox_allows_reads_inside_the_project_root() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("data.txt"), "inside").unwrap();
@@ -2034,7 +2070,8 @@ fn host_io_roundtrip() {
     std::fs::write(
         dir.path().join("io.cortex"),
         r#"write_file("out.txt", "hello")
-assert_eq(read_file("out.txt"), "hello")
+append_file("out.txt", " world")
+assert_eq(read_file("out.txt"), "hello world")
 assert_eq(file_exists("out.txt"), true)
 assert_eq(file_exists("missing.txt"), false)
 assert_eq(env("CORTEX_TEST_ENV"), "value")
