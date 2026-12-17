@@ -439,3 +439,21 @@
   Cortex-shaped (no `model_type`). Tokenizer fuzz target runs 1M iterations.
 - Workspace disk is 25G; debug build can fill it. `scripts/clean-dev.sh`
   frees ~21G; use `CARGO_INCREMENTAL=0` afterwards.
+## Execution limits (2026-12-17)
+- VM fuel, `--fuel`, `CORTEX_FUEL`, `Vm::set_fuel`, `charge`, `native_cost` and
+  `value_weight` are removed; execution has no instruction budget. Use
+  `--timeout`/`CORTEX_TIMEOUT_SECS` or an external CPU limit for untrusted code.
+- Call depth above 1,000 frames raises catchable `CTX312` stack overflow (was
+  `CTX303`). `CTX303` is now only the debugger-stop signal. Runtime traces are
+  capped at 50 frames with an omission marker.
+- Conformance: `tests/conformance/cases/stack_overflow` and
+  `stack_overflow_catch`.
+## Dictionary performance (2026-12-17)
+- `Object::Dict` is `DictValue` with a lazy `HashMap<u64, Vec<usize>>` index.
+  Dictionaries up to 16 entries stay linear; larger hashable keys use the index.
+  List/dict keys are non-hashable and always fall back to structural linear scan.
+- `DictValue` uses `RefCell` for the lazy index; `DerefMut` invalidates it, while
+  `set_value`/`push_with_hash` keep it current. `Heap::object_size` includes the
+  index via `DictValue::heap_bytes`.
+- Benchmark: 100k lookups in a 1,000-key dict ≈37 ms release; `bench-index.sh`
+  now runs this and CI's perf job invokes it.

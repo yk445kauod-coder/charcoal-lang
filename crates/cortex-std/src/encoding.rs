@@ -216,7 +216,7 @@ fn from_json(vm: &mut Vm, value: &serde_json::Value) -> Result<Value, RuntimeErr
                 let key = vm.alloc_string(key.clone());
                 values.push((key, from_json(vm, value)?));
             }
-            vm.alloc_object_value(Object::Dict(values))
+            vm.alloc_object_value(Object::Dict(values.into()))
         }
     })
 }

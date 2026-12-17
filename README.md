@@ -347,7 +347,8 @@ Known limitations, stated plainly:
   portable CUDA/Metal/ROCm/WebGPU kernels are in `cortex-gpu`. There is no ONNX
   import, fused quantized kernel, or ROCm/WebGPU autograd path yet. The
   pure-Cortex ML packages remain small utilities.
-- Dictionary indexing is still linear; a hash-table path is future work.
+- Dictionaries use a lazy hash index for hashable keys; list/dict keys still
+  fall back to a linear structural scan.
 - Coverage is ~67% line, below the 80% target.
 - Native macOS arm64 is cross-built and architecture-checked, but not executed
   in CI.

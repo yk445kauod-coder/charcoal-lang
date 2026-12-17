@@ -34,7 +34,7 @@ fn collects_dict_class_instance_and_future_cycles() {
 
     let mut heap = Heap::new();
     let key = heap.alloc(Object::Str("self".into()));
-    let dict = heap.alloc(Object::Dict(vec![(Value::Obj(key), Value::Null)]));
+    let dict = heap.alloc(Object::Dict(vec![(Value::Obj(key), Value::Null)].into()));
     if let Object::Dict(entries) = heap.get_mut(dict) {
         entries[0].1 = Value::Obj(dict);
     }

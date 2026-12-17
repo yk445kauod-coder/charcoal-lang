@@ -31,6 +31,9 @@ Versioning: breaking changes require a major release.
 - Removed VM fuel, `--fuel`, and `CORTEX_FUEL`; execution now has no instruction
   budget. Deep recursion raises `CTX312` stack overflow at 1,000 frames. Use
   `--timeout`/`CORTEX_TIMEOUT_SECS` or an external CPU limit for untrusted code.
+- Dictionaries now build a lazy hash index for hashable keys after 16 entries,
+  so large-dictionary lookups are no longer linear. Small dictionaries and
+  non-hashable list/dict keys keep the linear path.
 - Stack traces are capped at 50 frames with an omission marker, so deep
   recursion cannot flood stderr.
 - `ReplSession` keeps its `RunOptions` across `:clear`, so heap and timeout

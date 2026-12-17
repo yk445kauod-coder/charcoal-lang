@@ -110,7 +110,7 @@ patch, and post a known-issues note. Never overwrite an existing tag.
 - `cargo test --workspace` at the 4.2.1 baseline: 474 passed, 0 failed.
 - Coverage at the 4.2.1 baseline: VM 80.32%, bytecode 83.94%, syntax 87.90%,
   runtime 90.00%, workspace 71.78%; `scripts/coverage.sh` enforces the floors.
-- Panic gate and 64 conformance cases pass; nightly fuzzing covers parser, VM
+- Panic gate and 67 conformance cases pass; nightly fuzzing covers parser, VM
   and tokenizer.
 - Release run `49921236021` green; 41 assets published, including
   `.sig`, `.sha256` and `.sha256.sig` for all five targets.

@@ -1,4 +1,6 @@
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -9,7 +11,7 @@ use crate::error::RuntimeError;
 use crate::frame::Frame;
 use crate::heap::Heap;
 use crate::value::{
-    BoundMethodValue, ClassValue, ClosureValue, FunctionValue, FutureState, FutureValue,
+    BoundMethodValue, ClassValue, ClosureValue, DictValue, FunctionValue, FutureState, FutureValue,
     InstanceValue, ObjId, Object, Value,
 };
 use cortex_graphics::Graphics;
@@ -1506,17 +1508,15 @@ impl Vm {
                     return Err(self.error("CTX302", "stack underflow", "نقص في المكدس"));
                 }
                 let values = self.stack.split_off(self.stack.len() - count * 2);
-                let mut entries: Vec<(Value, Value)> = Vec::with_capacity(count);
+                let mut entries = DictValue::new(Vec::with_capacity(count));
                 let mut iter = values.into_iter();
                 while let (Some(key), Some(value)) = (iter.next(), iter.next()) {
-                    if let Some((_, slot)) = entries
-                        .iter_mut()
-                        .find(|(existing, _)| self.values_equal(*existing, key))
-                    {
-                        *slot = value;
-                    } else {
-                        entries.push((key, value));
-                    }
+                    entries.insert(
+                        key,
+                        value,
+                        |candidate| self.dict_key_hash(candidate),
+                        |left, right| self.values_equal(left, right),
+                    );
                 }
                 let value = Value::Obj(self.alloc(Object::Dict(entries)));
                 self.stack.push(value);
@@ -2123,6 +2123,46 @@ impl Vm {
         self.values_equal_seen(left, right, &mut HashSet::new())
     }
 
+    pub fn dict_find(&self, dict: &DictValue, key: Value) -> Option<usize> {
+        dict.find_index(
+            key,
+            |candidate| self.dict_key_hash(candidate),
+            |left, right| self.values_equal(left, right),
+        )
+    }
+
+    fn dict_key_hash(&self, key: Value) -> Option<u64> {
+        let mut hasher = DefaultHasher::new();
+        match key {
+            Value::Null => 0u8.hash(&mut hasher),
+            Value::Bool(value) => {
+                1u8.hash(&mut hasher);
+                value.hash(&mut hasher);
+            }
+            Value::Int(value) => {
+                2u8.hash(&mut hasher);
+                (value as f64).to_bits().hash(&mut hasher);
+            }
+            Value::Float(value) => {
+                2u8.hash(&mut hasher);
+                let value = if value == 0.0 { 0.0 } else { value };
+                value.to_bits().hash(&mut hasher);
+            }
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Str(text) => {
+                    3u8.hash(&mut hasher);
+                    text.hash(&mut hasher);
+                }
+                Object::List(_) | Object::Dict(_) => return None,
+                _ => {
+                    4u8.hash(&mut hasher);
+                    id.hash(&mut hasher);
+                }
+            },
+        }
+        Some(hasher.finish())
+    }
+
     fn values_equal_seen(&self, left: Value, right: Value, seen: &mut HashSet<(u32, u32)>) -> bool {
         match (left, right) {
             (Value::Null, Value::Null) => true,
@@ -2191,10 +2231,9 @@ impl Vm {
                 let index = normalize_index(index, items.len());
                 items.get(index).copied().ok_or_else(|| self.index_error())
             }
-            Object::Dict(entries) => entries
-                .iter()
-                .find(|(key, _)| self.values_equal(*key, index))
-                .map(|(_, value)| *value)
+            Object::Dict(entries) => self
+                .dict_find(entries, index)
+                .map(|position| entries[position].1)
                 .ok_or_else(|| self.index_error()),
             _ => Err(self.type_error("value is not indexable")),
         }
@@ -2204,6 +2243,7 @@ impl Vm {
         let Value::Obj(id) = object else {
             return Err(self.type_error("value is not indexable"));
         };
+        #[derive(Clone, Copy)]
         enum Target {
             List(usize),
             Dict(Option<usize>),
@@ -2217,12 +2257,12 @@ impl Vm {
                 }
                 Target::List(position)
             }
-            Object::Dict(entries) => Target::Dict(
-                entries
-                    .iter()
-                    .position(|(key, _)| self.values_equal(*key, index)),
-            ),
+            Object::Dict(entries) => Target::Dict(self.dict_find(entries, index)),
             _ => return Err(self.type_error("value is not indexable")),
+        };
+        let missing_hash = match target {
+            Target::Dict(None) => self.dict_key_hash(index),
+            _ => None,
         };
         match (target, self.heap.get_mut(id)) {
             (Target::List(position), Object::List(items)) => {
@@ -2231,9 +2271,9 @@ impl Vm {
             }
             (Target::Dict(position), Object::Dict(entries)) => {
                 if let Some(position) = position {
-                    entries[position].1 = value;
+                    entries.set_value(position, value);
                 } else {
-                    entries.push((index, value));
+                    entries.push_with_hash(index, value, missing_hash);
                 }
                 Ok(())
             }
@@ -2279,10 +2319,8 @@ impl Vm {
             _ => return Err(self.type_error("value has no properties")),
         };
         let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
-        entries
-            .iter()
-            .find(|(candidate, _)| self.values_equal(*candidate, key))
-            .map(|(_, value)| *value)
+        self.dict_find(&entries, key)
+            .map(|position| entries[position].1)
             .ok_or_else(|| self.error("CTX304", "property not found", "الخاصية غير موجودة"))
     }
 
@@ -2307,14 +2345,12 @@ impl Vm {
             return Err(self.type_error("value has no properties"));
         };
         let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
-        if let Some((_, slot)) = entries
-            .iter_mut()
-            .find(|(candidate, _)| self.values_equal(*candidate, key))
-        {
-            *slot = value;
-        } else {
-            entries.push((key, value));
-        }
+        entries.insert(
+            key,
+            value,
+            |candidate| self.dict_key_hash(candidate),
+            |left, right| self.values_equal(left, right),
+        );
         self.heap.replace(id, Object::Dict(entries));
         Ok(())
     }

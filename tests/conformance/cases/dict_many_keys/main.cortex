@@ -1,0 +1,14 @@
+d = {}
+i = 0
+while i < 5000 {
+  d[i] = i * 2
+  i = i + 1
+}
+total = 0
+i = 0
+while i < 5000 {
+  total = total + d[i]
+  i = i + 1
+}
+show total
+show len(d)

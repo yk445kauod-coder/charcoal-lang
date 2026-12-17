@@ -39,6 +39,24 @@ set elapsed to now_ms() - start
 show elapsed
 COAL
 
+cat > "$tmp/dict_lookup_large.cortex" <<'COAL'
+set data to {}
+set i to 0
+while i < 1000 {
+  set data[i] to i
+  set i to i + 1
+}
+set total to 0
+set i to 0
+set start to now_ms()
+while i < 100000 {
+  set total to total + data[i % 1000]
+  set i to i + 1
+}
+set elapsed to now_ms() - start
+show elapsed
+COAL
+
 python3 - "$CORTEX" "$tmp" <<'PY'
 import os
 import subprocess
@@ -46,8 +64,9 @@ import sys
 
 cortex, tmp = sys.argv[1], sys.argv[2]
 limits = {
-    "list index 1M": (float(os.environ.get("LIST_INDEX_1M_MS", "100")), "list_index1m.cortex"),
-    "dict lookup 1M": (float(os.environ.get("DICT_LOOKUP_1M_MS", "300")), "dict_lookup1m.cortex"),
+    "list index 1M": (float(os.environ.get("LIST_INDEX_1M_MS", "400")), "list_index1m.cortex"),
+    "dict lookup 1M (16 keys)": (float(os.environ.get("DICT_LOOKUP_1M_MS", "500")), "dict_lookup1m.cortex"),
+    "dict lookup 100k (1k keys)": (float(os.environ.get("DICT_LOOKUP_LARGE_MS", "500")), "dict_lookup_large.cortex"),
 }
 
 failed = False

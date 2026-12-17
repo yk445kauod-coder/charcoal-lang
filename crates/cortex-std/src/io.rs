@@ -93,7 +93,7 @@ pub fn stat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             Value::Int(info.mtime as i64),
         ),
     ];
-    Ok(vm.alloc_object_value(Object::Dict(entries)))
+    Ok(vm.alloc_object_value(Object::Dict(entries.into())))
 }
 
 pub fn env(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

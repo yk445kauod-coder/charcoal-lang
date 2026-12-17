@@ -21,7 +21,7 @@ Reference: `main` at `3737bd7`, tag `v4.2.1`.
 | Line coverage, workspace | 71.78% | >= 70% |
 | Coverage gate | `bash scripts/coverage.sh` fails below the floors | required in CI |
 | Panic gate | `bash scripts/check-panics.sh` rejects `unwrap`/`todo` in production VM/bytecode | required in CI |
-| Conformance | 64 cases, including Unicode, stdlib, JSON and error paths | all pass |
+| Conformance | 67 cases, including Unicode, stdlib, JSON, dict indexing and error paths | all pass |
 | Fuzzing | parser, VM and tokenizer targets; nightly workflow runs 3,600 s per target | 24 h per target per release |
 | Benchmark | `scripts/bench-for.sh` budgets (100k range/each, 1M range) | pass |
 
@@ -106,8 +106,9 @@ target.
 3. **Native macOS arm64 runtime smoke** — CI cross-builds and checks the
    Mach-O architecture, but does not execute the arm64 binary.
 4. **Index/dictionary budgets** — `scripts/bench-index.sh` reports list index
-   ≈275 ms and dict lookup ≈378 ms for 1M operations; dictionary indexing is
-   still linear.
+   ≈269 ms and 16-key dict lookup ≈380 ms for 1M operations, plus 100k lookups
+   in a 1,000-key dictionary at ≈37 ms. The lazy hash index landed in
+   Unreleased; re-measure before the next release.
 5. **IDE UI end-to-end** — Rust API, LSP and DAP tests pass, but the Vite UI
    has no browser E2E in CI.
 6. **AI runtime scope** — CPU tensors, autograd, a transformer, BPE,

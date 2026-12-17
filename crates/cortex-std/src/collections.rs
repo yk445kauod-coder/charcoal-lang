@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use cortex_vm::{ObjId, Object, RuntimeError, Value, Vm};
+use cortex_vm::{DictValue, ObjId, Object, RuntimeError, Value, Vm};
 
 use crate::{one, text_arg, type_error};
 
@@ -42,12 +42,7 @@ fn list_id(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<ObjId, R
     }
 }
 
-fn dict_arg(
-    vm: &Vm,
-    args: &[Value],
-    index: usize,
-    name: &str,
-) -> Result<Vec<(Value, Value)>, RuntimeError> {
+fn dict_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<DictValue, RuntimeError> {
     match args.get(index) {
         Some(Value::Obj(id)) => match vm.heap_get(*id) {
             Object::Dict(entries) => Ok(entries.clone()),
@@ -377,11 +372,7 @@ pub fn has_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let key = *args.get(1).ok_or_else(|| {
         vm.runtime_error("CTX302", "has_key expects two arguments", "متوقع وسيطان")
     })?;
-    Ok(Value::Bool(
-        entries
-            .iter()
-            .any(|(candidate, _)| vm.values_equal(*candidate, key)),
-    ))
+    Ok(Value::Bool(vm.dict_find(&entries, key).is_some()))
 }
 
 pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -392,10 +383,9 @@ pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let default = *args.get(2).ok_or_else(|| {
         vm.runtime_error("CTX302", "get expects three arguments", "متوقع ثلاثة وسائط")
     })?;
-    Ok(entries
-        .iter()
-        .find(|(candidate, _)| vm.values_equal(*candidate, key))
-        .map(|(_, value)| *value)
+    Ok(vm
+        .dict_find(&entries, key)
+        .map(|position| entries[position].1)
         .unwrap_or(default))
 }
 
