@@ -4,7 +4,7 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
-## [Unreleased]
+## [4.2.3] - 2026-12-17
 
 ### Added
 
@@ -28,8 +28,16 @@ Versioning: breaking changes require a major release.
 
 ### Fixed
 
-- `sort_by` and `top_k` no longer reject a valid function comparator.
-- `top_k` reads its comparator from the third argument.
+- `sort_by` and `top_k` no longer reject a valid function comparator
+  (`tests/conformance/cases/sort_by`).
+- `top_k` reads its comparator from the third argument
+  (`tests/conformance/cases/sort_by`).
+- Runtime errors now point at the failing call or operator instead of the
+  statement start (`cortex-bytecode/tests/locations.rs`,
+  `cortex-runtime/tests/diagnostics.rs`).
+- Comparator exceptions propagate through `sort_by`, and an inconsistent
+  comparator cannot panic the host (`cortex-runtime/tests/regressions.rs`).
+- `--stats` is covered by `cortex-cli/tests/cli.rs`.
 
 ## [4.2.2] - 2026-12-17
 

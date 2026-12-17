@@ -329,15 +329,18 @@ Cortex لغة برمجة عربية أولاً، مكتوبة بلغة Rust، م
 
 ## Status and limitations
 
-Cortex **4.2.2** is the current release. It adds an independent user-level
-package trust root, a lazy dictionary index for large maps, an IDE browser
-end-to-end test, timeout-based execution limits in place of the VM fuel budget,
-and the 4.2.1 language, CLI, installer and playground work. See
+Cortex **4.2.3** is the current release. It reports runtime diagnostics with
+line and column, streams program output while it runs, adds `--stats`, and
+fixes `sort_by`/`top_k` comparator callbacks with a panic-safe stable sort. It
+also adds `append_file`, `items(dict)` and sandbox coverage for appends. The
+4.2.2 release added an independent user-level package trust root, a lazy
+dictionary index for large maps, an IDE browser end-to-end test and
+timeout-based execution limits in place of the VM fuel budget. See
 [`CHANGELOG.md`](CHANGELOG.md).
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace` (481 tests), `scripts/m1a-acceptance.sh`,
+`cargo test --workspace` (487 tests), `scripts/m1a-acceptance.sh`,
 `scripts/bench-for.sh` and the web-fetch e2e suite. Parser and VM fuzz targets
 have each completed 1,000,000 runs without a crash.
 
