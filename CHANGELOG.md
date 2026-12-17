@@ -67,6 +67,16 @@ Versioning: breaking changes require a major release.
   `round`/`floor`/`ceil` return NaN instead of zero. New `is_nan`, `is_finite`
   and `is_infinite` predicates expose the float state.
 - `0 ** -1` now raises `CTX301` like `1 / 0` instead of returning infinity.
+- `http_listen` now keeps serving after a handler error: the client gets a
+  `500`, an optional `on_error(message)` runs, and the next connection is
+  accepted. Oversized headers answer `431`, oversized bodies `413`, and
+  `Transfer-Encoding: chunked` without `Content-Length` `411`. Binding a
+  non-loopback address prints a warning. Docs warn that `request.path` is raw
+  and must not be used as a filesystem path without validation.
+- Native `cortex run` now fails with `CTX302` and an Arabic/English message
+  when a program calls `web_render`, `web_title`, `web_css`, `web_route`,
+  `web_storage_*`, `web_fetch`, `web_post` or `web_request`; previously the
+  call was a silent no-op. The web target keeps the same behavior.
 - `cortex migrate` now rewrites identifiers and unquoted paths only. String
   literals and comments stay byte-identical; strings that still contain a
   legacy token are reported as manual actions with file and line.

@@ -188,8 +188,9 @@ See [Host I/O](HOST_IO.md).
 
 ## HTTP server
 
-`http_listen(bind, handler[, max_requests])` starts a blocking HTTP/1.1 server
-on the current thread. The handler receives a request dictionary:
+`http_listen(bind, handler[, on_error][, max_requests])` starts a blocking
+HTTP/1.1 server on the current thread. The handler receives a request
+dictionary:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -200,18 +201,38 @@ on the current thread. The handler receives a request dictionary:
 | `body` | string | UTF-8 request body |
 
 Return a string for a `200 text/plain` response, `null` for an empty `200`, or
-a response dict with optional `status`, `headers` and `body` keys. `max_requests`
-of `0` (the default) serves until the process stops. Headers are capped at
-64 KiB and bodies at 8 MiB; connections use a 30-second read/write timeout.
+a response dict with optional `status`, `headers` and `body` keys.
+
+A handler error produces `500 Internal Server Error` and the server keeps
+serving the next connection. Pass `on_error(message)` as the third argument to
+log the failure; otherwise the server writes one line to stderr. `max_requests`
+of `0` (the default) serves until the process stops. The legacy
+`http_listen(bind, handler, max_requests)` form still works.
+
+Limits: headers 64 KiB (`431`), body 8 MiB (`413`), malformed requests `400`,
+and `Transfer-Encoding: chunked` without `Content-Length` `411`. Connections use
+a 30-second read/write timeout. Binding a non-loopback address prints a warning
+because the server has no authentication.
+
+`request.path` is the raw, percent-encoded target. Do not concatenate it into a
+filesystem path: `/..%2f..%2fetc/passwd` is still a traversal attempt. Decode
+and validate the path, reject `..`, and resolve it under a fixed root.
 
 ```cortex
 func handle request {
-  if request.method == "POST" {
-    return {"status": 201, "body": "posted: " + request.body}
+  try {
+    if request.method == "POST" {
+      return {"status": 201, "body": "posted: " + request.body}
+    }
+    return "Hello from Cortex!"
+  } catch err {
+    return {"status": 500, "body": "handler error"}
   }
-  return "Hello from Cortex!"
 }
-http_listen("127.0.0.1:8080", handle)
+func log_error message {
+  show "http_listen: " + message
+}
+http_listen("127.0.0.1:8080", handle, log_error)
 ```
 
 See [`examples/http/hello.cortex`](../examples/http/hello.cortex).

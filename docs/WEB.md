@@ -18,6 +18,12 @@ python3 -m http.server -d dist/web 8080
 
 There is no canvas fallback: pages are DOM and CSS.
 
+`web_render`, `web_title`, `web_css`, `web_route`, `web_storage_get`,
+`web_storage_set`, `web_fetch`, `web_post` and `web_request` exist only in the
+web target. Running a program that calls one with plain `cortex run` fails with
+`CTX302` and says to build with `cortex build --emit web`; it does not silently
+do nothing. `html_escape` and the other pure helpers work on every target.
+
 ## Rendering HTML
 
 `web_render(html)` replaces the contents of the page mount point:

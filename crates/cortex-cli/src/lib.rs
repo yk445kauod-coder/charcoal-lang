@@ -3334,7 +3334,14 @@ fn new_project(name: &str, framework_name: &str) -> i32 {
         "Created {} with the {framework_name} template",
         directory.display()
     );
-    eprintln!("Next: cortex run {}", directory.display());
+    if framework_name == "web" {
+        eprintln!(
+            "Next: cortex build {} --emit web",
+            directory.join("main.cortex").display()
+        );
+    } else {
+        eprintln!("Next: cortex run {}", directory.display());
+    }
     0
 }
 

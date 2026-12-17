@@ -256,6 +256,13 @@ pub trait Host {
         0.0
     }
 
+    /// Whether this host can execute the `web_*` builtins. Only the browser
+    /// runtime returns true; the native CLI reports a clear error instead of
+    /// silently dropping the effect.
+    fn supports_web(&self) -> bool {
+        false
+    }
+
     /// Replaces the web page's application HTML (browser host only).
     fn web_render(&mut self, _html: &str) {}
 

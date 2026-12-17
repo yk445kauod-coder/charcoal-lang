@@ -119,6 +119,10 @@ impl Host for CaptureHost {
 
     fn sleep_ms(&mut self, _ms: u64) {}
 
+    fn supports_web(&self) -> bool {
+        cfg!(target_arch = "wasm32")
+    }
+
     fn web_render(&mut self, html: &str) {
         #[cfg(target_arch = "wasm32")]
         unsafe {

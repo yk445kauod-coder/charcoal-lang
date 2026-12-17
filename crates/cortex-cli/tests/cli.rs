@@ -296,6 +296,15 @@ fn every_framework_scaffolds_and_runs() {
         new.current_dir(dir.path())
             .args(["new", &project, "--framework", framework]);
         new.assert().success();
+        if framework == "web" {
+            Command::cargo_bin("cortex")
+                .unwrap()
+                .current_dir(dir.path())
+                .args(["build", &format!("{project}/main.cortex"), "--emit", "web"])
+                .assert()
+                .success();
+            continue;
+        }
         let mut run = Command::cargo_bin("cortex").unwrap();
         run.current_dir(dir.path()).args(["run", &project]);
         run.assert().success().stdout(predicate::str::contains(
@@ -1898,6 +1907,20 @@ show million
 }
 
 #[test]
+fn web_builtins_fail_on_the_native_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("web.cortex");
+    std::fs::write(&file, "web_render(\"<p>x</p>\")\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("CTX302"))
+        .stderr(predicate::str::contains("requires the web target"))
+        .stderr(predicate::str::contains("هدف الويب"));
+}
+
+#[test]
 fn web_fetch_rejects_non_string_handlers() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
@@ -2108,6 +2131,15 @@ fn templates_scaffold_update_and_run() {
             .args(["pkg", "update"])
             .assert()
             .success();
+        if name == "web" {
+            Command::cargo_bin("cortex")
+                .unwrap()
+                .current_dir(&project)
+                .args(["build", "main.cortex", "--emit", "web"])
+                .assert()
+                .success();
+            continue;
+        }
         Command::cargo_bin("cortex")
             .unwrap()
             .current_dir(&project)

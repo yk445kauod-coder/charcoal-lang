@@ -51,46 +51,76 @@ struct Request {
     body: Vec<u8>,
 }
 
-fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
+enum ReadOutcome {
+    Request(Request),
+    BadRequest,
+    HeadersTooLarge,
+    BodyTooLarge,
+    LengthRequired,
+}
+
+fn read_request(stream: &mut TcpStream) -> std::io::Result<ReadOutcome> {
     let mut buffer = Vec::with_capacity(4096);
     let header_end = loop {
         if let Some(position) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
             break position;
         }
         if buffer.len() > MAX_HEADER_BYTES {
-            return Ok(None);
+            return Ok(ReadOutcome::HeadersTooLarge);
         }
         let mut chunk = [0u8; 4096];
         let read = stream.read(&mut chunk)?;
         if read == 0 {
-            return Ok(None);
+            return Ok(ReadOutcome::BadRequest);
         }
         buffer.extend_from_slice(&chunk[..read]);
     };
+    if header_end > MAX_HEADER_BYTES {
+        return Ok(ReadOutcome::HeadersTooLarge);
+    }
     let header = String::from_utf8_lossy(&buffer[..header_end]).to_string();
     let mut lines = header.split("\r\n");
     let Some(request_line) = lines.next() else {
-        return Ok(None);
+        return Ok(ReadOutcome::BadRequest);
     };
     let mut parts = request_line.split_whitespace();
     let method = parts.next().unwrap_or_default().to_ascii_uppercase();
-    let target = parts.next().unwrap_or("/");
+    let target = parts.next().unwrap_or_default();
+    let version = parts.next().unwrap_or_default();
+    if method.is_empty() || target.is_empty() || !version.starts_with("HTTP/") {
+        return Ok(ReadOutcome::BadRequest);
+    }
     let (path, query) = target
         .split_once('?')
         .map_or((target, ""), |(path, query)| (path, query));
     let mut headers = Vec::new();
     for line in lines {
-        if let Some((name, value)) = line.split_once(':') {
-            headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
+        if line.is_empty() {
+            continue;
         }
+        let Some((name, value)) = line.split_once(':') else {
+            return Ok(ReadOutcome::BadRequest);
+        };
+        headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
     }
-    let content_length = headers
+    let content_length_header = headers
         .iter()
         .find(|(name, _)| name == "content-length")
-        .and_then(|(_, value)| value.parse::<usize>().ok())
-        .unwrap_or(0);
+        .map(|(_, value)| value);
+    if headers.iter().any(|(name, _)| name == "transfer-encoding")
+        && content_length_header.is_none()
+    {
+        return Ok(ReadOutcome::LengthRequired);
+    }
+    let content_length = match content_length_header {
+        Some(value) => match value.parse::<usize>() {
+            Ok(length) => length,
+            Err(_) => return Ok(ReadOutcome::BadRequest),
+        },
+        None => 0,
+    };
     if content_length > MAX_BODY_BYTES {
-        return Ok(None);
+        return Ok(ReadOutcome::BodyTooLarge);
     }
     let mut body = buffer[header_end + 4..].to_vec();
     while body.len() < content_length {
@@ -102,7 +132,7 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
         body.extend_from_slice(&chunk[..read]);
     }
     body.truncate(content_length);
-    Ok(Some(Request {
+    Ok(ReadOutcome::Request(Request {
         method,
         path: path.to_string(),
         query: query.to_string(),
@@ -200,6 +230,9 @@ fn write_response(
         400 => "Bad Request",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        411 => "Length Required",
+        413 => "Content Too Large",
+        431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
         _ => "Status",
     };
@@ -228,11 +261,13 @@ fn write_response(
     stream.write_all(response.as_bytes())
 }
 
-/// `http_listen(bind, handler[, max_requests])`
+/// `http_listen(bind, handler[, on_error][, max_requests])`
 ///
 /// Blocks while serving connections. `handler(request)` receives a dict with
 /// `method`, `path`, `query`, `headers` and `body`, and returns a string or a
-/// response dict. `max_requests` is useful for tests; `0` means unlimited.
+/// response dict. A handler error produces a 500 and the server keeps serving;
+/// `on_error(message)` is called when supplied. `max_requests` is useful for
+/// tests; `0` means unlimited.
 pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let bind = text_arg(vm, args, 0, "http_listen")?;
     let handler = *args.get(1).ok_or_else(|| {
@@ -242,11 +277,18 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             "http_listen يحتاج معالجًا",
         )
     })?;
-    let max_requests = if args.get(2).is_some() {
-        int_arg(vm, args, 2, "http_listen")?.max(0) as usize
-    } else {
-        0
-    };
+    let mut on_error = None;
+    let mut max_requests = 0usize;
+    match args.get(2) {
+        Some(Value::Int(value)) => max_requests = (*value).max(0) as usize,
+        Some(Value::Null) | None => {}
+        Some(value) => {
+            on_error = Some(*value);
+            if args.get(3).is_some() {
+                max_requests = int_arg(vm, args, 3, "http_listen")?.max(0) as usize;
+            }
+        }
+    }
     let listener = TcpListener::bind(&bind).map_err(|error| {
         vm.runtime_error(
             "CTX302",
@@ -254,6 +296,13 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             "تعذر بدء خادم HTTP",
         )
     })?;
+    if let Ok(address) = listener.local_addr()
+        && !address.ip().is_loopback()
+    {
+        eprintln!(
+            "http_listen: binding {bind} exposes this handler to the network (no authentication)"
+        );
+    }
     let mut served = 0usize;
     for stream in listener.incoming() {
         let mut stream = match stream {
@@ -263,9 +312,52 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
         let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
         let request = match read_request(&mut stream) {
-            Ok(Some(request)) => request,
-            Ok(None) => {
+            Ok(ReadOutcome::Request(request)) => request,
+            Ok(ReadOutcome::BadRequest) => {
                 let _ = write_response(&mut stream, 400, &[], "bad request");
+                served += 1;
+                if max_requests > 0 && served >= max_requests {
+                    break;
+                }
+                continue;
+            }
+            Ok(ReadOutcome::HeadersTooLarge) => {
+                let _ = write_response(
+                    &mut stream,
+                    431,
+                    &[],
+                    "request headers exceed the 64 KiB limit",
+                );
+                served += 1;
+                if max_requests > 0 && served >= max_requests {
+                    break;
+                }
+                continue;
+            }
+            Ok(ReadOutcome::BodyTooLarge) => {
+                let _ = write_response(
+                    &mut stream,
+                    413,
+                    &[],
+                    "request body exceeds the 8 MiB limit",
+                );
+                served += 1;
+                if max_requests > 0 && served >= max_requests {
+                    break;
+                }
+                continue;
+            }
+            Ok(ReadOutcome::LengthRequired) => {
+                let _ = write_response(
+                    &mut stream,
+                    411,
+                    &[],
+                    "chunked requests need an explicit Content-Length",
+                );
+                served += 1;
+                if max_requests > 0 && served >= max_requests {
+                    break;
+                }
                 continue;
             }
             Err(_) => continue,
@@ -276,16 +368,20 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             Ok(parts) => parts,
             Err(error) => {
                 let _ = write_response(&mut stream, 500, &[], "internal server error");
-                return Err(error);
+                if let Some(log) = on_error {
+                    let message = string(vm, format!("{error}"));
+                    let _ = vm.call_value(log, vec![message]);
+                } else {
+                    eprintln!("http_listen: handler failed: {error}");
+                }
+                served += 1;
+                if max_requests > 0 && served >= max_requests {
+                    break;
+                }
+                continue;
             }
         };
-        write_response(&mut stream, status, &headers, &body).map_err(|error| {
-            vm.runtime_error(
-                "CTX302",
-                format!("http_listen write failed: {error}"),
-                "فشل إرسال رد HTTP",
-            )
-        })?;
+        let _ = write_response(&mut stream, status, &headers, &body);
         served += 1;
         if max_requests > 0 && served >= max_requests {
             break;

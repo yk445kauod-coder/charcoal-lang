@@ -40,7 +40,12 @@ fn request(port: u16, raw: &str) -> String {
         .unwrap();
     stream.write_all(raw.as_bytes()).unwrap();
     let mut response = String::new();
-    stream.read_to_string(&mut response).unwrap();
+    if let Err(error) = stream.read_to_string(&mut response) {
+        assert!(
+            !response.is_empty(),
+            "read failed before a response: {error}"
+        );
+    }
     response
 }
 
@@ -95,4 +100,87 @@ http_listen("127.0.0.1:{port}", handle)
     );
     assert!(post.starts_with("HTTP/1.1 201 Created"), "{post}");
     assert!(post.contains("posted: hello"), "{post}");
+}
+
+#[test]
+fn http_server_survives_handler_and_request_errors() {
+    let port = free_port();
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("server.cortex");
+    std::fs::write(
+        &script,
+        format!(
+            r#"func handle request {{
+  if request.path == "/health" {{
+    return "ok"
+  }}
+  if request.path == "/boom" {{
+    return int("not a number")
+  }}
+  if request.path == "/inject" {{
+    return {{"headers": {{"X-Test": "a\r\nX-Evil: 1"}}, "body": "ok"}}
+  }}
+  return "Hello from Cortex!"
+}}
+http_listen("127.0.0.1:{port}", handle)
+"#
+        ),
+    )
+    .unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", script.to_str().unwrap()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let _server = Server(child);
+    wait_for_port(port);
+
+    let boom = request(
+        port,
+        "GET /boom HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    assert!(boom.starts_with("HTTP/1.1 500"), "{boom}");
+
+    let health = request(
+        port,
+        "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    assert!(health.starts_with("HTTP/1.1 200"), "{health}");
+    assert!(health.ends_with("ok"), "{health}");
+
+    let big_headers = format!(
+        "GET / HTTP/1.1\r\nHost: localhost\r\nX-Big: {}\r\n\r\n",
+        "a".repeat(70_000)
+    );
+    let too_large = request(port, &big_headers);
+    assert!(too_large.starts_with("HTTP/1.1 431"), "{too_large}");
+
+    let too_big = request(
+        port,
+        "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 8388609\r\n\r\n",
+    );
+    assert!(too_big.starts_with("HTTP/1.1 413"), "{too_big}");
+
+    let chunked = request(
+        port,
+        "POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+    );
+    assert!(chunked.starts_with("HTTP/1.1 411"), "{chunked}");
+
+    let garbage = request(port, "GARBAGE\r\n\r\n");
+    assert!(garbage.starts_with("HTTP/1.1 400"), "{garbage}");
+
+    let injected = request(
+        port,
+        "GET /inject HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    assert!(injected.starts_with("HTTP/1.1 200"), "{injected}");
+    assert!(!injected.contains("X-Evil"), "{injected}");
+
+    let still_alive = request(
+        port,
+        "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    assert!(still_alive.starts_with("HTTP/1.1 200"), "{still_alive}");
 }
