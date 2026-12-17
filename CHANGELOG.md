@@ -4,10 +4,16 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
-## [Unreleased]
+## [4.2.3] - 2026-12-17
 
 ### Added
-
+- `sort_by(list, comparator)` and `top_k(list, count, comparator)` use a
+  Cortex callback; the stable merge sort propagates comparator errors and
+  cannot panic on an inconsistent comparator.
+- `items(dict)` returns insertion-ordered `[key, value]` pairs.
+- `append_file(path, text)` complements `write_file` in the native host,
+  sandbox and browser stubs.
+- `cortex run --stats` reports wall-clock time after a successful run.
 - `http_listen(bind, handler[, max_requests])` serves HTTP/1.1 GET and POST
   requests from Cortex with request dictionaries and response dictionaries;
   `examples/http/hello.cortex` is covered by a CI integration test.
@@ -32,7 +38,13 @@ Versioning: breaking changes require a major release.
   `++` and `^` are not Cortex operators.
 
 ### Changed
-
+- Runtime diagnostics now report 1-based columns. The line table packs line and
+  column into one `u32`, so existing `.cortexc` artifacts still load and report
+  column 1.
+- Program output streams to stdout while a program runs; `--json` and
+  `--window` keep buffered output.
+- Conversion and comparison errors include the offending value and operand
+  types.
 - `cortex run` and `cortex repl` now default to a 30-second wall-clock limit.
   `--timeout 0` and `--no-timeout` disable it; `--timeout SECS` overrides it.
   This restores a terminating default after `--fuel` was removed.
@@ -52,7 +64,17 @@ Versioning: breaking changes require a major release.
   Strings hash by content; other object kinds hash by identity.
 
 ### Fixed
-
+- `sort_by` and `top_k` no longer reject a valid function comparator
+  (`tests/conformance/cases/sort_by`).
+- `top_k` reads its comparator from the third argument
+  (`tests/conformance/cases/sort_by`).
+- Runtime errors now point at the failing call or operator instead of the
+  statement start (`cortex-bytecode/tests/locations.rs`,
+  `cortex-runtime/tests/diagnostics.rs`).
+- Comparator exceptions and async comparators are rejected, and an
+  inconsistent comparator cannot panic the host
+  (`cortex-runtime/tests/regressions.rs`).
+- `--stats` is covered by `cortex-cli/tests/cli.rs`.
 - `method` and `function` keep their spelling when used as member names, so
   `request.method` works instead of resolving to the canonical `func` keyword.
 - `has_key`, `dict.get`, and dictionary property reads/writes no longer clone
@@ -88,42 +110,6 @@ Versioning: breaking changes require a major release.
 - 100k string-key inserts plus lookups take 158 ms in release (203 ms before)
   and 20k insert + `has_key` calls take 26 ms in release (7.7 s before) in
   `cortex-vm/tests/dict_semantics.rs`.
-
-## [4.2.3] - 2026-12-17
-
-### Added
-
-- `sort_by(list, comparator)` and `top_k(list, count, comparator)` use a
-  Cortex callback; the stable merge sort propagates comparator errors and
-  cannot panic on an inconsistent comparator.
-- `items(dict)` returns insertion-ordered `[key, value]` pairs.
-- `append_file(path, text)` complements `write_file` in the native host,
-  sandbox and browser stubs.
-- `cortex run --stats` reports wall-clock time after a successful run.
-
-### Changed
-
-- Runtime diagnostics now report 1-based columns. The line table packs line and
-  column into one `u32`, so existing `.cortexc` artifacts still load and report
-  column 1.
-- Program output streams to stdout while a program runs; `--json` and
-  `--window` keep buffered output.
-- Conversion and comparison errors include the offending value and operand
-  types.
-
-### Fixed
-
-- `sort_by` and `top_k` no longer reject a valid function comparator
-  (`tests/conformance/cases/sort_by`).
-- `top_k` reads its comparator from the third argument
-  (`tests/conformance/cases/sort_by`).
-- Runtime errors now point at the failing call or operator instead of the
-  statement start (`cortex-bytecode/tests/locations.rs`,
-  `cortex-runtime/tests/diagnostics.rs`).
-- Comparator exceptions and async comparators are rejected, and an
-  inconsistent comparator cannot panic the host
-  (`cortex-runtime/tests/regressions.rs`).
-- `--stats` is covered by `cortex-cli/tests/cli.rs`.
 
 ## [4.2.2] - 2026-12-17
 
