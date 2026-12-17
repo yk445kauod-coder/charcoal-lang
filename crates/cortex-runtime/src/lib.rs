@@ -58,6 +58,29 @@ impl Default for RunOptions {
     }
 }
 
+impl RunOptions {
+    /// Reads the shared `CORTEX_FUEL`, `CORTEX_HEAP` and `CORTEX_TIMEOUT_SECS`
+    /// overrides used by the CLI, REPL, IDE child process, debugger and DAP.
+    pub fn from_env() -> Self {
+        let defaults = Self::default();
+        Self {
+            fuel: std::env::var("CORTEX_FUEL")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(defaults.fuel),
+            max_heap_bytes: std::env::var("CORTEX_HEAP")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(defaults.max_heap_bytes),
+            args: Vec::new(),
+            timeout: std::env::var("CORTEX_TIMEOUT_SECS")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .map(Duration::from_secs),
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 struct CaptureHost {
     out: Rc<RefCell<String>>,
@@ -268,17 +291,19 @@ pub struct ReplSession {
     capture: Rc<RefCell<String>>,
     function_indices: HashMap<String, usize>,
     method_indices: HashMap<(String, String), usize>,
-    fuel: u64,
-    max_heap_bytes: usize,
+    options: RunOptions,
 }
 
 impl ReplSession {
     pub fn new(name: &str) -> Self {
+        Self::with_options(name, RunOptions::default())
+    }
+
+    pub fn with_options(name: &str, options: RunOptions) -> Self {
         let module = empty_repl_module(name);
         let host = CaptureHost::default();
         let capture = host.out.clone();
         let mut vm = new_vm(module, Box::new(host));
-        let options = RunOptions::default();
         vm.set_fuel(options.fuel);
         vm.set_memory_limit(options.max_heap_bytes);
         let module = vm.module().clone();
@@ -288,14 +313,13 @@ impl ReplSession {
             capture,
             function_indices: HashMap::new(),
             method_indices: HashMap::new(),
-            fuel: options.fuel,
-            max_heap_bytes: options.max_heap_bytes,
+            options,
         }
     }
 
-    /// Clears values, functions, classes and heap objects.
+    /// Clears values, functions, classes and heap objects, keeping the limits.
     pub fn clear(&mut self) {
-        *self = Self::new("<repl>");
+        *self = Self::with_options("<repl>", self.options.clone());
     }
 
     pub fn eval(&mut self, source: &str, name: &str) -> Result<ReplResult, RunFailure> {
@@ -330,8 +354,10 @@ impl ReplSession {
         self.method_indices = compiled.method_indices;
         self.vm.replace_module(self.module.clone());
         self.vm.reset_execution();
-        self.vm.set_fuel(self.fuel);
-        self.vm.set_memory_limit(self.max_heap_bytes);
+        self.vm.set_fuel(self.options.fuel);
+        self.vm.set_memory_limit(self.options.max_heap_bytes);
+        self.vm
+            .set_deadline(self.options.timeout.map(|timeout| Instant::now() + timeout));
         self.capture.borrow_mut().clear();
         match self.vm.run() {
             Ok(value) => {

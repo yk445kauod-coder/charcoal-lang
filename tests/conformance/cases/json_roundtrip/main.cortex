@@ -1,0 +1,3 @@
+set value to {"a": 1, "b": [true, null]}
+show json_stringify(value)
+show json_parse("{\"x\":2}")

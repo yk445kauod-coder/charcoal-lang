@@ -1,0 +1,6 @@
+show gcd(12, 18)
+show lcm(4, 6)
+show is_prime(7)
+show factorial(5)
+show fib(10)
+show clamp_num(5, 1, 3)

@@ -1,0 +1,5 @@
+show hex_encode("abc")
+show base64_encode("abc")
+show url_encode("a b")
+show html_escape("<a>")
+show json_parse("{\"a\":1}")

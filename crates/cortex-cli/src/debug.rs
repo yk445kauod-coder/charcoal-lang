@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
+use std::time::Instant;
 
 use cortex_engine::{ExpandedSource, Project};
-use cortex_runtime::{compile_source, new_vm};
+use cortex_runtime::{RunOptions, compile_source, new_vm};
 use cortex_vm::{Host, Vm};
 
 struct ConsoleHost;
@@ -120,9 +121,10 @@ pub fn run(path: Option<PathBuf>, breakpoints: Vec<u32>, fuel: Option<u64>) -> i
         }
     };
     let mut vm = new_vm(module, Box::new(ConsoleHost));
-    if let Some(fuel) = fuel {
-        vm.set_fuel(fuel);
-    }
+    let limits = RunOptions::from_env();
+    vm.set_fuel(fuel.unwrap_or(limits.fuel));
+    vm.set_memory_limit(limits.max_heap_bytes);
+    vm.set_deadline(limits.timeout.map(|timeout| Instant::now() + timeout));
     let mut breaks: BTreeSet<u32> = breakpoints.into_iter().filter(|line| *line > 0).collect();
     if breaks.is_empty() {
         println!("debug: no breakpoints; stepping from the first line");

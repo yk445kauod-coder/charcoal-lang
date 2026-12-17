@@ -6,9 +6,10 @@ use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use cortex_engine::Project;
-use cortex_runtime::{compile_source, new_vm};
+use cortex_runtime::{RunOptions, compile_source, new_vm};
 use cortex_vm::{Host, Vm};
 use serde_json::{Value, json};
 
@@ -384,6 +385,10 @@ fn run_debuggee(
         }
     };
     let mut vm = new_vm(module, Box::new(DapHost { out: out.clone() }));
+    let limits = RunOptions::from_env();
+    vm.set_fuel(limits.fuel);
+    vm.set_memory_limit(limits.max_heap_bytes);
+    vm.set_deadline(limits.timeout.map(|timeout| Instant::now() + timeout));
     let mut step = if stop_on_entry { Step::In } else { Step::None };
     let mut first_stop = stop_on_entry;
     let mut last_line = None;

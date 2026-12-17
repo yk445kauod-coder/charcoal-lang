@@ -4,8 +4,9 @@
 
 | Version | Supported |
 | --- | --- |
-| 3.2.x | yes |
-| < 3.2 | no |
+| 4.2.x | yes |
+| 4.0.x - 4.1.x | security fixes only |
+| < 4.0 | no |
 
 ## Reporting a vulnerability
 
@@ -46,12 +47,22 @@ non-loopback address.
 
 ## Controls
 
-- Fuel and memory limits in the VM (`CTX310` on exhaustion).
+- Fuel, heap and wall-clock limits in the VM. The CLI `run`, the REPL and
+  TUI, the debugger and DAP accept `--fuel`, `--heap` and `--timeout`; all of
+  them also honour `CORTEX_FUEL`, `CORTEX_HEAP` and `CORTEX_TIMEOUT_SECS`.
+  The IDE child process inherits the same limits. `CTX301`/`CTX310` report
+  exhaustion.
 - Builtin names cannot be redefined (`CTX312`).
 - File I/O jail rejects `..`, absolute escapes, and symlinks that resolve
   outside the sandbox root.
 - `cargo-deny` for advisories, licenses and sources; `cargo audit` in CI.
-- Fuzzing for the lexer, parser, compiler, bytecode deserializer and VM.
+- Fuzzing for the lexer, parser, compiler, bytecode deserializer and VM,
+  including a nightly job that runs 3,600 seconds per target.
+- A CI coverage gate at 80% line coverage for the VM, bytecode, syntax and
+  runtime crates, and 70% for the workspace, so security-sensitive code cannot
+  regress untested.
+- `scripts/check-panics.sh` rejects `unwrap`, `todo!` and `unimplemented!` in
+  production VM/bytecode code; `expect` must carry an invariant message.
 - Signed releases (Ed25519) and SHA-256 checksums when
   `CORTEX_SIGNING_KEY` is configured.
 - SBOM published with each release.

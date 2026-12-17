@@ -102,3 +102,49 @@ fn match_arms_can_return_and_continue() {
     assert!(result.is_ok());
     assert_eq!(out, "one\n2\ndone\n");
 }
+
+#[test]
+fn value_formatting_and_truthiness_cover_every_kind() {
+    let (out, value) = run(
+        "show [1, 2]\nshow {\"a\": 1}\nshow true\nshow null\nfunc f {\n  return 1\n}\nshow f\nshow str(f)\nclass C {\n}\nshow C\nshow C()\n",
+    );
+    assert!(value.is_ok());
+    assert!(out.contains("[1, 2]"));
+    assert!(out.contains("{a: 1}"));
+    assert!(out.contains("<function>"));
+    assert!(out.contains("<class C>"));
+    assert!(out.contains("<C instance>"));
+}
+
+#[test]
+fn runtime_errors_cover_arithmetic_comparison_index_and_len_paths() {
+    for (source, code) in [
+        ("show 1 % 0\n", "CTX301"),
+        ("show 1.0 / 0.0\n", "CTX301"),
+        ("show -\"a\"\n", "CTX302"),
+        ("show \"a\" < 1\n", "CTX302"),
+        ("show [1][\"a\"]\n", "CTX302"),
+        ("show 1[0]\n", "CTX302"),
+        ("show len()\n", "CTX302"),
+        ("show len(1)\n", "CTX302"),
+        ("show [1][5]\n", "CTX304"),
+        ("show {\"a\": 1}[\"b\"]\n", "CTX304"),
+        ("show {\"a\": 1}.b\n", "CTX304"),
+    ] {
+        let (_, error) = run(source);
+        assert_eq!(error.unwrap_err().code, code, "{source}");
+    }
+}
+
+#[test]
+fn vm_inspection_helpers_are_safe_without_a_frame() {
+    let parsed = parse(lex("show 1\n", 0).tokens, 0);
+    let module = compile_with_source(&parsed.program, "test", "show 1\n").expect("compile");
+    let mut vm = Vm::new(module, Box::new(Capture::default()));
+    assert!(vm.heap_bytes() > 0);
+    assert!(vm.local_value(0).is_none());
+    assert!(!vm.set_local_value(0, Value::Int(1)));
+    assert!(vm.is_truthy(Value::Int(1)));
+    vm.write_output("ignored");
+    assert_eq!(vm.value_to_string(Value::Null), "null");
+}

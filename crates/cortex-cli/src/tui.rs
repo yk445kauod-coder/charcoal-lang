@@ -6,7 +6,7 @@ use cortex_pkg::{
     FrameworkTemplate, Manifest, PackageManager, PackageRecord, PluginTemplate, catalog, find_root,
     frameworks, plugins,
 };
-use cortex_runtime::ReplSession;
+use cortex_runtime::{ReplSession, RunOptions};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::execute;
 use crossterm::terminal::{
@@ -38,20 +38,27 @@ const RED: Color = Color::Rgb(252, 165, 165);
 const YELLOW: Color = Color::Rgb(253, 224, 71);
 
 pub fn run() -> io::Result<()> {
+    run_with_options(RunOptions::default())
+}
+
+pub fn run_with_options(options: RunOptions) -> io::Result<()> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
-    let result = run_app(&mut terminal);
+    let result = run_app(&mut terminal, options);
     disable_raw_mode()?;
     execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
     terminal.show_cursor()?;
     result
 }
 
-fn run_app(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> io::Result<()> {
-    let mut app = App::new();
+fn run_app(
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    options: RunOptions,
+) -> io::Result<()> {
+    let mut app = App::with_options(options);
     loop {
         terminal.draw(|frame| ui(frame, &mut app))?;
         if event::poll(Duration::from_millis(120))?
@@ -193,7 +200,12 @@ struct App {
 }
 
 impl App {
+    #[cfg(test)]
     fn new() -> Self {
+        Self::with_options(RunOptions::default())
+    }
+
+    fn with_options(options: RunOptions) -> Self {
         let project = ProjectInfo::detect();
         let mut app = Self {
             input: Vec::new(),
@@ -214,7 +226,7 @@ impl App {
             package_searching: false,
             framework_selected: 0,
             plugin_selected: 0,
-            session: ReplSession::new("<repl>"),
+            session: ReplSession::with_options("<repl>", options),
         };
         app.push_info(format!(
             "Cortex {} · native REPL · type :help for commands",

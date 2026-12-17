@@ -428,3 +428,14 @@
   the corpus and edge cases.
 - Bench: legacy 104.46 us, v2 logos 167.85 us, tracked edit 11.36 us / 20
   copies; tracked edit is still a full reparse, not structural reuse.
+
+
+## v4.2.1 (2026-12-16)
+- Tag `v4.2.1` at `3737bd7`; CI `49916563347` green. `FinetuneReport` has
+  `base_parameters` (total excludes LoRA); CLI prints base/LoRA/total.
+- The Vm::new gate is `scripts/check-vm-construction.sh`, wired into CI `test`
+  and `m1a-acceptance.sh`. BPE uses `<unk>` + byte fallback + ByteLevel initial
+  alphabet; legacy Cortex tokenizers are rejected only when sibling config is
+  Cortex-shaped (no `model_type`). Tokenizer fuzz target runs 1M iterations.
+- Workspace disk is 25G; debug build can fill it. `scripts/clean-dev.sh`
+  frees ~21G; use `CARGO_INCREMENTAL=0` afterwards.

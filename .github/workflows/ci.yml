@@ -10,6 +10,8 @@ jobs:
           components: rustfmt, clippy
       - name: Reject direct Vm::new in production entry points
         run: bash scripts/check-vm-construction.sh
+      - name: Reject unwrap/todo in production VM and bytecode
+        run: bash scripts/check-panics.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -20,6 +22,24 @@ jobs:
       - run: bash scripts/m1a-acceptance.sh
         env:
           CORTEX_SKIP_CLEAN: "1"
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Coverage gate
+        run: bash scripts/coverage.sh target/coverage.json
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: target/coverage.json
+          if-no-files-found: ignore
+
   perf:
     runs-on: ubuntu-latest
     steps:

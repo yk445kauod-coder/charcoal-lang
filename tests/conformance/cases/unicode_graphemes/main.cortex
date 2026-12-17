@@ -1,0 +1,4 @@
+show display_width("مرحبا")
+show grapheme_count("مرحبا")
+show upper("مرحبا")
+show chars("aب")

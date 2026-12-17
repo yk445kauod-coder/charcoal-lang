@@ -222,6 +222,15 @@ enum Command {
         /// Use the simple line-oriented REPL instead of the full-screen UI.
         #[arg(long)]
         plain: bool,
+        /// VM instruction budget per snippet (default 100000000).
+        #[arg(long)]
+        fuel: Option<u64>,
+        /// Heap limit in bytes (default 67108864).
+        #[arg(long = "heap")]
+        heap: Option<usize>,
+        /// Wall-clock limit per snippet in seconds (default: no limit).
+        #[arg(long, value_name = "SECS")]
+        timeout: Option<u64>,
     },
 }
 
@@ -739,10 +748,12 @@ enum PluginCommand {
 }
 
 pub fn run_cli() -> i32 {
-    match Cli::parse()
-        .command
-        .unwrap_or(Command::Repl { plain: false })
-    {
+    match Cli::parse().command.unwrap_or(Command::Repl {
+        plain: false,
+        fuel: None,
+        heap: None,
+        timeout: None,
+    }) {
         Command::Run {
             file,
             json,
@@ -772,7 +783,7 @@ pub fn run_cli() -> i32 {
                     .unwrap_or_else(|| PathBuf::from("."));
                 cortex_vm::sandbox::set_root(root);
             }
-            let defaults = RunOptions::default();
+            let defaults = RunOptions::from_env();
             run_file(
                 source,
                 json,
@@ -780,7 +791,9 @@ pub fn run_cli() -> i32 {
                     fuel: fuel.unwrap_or(defaults.fuel),
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
                     args: program_args,
-                    timeout: timeout.map(std::time::Duration::from_secs),
+                    timeout: timeout
+                        .map(std::time::Duration::from_secs)
+                        .or(defaults.timeout),
                 },
                 window,
             )
@@ -872,8 +885,24 @@ pub fn run_cli() -> i32 {
             }
         },
         Command::Version { json } => print_version(json),
-        Command::Repl { plain } => {
-            repl::start(plain);
+        Command::Repl {
+            plain,
+            fuel,
+            heap,
+            timeout,
+        } => {
+            let defaults = RunOptions::from_env();
+            repl::start(
+                plain,
+                RunOptions {
+                    fuel: fuel.unwrap_or(defaults.fuel),
+                    max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
+                    args: Vec::new(),
+                    timeout: timeout
+                        .map(std::time::Duration::from_secs)
+                        .or(defaults.timeout),
+                },
+            );
             0
         }
     }

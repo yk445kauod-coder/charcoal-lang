@@ -2954,3 +2954,28 @@ fn plain_repl_supports_recursive_functions() {
         .success()
         .stdout(predicate::str::contains("120\n"));
 }
+
+#[test]
+fn plain_repl_respects_fuel_heap_and_timeout_limits() {
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["repl", "--plain", "--fuel", "1000"])
+        .write_stdin("for i from 0 to 1000000 {\n  set x to i\n}\nexit\n");
+    cmd.assert()
+        .success()
+        .stderr(predicate::str::contains("execution fuel exhausted"))
+        .stderr(predicate::str::contains("CTX301"));
+
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["repl", "--plain", "--heap", "4096"])
+        .write_stdin("set s to \"x\" * 100000\nexit\n");
+    cmd.assert()
+        .success()
+        .stderr(predicate::str::contains("heap memory limit exceeded"));
+
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["repl", "--plain", "--timeout", "1"])
+        .write_stdin("while true {\n  set x to 1\n}\nexit\n");
+    cmd.assert()
+        .success()
+        .stderr(predicate::str::contains("CTX301"));
+}

@@ -1,4 +1,59 @@
-# Production readiness report
+# Production readiness
+
+This is the release gate. A version is production-ready only when every
+criterion below has a current, reproducible command result.
+
+## 4.2.1 baseline (2026-12-17)
+
+Reference: `main` at `3737bd7`, tag `v4.2.1`.
+
+| Criterion | Measured result | Gate |
+| --- | --- | --- |
+| Full test suite | `cargo test --workspace`: 474 passed, 0 failed | required |
+| Full CI | run `49916563347` green on every job | required |
+| Signed release | run `49921236021`, 41 assets, `.sig` + `.sha256` on five targets | required |
+| Installer | `install.sh --version 4.2.1` installs and reports `cortex 4.2.1` | required |
+| Open P0/P1 defects | none known; see `docs/DEFECTS.md` | zero for two consecutive releases |
+| Line coverage, VM | 80.32% | >= 80% |
+| Line coverage, bytecode | 83.94% | >= 80% |
+| Line coverage, syntax | 87.90% | >= 80% |
+| Line coverage, runtime | 90.00% | >= 80% |
+| Line coverage, workspace | 71.78% | >= 70% |
+| Coverage gate | `bash scripts/coverage.sh` fails below the floors | required in CI |
+| Panic gate | `bash scripts/check-panics.sh` rejects `unwrap`/`todo` in production VM/bytecode | required in CI |
+| Conformance | 64 cases, including Unicode, stdlib, JSON and error paths | all pass |
+| Fuzzing | parser, VM and tokenizer targets; nightly workflow runs 3,600 s per target | 24 h per target per release |
+| Benchmark | `scripts/bench-for.sh` budgets (100k range/each, 1M range) | pass |
+
+The coverage floor is a ratchet: it may be raised, never lowered. The 4.2.1
+numbers are the first enforced baseline. A change that drops a core crate below
+80% or the workspace below 70% fails CI.
+
+## Exit criteria for a production release
+
+1. Two consecutive releases with zero open P0/P1 defects.
+2. Coverage at or above the floors above, with the gate green on the release
+   commit.
+3. Conformance suite green and every new language/runtime behaviour covered by
+   a case.
+4. Nightly fuzzing clean for 24 hours per target on the release commit.
+5. Performance budgets in `scripts/bench-for.sh` pass.
+6. Signed artifacts verified by SHA-256 and Ed25519, and the installer round
+   trip verified on Linux, macOS and Windows.
+7. `cargo audit` has no vulnerability advisory; unmaintained/unsound warnings
+   are listed in `docs/DEFECTS.md`.
+8. `SECURITY.md`, `CHANGELOG.md`, `docs/RELEASE.md` and this page match the
+   shipped version.
+
+## Open gaps (not P0/P1 defects)
+
+- Trusted package-registry key ring.
+- Native macOS arm64 execution in CI.
+- Browser E2E for the Vite IDE.
+- GPU/ONNX/GGUF/quantization and hosted multi-tenant AI serving.
+- External security audit before any 10/10 claim.
+
+## Historical report (v3.2.4)
 
 Date: 2026-12-14. Baseline for the historical table: `v3.2.4`.
 

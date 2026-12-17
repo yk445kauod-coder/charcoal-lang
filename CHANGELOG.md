@@ -6,6 +6,29 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+### Added
+
+- CI coverage gate: `scripts/coverage.sh` enforces 80% line coverage for
+  `cortex-vm`, `cortex-bytecode`, `cortex-syntax` and `cortex-runtime`, and 70%
+  for the workspace. The 4.2.1 baseline is VM 80.32%, bytecode 83.94%, syntax
+  87.90%, runtime 90.00% and workspace 71.78%.
+- `scripts/check-panics.sh` rejects `unwrap`, `todo!` and `unimplemented!` in
+  production VM/bytecode code; CI and `m1a-acceptance.sh` run it.
+- Nightly fuzzing workflow for the parser, VM and tokenizer targets with
+  committed seed corpora under `fuzz/seeds/`.
+- `--fuel`, `--heap` and `--timeout` on `cortex repl`; the TUI, debugger and
+  DAP honour the same limits through `CORTEX_FUEL`, `CORTEX_HEAP` and
+  `CORTEX_TIMEOUT_SECS`.
+- Conformance cases for stdlib collections/text/math/encoding, Unicode
+  grapheme width, JSON round-trip and arithmetic/index/property errors.
+- `docs/DEFECTS.md` severity policy and register; `docs/PRODUCTION_READINESS.md`
+  records the measurable release gates.
+
+### Changed
+
+- `ReplSession` keeps its `RunOptions` across `:clear`, so fuel, heap and
+  timeout limits persist for the whole session.
+
 ## [4.2.1] - 2026-12-16
 
 ### Added
@@ -72,9 +95,19 @@ Versioning: breaking changes require a major release.
 
 ### Fixed
 
-- The REPL keeps its globals, functions, classes and imports after a runtime
-  error, and recursive functions resolve themselves from later snippets.
-  Regression tests cover `set x to 41; 1/0; show x` and `fact(5) == 120`.
+- `cortex debug` and `cortex dap` install the standard library again. The
+  debugger had built `Vm::new` directly, so every stdlib call and every
+  `for ... from ... to` loop failed with `CTX003: undefined name` even though
+  `cortex run` worked. Regression tests:
+  `debug_runs_stdlib_calls_like_run`,
+  `debug_runs_for_from_loop_with_body_breakpoint`,
+  `dap_runs_stdlib_and_for_from_loop`; the gate is
+  `scripts/check-vm-construction.sh`.
+- The 4.2.0 REPL was stateless: every line recreated the VM, so definitions
+  disappeared. 4.2.1 keeps one VM and symbol table, keeps globals/functions/
+  classes/imports after a runtime error, and resolves recursive functions from
+  later snippets. Regression tests cover `set x to 41; 1/0; show x` and
+  `fact(5) == 120`.
 - The IDE `/api/run` response preserves the child's real `CTX` code, file, line,
   column and Arabic message instead of collapsing every failure to `CTX100`.
 - VM execution now honours a wall-clock deadline (`CTX301`) and the CLI/IDE/AI

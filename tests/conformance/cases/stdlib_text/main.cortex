@@ -1,0 +1,6 @@
+show upper("cortex")
+show title("hello world")
+show camel("hello_world")
+show snake("helloWorld")
+show slug("Hello World")
+show words("a b c")

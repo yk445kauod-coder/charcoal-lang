@@ -1,6 +1,6 @@
 use std::io::{self, IsTerminal, Write};
 
-use cortex_runtime::{ReplSession, RunFailure};
+use cortex_runtime::{ReplSession, RunFailure, RunOptions};
 
 const HELP: &str = "\
 commands:
@@ -11,14 +11,14 @@ commands:
 enter an expression to print its value; blocks may span lines.
 ";
 
-pub fn start(plain: bool) {
+pub fn start(plain: bool, options: RunOptions) {
     if !plain && io::stdin().is_terminal() && io::stdout().is_terminal() {
-        if crate::tui::run().is_ok() {
+        if crate::tui::run_with_options(options.clone()).is_ok() {
             return;
         }
         eprintln!("cortex: interactive UI unavailable, falling back to plain REPL");
     }
-    start_plain();
+    start_plain(options);
 }
 
 fn print_banner() {
@@ -31,9 +31,9 @@ fn print_banner() {
     println!("  \u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}");
 }
 
-fn start_plain() {
+fn start_plain(options: RunOptions) {
     print_banner();
-    let mut session = ReplSession::new("<repl>");
+    let mut session = ReplSession::with_options("<repl>", options);
     let stdin = io::stdin();
     let mut buffer = String::new();
     let mut depth = 0i64;
