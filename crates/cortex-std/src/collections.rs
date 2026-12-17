@@ -52,6 +52,13 @@ fn dict_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<DictVal
     }
 }
 
+fn dict_id(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<ObjId, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Obj(id)) if matches!(vm.heap_get(*id), Object::Dict(_)) => Ok(*id),
+        _ => Err(type_error(vm, &format!("{name} expects a dict"))),
+    }
+}
+
 fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
     match args.get(index) {
         Some(Value::Int(value)) => Ok(*value),
@@ -491,25 +498,22 @@ pub fn items(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 pub fn has_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let entries = dict_arg(vm, args, 0, "has_key")?;
+    let id = dict_id(vm, args, 0, "has_key")?;
     let key = *args.get(1).ok_or_else(|| {
         vm.runtime_error("CTX302", "has_key expects two arguments", "متوقع وسيطان")
     })?;
-    Ok(Value::Bool(vm.dict_find(&entries, key).is_some()))
+    Ok(Value::Bool(vm.dict_find_in(id, key).is_some()))
 }
 
 pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let entries = dict_arg(vm, args, 0, "get")?;
+    let id = dict_id(vm, args, 0, "get")?;
     let key = *args.get(1).ok_or_else(|| {
         vm.runtime_error("CTX302", "get expects three arguments", "متوقع ثلاثة وسائط")
     })?;
     let default = *args.get(2).ok_or_else(|| {
         vm.runtime_error("CTX302", "get expects three arguments", "متوقع ثلاثة وسائط")
     })?;
-    Ok(vm
-        .dict_find(&entries, key)
-        .map(|position| entries[position].1)
-        .unwrap_or(default))
+    Ok(vm.dict_get(id, key).unwrap_or(default))
 }
 
 fn unique_items(vm: &Vm, items: Vec<Value>) -> Vec<Value> {
