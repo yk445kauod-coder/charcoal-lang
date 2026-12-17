@@ -104,6 +104,18 @@ patch, and post a known-issues note. Never overwrite an existing tag.
 - Language syntax follows the conformance suite: a behavior change adds a
   conformance case before it ships.
 
+## 4.2.2 evidence
+
+- Tag `v4.2.2` at `cd0c30b`; CI run `50081875117` green on all jobs.
+- `cargo test --workspace` at the 4.2.2 baseline: 481 passed, 0 failed.
+- Coverage at the 4.2.2 baseline: VM 80.15%, bytecode 83.94%, syntax 87.90%,
+  runtime 90.03%, workspace 71.74%; `scripts/coverage.sh` passes.
+- Release run `50088205864` green; 41 assets published, including `.sig`,
+  `.sha256` and `.sha256.sig` for all five targets.
+- All five `.tar.gz` archives pass `sha256sum -c` and `cortex verify` with
+  `cortex-signing.pub`.
+- `install.sh --version 4.2.2` installs `cortex 4.2.2` on linux-x86_64.
+
 ## 4.2.1 evidence
 
 - Tag `v4.2.1` at `3737bd7`; CI run `49916563347` green on all jobs.

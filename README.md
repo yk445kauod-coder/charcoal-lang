@@ -337,7 +337,7 @@ and the 4.2.1 language, CLI, installer and playground work. See
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace` (433 tests), `scripts/m1a-acceptance.sh`,
+`cargo test --workspace` (481 tests), `scripts/m1a-acceptance.sh`,
 `scripts/bench-for.sh` and the web-fetch e2e suite. Parser and VM fuzz targets
 have each completed 1,000,000 runs without a crash.
 

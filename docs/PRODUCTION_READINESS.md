@@ -3,18 +3,18 @@
 This is the release gate. A version is production-ready only when every
 criterion below has a current, reproducible command result.
 
-## 4.2.1 baseline (2026-12-17)
+## 4.2.2 baseline (2026-12-17)
 
-Reference: `main` at `3737bd7`, tag `v4.2.1`.
+Reference: `main` at `cd0c30b`, tag `v4.2.2`.
 
 | Criterion | Measured result | Gate |
 | --- | --- | --- |
-| Full test suite | `cargo test --workspace`: 474 passed, 0 failed | required |
-| Full CI | run `49916563347` green on every job | required |
-| Signed release | run `49921236021`, 41 assets, `.sig` + `.sha256` on five targets | required |
-| Installer | `install.sh --version 4.2.1` installs and reports `cortex 4.2.1` | required |
+| Full test suite | `cargo test --workspace`: 481 passed, 0 failed | required |
+| Full CI | run `50081875117` green on every job | required |
+| Signed release | run `50088205864`, 41 assets, `.sig` + `.sha256` on five targets | required |
+| Installer | `install.sh --version 4.2.2` installs and reports `cortex 4.2.2` | required |
 | Open P0/P1 defects | none known; see `docs/DEFECTS.md` | zero for two consecutive releases |
-| Line coverage, VM | 80.32% | >= 80% |
+| Line coverage, VM | 80.15% | >= 80% |
 | Line coverage, bytecode | 83.94% | >= 80% |
 | Line coverage, syntax | 87.90% | >= 80% |
 | Line coverage, runtime | 90.03% | >= 80% |
@@ -25,8 +25,8 @@ Reference: `main` at `3737bd7`, tag `v4.2.1`.
 | Fuzzing | parser, VM and tokenizer targets; nightly workflow runs 3,600 s per target | 24 h per target per release |
 | Benchmark | `scripts/bench-for.sh` budgets (100k range/each, 1M range) | pass |
 
-The coverage floor is a ratchet: it may be raised, never lowered. The 4.2.1
-numbers are the first enforced baseline. A change that drops a core crate below
+The coverage floor is a ratchet: it may be raised, never lowered. The 4.2.2
+numbers are the current enforced baseline. A change that drops a core crate below
 80% or the workspace below 70% fails CI.
 
 ## Exit criteria for a production release
@@ -104,8 +104,8 @@ core VM/bytecode/syntax/runtime crates; both remain below the 80% line target.
    Mach-O architecture, but does not execute the arm64 binary.
 3. **Index/dictionary budgets** — `scripts/bench-index.sh` reports list index
    ≈269 ms and 16-key dict lookup ≈380 ms for 1M operations, plus 100k lookups
-   in a 1,000-key dictionary at ≈37 ms. The lazy hash index landed in
-   Unreleased; re-measure before the next release.
+   in a 1,000-key dictionary at ≈37 ms. The lazy hash index shipped in 4.2.2;
+   re-measure before the next release.
 4. **AI runtime scope** — CPU tensors, autograd, a transformer, BPE,
    training, evaluation and a local HTTP inference server are implemented.
    GPU kernels, ONNX/GGUF import, quantization, external LLM fine-tuning and

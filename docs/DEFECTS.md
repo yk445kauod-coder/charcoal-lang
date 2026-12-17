@@ -25,9 +25,9 @@ Production-ready means **zero open P0/P1 defects for two consecutive
 releases**. The release notes must link the defect register state used for the
 decision.
 
-## Register at 4.2.1
+## Register at 4.2.2
 
-No open P0/P1 defect is known at `v4.2.1` (`3737bd7`). The following gaps are
+No open P0/P1 defect is known at `v4.2.2` (`cd0c30b`). The following gaps are
 tracked as P2/P3 work, not as correctness defects:
 
 | ID | Level | Area | Gap | Workaround / next step |
@@ -36,7 +36,7 @@ tracked as P2/P3 work, not as correctness defects:
 | PR-05 | P2 | AI | No GPU kernels, ONNX/GGUF import, quantization or hosted multi-tenant serving. | Document the CPU-only scope; do not market it as a full DL platform. |
 | PR-06 | P3 | Dependencies | `cargo audit` reports unmaintained/unsound warnings (for example `lru` via `ratatui`). | Track upstream releases; re-check every release. |
 | PR-07 | P2 | Security | No external security audit has been published. | Required before a 10/10 claim. |
-| PR-08 | P3 | Coverage | VM is 80.32% and workspace 71.78% at the 4.2.1 baseline. | The CI gate blocks a drop; raise the floor as coverage grows. |
+| PR-08 | P3 | Coverage | VM is 80.15% and workspace 71.74% at the 4.2.2 baseline. | The CI gate blocks a drop; raise the floor as coverage grows. |
 
 PR-01 (no independent registry trust root) is fixed by the user-level
 `TrustStore` and `cortex pkg trust --global`; a non-empty global store overrides
