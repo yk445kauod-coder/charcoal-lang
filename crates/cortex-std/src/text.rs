@@ -80,7 +80,12 @@ pub fn text_builder_new(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeEr
 pub fn text_builder_push(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let id = match args.first() {
         Some(Value::Obj(id)) => *id,
-        _ => return Err(type_error(vm, "text_builder_push expects a text builder")),
+        _ => {
+            return Err(type_error(
+                vm,
+                "text_builder_push expects a text builder; use text_builder()",
+            ));
+        }
     };
     let text = text_arg(vm, args, 1, "text_builder_push")?;
     let builder = builder_arg(vm, args, 0, "text_builder_push")?;

@@ -60,6 +60,9 @@ From lowest to highest precedence:
 ```cortex
 set name to "value"
 name = "value"
+x += 1        # same as: x = x + 1
+a[i] -= 2     # same as: a[i] = a[i] - 2
+d["k"] *= 3   # same as: d["k"] = d["k"] * 3
 show name
 input name
 pass
@@ -86,6 +89,11 @@ for each item in items {
   show item
 }
 ```
+
+`+=`, `-=`, `*=`, `/=`, `//=`, `%=` and `**=` are parser sugar for the
+corresponding binary operator and assignment. They work on names, indexes and
+members; the target expression is evaluated once for the read and once for the
+write.
 
 Natural-language aliases such as `is`, `is not`, `is greater than`,
 `at most`, `then` and `otherwise` are accepted. `elif` is an alias for
@@ -214,3 +222,18 @@ Dots map to directories (`use text.case` loads `text/case.cortex`). See
   (`cortex run`, `cortex run main.cortex`) and standalone builds; the REPL
   and IDE capture input instead. `input` may also be a parameter name and an
   expression identifier.
+
+
+## Building text in loops
+
+Use a text builder instead of `acc = acc + line`, which copies the whole string
+on every iteration:
+
+```cortex
+b = text_builder()
+for line in lines {
+  push_str(b, line)
+  push_str(b, "\n")
+}
+out = builder_text(b)
+```

@@ -252,6 +252,21 @@ impl Parser<'_> {
                     span,
                 ));
             }
+            if let Some(op) = self.eat_compound_assign() {
+                let right = self.parse_expression();
+                let span = self.span_from(start);
+                let value = Expr::Binary {
+                    op,
+                    left: Box::new(target.clone()),
+                    right: Box::new(right),
+                    span,
+                };
+                return Some(Stmt::Assign {
+                    target,
+                    value,
+                    span,
+                });
+            }
             if !self.eat_kw(Keyword::To) && !self.eat_kw(Keyword::Be) {
                 self.eat_op(Op::Assign);
             }
@@ -311,6 +326,33 @@ impl Parser<'_> {
         }
         let start = self.peek().span.start;
         let expr = self.parse_expression();
+        if let Some(op) = self.eat_compound_assign() {
+            if matches!(
+                expr,
+                Expr::Ident(_) | Expr::Index { .. } | Expr::Member { .. }
+            ) {
+                let right = self.parse_expression();
+                let span = self.span_from(start);
+                let value = Expr::Binary {
+                    op,
+                    left: Box::new(expr.clone()),
+                    right: Box::new(right),
+                    span,
+                };
+                return Some(Stmt::Assign {
+                    target: expr,
+                    value,
+                    span,
+                });
+            }
+            let span = self.previous_span();
+            self.diagnostics.push(Diagnostic::error(
+                "CTX002",
+                "invalid assignment target",
+                "هدف إسناد غير صالح",
+                span,
+            ));
+        }
         if self.eat_op(Op::Assign) {
             if matches!(
                 expr,
@@ -1208,6 +1250,21 @@ impl Parser<'_> {
         } else {
             false
         }
+    }
+
+    fn eat_compound_assign(&mut self) -> Option<BinaryOp> {
+        let op = match self.peek().kind {
+            TokenKind::Op(Op::PlusAssign) => BinaryOp::Add,
+            TokenKind::Op(Op::MinusAssign) => BinaryOp::Sub,
+            TokenKind::Op(Op::StarAssign) => BinaryOp::Mul,
+            TokenKind::Op(Op::SlashAssign) => BinaryOp::Div,
+            TokenKind::Op(Op::FloorDivAssign) => BinaryOp::FloorDiv,
+            TokenKind::Op(Op::PercentAssign) => BinaryOp::Mod,
+            TokenKind::Op(Op::PowerAssign) => BinaryOp::Pow,
+            _ => return None,
+        };
+        self.advance();
+        Some(op)
     }
 
     fn expect_op(&mut self, op: Op, message: &'static str) {

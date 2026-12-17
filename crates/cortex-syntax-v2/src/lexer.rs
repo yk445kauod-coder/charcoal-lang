@@ -19,6 +19,20 @@ enum RawToken {
     Number,
     #[regex(r#""([^"\\\n]|\\.)*""#)]
     Str,
+    #[token("**=")]
+    PowerAssign,
+    #[token("//=")]
+    FloorDivAssign,
+    #[token("+=")]
+    PlusAssign,
+    #[token("-=")]
+    MinusAssign,
+    #[token("*=")]
+    StarAssign,
+    #[token("/=")]
+    SlashAssign,
+    #[token("%=")]
+    PercentAssign,
     #[token("**")]
     Power,
     #[token("//")]
@@ -265,6 +279,13 @@ impl Lexer<'_> {
             RawToken::Comment | RawToken::Space | RawToken::Other => return,
             RawToken::Power => TokenKind::Op(Op::Power),
             RawToken::FloorDiv => TokenKind::Op(Op::FloorDiv),
+            RawToken::PowerAssign => TokenKind::Op(Op::PowerAssign),
+            RawToken::FloorDivAssign => TokenKind::Op(Op::FloorDivAssign),
+            RawToken::PlusAssign => TokenKind::Op(Op::PlusAssign),
+            RawToken::MinusAssign => TokenKind::Op(Op::MinusAssign),
+            RawToken::StarAssign => TokenKind::Op(Op::StarAssign),
+            RawToken::SlashAssign => TokenKind::Op(Op::SlashAssign),
+            RawToken::PercentAssign => TokenKind::Op(Op::PercentAssign),
             RawToken::EqEq => TokenKind::Op(Op::EqEq),
             RawToken::NotEq => TokenKind::Op(Op::NotEq),
             RawToken::Le => TokenKind::Op(Op::Le),

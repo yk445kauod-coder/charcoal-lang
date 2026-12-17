@@ -329,7 +329,7 @@ Cortex لغة برمجة عربية أولاً، مكتوبة بلغة Rust، م
 
 ## Status and limitations
 
-Cortex **4.2.3** is the current release. It reports runtime diagnostics with
+Cortex **4.2.4** is the current release. It reports runtime diagnostics with
 line and column, streams program output while it runs, adds `--stats`, and
 fixes `sort_by`/`top_k` comparator callbacks with a panic-safe stable sort. It
 also adds `append_file`, `items(dict)` and sandbox coverage for appends. The

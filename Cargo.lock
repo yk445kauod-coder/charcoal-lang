@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-ai"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "axum",
  "candle-core",
@@ -716,7 +716,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-bytecode"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "blake3",
  "cortex-syntax",
@@ -724,7 +724,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-cli"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "assert_cmd",
  "blake3",
@@ -752,7 +752,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-conformance"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cortex-runtime",
  "tempfile",
@@ -760,7 +760,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-engine"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cortex-pkg",
  "cortex-runtime",
@@ -770,11 +770,11 @@ dependencies = [
 
 [[package]]
 name = "cortex-ffi"
-version = "4.2.3"
+version = "4.2.4"
 
 [[package]]
 name = "cortex-gpu"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cubecl",
  "cubecl-core",
@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-graphics"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cosmic-text",
  "image",
@@ -792,7 +792,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-ide"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "axum",
  "cortex-bytecode",
@@ -811,7 +811,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-lsp"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cortex-runtime",
  "cortex-syntax",
@@ -821,7 +821,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-pkg"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "blake3",
  "cortex-syntax",
@@ -835,11 +835,11 @@ dependencies = [
 
 [[package]]
 name = "cortex-robotics"
-version = "4.2.3"
+version = "4.2.4"
 
 [[package]]
 name = "cortex-runtime"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cortex-bytecode",
  "cortex-semantic",
@@ -851,14 +851,14 @@ dependencies = [
 
 [[package]]
 name = "cortex-semantic"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cortex-syntax",
 ]
 
 [[package]]
 name = "cortex-std"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cortex-ai",
  "cortex-gpu",
@@ -871,7 +871,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-syntax"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -879,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-syntax-v2"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cortex-syntax",
  "criterion",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-vm"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cortex-bytecode",
  "cortex-graphics",
@@ -903,7 +903,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-wasm"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "cortex-bytecode",
  "cortex-runtime",
@@ -913,7 +913,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-web"
-version = "4.2.3"
+version = "4.2.4"
 dependencies = [
  "tempfile",
 ]

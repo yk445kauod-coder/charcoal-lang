@@ -184,22 +184,26 @@ cortex new hello
 cortex new api --framework web
 ```
 
-## `cortex test [PATH] [--filter TEXT] [--json] [--fail-fast] [--list]`
+## `cortex test [PATH] [--filter TEXT] [--json] [--fail-fast] [--list] [--timing] [--allow-empty]`
 
 Runs every `.cortex` file under `tests/` as an independent program. Symlinked
 test files are skipped. Each file is reported as `ok` or `FAILED`; the command
-returns `1` if any test fails. `--filter` keeps paths containing `TEXT`,
-`--fail-fast` stops at the first failure, and `--list` prints discovered tests
-without running them. `--json` suppresses program output and prints
-`{"passed":N,"failed":N,"tests":[{"name":"tests/a.cortex","status":"ok"}]}`;
+returns `1` if any test fails. `--filter` keeps paths containing `TEXT` and
+fails when nothing matches, `--fail-fast` stops at the first failure, and
+`--list` prints discovered tests without running them. `--timing` adds the
+duration of each test and a slowest-first summary. An empty run fails unless
+`--allow-empty` is given. `--json` suppresses program output and prints
+`{"passed":N,"failed":N,"duration_ms":T,"tests":[{"name":"tests/a.cortex","status":"ok","duration_ms":T}]}`;
 with `--list` it prints `{"tests":["tests/a.cortex"]}`.
 
 ```bash
 cortex test
 cortex test my-project --filter math
+cortex test --timing
 cortex test --json
 cortex test --list
 cortex test --fail-fast
+cortex test --allow-empty
 ```
 
 ## `cortex doctor [PATH] [--json] [--strict]`

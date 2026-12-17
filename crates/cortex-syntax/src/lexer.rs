@@ -435,7 +435,21 @@ impl Lexer<'_> {
 
     fn operator_token(&mut self, start: usize, line_end: usize) -> usize {
         let rest = &self.source[start..line_end];
-        let (op, width) = if rest.starts_with("**") {
+        let (op, width) = if rest.starts_with("**=") {
+            (Op::PowerAssign, 3)
+        } else if rest.starts_with("//=") {
+            (Op::FloorDivAssign, 3)
+        } else if rest.starts_with("+=") {
+            (Op::PlusAssign, 2)
+        } else if rest.starts_with("-=") {
+            (Op::MinusAssign, 2)
+        } else if rest.starts_with("*=") {
+            (Op::StarAssign, 2)
+        } else if rest.starts_with("/=") {
+            (Op::SlashAssign, 2)
+        } else if rest.starts_with("%=") {
+            (Op::PercentAssign, 2)
+        } else if rest.starts_with("**") {
             (Op::Power, 2)
         } else if rest.starts_with("//") {
             (Op::FloorDiv, 2)

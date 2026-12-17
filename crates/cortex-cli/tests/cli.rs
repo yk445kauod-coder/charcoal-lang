@@ -1006,6 +1006,58 @@ fn test_command_can_list_and_fail_fast() {
     assert_eq!(summary["tests"].as_array().unwrap().len(), 1);
 }
 
+#[test]
+fn test_command_rejects_empty_runs_and_reports_timing() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let mut empty = Command::cargo_bin("cortex").unwrap();
+    empty
+        .current_dir(dir.path())
+        .arg("test")
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("no tests found"));
+
+    let mut allowed = Command::cargo_bin("cortex").unwrap();
+    allowed
+        .current_dir(dir.path())
+        .args(["test", "--allow-empty"])
+        .assert()
+        .success();
+
+    let tests = dir.path().join("tests");
+    std::fs::create_dir(&tests).unwrap();
+    std::fs::write(tests.join("alpha.cortex"), "show 1\n").unwrap();
+
+    let mut unmatched = Command::cargo_bin("cortex").unwrap();
+    unmatched
+        .current_dir(dir.path())
+        .args(["test", "--filter", "nope"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("0 tests matched \"nope\""));
+
+    let mut timed = Command::cargo_bin("cortex").unwrap();
+    timed
+        .current_dir(dir.path())
+        .args(["test", "--timing"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 passed; 0 failed in"))
+        .stdout(predicate::str::contains("ms  ok"));
+
+    let mut json = Command::cargo_bin("cortex").unwrap();
+    let output = json
+        .current_dir(dir.path())
+        .args(["test", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let summary: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(summary["duration_ms"].as_f64().is_some());
+    assert!(summary["tests"][0]["duration_ms"].as_f64().is_some());
+}
+
 fn dap_send(stdin: &mut ChildStdin, message: &Value) {
     let body = serde_json::to_vec(message).unwrap();
     write!(stdin, "Content-Length: {}\r\n\r\n", body.len()).unwrap();

@@ -76,10 +76,10 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `matches(text, pattern)` | Regex test |
 | `find(text, pattern)` | First regex match |
 | `replace(text, pattern, replacement)` | Regex replacement |
-| `text_builder_new()` | Mutable string builder; avoids O(n²) concatenation in loops |
-| `text_builder_push(builder, text)` | Append text in place; returns the builder |
-| `text_builder_len(builder)` | Current UTF-8 byte length |
-| `text_builder_finish(builder)` | Return the accumulated string; later pushes start a new buffer |
+| `text_builder_new()` / `text_builder()` | Mutable string builder; avoids O(n²) concatenation in loops |
+| `text_builder_push(builder, text)` / `push_str(builder, text)` | Append text in place; returns the builder |
+| `text_builder_len(builder)` / `builder_len(builder)` | Current UTF-8 byte length |
+| `text_builder_finish(builder)` / `builder_text(builder)` | Return the accumulated string; later pushes start a new buffer |
 
 ## Lists
 

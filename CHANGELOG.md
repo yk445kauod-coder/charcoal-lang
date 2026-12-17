@@ -4,6 +4,26 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
+## [4.2.4] - 2026-12-17
+
+### Added
+
+- `text_builder`, `push_str`, `builder_len` and `builder_text` alias the
+  longer text-builder builtins, and passing a plain string to `push_str`
+  points at `text_builder()`.
+
+### Changed
+
+- `cortex test --timing` prints per-test durations and a slowest-first summary;
+  the final line reports total time, `--json` adds `duration_ms`, an empty run
+  exits 1 (use `--allow-empty`), and an unmatched `--filter` says
+  `0 tests matched "..."` and exits 1.
+
+### Fixed
+
+- `+=`, `-=`, `*=`, `/=`, `//=`, `%=` and `**=` are parser sugar for
+  `x = x OP value` on names, indexes and members.
+
 ## [4.2.3] - 2026-12-17
 
 ### Added

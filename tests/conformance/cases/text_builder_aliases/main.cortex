@@ -1,0 +1,10 @@
+b = text_builder()
+push_str(b, "a")
+push_str(b, "b")
+show builder_text(b)
+show builder_len(b)
+try {
+  push_str("plain", "x")
+} catch err {
+  show "caught"
+}

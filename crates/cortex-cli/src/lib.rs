@@ -138,6 +138,12 @@ enum Command {
         /// List discovered test files without running them.
         #[arg(long)]
         list: bool,
+        /// Print per-test timings and a slowest-first summary.
+        #[arg(long)]
+        timing: bool,
+        /// Exit successfully when no tests are discovered.
+        #[arg(long)]
+        allow_empty: bool,
     },
     /// Diagnose the project and local Cortex installation.
     Doctor {
@@ -889,7 +895,17 @@ pub fn run_cli() -> i32 {
             json,
             fail_fast,
             list,
-        } => run_tests(path, filter.as_deref(), json, fail_fast, list),
+            timing,
+            allow_empty,
+        } => run_tests(
+            path,
+            filter.as_deref(),
+            json,
+            fail_fast,
+            list,
+            timing,
+            allow_empty,
+        ),
         Command::Doctor { path, json, strict } => doctor(path, json, strict),
         Command::Migrate {
             path,
@@ -3361,13 +3377,17 @@ fn new_project(name: &str, framework_name: &str) -> i32 {
     0
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_tests(
     path: Option<PathBuf>,
     filter: Option<&str>,
     json: bool,
     fail_fast: bool,
     list: bool,
+    timing: bool,
+    allow_empty: bool,
 ) -> i32 {
+    let started = Instant::now();
     let root = match path {
         Some(path) if path.is_dir() => path,
         Some(path) => path
@@ -3384,9 +3404,12 @@ fn run_tests(
         if json {
             println!("{{\"passed\":0,\"failed\":0,\"tests\":[]}}");
         } else {
-            println!("no tests found in {}", tests_dir.display());
+            println!(
+                "no tests found in {}; create one with `cortex new --framework cli` or add a *_test.cortex file",
+                tests_dir.display()
+            );
         }
-        return 0;
+        return i32::from(!allow_empty);
     }
     let mut files = Vec::new();
     if let Err(error) = collect_coal_files(&tests_dir, &mut files) {
@@ -3428,16 +3451,22 @@ fn run_tests(
     if selected.is_empty() {
         if json {
             println!("{{\"passed\":0,\"failed\":0,\"tests\":[]}}");
+        } else if let Some(filter) = filter {
+            println!("0 tests matched \"{filter}\"");
         } else {
-            println!("no tests found in {}", tests_dir.display());
+            println!(
+                "no tests found in {}; create one with `cortex new --framework cli` or add a *_test.cortex file",
+                tests_dir.display()
+            );
         }
-        return 0;
+        return i32::from(!allow_empty);
     }
 
     let mut passed = 0;
     let mut failed = 0;
     let mut results = Vec::new();
     for file in selected {
+        let test_started = Instant::now();
         let relative = file
             .strip_prefix(&root)
             .unwrap_or(file)
@@ -3447,9 +3476,20 @@ fn run_tests(
             Ok(source) => source,
             Err(_) => {
                 if !json {
-                    println!("test {relative} ... FAILED");
+                    println!(
+                        "test {relative} ... FAILED{}",
+                        if timing {
+                            format!(" ({:.1} ms)", test_started.elapsed().as_secs_f64() * 1000.0)
+                        } else {
+                            String::new()
+                        }
+                    );
                 }
-                results.push((relative, false));
+                results.push((
+                    relative,
+                    false,
+                    test_started.elapsed().as_secs_f64() * 1000.0,
+                ));
                 failed += 1;
                 if fail_fast {
                     break;
@@ -3470,18 +3510,40 @@ fn run_tests(
                     print!("{}", result.output);
                 }
                 if !json {
-                    println!("test {relative} ... ok");
+                    println!(
+                        "test {relative} ... ok{}",
+                        if timing {
+                            format!(" ({:.1} ms)", test_started.elapsed().as_secs_f64() * 1000.0)
+                        } else {
+                            String::new()
+                        }
+                    );
                 }
-                results.push((relative, true));
+                results.push((
+                    relative,
+                    true,
+                    test_started.elapsed().as_secs_f64() * 1000.0,
+                ));
                 passed += 1;
             }
             Ok(Err((RunFailureOrProjectError::Run(failure), root))) => {
                 if !json {
                     print!("{}", failure.output);
-                    println!("test {relative} ... FAILED");
+                    println!(
+                        "test {relative} ... FAILED{}",
+                        if timing {
+                            format!(" ({:.1} ms)", test_started.elapsed().as_secs_f64() * 1000.0)
+                        } else {
+                            String::new()
+                        }
+                    );
                     diagnostics::print_located(&failure.diagnostics, &root);
                 }
-                results.push((relative, false));
+                results.push((
+                    relative,
+                    false,
+                    test_started.elapsed().as_secs_f64() * 1000.0,
+                ));
                 failed += 1;
                 if fail_fast {
                     break;
@@ -3489,10 +3551,21 @@ fn run_tests(
             }
             Ok(Err((RunFailureOrProjectError::Project(error), _))) => {
                 if !json {
-                    println!("test {relative} ... FAILED");
+                    println!(
+                        "test {relative} ... FAILED{}",
+                        if timing {
+                            format!(" ({:.1} ms)", test_started.elapsed().as_secs_f64() * 1000.0)
+                        } else {
+                            String::new()
+                        }
+                    );
                     eprintln!("cortex: {error}");
                 }
-                results.push((relative, false));
+                results.push((
+                    relative,
+                    false,
+                    test_started.elapsed().as_secs_f64() * 1000.0,
+                ));
                 failed += 1;
                 if fail_fast {
                     break;
@@ -3504,18 +3577,46 @@ fn run_tests(
                         print!("{}", result.output);
                     }
                     if !json {
-                        println!("test {relative} ... ok");
+                        println!(
+                            "test {relative} ... ok{}",
+                            if timing {
+                                format!(
+                                    " ({:.1} ms)",
+                                    test_started.elapsed().as_secs_f64() * 1000.0
+                                )
+                            } else {
+                                String::new()
+                            }
+                        );
                     }
-                    results.push((relative, true));
+                    results.push((
+                        relative,
+                        true,
+                        test_started.elapsed().as_secs_f64() * 1000.0,
+                    ));
                     passed += 1;
                 }
                 Err(failure) => {
                     if !json {
                         print!("{}", failure.output);
-                        println!("test {relative} ... FAILED");
+                        println!(
+                            "test {relative} ... FAILED{}",
+                            if timing {
+                                format!(
+                                    " ({:.1} ms)",
+                                    test_started.elapsed().as_secs_f64() * 1000.0
+                                )
+                            } else {
+                                String::new()
+                            }
+                        );
                         diagnostics::print(&failure.diagnostics, Some(&source), &name);
                     }
-                    results.push((relative, false));
+                    results.push((
+                        relative,
+                        false,
+                        test_started.elapsed().as_secs_f64() * 1000.0,
+                    ));
                     failed += 1;
                     if fail_fast {
                         break;
@@ -3524,17 +3625,37 @@ fn run_tests(
             },
         }
     }
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
     if json {
         let tests: Vec<_> = results
             .into_iter()
-            .map(|(name, ok)| serde_json::json!({ "name": name, "status": if ok { "ok" } else { "failed" } }))
+            .map(|(name, ok, duration_ms)| {
+                serde_json::json!({
+                    "name": name,
+                    "status": if ok { "ok" } else { "failed" },
+                    "duration_ms": duration_ms,
+                })
+            })
             .collect();
         println!(
             "{}",
-            serde_json::json!({ "passed": passed, "failed": failed, "tests": tests })
+            serde_json::json!({
+                "passed": passed,
+                "failed": failed,
+                "duration_ms": elapsed_ms,
+                "tests": tests,
+            })
         );
     } else {
-        println!("\n{passed} passed; {failed} failed");
+        println!("\n{passed} passed; {failed} failed in {elapsed_ms:.1} ms");
+        if timing {
+            let mut slowest = results;
+            slowest.sort_by(|left, right| right.2.total_cmp(&left.2));
+            for (name, ok, duration_ms) in slowest.iter().take(10) {
+                let status = if *ok { "ok" } else { "FAILED" };
+                println!("{duration_ms:>8.1} ms  {status:<6} {name}");
+            }
+        }
     }
     i32::from(failed > 0)
 }
