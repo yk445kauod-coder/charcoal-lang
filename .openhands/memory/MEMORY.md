@@ -476,3 +476,17 @@
   index via `DictValue::heap_bytes`.
 - Benchmark: 100k lookups in a 1,000-key dict ≈37 ms release; `bench-index.sh`
   now runs this and CI's perf job invokes it.
+
+## Trust root, IDE E2E and 4.2.2 (2026-12-17)
+- `cortex-pkg::TrustStore` is the independent user-level trust root:
+  `$XDG_CONFIG_HOME/cortex/trusted-keys.txt` or `CORTEX_TRUSTED_KEYS_FILE`.
+  `CORTEX_TRUSTED_KEYS` supplies hex keys directly. A non-empty global store
+  replaces project `trusted_keys` for registry installs and `pkg verify`.
+- `pkg trust|untrust|keys --global` work outside a project. Project
+  `trusted_keys` remain the fallback when the global store is empty (PR-01).
+- IDE Run launches `CORTEX_BIN` or `cortex` from PATH. The `ide-e2e` CI job must
+  build `cortex-cli`; `scripts/e2e-ide.mjs` defaults to the sibling
+  `target/debug/cortex` so a lone `cortex-ide` build cannot fail with CTX100.
+- v4.2.2 tagged at `cd0c30b`; CI `50081875117` green; release `50088205864`
+  published 41 signed assets. `cargo test --workspace` = 481 passed; coverage
+  71.74% workspace, VM 80.15%, runtime 90.03%.
