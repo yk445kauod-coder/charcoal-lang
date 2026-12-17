@@ -4,7 +4,7 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
-## [Unreleased]
+## [4.2.2] - 2026-12-17
 
 ### Added
 
@@ -47,6 +47,18 @@ Versioning: breaking changes require a major release.
   recursion cannot flood stderr.
 - `ReplSession` keeps its `RunOptions` across `:clear`, so heap and timeout
   limits persist for the whole session.
+
+### Fixed
+
+- Large dictionaries no longer degrade to linear lookup after 16 entries; the
+  lazy hash index keeps average lookup near constant while small maps and
+  non-hashable keys stay linear.
+- The IDE Run button no longer fails with `CTX100 cannot start cortex` when
+  `CORTEX_BIN` is unset; the browser E2E script now finds the sibling
+  `target/debug/cortex` binary.
+- `cortex pkg verify` and registry installs use an independent user-level trust
+  root when configured, so a package manifest cannot select its own
+  verification keys (defect PR-01).
 
 ## [4.2.1] - 2026-12-16
 

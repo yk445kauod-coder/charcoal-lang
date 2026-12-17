@@ -329,11 +329,11 @@ Cortex لغة برمجة عربية أولاً، مكتوبة بلغة Rust، م
 
 ## Status and limitations
 
-Cortex **4.2.1** is the current release. It renames the language, CLI, file
-extensions, diagnostics and packages from CharCoal to Cortex, adds
-`cortex migrate`, and keeps the parser-depth fix, installer signature
-verification, web HTTP additions, the linear `for`-loop fix, the browser
-playground and dual licensing. See [`CHANGELOG.md`](CHANGELOG.md).
+Cortex **4.2.2** is the current release. It adds an independent user-level
+package trust root, a lazy dictionary index for large maps, an IDE browser
+end-to-end test, timeout-based execution limits in place of the VM fuel budget,
+and the 4.2.1 language, CLI, installer and playground work. See
+[`CHANGELOG.md`](CHANGELOG.md).
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,

@@ -58,7 +58,7 @@ GH_TOKEN="$GITHUB_TOKEN" bash scripts/install.sh \
 ```
 
 Expected assets per target: `.tar.gz`, `.zip`, `.sha256`, `.sha256.sig`,
-`.sig`, plus `cortex-signing.pub` once. For 4.2.1 that is 41 assets.
+`.sig`, plus `cortex-signing.pub` once. For 4.2.2 that is 41 assets.
 
 ## Post-check
 
