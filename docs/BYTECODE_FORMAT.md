@@ -41,9 +41,13 @@ u32      constant count
 constant* constants
 u32      instruction count
 op*      instructions
-u32      line count
-u32*     source line per instruction
+u32      location count
+u32*     packed source location per instruction
 ```
+
+Each location packs the line in the low 20 bits and the 1-based column in the
+next 20 bits. A legacy table that stores a bare line number still decodes with
+column 1.
 
 Constants are tagged:
 

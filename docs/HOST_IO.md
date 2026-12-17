@@ -11,6 +11,7 @@ process; the browser (WASM) host reports file I/O as unavailable and returns
 | --- | --- | --- |
 | `read_file(path)` | string | UTF-8 contents; `CTX311` on failure. |
 | `write_file(path, text)` | null | Creates or overwrites; `CTX311` on failure. |
+| `append_file(path, text)` | null | Creates or appends; `CTX311` on failure. |
 | `file_exists(path)` | bool | True for an existing file. |
 | `read_dir(path)` | list | Sorted entry names, dotfiles included; `CTX311` on failure. |
 | `stat(path)` | dict | `kind` (`file`/`dir`/`symlink`/`other`), `size` in bytes and `mtime` in Unix seconds; `CTX311` on failure. |
@@ -31,14 +32,14 @@ cortex run app.cortex alpha beta   # args() == ["alpha", "beta"]
 
 ## Browser
 
-`read_file`, `write_file`, `read_dir` and `stat` raise `CTX311` with "file I/O
-is not available in the browser"; `file_exists` is false, `env` is null,
+`read_file`, `write_file`, `append_file`, `read_dir` and `stat` raise `CTX311`
+with "file I/O is not available in the browser"; `file_exists` is false, `env` is null,
 `args()` is empty and `sleep` returns immediately.
 
 ## Security
 
 The native host runs with the user's permissions by default: `read_file`,
-`write_file`, `read_dir` and `stat` can touch any path the process can. Run
+`write_file`, `append_file`, `read_dir` and `stat` can touch any path the process can. Run
 untrusted programs with `cortex run --sandbox` (or set
 `CORTEX_SANDBOX_ROOT=DIR`), which confines all four to that directory.
 Absolute paths and `..` escapes are rejected, and symlinks that resolve outside

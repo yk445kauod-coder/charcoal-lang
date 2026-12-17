@@ -325,7 +325,7 @@ fn runtime_error_reports_line_and_stack() {
     cmd.assert()
         .code(1)
         .stderr(predicate::str::contains("error[CTX301]"))
-        .stderr(predicate::str::contains(":2:1"))
+        .stderr(predicate::str::contains(":2:6"))
         .stderr(predicate::str::contains("stack: main"));
 }
 
@@ -409,6 +409,19 @@ fn runtime_error_preserves_output_written_before_it() {
         .code(1)
         .stdout("before\n")
         .stderr(predicate::str::contains("CTX301"));
+}
+
+#[test]
+fn run_stats_reports_wall_time_on_success() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("stats.cortex");
+    std::fs::write(&file, "show \"ok\"\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap(), "--stats"]);
+    cmd.assert()
+        .code(0)
+        .stdout("ok\n")
+        .stderr(predicate::str::contains("stats: wall_ms="));
 }
 
 #[test]

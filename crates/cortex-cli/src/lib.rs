@@ -14,6 +14,7 @@ pub mod tui;
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use cortex_engine::{LocatedDiagnostic, Project, RunFailureOrProjectError};
@@ -53,9 +54,12 @@ enum Command {
         /// Open a native window and present the canvas each frame.
         #[arg(long)]
         window: bool,
-        /// Confine read_file/write_file/file_exists to the project directory.
+        /// Confine read_file/write_file/append_file/file_exists to the project directory.
         #[arg(long)]
         sandbox: bool,
+        /// Print wall-clock and memory statistics after a successful run.
+        #[arg(long)]
+        stats: bool,
         /// Explicit sandbox root; implies --sandbox.
         #[arg(long, value_name = "DIR")]
         sandbox_root: Option<PathBuf>,
@@ -767,6 +771,7 @@ pub fn run_cli() -> i32 {
             window,
             sandbox,
             sandbox_root,
+            stats,
             program_args,
         } => {
             let source = resolve_source(file);
@@ -788,7 +793,8 @@ pub fn run_cli() -> i32 {
                 cortex_vm::sandbox::set_root(root);
             }
             let defaults = RunOptions::from_env();
-            run_file(
+            let started = Instant::now();
+            let code = run_file(
                 source,
                 json,
                 RunOptions {
@@ -797,9 +803,17 @@ pub fn run_cli() -> i32 {
                     timeout: timeout
                         .map(std::time::Duration::from_secs)
                         .or(defaults.timeout),
+                    stream_output: !json && !window,
                 },
                 window,
-            )
+            );
+            if stats && code == 0 {
+                eprintln!(
+                    "stats: wall_ms={} fuel=disabled (no instruction budget)",
+                    started.elapsed().as_millis()
+                );
+            }
+            code
         }
         Command::Check { file, json } => check_file(resolve_source(file), json),
         Command::Build {
@@ -898,6 +912,7 @@ pub fn run_cli() -> i32 {
                     timeout: timeout
                         .map(std::time::Duration::from_secs)
                         .or(defaults.timeout),
+                    stream_output: false,
                 },
             );
             0

@@ -5,6 +5,23 @@ use crate::op::{Constant, Op};
 pub const MAGIC: &[u8; 8] = b"CORTEX\0\0";
 pub const VERSION: u16 = 1;
 
+/// The line table packs a line and a 1-based column into one `u32` so the
+/// on-disk bytecode format stays compatible with older artifacts. Older tables
+/// contain a bare line number, which unpacks to column 1.
+const COLUMN_SHIFT: u32 = 20;
+const LINE_MASK: u32 = (1 << COLUMN_SHIFT) - 1;
+
+pub fn pack_location(line: u32, column: u32) -> u32 {
+    (line & LINE_MASK) | ((column.min(LINE_MASK)) << COLUMN_SHIFT)
+}
+
+pub fn unpack_location(location: u32) -> (u32, u32) {
+    (
+        location & LINE_MASK,
+        ((location >> COLUMN_SHIFT) & LINE_MASK).max(1),
+    )
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FunctionProto {
     pub name: String,

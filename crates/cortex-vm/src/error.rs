@@ -9,6 +9,7 @@ pub struct RuntimeError {
     pub message_en: String,
     pub message_ar: String,
     pub line: u32,
+    pub column: u32,
     pub stack: Vec<String>,
     pub payload: Option<Value>,
 }

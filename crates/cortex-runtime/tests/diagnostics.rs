@@ -1,4 +1,4 @@
-use cortex_runtime::run_source;
+use cortex_runtime::{RunOptions, run_source, run_source_stdin_with};
 
 #[test]
 fn unknown_name_is_cortex003() {
@@ -17,4 +17,24 @@ fn diagnostic_has_both_languages() {
     let err = run_source("show missing\n", "t").unwrap_err();
     assert!(!err[0].message_en.is_empty());
     assert!(!err[0].message_ar.is_empty());
+}
+
+#[test]
+fn stdin_runs_map_errors_to_the_call_column() {
+    let failure =
+        run_source_stdin_with("show int(\"abc\")\n", "main.cortex", RunOptions::default())
+            .unwrap_err();
+    let diagnostic = &failure.diagnostics[0];
+    assert_eq!(diagnostic.line, Some(1));
+    assert_eq!(diagnostic.span.start, 5);
+    assert!(diagnostic.message_en.contains("\"abc\""));
+}
+
+#[test]
+fn invalid_comparisons_name_both_operands() {
+    let failure = run_source_stdin_with("show [1] < [2]\n", "main.cortex", RunOptions::default())
+        .unwrap_err();
+    let message = &failure.diagnostics[0].message_en;
+    assert!(message.contains("list"));
+    assert!(message.contains("[1] < [2]"));
 }

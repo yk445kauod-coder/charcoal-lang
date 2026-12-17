@@ -30,6 +30,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("read_line", 0, io::read_line),
     ("read_file", 1, io::read_file),
     ("write_file", 2, io::write_file),
+    ("append_file", 2, io::append_file),
     ("file_exists", 1, io::file_exists),
     ("read_dir", 1, io::read_dir),
     ("stat", 1, io::stat),
@@ -62,6 +63,8 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("reverse", 1, collections::reverse),
     ("sort", 1, collections::sort),
     ("sort_desc", 1, collections::sort_desc),
+    ("sort_by", 2, collections::sort_by),
+    ("top_k", 3, collections::top_k),
     ("contains", 2, collections::contains),
     ("index_of", 2, collections::index_of),
     ("join", 2, collections::join),
@@ -69,6 +72,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("chars", 1, collections::chars),
     ("keys", 1, collections::keys),
     ("values", 1, collections::values),
+    ("items", 1, collections::items),
     ("has_key", 2, collections::has_key),
     ("get", 3, collections::get),
     ("unique", 1, collections::unique),
@@ -305,11 +309,9 @@ fn native_int(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         }
         Value::Bool(value) => Ok(Value::Int(i64::from(*value))),
         Value::Obj(id) => match vm.heap_get(*id) {
-            Object::Str(text) => text
-                .trim()
-                .parse::<i64>()
-                .map(Value::Int)
-                .map_err(|_| type_error(vm, "invalid integer string")),
+            Object::Str(text) => text.trim().parse::<i64>().map(Value::Int).map_err(|_| {
+                type_error(vm, &format!("invalid integer string: \"{}\"", text.trim()))
+            }),
             _ => Err(type_error(vm, "int expects a number or string")),
         },
         _ => Err(type_error(vm, "int expects a number or string")),
@@ -321,14 +323,14 @@ fn native_float(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Value::Int(value) => Ok(Value::Float(*value as f64)),
         Value::Float(value) => Ok(Value::Float(*value)),
         Value::Bool(value) => Ok(Value::Float(if *value { 1.0 } else { 0.0 })),
-        Value::Obj(id) => match vm.heap_get(*id) {
-            Object::Str(text) => text
-                .trim()
-                .parse::<f64>()
-                .map(Value::Float)
-                .map_err(|_| type_error(vm, "invalid float string")),
-            _ => Err(type_error(vm, "float expects a number or string")),
-        },
+        Value::Obj(id) => {
+            match vm.heap_get(*id) {
+                Object::Str(text) => text.trim().parse::<f64>().map(Value::Float).map_err(|_| {
+                    type_error(vm, &format!("invalid float string: \"{}\"", text.trim()))
+                }),
+                _ => Err(type_error(vm, "float expects a number or string")),
+            }
+        }
         _ => Err(type_error(vm, "float expects a number or string")),
     }
 }

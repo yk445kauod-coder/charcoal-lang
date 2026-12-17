@@ -13,7 +13,7 @@
 - User errors exit with `1`. A missing launcher or another tool failure exits
   with `2`.
 
-## `cortex run [FILE] [--json] [--heap BYTES] [--timeout SECS] [--sandbox] [--sandbox-root DIR] [ARGS...]`
+## `cortex run [FILE] [--json] [--heap BYTES] [--timeout SECS] [--sandbox] [--sandbox-root DIR] [--stats] [ARGS...]`
 
 Runs a `.cortex` source file or a compiled `.cortexc` module.
 
@@ -24,9 +24,13 @@ Runs a `.cortex` source file or a compiled `.cortexc` module.
 - `--heap BYTES` sets the heap limit (default 67108864).
 - `--timeout SECS` stops execution after a wall-clock limit; without it,
   execution has no instruction budget.
-- `--sandbox` confines `read_file`, `write_file`, `file_exists`, `read_dir` and
-  `stat` to the project directory; absolute paths and `..` escapes are rejected.
+- `--sandbox` confines `read_file`, `write_file`, `append_file`, `file_exists`,
+  `read_dir` and `stat` to the project directory; absolute paths and `..`
+  escapes are rejected.
 - `--sandbox-root DIR` sets an explicit sandbox root (implies `--sandbox`).
+- `--stats` prints wall-clock time to stderr after a successful run.
+- Program output streams to stdout as it is produced unless `--json` or
+  `--window` is set.
 - Arguments after the file are exposed to the program as `args()`.
 
 ```bash

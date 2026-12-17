@@ -54,6 +54,14 @@ pub fn write_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Null)
 }
 
+pub fn append_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "append_file")?;
+    let contents = text_arg(vm, args, 1, "append_file")?;
+    let result = vm.host().append_file(&path, &contents);
+    result.map_err(|error| host_error(vm, "append_file", &error))?;
+    Ok(Value::Null)
+}
+
 pub fn file_exists(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let path = text_arg(vm, args, 0, "file_exists")?;
     Ok(Value::Bool(vm.host().file_exists(&path)))
@@ -141,6 +149,7 @@ pub fn exit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         message_en: code.to_string(),
         message_ar: String::new(),
         line: 0,
+        column: 1,
         stack: Vec::new(),
         payload: None,
     })

@@ -1,0 +1,9 @@
+d = {"b": 2, "a": 1}
+d["c"] = 3
+d["a"] = 9
+show keys(d)
+show values(d)
+show items(d)
+for key in d {
+  show key
+}

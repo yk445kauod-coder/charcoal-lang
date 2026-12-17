@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-ai"
-version = "4.2.1"
+version = "4.2.2"
 dependencies = [
  "axum",
  "candle-core",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-bytecode"
-version = "4.2.1"
+version = "4.2.2"
 dependencies = [
  "blake3",
  "cortex-syntax",
@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-graphics"
-version = "4.2.1"
+version = "4.2.2"
 dependencies = [
  "cosmic-text",
  "image",
@@ -382,14 +382,14 @@ dependencies = [
 
 [[package]]
 name = "cortex-syntax"
-version = "4.2.1"
+version = "4.2.2"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "cortex-vm"
-version = "4.2.1"
+version = "4.2.2"
 dependencies = [
  "cortex-bytecode",
  "cortex-graphics",

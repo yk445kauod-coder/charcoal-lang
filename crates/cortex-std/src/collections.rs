@@ -244,6 +244,120 @@ pub fn sort_desc(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(list_value(vm, items))
 }
 
+fn comparator_arg(
+    vm: &Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+) -> Result<Value, RuntimeError> {
+    let comparator = *args.get(index).ok_or_else(|| {
+        vm.runtime_error(
+            "CTX302",
+            format!("{name} expects a comparator function"),
+            "متوقع دالة مقارنة",
+        )
+    })?;
+    if !vm.is_callable(comparator) {
+        return Err(type_error(
+            vm,
+            &format!("{name} expects a callable comparator"),
+        ));
+    }
+    Ok(comparator)
+}
+
+fn compare_with(
+    vm: &mut Vm,
+    comparator: Value,
+    left: Value,
+    right: Value,
+) -> Result<Ordering, RuntimeError> {
+    let result = vm.call_value(comparator, vec![left, right])?;
+    match result {
+        Value::Int(value) => Ok(value.cmp(&0)),
+        Value::Float(value) => Ok(value.partial_cmp(&0.0).unwrap_or(Ordering::Equal)),
+        _ => Err(type_error(
+            vm,
+            "comparator must return a negative, zero or positive number",
+        )),
+    }
+}
+
+/// Stable bottom-up merge sort. Unlike `slice::sort_by`, a comparator that is
+/// not a total order cannot make the host panic; comparator errors abort the
+/// sort and propagate to the caller.
+fn sort_with(
+    vm: &mut Vm,
+    items: &mut [Value],
+    comparator: Value,
+    descending: bool,
+) -> Result<(), RuntimeError> {
+    let len = items.len();
+    if len < 2 {
+        return Ok(());
+    }
+    let mut source = items.to_vec();
+    let mut target = vec![Value::Null; len];
+    let mut width = 1;
+    while width < len {
+        let mut start = 0;
+        while start < len {
+            let middle = (start + width).min(len);
+            let end = (start + width * 2).min(len);
+            let (mut left, mut right, mut out) = (start, middle, start);
+            while left < middle && right < end {
+                let order = if descending {
+                    compare_with(vm, comparator, source[right], source[left])?
+                } else {
+                    compare_with(vm, comparator, source[left], source[right])?
+                };
+                if order == Ordering::Greater {
+                    target[out] = source[right];
+                    right += 1;
+                } else {
+                    target[out] = source[left];
+                    left += 1;
+                }
+                out += 1;
+            }
+            while left < middle {
+                target[out] = source[left];
+                left += 1;
+                out += 1;
+            }
+            while right < end {
+                target[out] = source[right];
+                right += 1;
+                out += 1;
+            }
+            start = end;
+        }
+        std::mem::swap(&mut source, &mut target);
+        width *= 2;
+    }
+    items.copy_from_slice(&source);
+    Ok(())
+}
+
+pub fn sort_by(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut items = list_arg(vm, args, 0, "sort_by")?;
+    let comparator = comparator_arg(vm, args, 1, "sort_by")?;
+    sort_with(vm, &mut items, comparator, false)?;
+    Ok(list_value(vm, items))
+}
+
+pub fn top_k(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut items = list_arg(vm, args, 0, "top_k")?;
+    let count = int_arg(vm, args, 1, "top_k")?;
+    let comparator = comparator_arg(vm, args, 2, "top_k")?;
+    if count <= 0 {
+        return Ok(list_value(vm, Vec::new()));
+    }
+    sort_with(vm, &mut items, comparator, true)?;
+    items.truncate(count as usize);
+    Ok(list_value(vm, items))
+}
+
 pub fn contains(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let needle = *args.get(1).ok_or_else(|| {
         vm.runtime_error("CTX302", "contains expects two arguments", "متوقع وسيطان")
@@ -365,6 +479,15 @@ pub fn values(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         vm,
         entries.into_iter().map(|(_, value)| value).collect(),
     ))
+}
+
+pub fn items(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let entries = dict_arg(vm, args, 0, "items")?;
+    let pairs = entries
+        .into_iter()
+        .map(|(key, value)| vm.alloc_object_value(Object::List(vec![key, value])))
+        .collect();
+    Ok(list_value(vm, pairs))
 }
 
 pub fn has_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

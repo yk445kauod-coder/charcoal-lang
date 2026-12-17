@@ -1,6 +1,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -55,6 +56,20 @@ pub trait Host {
             }
             None => std::fs::write(path, contents).map_err(|error| error.to_string()),
         }
+    }
+
+    fn append_file(&mut self, path: &str, contents: &str) -> Result<(), String> {
+        let target = match crate::sandbox::root() {
+            Some(root) => crate::sandbox::resolve_write(&root, path)?,
+            None => PathBuf::from(path),
+        };
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(target)
+            .map_err(|error| error.to_string())?;
+        file.write_all(contents.as_bytes())
+            .map_err(|error| error.to_string())
     }
 
     fn file_exists(&self, path: &str) -> bool {
@@ -535,6 +550,20 @@ impl Vm {
         value
     }
 
+    pub fn is_callable(&self, value: Value) -> bool {
+        match value {
+            Value::Obj(id) => matches!(
+                self.heap.get(id),
+                Object::Function(_)
+                    | Object::Closure(_)
+                    | Object::BoundMethod(_)
+                    | Object::Class(_)
+                    | Object::Str(_)
+            ),
+            _ => false,
+        }
+    }
+
     pub fn type_name(&self, value: Value) -> &'static str {
         match value {
             Value::Null => "null",
@@ -785,6 +814,163 @@ impl Vm {
         }
     }
 
+    /// Calls a synchronous callable from native code and returns its result.
+    ///
+    /// The callback runs on top of the current frame stack, so native functions
+    /// such as `sort_by` can invoke user comparators without leaving the VM.
+    /// Async callables are rejected because a native callback cannot suspend the
+    /// caller's active task.
+    pub fn call_value(&mut self, callee: Value, args: Vec<Value>) -> Result<Value, RuntimeError> {
+        if self.callable_is_async(callee) {
+            return Err(self.error(
+                "CTX302",
+                "callback must be a synchronous function",
+                "يجب أن يكون رد النداء دالة متزامنة",
+            ));
+        }
+        let frame_depth = self.frames.len();
+        let stack_depth = self.stack.len();
+        let handler_depth = self.handlers.len();
+        let saved_exception = self.exception.take();
+        let result = (|| {
+            self.invoke(callee, args)?;
+            if self.frames.len() <= frame_depth {
+                return self.pop();
+            }
+            self.run_callback(frame_depth)
+        })();
+        self.frames.truncate(frame_depth);
+        self.stack.truncate(stack_depth);
+        self.handlers.truncate(handler_depth);
+        self.exception = saved_exception;
+        result
+    }
+
+    fn callable_is_async(&self, callee: Value) -> bool {
+        let Value::Obj(id) = callee else {
+            return false;
+        };
+        match self.heap.get(id) {
+            Object::Function(function) => function.is_async,
+            Object::Closure(closure) => closure.is_async,
+            Object::BoundMethod(bound) => match bound.method {
+                Value::Obj(method) => match self.heap.get(method) {
+                    Object::Function(function) => function.is_async,
+                    _ => false,
+                },
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    fn run_callback(&mut self, stop_depth: usize) -> Result<Value, RuntimeError> {
+        loop {
+            if self.frames.len() <= stop_depth {
+                return self.pop();
+            }
+            if self.deadline.is_some()
+                && let Err(error) = self.check_deadline()
+            {
+                let handled = self
+                    .handlers
+                    .iter()
+                    .any(|handler| handler.frame_index >= stop_depth);
+                if handled && self.handle_exception(&error) {
+                    continue;
+                }
+                return Err(error);
+            }
+            if self.allocations >= self.gc_threshold || self.heap.bytes() > self.max_heap_bytes / 2
+            {
+                self.collect_gc();
+            }
+            if self.heap.live() >= MAX_LIVE_OBJECTS {
+                let error = self.error(
+                    "CTX301",
+                    "heap object limit exceeded",
+                    "تم تجاوز حد كائنات الذاكرة",
+                );
+                let handled = self
+                    .handlers
+                    .iter()
+                    .any(|handler| handler.frame_index >= stop_depth);
+                if handled && self.handle_exception(&error) {
+                    continue;
+                }
+                return Err(error);
+            }
+            if self.heap.bytes() > self.max_heap_bytes {
+                let error = self.error(
+                    "CTX310",
+                    "heap memory limit exceeded",
+                    "تم تجاوز حد ذاكرة الكومة",
+                );
+                let handled = self
+                    .handlers
+                    .iter()
+                    .any(|handler| handler.frame_index >= stop_depth);
+                if handled && self.handle_exception(&error) {
+                    continue;
+                }
+                return Err(error);
+            }
+            let frame_index = self.frames.len() - 1;
+            let function = self.frames[frame_index].function;
+            let ip = self.frames[frame_index].ip;
+            let code_len = self.module.functions[function as usize].code.len();
+            if ip >= code_len {
+                return Err(self.error(
+                    "CTX302",
+                    "instruction pointer left the function",
+                    "مؤشر التعليمات خارج الدالة",
+                ));
+            }
+            let (line, _) = cortex_bytecode::module::unpack_location(
+                self.module.functions[function as usize]
+                    .lines
+                    .get(ip)
+                    .copied()
+                    .unwrap_or(0),
+            );
+            if let Some(mut hook) = self.debug.take() {
+                let keep_running = hook(self, function, line);
+                self.debug = Some(hook);
+                if !keep_running {
+                    self.frames[frame_index].ip += 1;
+                    return Err(self.error(
+                        "CTX303",
+                        "execution stopped by the debugger",
+                        "تم إيقاف التنفيذ بواسطة المنقح",
+                    ));
+                }
+            }
+            let op = self.module.functions[function as usize].code[ip];
+            self.frames[frame_index].ip += 1;
+            match self.execute_op(op, function) {
+                Ok(Flow::Continue) => {}
+                Ok(Flow::Return(value)) => return Ok(value),
+                Ok(Flow::Suspend(_)) => {
+                    return Err(self.error(
+                        "CTX302",
+                        "callback cannot suspend the active task",
+                        "لا يمكن لرد النداء تعليق المهمة النشطة",
+                    ));
+                }
+                Err(error) => {
+                    let handled = self
+                        .handlers
+                        .iter()
+                        .any(|handler| handler.frame_index >= stop_depth);
+                    if handled && self.handle_exception(&error) {
+                        continue;
+                    }
+                    return Err(error);
+                }
+            }
+        }
+    }
+
     fn check_deadline(&mut self) -> Result<(), RuntimeError> {
         let Some(deadline) = self.deadline else {
             return Ok(());
@@ -851,11 +1037,13 @@ impl Vm {
                 }
                 return self.fail_active(error);
             }
-            let line = self.module.functions[function as usize]
-                .lines
-                .get(ip)
-                .copied()
-                .unwrap_or(0);
+            let (line, _) = cortex_bytecode::module::unpack_location(
+                self.module.functions[function as usize]
+                    .lines
+                    .get(ip)
+                    .copied()
+                    .unwrap_or(0),
+            );
             if let Some(mut hook) = self.debug.take() {
                 let keep_running = hook(self, function, line);
                 self.debug = Some(hook);
@@ -2094,19 +2282,37 @@ impl Vm {
                 op,
             ),
             (Value::Obj(a), Value::Obj(b)) => {
-                let left = match self.heap.get(a) {
+                let left_text = match self.heap.get(a) {
                     Object::Str(value) => value.clone(),
-                    _ => return Err(self.type_error("cannot compare these values")),
+                    _ => return Err(self.comparison_error(left, right, op)),
                 };
-                let right = match self.heap.get(b) {
+                let right_text = match self.heap.get(b) {
                     Object::Str(value) => value.clone(),
-                    _ => return Err(self.type_error("cannot compare these values")),
+                    _ => return Err(self.comparison_error(left, right, op)),
                 };
-                compare_ordering(left.cmp(&right), op)
+                compare_ordering(left_text.cmp(&right_text), op)
             }
-            _ => return Err(self.type_error("cannot compare these values")),
+            _ => return Err(self.comparison_error(left, right, op)),
         };
         Ok(Value::Bool(result))
+    }
+
+    fn comparison_error(&self, left: Value, right: Value, op: Op) -> RuntimeError {
+        let op = match op {
+            Op::Lt => "<",
+            Op::Le => "<=",
+            Op::Gt => ">",
+            Op::Ge => ">=",
+            _ => "?",
+        };
+        self.type_error(&format!(
+            "cannot compare {} and {} ({} {} {})",
+            self.type_name(left),
+            self.type_name(right),
+            self.format_value(left, 0),
+            op,
+            self.format_value(right, 0),
+        ))
     }
 
     fn numbers(&self, left: Value, right: Value) -> Result<(f64, f64), RuntimeError> {
@@ -2465,16 +2671,25 @@ impl Vm {
         self.allocations = 0;
     }
 
-    fn current_line(&self) -> u32 {
+    fn current_location(&self) -> (u32, u32) {
         let Some(frame) = self.frames.last() else {
-            return 0;
+            return (0, 1);
         };
         let ip = frame.ip.saturating_sub(1);
         self.module
             .functions
             .get(frame.function as usize)
             .and_then(|proto| proto.lines.get(ip).copied())
-            .unwrap_or(0)
+            .map(cortex_bytecode::module::unpack_location)
+            .unwrap_or((0, 1))
+    }
+
+    fn current_line(&self) -> u32 {
+        self.current_location().0
+    }
+
+    fn current_column(&self) -> u32 {
+        self.current_location().1
     }
 
     fn trace(&self) -> Vec<String> {
@@ -2514,6 +2729,7 @@ impl Vm {
             message_en: message_en.into(),
             message_ar: message_ar.into(),
             line: self.current_line(),
+            column: self.current_column(),
             stack: self.trace(),
             payload: None,
         }

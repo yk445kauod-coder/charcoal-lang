@@ -319,14 +319,25 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn line_of(&self, span: Span) -> u32 {
+    fn location_of(&self, span: Span) -> (u32, u32) {
         let Some(starts) = &self.line_starts else {
-            return 1;
+            return (1, 1);
         };
         match starts.binary_search(&span.start) {
-            Ok(index) => index as u32 + 1,
-            Err(index) => index.max(1) as u32,
+            Ok(index) => (index as u32 + 1, 1),
+            Err(index) if index > 0 => {
+                let line_start = starts[index - 1];
+                let column = span.start.saturating_sub(line_start) + 1;
+                (index as u32, column.min(0x000F_FFFF))
+            }
+            Err(_) => (1, 1),
         }
+    }
+
+    fn set_span(&self, ctx: &mut FnCtx, span: Span) {
+        let (line, column) = self.location_of(span);
+        ctx.line = line;
+        ctx.column = column;
     }
 
     fn collect_globals(&mut self) {
@@ -383,7 +394,7 @@ impl<'a> Compiler<'a> {
             }
             self.statement(statement, &mut ctx, true);
         }
-        ctx.line = 0;
+        ctx.set_location(0, 0);
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         ctx.finish()
@@ -418,7 +429,7 @@ impl<'a> Compiler<'a> {
             self.statement(statement, &mut ctx, false);
         }
         self.async_allowed = saved;
-        ctx.line = 0;
+        ctx.set_location(0, 0);
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         ctx.finish()
@@ -464,7 +475,7 @@ impl<'a> Compiler<'a> {
             self.statement(statement, &mut ctx, false);
         }
         self.async_allowed = saved;
-        ctx.line = 0;
+        ctx.set_location(0, 0);
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         ctx.finish()
@@ -535,7 +546,7 @@ impl<'a> Compiler<'a> {
         }
         self.nested_depth -= 1;
         self.async_allowed = saved;
-        ctx.line = 0;
+        ctx.set_location(0, 0);
         ctx.emit(Op::Null);
         ctx.emit(Op::Return);
         let proto = ctx.finish();
@@ -589,7 +600,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn statement(&mut self, statement: &Stmt, ctx: &mut FnCtx, top: bool) {
-        ctx.line = self.line_of(statement_span(statement));
+        self.set_span(ctx, statement_span(statement));
         match statement {
             Stmt::Show { value, .. } => {
                 self.expr(value, ctx);
@@ -1046,6 +1057,9 @@ impl<'a> Compiler<'a> {
     }
 
     fn expr(&mut self, expr: &Expr, ctx: &mut FnCtx) {
+        if let Some(span) = expr_span(expr) {
+            self.set_span(ctx, span);
+        }
         match expr {
             Expr::Int(value) => {
                 let index = ctx.constant(Constant::Int(*value));
@@ -1093,10 +1107,12 @@ impl<'a> Compiler<'a> {
                     ));
                 }
                 self.expr(value, ctx);
+                self.set_span(ctx, *span);
                 ctx.emit(Op::Await);
             }
-            Expr::Unary { op, operand, .. } => {
+            Expr::Unary { op, operand, span } => {
                 self.expr(operand, ctx);
+                self.set_span(ctx, *span);
                 ctx.emit(match op {
                     UnaryOp::Neg => Op::Neg,
                     UnaryOp::Not => Op::Not,
@@ -1106,7 +1122,7 @@ impl<'a> Compiler<'a> {
                 op: BinaryOp::And,
                 left,
                 right,
-                ..
+                span,
             } => {
                 self.expr(left, ctx);
                 ctx.emit(Op::Dup);
@@ -1114,12 +1130,13 @@ impl<'a> Compiler<'a> {
                 ctx.emit(Op::Pop);
                 self.expr(right, ctx);
                 ctx.patch(jump, ctx.code.len() as u32);
+                self.set_span(ctx, *span);
             }
             Expr::Binary {
                 op: BinaryOp::Or,
                 left,
                 right,
-                ..
+                span,
             } => {
                 self.expr(left, ctx);
                 ctx.emit(Op::Dup);
@@ -1127,15 +1144,24 @@ impl<'a> Compiler<'a> {
                 ctx.emit(Op::Pop);
                 self.expr(right, ctx);
                 ctx.patch(jump, ctx.code.len() as u32);
+                self.set_span(ctx, *span);
             }
             Expr::Binary {
-                op, left, right, ..
+                op,
+                left,
+                right,
+                span,
             } => {
                 self.expr(left, ctx);
                 self.expr(right, ctx);
+                self.set_span(ctx, *span);
                 ctx.emit(binary_op(*op));
             }
-            Expr::Chain { operands, ops, .. } => {
+            Expr::Chain {
+                operands,
+                ops,
+                span,
+            } => {
                 let mut previous = self.hidden_local(ctx, "cmp");
                 self.expr(&operands[0], ctx);
                 ctx.emit(Op::SetLocal(previous));
@@ -1146,6 +1172,7 @@ impl<'a> Compiler<'a> {
                     ctx.emit(Op::SetLocal(next));
                     ctx.emit(Op::GetLocal(previous));
                     ctx.emit(Op::GetLocal(next));
+                    self.set_span(ctx, *span);
                     ctx.emit(binary_op(*op));
                     if index + 1 < ops.len() {
                         false_jumps.push(ctx.emit_placeholder(Op::JumpIfFalse(0)));
@@ -1167,11 +1194,12 @@ impl<'a> Compiler<'a> {
                     ctx.patch(jump, end);
                 }
             }
-            Expr::Call { callee, args, .. } => {
+            Expr::Call { callee, args, span } => {
                 self.expr(callee, ctx);
                 for arg in args {
                     self.expr(arg, ctx);
                 }
+                self.set_span(ctx, *span);
                 if args.len() > 255 {
                     self.diagnostics.push(Diagnostic {
                         code: "CTX204",
@@ -1189,14 +1217,20 @@ impl<'a> Compiler<'a> {
                 }
                 ctx.emit(Op::Call(args.len().min(255) as u8));
             }
-            Expr::Member { object, name, .. } => {
+            Expr::Member { object, name, span } => {
                 self.expr(object, ctx);
+                self.set_span(ctx, *span);
                 let index = ctx.constant(Constant::Str(name.clone()));
                 ctx.emit(Op::GetProp(index));
             }
-            Expr::Index { object, index, .. } => {
+            Expr::Index {
+                object,
+                index,
+                span,
+            } => {
                 self.expr(object, ctx);
                 self.expr(index, ctx);
+                self.set_span(ctx, *span);
                 ctx.emit(Op::Index);
             }
         }
@@ -1219,6 +1253,19 @@ fn binary_op(op: BinaryOp) -> Op {
         BinaryOp::Gt => Op::Gt,
         BinaryOp::Ge => Op::Ge,
         BinaryOp::And | BinaryOp::Or => unreachable!("short-circuit handled above"),
+    }
+}
+
+fn expr_span(expr: &Expr) -> Option<Span> {
+    match expr {
+        Expr::Unary { span, .. }
+        | Expr::Await { span, .. }
+        | Expr::Binary { span, .. }
+        | Expr::Chain { span, .. }
+        | Expr::Call { span, .. }
+        | Expr::Member { span, .. }
+        | Expr::Index { span, .. } => Some(*span),
+        _ => None,
     }
 }
 
@@ -1259,6 +1306,7 @@ struct FnCtx {
     code: Vec<Op>,
     lines: Vec<u32>,
     line: u32,
+    column: u32,
     all_locals: HashSet<String>,
 }
 
@@ -1272,13 +1320,20 @@ impl FnCtx {
             code: Vec::new(),
             lines: Vec::new(),
             line: 1,
+            column: 1,
             all_locals: HashSet::new(),
         }
     }
 
+    fn set_location(&mut self, line: u32, column: u32) {
+        self.line = line;
+        self.column = column;
+    }
+
     fn emit(&mut self, op: Op) {
         self.code.push(op);
-        self.lines.push(self.line);
+        self.lines
+            .push(crate::module::pack_location(self.line, self.column));
     }
 
     fn emit_placeholder(&mut self, op: Op) -> usize {

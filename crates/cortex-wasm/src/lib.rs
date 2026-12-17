@@ -73,6 +73,10 @@ impl Host for CaptureHost {
         Err("file I/O is not available in the browser".to_string())
     }
 
+    fn append_file(&mut self, _path: &str, _contents: &str) -> Result<(), String> {
+        Err("file I/O is not available in the browser".to_string())
+    }
+
     fn file_exists(&self, _path: &str) -> bool {
         false
     }

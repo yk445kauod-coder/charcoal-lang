@@ -86,6 +86,9 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `slice(list, start, end)` | Sub-list |
 | `reverse(list)` | Reversed copy |
 | `sort`, `sort_desc` | Sorted copy |
+| `sort_by(list, comparator)` | Stable sort using `comparator(a, b)`; returns a copy |
+| `top_k(list, count, comparator)` | Highest `count` items by comparator |
+| `items(dict)` | List of `[key, value]` pairs in insertion order |
 | `contains(list, value)` | Membership test |
 | `index_of(list, value)` | Index or `-1` |
 | `join(list, separator)` | Join text items |
@@ -161,6 +164,7 @@ See [Canvas and graphics](CANVAS.md).
 | --- | --- | --- |
 | `read_file(path)` | string | UTF-8 contents; `CTX311` on failure |
 | `write_file(path, text)` | null | Creates or overwrites; `CTX311` |
+| `append_file(path, text)` | null | Creates or appends; `CTX311` |
 | `file_exists(path)` | bool | Existing file or directory |
 | `read_dir(path)` | list | Sorted entry names, dotfiles included; `CTX311` |
 | `stat(path)` | dict | `kind` (`file`/`dir`/`symlink`/`other`), `size` bytes, `mtime` seconds; `CTX311` |

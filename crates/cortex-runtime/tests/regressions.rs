@@ -178,3 +178,17 @@ fn for_over_a_huge_string_is_rejected_before_allocating_characters() {
     let errors = run_source(source, "for-huge-string").unwrap_err();
     assert_eq!(errors[0].code, "CTX301");
 }
+
+#[test]
+fn comparator_errors_propagate_through_sort_by() {
+    let source = "func bad a b {\n  throw \"boom\"\n}\ntry {\n  sort_by([1, 2], bad)\n} catch err {\n  show err\n}\n";
+    let result = run_source(source, "sort-error").unwrap();
+    assert_eq!(result.output, "boom\n");
+}
+
+#[test]
+fn inconsistent_comparators_do_not_panic_the_host() {
+    let source = "func weird a b {\n  if a == b { return 0 }\n  return 1\n}\nshow len(sort_by([1, 2, 3, 4], weird))\n";
+    let result = run_source(source, "sort-inconsistent").unwrap();
+    assert_eq!(result.output, "4\n");
+}

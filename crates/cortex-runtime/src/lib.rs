@@ -44,6 +44,9 @@ pub struct RunOptions {
     pub max_heap_bytes: usize,
     pub args: Vec<String>,
     pub timeout: Option<Duration>,
+    /// Write program output to stdout as it is produced instead of buffering
+    /// it in `RunResult::output`.
+    pub stream_output: bool,
 }
 
 impl Default for RunOptions {
@@ -52,6 +55,7 @@ impl Default for RunOptions {
             max_heap_bytes: 64 * 1024 * 1024,
             args: Vec::new(),
             timeout: None,
+            stream_output: false,
         }
     }
 }
@@ -71,6 +75,7 @@ impl RunOptions {
                 .ok()
                 .and_then(|value| value.parse().ok())
                 .map(Duration::from_secs),
+            stream_output: false,
         }
     }
 }
@@ -94,11 +99,17 @@ impl Host for CaptureHost {
 struct StdinHost {
     out: Rc<RefCell<String>>,
     args: Vec<String>,
+    stream: bool,
 }
 
 impl Host for StdinHost {
     fn write(&mut self, text: &str) {
-        self.out.borrow_mut().push_str(text);
+        if self.stream {
+            print!("{text}");
+            let _ = io::stdout().flush();
+        } else {
+            self.out.borrow_mut().push_str(text);
+        }
     }
 
     fn read_line(&mut self, prompt: &str) -> Option<String> {
@@ -191,7 +202,7 @@ pub fn run_source_stdin_with(
         output: String::new(),
         diagnostics,
     })?;
-    run_module_stdin_with(module, options)
+    run_module_stdin_with_source(module, Some(source), options)
 }
 
 pub fn run_module_stdin(module: cortex_bytecode::Module) -> Result<RunResult, RunFailure> {
@@ -202,12 +213,21 @@ pub fn run_module_stdin_with(
     module: cortex_bytecode::Module,
     options: RunOptions,
 ) -> Result<RunResult, RunFailure> {
+    run_module_stdin_with_source(module, None, options)
+}
+
+fn run_module_stdin_with_source(
+    module: cortex_bytecode::Module,
+    source: Option<&str>,
+    options: RunOptions,
+) -> Result<RunResult, RunFailure> {
     let host = StdinHost {
         args: options.args.clone(),
+        stream: options.stream_output,
         ..StdinHost::default()
     };
     let capture = host.out.clone();
-    run_module_with_host_options(module, None, Box::new(host), capture, options)
+    run_module_with_host_options(module, source, Box::new(host), capture, options)
 }
 
 pub fn run_source_with_host(
@@ -470,7 +490,7 @@ fn known_natives() -> HashSet<String> {
 
 fn runtime_diagnostic(error: RuntimeError, source: Option<&str>) -> Diagnostic {
     let span = source
-        .and_then(|text| line_span(text, error.line))
+        .and_then(|text| source_span(text, error.line, error.column))
         .unwrap_or(Span {
             source: 0,
             start: 0,
@@ -491,18 +511,20 @@ fn runtime_diagnostic(error: RuntimeError, source: Option<&str>) -> Diagnostic {
     }
 }
 
-fn line_span(source: &str, line: u32) -> Option<Span> {
+fn source_span(source: &str, line: u32, column: u32) -> Option<Span> {
     if line == 0 {
         return None;
     }
     let mut offset: usize = 0;
     for (index, text) in source.split_inclusive('\n').enumerate() {
         if index + 1 == line as usize {
-            let offset = offset as u32;
+            let width = text.trim_end_matches(['\r', '\n']).len();
+            let column = (column.saturating_sub(1) as usize).min(width);
+            let start = offset + column;
             return Some(Span {
                 source: 0,
-                start: offset,
-                end: offset,
+                start: start as u32,
+                end: (start + 1) as u32,
             });
         }
         offset += text.len();

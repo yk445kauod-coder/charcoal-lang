@@ -4,6 +4,33 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
+## [Unreleased]
+
+### Added
+
+- `sort_by(list, comparator)` and `top_k(list, count, comparator)` use a
+  Cortex callback; the stable merge sort propagates comparator errors and
+  cannot panic on an inconsistent comparator.
+- `items(dict)` returns insertion-ordered `[key, value]` pairs.
+- `append_file(path, text)` complements `write_file` in the native host,
+  sandbox and browser stubs.
+- `cortex run --stats` reports wall-clock time after a successful run.
+
+### Changed
+
+- Runtime diagnostics now report 1-based columns. The line table packs line and
+  column into one `u32`, so existing `.cortexc` artifacts still load and report
+  column 1.
+- Program output streams to stdout while a program runs; `--json` and
+  `--window` keep buffered output.
+- Conversion and comparison errors include the offending value and operand
+  types.
+
+### Fixed
+
+- `sort_by` and `top_k` no longer reject a valid function comparator.
+- `top_k` reads its comparator from the third argument.
+
 ## [4.2.2] - 2026-12-17
 
 ### Added
