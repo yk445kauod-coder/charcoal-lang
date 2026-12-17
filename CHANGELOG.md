@@ -37,6 +37,12 @@ Versioning: breaking changes require a major release.
 - Added `scripts/e2e-ide.mjs` and an `ide-e2e` CI job: headless Chromium loads
   the built Vite IDE, opens `main.cortex`, clicks Run and checks the runtime
   output console.
+- Added an independent user-level package trust root. `cortex pkg trust
+  --global`, `untrust --global` and `keys --global` manage
+  `$XDG_CONFIG_HOME/cortex/trusted-keys.txt` (or `CORTEX_TRUSTED_KEYS_FILE`);
+  `CORTEX_TRUSTED_KEYS` supplies keys directly. A non-empty global store takes
+  precedence over project `trusted_keys` for registry installs and `pkg verify`,
+  so a package manifest cannot choose its own verification keys.
 - Stack traces are capped at 50 frames with an omission marker, so deep
   recursion cannot flood stderr.
 - `ReplSession` keeps its `RunOptions` across `:clear`, so heap and timeout

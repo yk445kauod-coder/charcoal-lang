@@ -1,5 +1,24 @@
 # Cortex (formerly CharCoal) project memory
 
+## Dict index, IDE E2E, trust root (2026-12-17)
+- `Object::Dict` uses `DictValue` with a lazy `RefCell<HashMap<u64, Vec<usize>>>`
+  index after 16 hashable entries; list/dict keys stay linear; `DerefMut`
+  invalidates the index. Benchmarks still flag list 1M 269 ms and dict 1M
+  380 ms as slow, but 100k lookups in a 1,000-key dict are ~37 ms.
+- `scripts/e2e-ide.mjs` starts `cortex-ide` on a temp project and drives the
+  built Vite UI via headless Chromium CDP. Selectors that matter:
+  `.titlebar .brand strong`, `.tree` item `main.cortex`, run button, output
+  console; the welcome greeting contains `Welcome, Youssef`. CI job `ide-e2e`
+  builds npm + `cortex-ide`, then runs it with `CHROME_PATH`.
+- Independent package trust root: `cortex-pkg/src/trust.rs` `TrustStore`
+  reads `$XDG_CONFIG_HOME/cortex/trusted-keys.txt` (or
+  `CORTEX_TRUSTED_KEYS_FILE`); `CORTEX_TRUSTED_KEYS` supplies keys directly.
+  `pkg trust/untrust/keys --global` manage it. A non-empty global store
+  overrides project `trusted_keys` for registry install and `pkg verify`.
+  `PackageManager::install_from_registry_with_keys` takes explicit keys.
+- Full gate after these: 71.69% line coverage (VM 80.15%), 71.69 gate clean;
+  workspace tests and CLI/pkg tests pass; clippy `-D warnings` clean.
+
 ## 4.0 rename + CPU AI (2026-12-15)
 - Workspace is now `/workspace/project/charcoal-lang`; code uses `cortex-*`
   crates, `cortex` CLI, `.cortex`/`.cortexc`, `cortex.toml`, `CTX` diagnostics.

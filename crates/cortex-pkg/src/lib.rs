@@ -13,11 +13,13 @@ pub mod frameworks;
 pub mod manager;
 pub mod plugins;
 pub mod registry;
+pub mod trust;
 
 pub use catalog::{BundledPackage, PackageRecord, catalog, source};
 pub use frameworks::{FrameworkTemplate, framework, frameworks, scaffold};
 pub use manager::{InstallResult, LOCK_FILE, PackageError, PackageManager};
 pub use plugins::{PluginTemplate, plugin, plugins};
+pub use trust::{TrustStore, TrustStoreError, parse_keys};
 
 pub const MANIFEST_FILE: &str = "cortex.toml";
 

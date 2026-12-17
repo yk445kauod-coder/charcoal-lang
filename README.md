@@ -352,8 +352,9 @@ Known limitations, stated plainly:
 - Coverage is ~67% line, below the 80% target.
 - Native macOS arm64 is cross-built and architecture-checked, but not executed
   in CI.
-- Package signatures use the manifest key ring; there is no independently
-  trusted registry key ring yet.
+- Package signatures use a project manifest key ring by default; `cortex pkg
+  trust --global` (or `CORTEX_TRUSTED_KEYS`) installs an independent user-level
+  trust root that takes precedence for registry installs.
 - File sandboxing is opt-in (`--sandbox` or `CORTEX_SANDBOX_ROOT`); plain
   `cortex run` keeps host filesystem access.
 - RSCode is not implemented.

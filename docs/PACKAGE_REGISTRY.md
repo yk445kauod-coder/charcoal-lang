@@ -42,13 +42,15 @@ Unknown `format` values are rejected.
 
 A signed registry also publishes `index.json.sig` next to the index. The
 signature document is either a JSON object (`algorithm`, `public_key`,
-`signature`, `blake3`) or a raw hex Ed25519 signature. With `trusted_keys`
-configured in `cortex.toml`, the client verifies it before parsing the index.
+`signature`, `blake3`) or a raw hex Ed25519 signature. With a trust root
+configured (the user-level store, `CORTEX_TRUSTED_KEYS`, or project
+`trusted_keys`), the client verifies it before parsing the index.
 
 ## Install flow
 
-0. With `trusted_keys` configured, fetch `<index>.sig` and verify the index
-   signature before parsing it.
+0. With a trust root configured, fetch `<index>.sig` and verify the index
+   signature before parsing it. The user-level trust root takes precedence over
+   project `trusted_keys`.
 1. Resolve exact versions from `cortex.toml`; ranges are not supported in
    `0.x`.
 2. Download the package, verify its BLAKE3 checksum and, when keys are
@@ -57,7 +59,7 @@ configured in `cortex.toml`, the client verifies it before parsing the index.
 4. Write `cortex.lock` atomically with the checksum and version, and record
    `packages/<name>.cortex.sig` for signed installs.
 5. `cortex pkg verify` re-hashes installed files and re-verifies the `.sig`
-   files against the manifest key ring.
+   files against the active trust root.
 
 The bundled catalog performs steps 1, 3, 4 and 5 locally. Remote installs use:
 
@@ -92,12 +94,19 @@ bundled catalog.
   signatures over package or archive bytes, with BLAKE3 checksums and optional
   public-key pinning.
 - `cortex pkg sign`, `trust`, `untrust`, `keys` and `verify` implement a
-  manifest key ring. With trusted keys configured, every dependency needs a
-  valid `packages/<name>.cortex.sig`; unsigned packages remain installable only
-  when no keys are configured.
+  key ring. With trusted keys configured, every dependency needs a valid
+  `packages/<name>.cortex.sig`; unsigned packages remain installable only when
+  no keys are configured.
+- `cortex pkg trust --global`, `untrust --global` and `keys --global` manage an
+  independent user-level trust root at
+  `$XDG_CONFIG_HOME/cortex/trusted-keys.txt` (or `CORTEX_TRUSTED_KEYS_FILE`).
+  `CORTEX_TRUSTED_KEYS` supplies comma- or whitespace-separated hex keys
+  directly. When the global store is non-empty, it replaces project
+  `trusted_keys` for registry installs and `pkg verify`, so a package manifest
+  cannot choose the keys that verify it.
 - Release artifacts publish SHA-256 checksums and, when the release secret is
   configured, Ed25519 signatures. The registry client verifies `index.json.sig`
-  and per-package signatures automatically when `trusted_keys` is configured;
+  and per-package signatures automatically when a trust root is configured;
   key rotation remains an operational policy rather than a missing feature.
 
 ## Compatibility

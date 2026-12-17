@@ -1633,6 +1633,51 @@ fn pkg_list_works_outside_a_project() {
 }
 
 #[test]
+fn pkg_global_trust_works_outside_a_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("trusted-keys.txt");
+    let public = dir.path().join("trusted.pub");
+    let key = "a".repeat(64);
+    std::fs::write(&public, &key).unwrap();
+
+    let mut trust = Command::cargo_bin("cortex").unwrap();
+    trust
+        .current_dir(dir.path())
+        .env("CORTEX_TRUSTED_KEYS_FILE", &store)
+        .args(["pkg", "trust", public.to_str().unwrap(), "--global"]);
+    trust
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("trusted"));
+
+    let mut keys = Command::cargo_bin("cortex").unwrap();
+    keys.current_dir(dir.path())
+        .env("CORTEX_TRUSTED_KEYS_FILE", &store)
+        .args(["pkg", "keys", "--global"]);
+    keys.assert().success().stdout(format!("{key}\n"));
+
+    let mut untrust = Command::cargo_bin("cortex").unwrap();
+    untrust
+        .current_dir(dir.path())
+        .env("CORTEX_TRUSTED_KEYS_FILE", &store)
+        .args(["pkg", "untrust", public.to_str().unwrap(), "--global"]);
+    untrust
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("untrusted"));
+
+    let mut empty = Command::cargo_bin("cortex").unwrap();
+    empty
+        .current_dir(dir.path())
+        .env("CORTEX_TRUSTED_KEYS_FILE", &store)
+        .args(["pkg", "keys", "--global"]);
+    empty
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("no trusted keys"));
+}
+
+#[test]
 fn canvas_draws_expected_pixels() {
     let dir = tempfile::tempdir().unwrap();
     Command::cargo_bin("cortex")

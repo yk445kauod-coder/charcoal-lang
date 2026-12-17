@@ -103,7 +103,17 @@ impl PackageManager {
         registry_url: &str,
     ) -> Result<InstallResult, PackageError> {
         let keys = self.manifest.trusted_keys.clone();
-        let index = registry::fetch_index_verified(registry_url, &keys)?;
+        self.install_from_registry_with_keys(name, version, registry_url, &keys)
+    }
+
+    pub fn install_from_registry_with_keys(
+        &mut self,
+        name: &str,
+        version: Option<&str>,
+        registry_url: &str,
+        keys: &[String],
+    ) -> Result<InstallResult, PackageError> {
+        let index = registry::fetch_index_verified(registry_url, keys)?;
         let entry = index.select(name, version)?.clone();
         if !crate::safe_name(&entry.name) {
             return Err(PackageError::RegistryInvalid(format!(
@@ -126,9 +136,7 @@ impl PackageManager {
             let signature = entry.signature.as_deref().ok_or_else(|| {
                 PackageError::RegistrySignature(format!("package '{}' is not signed", entry.name))
             })?;
-            Some(registry::verify_package_signature(
-                &bytes, signature, &keys,
-            )?)
+            Some(registry::verify_package_signature(&bytes, signature, keys)?)
         };
         let text = String::from_utf8(bytes)
             .map_err(|_| PackageError::RegistryInvalid("package is not UTF-8".into()))?;
@@ -598,13 +606,14 @@ mod tests {
         .to_string();
         fs::write(registry_dir.join("index.json.sig"), signature_document).unwrap();
 
-        let mut manifest = Manifest::new("app");
-        manifest.trusted_keys.push(public.clone());
+        let manifest = Manifest::new("app");
         manifest.save(&project).unwrap();
 
         let url = format!("file://{}", registry_dir.join("index.json").display());
         let mut manager = PackageManager::open(&project).unwrap();
-        let result = manager.install_from_registry("demo", None, &url).unwrap();
+        let result = manager
+            .install_from_registry_with_keys("demo", None, &url, std::slice::from_ref(&public))
+            .unwrap();
         assert_eq!(result.version, "0.1.0");
         assert!(result.path.is_file());
         let mut signature_path = result.path.as_os_str().to_os_string();
@@ -619,7 +628,7 @@ mod tests {
         .unwrap();
         let mut manager = PackageManager::open(&project).unwrap();
         let error = manager
-            .install_from_registry("demo", None, &url)
+            .install_from_registry_with_keys("demo", None, &url, std::slice::from_ref(&public))
             .unwrap_err();
         assert!(matches!(error, PackageError::RegistrySignature(_)));
     }

@@ -32,12 +32,15 @@ tracked as P2/P3 work, not as correctness defects:
 
 | ID | Level | Area | Gap | Workaround / next step |
 | --- | --- | --- | --- | --- |
-| PR-01 | P2 | Packages | No independently trusted registry key ring. | Manifest key ring verifies packages; publish a registry trust root next. |
 | PR-02 | P2 | Release | macOS arm64 is cross-built and architecture-checked, not executed in CI. | Add a native arm64 runner or a hardware smoke job. |
 | PR-05 | P2 | AI | No GPU kernels, ONNX/GGUF import, quantization or hosted multi-tenant serving. | Document the CPU-only scope; do not market it as a full DL platform. |
 | PR-06 | P3 | Dependencies | `cargo audit` reports unmaintained/unsound warnings (for example `lru` via `ratatui`). | Track upstream releases; re-check every release. |
 | PR-07 | P2 | Security | No external security audit has been published. | Required before a 10/10 claim. |
 | PR-08 | P3 | Coverage | VM is 80.32% and workspace 71.78% at the 4.2.1 baseline. | The CI gate blocks a drop; raise the floor as coverage grows. |
+
+PR-01 (no independent registry trust root) is fixed by the user-level
+`TrustStore` and `cortex pkg trust --global`; a non-empty global store overrides
+project `trusted_keys` for registry installs and `pkg verify`.
 
 PR-03 (linear dictionary lookup) is fixed on `main` by the lazy hash index in
 `DictValue`; `tests/conformance/cases/dict_many_keys` covers a 5,000-key

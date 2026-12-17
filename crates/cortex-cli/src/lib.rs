@@ -18,8 +18,8 @@ use std::path::{Component, Path, PathBuf};
 use clap::{Parser, Subcommand};
 use cortex_engine::{LocatedDiagnostic, Project, RunFailureOrProjectError};
 use cortex_pkg::{
-    LOCK_FILE, MANIFEST_FILE, Manifest, PackageManager, find_root, framework, frameworks, plugins,
-    scaffold,
+    LOCK_FILE, MANIFEST_FILE, Manifest, PackageManager, TrustStore, find_root, framework,
+    frameworks, parse_keys, plugins, scaffold,
 };
 use cortex_runtime::{
     RunOptions, check_source, run_module_stdin_with, run_module_with_host, run_source_capture,
@@ -275,11 +275,25 @@ enum PkgCommand {
         output: Option<PathBuf>,
     },
     /// Trust an Ed25519 public key for package verification.
-    Trust { key: PathBuf },
+    Trust {
+        key: PathBuf,
+        /// Store the key in the user-level trust root instead of cortex.toml.
+        #[arg(long)]
+        global: bool,
+    },
     /// Remove a trusted Ed25519 public key.
-    Untrust { key: PathBuf },
+    Untrust {
+        key: PathBuf,
+        /// Remove the key from the user-level trust root instead of cortex.toml.
+        #[arg(long)]
+        global: bool,
+    },
     /// List trusted package-signing keys.
-    Keys,
+    Keys {
+        /// List the user-level trust root instead of cortex.toml.
+        #[arg(long)]
+        global: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -2636,6 +2650,12 @@ fn hf_command(command: HfCommand) -> i32 {
 }
 
 fn package_command(command: PkgCommand) -> i32 {
+    match &command {
+        PkgCommand::Trust { key, global: true } => return trust_global(key),
+        PkgCommand::Untrust { key, global: true } => return untrust_global(key),
+        PkgCommand::Keys { global: true } => return list_global_keys(),
+        _ => {}
+    }
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let root = match find_root(&cwd) {
         Some(root) => root,
@@ -2754,9 +2774,25 @@ fn package_command(command: PkgCommand) -> i32 {
                     }
                 };
             }
+            let registry_keys = if registry.is_some() {
+                match resolve_trusted_keys(&manager) {
+                    Ok(keys) => keys,
+                    Err(error) => {
+                        eprintln!("cortex: {error}");
+                        return 1;
+                    }
+                }
+            } else {
+                Vec::new()
+            };
             for name in &names {
                 let installed = match &registry {
-                    Some(url) => manager.install_from_registry(name, version.as_deref(), url),
+                    Some(url) => manager.install_from_registry_with_keys(
+                        name,
+                        version.as_deref(),
+                        url,
+                        &registry_keys,
+                    ),
                     None => manager.install(name),
                 };
                 match installed {
@@ -2808,7 +2844,9 @@ fn package_command(command: PkgCommand) -> i32 {
                 .verify_lock()
                 .map_err(|error| error.to_string())
                 .and_then(|verified| {
-                    verify_package_signatures(&manager).map(|signed| (verified.len(), signed))
+                    let keys = resolve_trusted_keys(&manager)?;
+                    verify_package_signatures(&manager, &keys)
+                        .map(|signed| (verified.len(), signed))
                 });
             match result {
                 Ok((packages, signed)) => {
@@ -2849,7 +2887,10 @@ fn package_command(command: PkgCommand) -> i32 {
                 }
             }
         }
-        PkgCommand::Trust { key } => {
+        PkgCommand::Trust { key, global } => {
+            if global {
+                return trust_global(&key);
+            }
             let public = match sign::read_public_key(&key) {
                 Ok(public) => public,
                 Err(error) => {
@@ -2872,7 +2913,10 @@ fn package_command(command: PkgCommand) -> i32 {
                 }
             }
         }
-        PkgCommand::Untrust { key } => {
+        PkgCommand::Untrust { key, global } => {
+            if global {
+                return untrust_global(&key);
+            }
             let public = match sign::read_public_key(&key) {
                 Ok(public) => public,
                 Err(error) => {
@@ -2898,7 +2942,10 @@ fn package_command(command: PkgCommand) -> i32 {
                 }
             }
         }
-        PkgCommand::Keys => {
+        PkgCommand::Keys { global } => {
+            if global {
+                return list_global_keys();
+            }
             if manager.manifest().trusted_keys.is_empty() {
                 println!("no trusted keys");
             } else {
@@ -2911,8 +2958,108 @@ fn package_command(command: PkgCommand) -> i32 {
     }
 }
 
-fn verify_package_signatures(manager: &PackageManager) -> Result<usize, String> {
-    let keys = &manager.manifest().trusted_keys;
+fn trust_global(key: &Path) -> i32 {
+    let public = match sign::read_public_key(key) {
+        Ok(public) => public,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
+    let mut store = match TrustStore::load_default() {
+        Ok(store) => store,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
+    match store.add(&public) {
+        Ok(true) => match store.save() {
+            Ok(()) => {
+                println!("trusted {public} in {}", store.path().display());
+                0
+            }
+            Err(error) => {
+                eprintln!("cortex: {error}");
+                1
+            }
+        },
+        Ok(false) => {
+            println!("{public} is already trusted in {}", store.path().display());
+            0
+        }
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            1
+        }
+    }
+}
+
+fn untrust_global(key: &Path) -> i32 {
+    let public = match sign::read_public_key(key) {
+        Ok(public) => public,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
+    let mut store = match TrustStore::load_default() {
+        Ok(store) => store,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
+    if !store.remove(&public) {
+        println!("{public} was not trusted");
+        return 0;
+    }
+    match store.save() {
+        Ok(()) => {
+            println!("untrusted {public} in {}", store.path().display());
+            0
+        }
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            1
+        }
+    }
+}
+
+fn list_global_keys() -> i32 {
+    let store = match TrustStore::load_default() {
+        Ok(store) => store,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
+    if store.keys().is_empty() {
+        println!("no trusted keys in {}", store.path().display());
+    } else {
+        for key in store.keys() {
+            println!("{key}");
+        }
+    }
+    0
+}
+
+fn resolve_trusted_keys(manager: &PackageManager) -> Result<Vec<String>, String> {
+    if let Ok(raw) = std::env::var("CORTEX_TRUSTED_KEYS") {
+        let keys = parse_keys(&raw).map_err(|error| error.to_string())?;
+        if !keys.is_empty() {
+            return Ok(keys);
+        }
+    }
+    let store = TrustStore::load_default().map_err(|error| error.to_string())?;
+    if store.keys().is_empty() {
+        Ok(manager.manifest().trusted_keys.clone())
+    } else {
+        Ok(store.keys().to_vec())
+    }
+}
+
+fn verify_package_signatures(manager: &PackageManager, keys: &[String]) -> Result<usize, String> {
     if keys.is_empty() {
         return Ok(0);
     }
@@ -3371,7 +3518,9 @@ fn doctor(path: Option<PathBuf>, json: bool) -> i32 {
                         "ok",
                         format!("{} package(s) verified", verified.len()),
                     ));
-                    match verify_package_signatures(&manager) {
+                    match resolve_trusted_keys(&manager)
+                        .and_then(|keys| verify_package_signatures(&manager, &keys))
+                    {
                         Ok(signed) if signed > 0 => {
                             checks.push(("signatures", "ok", format!("{signed} package(s) signed")))
                         }

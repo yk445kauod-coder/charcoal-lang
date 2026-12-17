@@ -99,11 +99,16 @@ inside the opened project and can run project code.
 - Plugin paths must stay inside the project.
 - `pkg install`, `pkg remove` and `pkg update` validate all dependencies before
   writing, so a failure cannot leave a partial mutation.
-- `pkg verify` re-hashes installed files against `cortex.lock` and, when
-  `cortex.toml` has `trusted_keys`, requires a valid Ed25519 signature for
-  every dependency; unsigned or tampered packages fail.
-- `pkg sign` writes `<package>.cortex.sig`; `pkg trust` and `pkg untrust` manage
-  the manifest key ring, and `pkg keys` lists it.
+- `pkg verify` re-hashes installed files against `cortex.lock` and, when a
+  trust root is configured, requires a valid Ed25519 signature for every
+  dependency; unsigned or tampered packages fail.
+- `pkg sign` writes `<package>.cortex.sig`. `pkg trust`, `untrust` and `keys`
+  manage the project manifest key ring; add `--global` to manage the
+  user-level trust root at `$XDG_CONFIG_HOME/cortex/trusted-keys.txt` (or
+  `CORTEX_TRUSTED_KEYS_FILE`). `CORTEX_TRUSTED_KEYS` supplies keys directly.
+- A non-empty global trust root takes precedence over project `trusted_keys`
+  for registry installs and `pkg verify`, so a package manifest cannot choose
+  its own verification keys.
 - Lockfile checksums are integrity checks, not signatures. Registry installs
   verify index and package signatures when trusted keys are configured;
   without keys, checksums still detect corruption but not authorship.

@@ -17,8 +17,8 @@ Reference: `main` at `3737bd7`, tag `v4.2.1`.
 | Line coverage, VM | 80.32% | >= 80% |
 | Line coverage, bytecode | 83.94% | >= 80% |
 | Line coverage, syntax | 87.90% | >= 80% |
-| Line coverage, runtime | 90.00% | >= 80% |
-| Line coverage, workspace | 71.78% | >= 70% |
+| Line coverage, runtime | 90.03% | >= 80% |
+| Line coverage, workspace | 71.69% | >= 70% |
 | Coverage gate | `bash scripts/coverage.sh` fails below the floors | required in CI |
 | Panic gate | `bash scripts/check-panics.sh` rejects `unwrap`/`todo` in production VM/bytecode | required in CI |
 | Conformance | 67 cases, including Unicode, stdlib, JSON, dict indexing and error paths | all pass |
@@ -47,9 +47,7 @@ numbers are the first enforced baseline. A change that drops a core crate below
 
 ## Open gaps (not P0/P1 defects)
 
-- Trusted package-registry key ring.
 - Native macOS arm64 execution in CI.
-- Browser E2E for the Vite IDE.
 - GPU/ONNX/GGUF/quantization and hosted multi-tenant AI serving.
 - External security audit before any 10/10 claim.
 
@@ -94,28 +92,25 @@ this local gate.
 | browser playground | `docs/playground/` runs Hello World, FizzBuzz, collections, classes, Arabic, HTTP fetch and canvas examples in Chromium |
 | `cargo audit` | no known vulnerabilities; 7 unmaintained/unsound warnings |
 
-Coverage (`cargo llvm-cov --workspace --summary-only`) is **67.23% line**,
-64.47% function and 63.56% region. This is below the 80% line / 90% core
-target.
+Coverage (`cargo llvm-cov --workspace --summary-only`) is **71.69% line**,
+with `cortex-vm` at 80.15%. The CI gate enforces 70% workspace and 80% for the
+core VM/bytecode/syntax/runtime crates; both remain below the 80% line target.
 
 ## Still open
 
-1. **Package registry trust** — package signatures use the manifest key ring;
-   there is no independently trusted registry key ring yet.
-2. **Coverage gate** — 67.23% line coverage; no CI threshold.
-3. **Native macOS arm64 runtime smoke** — CI cross-builds and checks the
+1. **Coverage target** — the CI gate enforces 70% workspace and 80% core;
+   the 80% line / 90% core target is not reached yet.
+2. **Native macOS arm64 runtime smoke** — CI cross-builds and checks the
    Mach-O architecture, but does not execute the arm64 binary.
-4. **Index/dictionary budgets** — `scripts/bench-index.sh` reports list index
+3. **Index/dictionary budgets** — `scripts/bench-index.sh` reports list index
    ≈269 ms and 16-key dict lookup ≈380 ms for 1M operations, plus 100k lookups
    in a 1,000-key dictionary at ≈37 ms. The lazy hash index landed in
    Unreleased; re-measure before the next release.
-5. **IDE UI end-to-end** — the `ide-e2e` CI job builds the Vite UI and drives it
-   in headless Chromium: welcome/title bar, file tree, editor, Run and output.
-6. **AI runtime scope** — CPU tensors, autograd, a transformer, BPE,
+4. **AI runtime scope** — CPU tensors, autograd, a transformer, BPE,
    training, evaluation and a local HTTP inference server are implemented.
    GPU kernels, ONNX/GGUF import, quantization, external LLM fine-tuning and
    hosted/multi-tenant serving with TLS are not.
-7. **Audit warnings** — `lru` 0.12.5 (via `ratatui`) has two unsoundness
+5. **Audit warnings** — `lru` 0.12.5 (via `ratatui`) has two unsoundness
    advisories; `instant`, `paste`, `rustybuzz` and `ttf-parser` are
    unmaintained. No fixed `lru` release is compatible with the current
    `ratatui` pin.
@@ -123,6 +118,6 @@ target.
 ## Release recommendation
 
 `4.0.0` ships the Cortex rename, `cortex migrate` and the CPU `cortex-ai`
-runtime. Do not call the tree 10/10 production-ready until the trusted
-registry key ring, coverage gate, native arm64 smoke and the remaining AI
-scope (GPU, ONNX/GGUF, quantization, fine-tuning, hosted serving) are closed.
+runtime. Do not call the tree 10/10 production-ready until the coverage target,
+native arm64 smoke and the remaining AI scope (GPU, ONNX/GGUF, quantization,
+fine-tuning, hosted serving) are closed.

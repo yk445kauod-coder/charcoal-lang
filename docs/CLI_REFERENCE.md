@@ -258,9 +258,15 @@ project's `cortex.toml`, `packages/` and `cortex.lock`.
 | `update` | Recompute `cortex.lock` from the manifest |
 | `verify [--json]` | Re-hash installed files, check the lockfile and verify package signatures |
 | `sign NAME --key FILE [--output FILE]` | Sign an installed package file |
-| `trust KEY_FILE` | Add an Ed25519 public key to the manifest key ring |
-| `untrust KEY_FILE` | Remove a trusted key |
-| `keys` | List trusted package-signing keys |
+| `trust KEY_FILE [--global]` | Add an Ed25519 public key to the manifest or user-level key ring |
+| `untrust KEY_FILE [--global]` | Remove a trusted key |
+| `keys [--global]` | List trusted package-signing keys |
+
+`--global` trust commands work outside a project and use
+`$XDG_CONFIG_HOME/cortex/trusted-keys.txt` (or `CORTEX_TRUSTED_KEYS_FILE`).
+`CORTEX_TRUSTED_KEYS` supplies comma- or whitespace-separated hex keys directly.
+A non-empty global trust root takes precedence over project `trusted_keys` for
+registry installs and `pkg verify`.
 
 Bundled installs require an exact catalog version. Remote installs fetch the
 JSON index, select the highest non-yanked version (or `--version`), verify the

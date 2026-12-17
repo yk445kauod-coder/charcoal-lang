@@ -99,7 +99,7 @@ release on Windows, Linux and macOS, and can publish/consume packages.
 - [x] Add release checksums and a signing policy. SHA-256 checksums are
       published; `cortex keygen/sign/verify` implements Ed25519 with optional
       key pinning, the release workflow signs when `CORTEX_SIGNING_KEY` is
-      configured, and packages use a manifest trusted-key ring. Rotation is an
+      configured, and packages use a manifest or user-level trusted-key ring. Rotation is an
       operational runbook rather than a missing feature.
 - [x] Add installer/uninstaller scripts and smoke tests
       (`scripts/install.sh`, `scripts/uninstall.sh`; local archive install,
@@ -111,7 +111,7 @@ release on Windows, Linux and macOS, and can publish/consume packages.
       `docs/PACKAGE_REGISTRY.md` documents the index, checksums, namespaces and
       signing policy. `pkg install --registry URL` downloads and verifies remote
       packages, install rejects top-level export collisions, the catalog is
-      tested for duplicates, and `pkg verify` enforces a manifest key ring.
+      tested for duplicates, and `pkg verify` enforces a manifest or user-level key ring.
 - [x] Add release automation that produces artifacts from a tag
       (`.github/workflows/release.yml`; `v1.0.0`).
 
