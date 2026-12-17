@@ -275,11 +275,12 @@ provide the index URL. `update` and `verify` accept installed remote packages;
 a manifest version that conflicts with the bundled catalog is rejected.
 Package paths and the `packages/` directory must stay inside the project root.
 
-When `cortex.toml` has a non-empty `trusted_keys` list, `pkg verify` requires
-a valid `packages/<name>.cortex.sig` for every dependency. With no trusted keys,
+When a trust root is non-empty, `pkg verify` requires a valid
+`packages/<name>.cortex.sig` for every dependency. With no trusted keys,
 signatures are not enforced. `pkg sign` writes `<package>.cortex.sig`; `pkg trust`
-adds a public key to the manifest. `pkg verify --json` returns
-`{"ok":true,"packages":N,"signed":M}` or `{"ok":false,"error":"..."}`.
+adds a public key to the manifest or, with `--global`, to the user-level trust
+root. `pkg verify --json` returns `{"ok":true,"packages":N,"signed":M}` or
+`{"ok":false,"error":"..."}`.
 
 ```bash
 cortex pkg search text
@@ -289,6 +290,7 @@ cortex pkg install remote_pkg --registry https://registry.example/index.json
 cortex keygen --out .keys
 cortex pkg sign text_basic --key .keys/cortex-signing.key
 cortex pkg trust .keys/cortex-signing.pub
+cortex pkg trust .keys/cortex-signing.pub --global
 cortex pkg verify
 ```
 
