@@ -109,8 +109,8 @@ target.
    ≈269 ms and 16-key dict lookup ≈380 ms for 1M operations, plus 100k lookups
    in a 1,000-key dictionary at ≈37 ms. The lazy hash index landed in
    Unreleased; re-measure before the next release.
-5. **IDE UI end-to-end** — Rust API, LSP and DAP tests pass, but the Vite UI
-   has no browser E2E in CI.
+5. **IDE UI end-to-end** — the `ide-e2e` CI job builds the Vite UI and drives it
+   in headless Chromium: welcome/title bar, file tree, editor, Run and output.
 6. **AI runtime scope** — CPU tensors, autograd, a transformer, BPE,
    training, evaluation and a local HTTP inference server are implemented.
    GPU kernels, ONNX/GGUF import, quantization, external LLM fine-tuning and

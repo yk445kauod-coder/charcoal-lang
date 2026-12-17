@@ -204,3 +204,17 @@ jobs:
         uses: browser-actions/setup-chrome@v1
       - run: cargo build -p cortex-cli --bin cortex
       - run: node scripts/e2e-web-fetch.mjs --cortex target/debug/cortex --chrome "${{ steps.chrome.outputs.chrome-path }}"
+  ide-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: chrome
+        uses: browser-actions/setup-chrome@v1
+      - run: npm --prefix ide ci
+      - run: npm --prefix ide run build
+      - run: cargo build -p cortex-ide
+      - run: node scripts/e2e-ide.mjs --ide target/debug/cortex-ide --chrome "${{ steps.chrome.outputs.chrome-path }}"

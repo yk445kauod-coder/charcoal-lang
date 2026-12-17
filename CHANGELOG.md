@@ -34,6 +34,9 @@ Versioning: breaking changes require a major release.
 - Dictionaries now build a lazy hash index for hashable keys after 16 entries,
   so large-dictionary lookups are no longer linear. Small dictionaries and
   non-hashable list/dict keys keep the linear path.
+- Added `scripts/e2e-ide.mjs` and an `ide-e2e` CI job: headless Chromium loads
+  the built Vite IDE, opens `main.cortex`, clicks Run and checks the runtime
+  output console.
 - Stack traces are capped at 50 frames with an omission marker, so deep
   recursion cannot flood stderr.
 - `ReplSession` keeps its `RunOptions` across `:clear`, so heap and timeout

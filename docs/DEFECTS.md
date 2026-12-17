@@ -34,7 +34,6 @@ tracked as P2/P3 work, not as correctness defects:
 | --- | --- | --- | --- | --- |
 | PR-01 | P2 | Packages | No independently trusted registry key ring. | Manifest key ring verifies packages; publish a registry trust root next. |
 | PR-02 | P2 | Release | macOS arm64 is cross-built and architecture-checked, not executed in CI. | Add a native arm64 runner or a hardware smoke job. |
-| PR-04 | P2 | IDE | Vite UI has no browser E2E in CI. | Rust API, LSP and DAP tests cover the backend; add Playwright. |
 | PR-05 | P2 | AI | No GPU kernels, ONNX/GGUF import, quantization or hosted multi-tenant serving. | Document the CPU-only scope; do not market it as a full DL platform. |
 | PR-06 | P3 | Dependencies | `cargo audit` reports unmaintained/unsound warnings (for example `lru` via `ratatui`). | Track upstream releases; re-check every release. |
 | PR-07 | P2 | Security | No external security audit has been published. | Required before a 10/10 claim. |
@@ -43,6 +42,10 @@ tracked as P2/P3 work, not as correctness defects:
 PR-03 (linear dictionary lookup) is fixed on `main` by the lazy hash index in
 `DictValue`; `tests/conformance/cases/dict_many_keys` covers a 5,000-key
 dictionary and `scripts/bench-index.sh` covers a 1,000-key lookup loop.
+
+PR-04 (no IDE browser E2E) is fixed by `scripts/e2e-ide.mjs` and the `ide-e2e`
+CI job, which opens the built Vite IDE in headless Chromium, opens
+`main.cortex`, clicks Run and checks the output console.
 
 ## Triage workflow
 
