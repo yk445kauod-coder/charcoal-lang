@@ -19,7 +19,11 @@ fn host_defaults_are_safe_with_and_without_a_sandbox() {
     let mut host = BareHost;
 
     host.write_file(file.to_str().unwrap(), "hello").unwrap();
-    assert_eq!(host.read_file(file.to_str().unwrap()).unwrap(), "hello");
+    host.append_file(file.to_str().unwrap(), " world").unwrap();
+    assert_eq!(
+        host.read_file(file.to_str().unwrap()).unwrap(),
+        "hello world"
+    );
     assert!(host.file_exists(file.to_str().unwrap()));
     assert!(!host.file_exists(dir.path().join("missing").to_str().unwrap()));
     assert_eq!(
@@ -28,7 +32,7 @@ fn host_defaults_are_safe_with_and_without_a_sandbox() {
     );
     let stat: FileStat = host.stat(file.to_str().unwrap()).unwrap();
     assert_eq!(stat.kind, "file");
-    assert_eq!(stat.size, 5);
+    assert_eq!(stat.size, 11);
     assert_eq!(host.args(), Vec::<String>::new());
     assert!(host.process_name().is_none());
     assert!(host.exit_code().is_none());
@@ -66,8 +70,20 @@ fn host_defaults_are_safe_with_and_without_a_sandbox() {
         fs::read_to_string(dir.path().join("inside.txt")).unwrap(),
         "ok"
     );
-    assert_eq!(host.read_file("inside.txt").unwrap(), "ok");
+    host.append_file("inside.txt", "!").unwrap();
+    assert_eq!(host.read_file("inside.txt").unwrap(), "ok!");
     assert!(host.file_exists("inside.txt"));
     assert_eq!(host.stat("inside.txt").unwrap().kind, "file");
     assert!(host.read_file("../escape.txt").is_err());
+    assert!(host.append_file("../escape.txt", "bad").is_err());
+    let absolute = file.to_str().unwrap();
+    assert_eq!(host.stat(absolute).unwrap().kind, "file");
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&file, dir.path().join("link.txt")).unwrap();
+        assert_eq!(host.stat("link.txt").unwrap().kind, "symlink");
+        std::os::unix::fs::symlink("/etc/passwd", dir.path().join("escape-link")).unwrap();
+        assert!(host.stat("escape-link").is_err());
+    }
 }

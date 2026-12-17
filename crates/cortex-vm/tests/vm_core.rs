@@ -148,3 +148,35 @@ fn vm_inspection_helpers_are_safe_without_a_frame() {
     vm.write_output("ignored");
     assert_eq!(vm.value_to_string(Value::Null), "null");
 }
+
+#[test]
+fn debug_hook_can_inspect_and_mutate_state() {
+    let source = "g = 1\nfunc f x {\n  y = x + 1\n  show y\n}\nf(2)\n";
+    let parsed = parse(lex(source, 0).tokens, 0);
+    let module = compile_with_source(&parsed.program, "test", source).expect("compile");
+    let mut vm = Vm::new(module, Box::new(Capture::default()));
+    vm.set_debug_hook(Box::new(|vm, _, _| {
+        let locals = vm.locals_snapshot();
+        assert_eq!(locals.len(), vm.locals_values_snapshot().len());
+        if let Some((index, _)) = locals.first() {
+            assert!(vm.local_value(*index).is_some());
+            assert!(vm.set_local_value(*index, Value::Int(7)));
+        }
+        let _ = vm.stack_snapshot();
+        assert!(!vm.backtrace().is_empty());
+        assert_eq!(vm.function_name(u32::MAX), "?");
+        if vm.global_value("g").is_some() {
+            assert!(vm.globals_snapshot().iter().any(|(name, _)| name == "g"));
+            assert!(
+                vm.globals_values_snapshot()
+                    .iter()
+                    .any(|(name, _)| name == "g")
+            );
+            assert!(vm.set_global_value("g", Value::Int(2)));
+        }
+        assert!(!vm.set_global_value("missing", Value::Int(2)));
+        true
+    }));
+    vm.run().unwrap();
+    assert_eq!(vm.global_value("g"), Some(Value::Int(2)));
+}

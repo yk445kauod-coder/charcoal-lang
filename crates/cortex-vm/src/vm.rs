@@ -1,4 +1,3 @@
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::io::Write as _;
@@ -13,7 +12,7 @@ use crate::frame::Frame;
 use crate::heap::Heap;
 use crate::value::{
     BoundMethodValue, ClassValue, ClosureValue, DictValue, FunctionValue, FutureState, FutureValue,
-    InstanceValue, ObjId, Object, Value,
+    FxHasher, InstanceValue, ObjId, Object, Value,
 };
 use cortex_graphics::Graphics;
 
@@ -872,14 +871,10 @@ impl Vm {
             if self.deadline.is_some()
                 && let Err(error) = self.check_deadline()
             {
-                let handled = self
-                    .handlers
-                    .iter()
-                    .any(|handler| handler.frame_index >= stop_depth);
-                if handled && self.handle_exception(&error) {
-                    continue;
+                if let Some(error) = self.callback_failure(error, stop_depth) {
+                    return Err(error);
                 }
-                return Err(error);
+                continue;
             }
             if self.allocations >= self.gc_threshold || self.heap.bytes() > self.max_heap_bytes / 2
             {
@@ -891,14 +886,10 @@ impl Vm {
                     "heap object limit exceeded",
                     "تم تجاوز حد كائنات الذاكرة",
                 );
-                let handled = self
-                    .handlers
-                    .iter()
-                    .any(|handler| handler.frame_index >= stop_depth);
-                if handled && self.handle_exception(&error) {
-                    continue;
+                if let Some(error) = self.callback_failure(error, stop_depth) {
+                    return Err(error);
                 }
-                return Err(error);
+                continue;
             }
             if self.heap.bytes() > self.max_heap_bytes {
                 let error = self.error(
@@ -906,14 +897,10 @@ impl Vm {
                     "heap memory limit exceeded",
                     "تم تجاوز حد ذاكرة الكومة",
                 );
-                let handled = self
-                    .handlers
-                    .iter()
-                    .any(|handler| handler.frame_index >= stop_depth);
-                if handled && self.handle_exception(&error) {
-                    continue;
+                if let Some(error) = self.callback_failure(error, stop_depth) {
+                    return Err(error);
                 }
-                return Err(error);
+                continue;
             }
             let frame_index = self.frames.len() - 1;
             let function = self.frames[frame_index].function;
@@ -958,16 +945,23 @@ impl Vm {
                     ));
                 }
                 Err(error) => {
-                    let handled = self
-                        .handlers
-                        .iter()
-                        .any(|handler| handler.frame_index >= stop_depth);
-                    if handled && self.handle_exception(&error) {
-                        continue;
+                    if let Some(error) = self.callback_failure(error, stop_depth) {
+                        return Err(error);
                     }
-                    return Err(error);
                 }
             }
+        }
+    }
+
+    fn callback_failure(&mut self, error: RuntimeError, stop_depth: usize) -> Option<RuntimeError> {
+        let handled = self
+            .handlers
+            .iter()
+            .any(|handler| handler.frame_index >= stop_depth);
+        if handled && self.handle_exception(&error) {
+            None
+        } else {
+            Some(error)
         }
     }
 
@@ -2337,8 +2331,54 @@ impl Vm {
         )
     }
 
+    pub fn dict_find_in(&self, id: ObjId, key: Value) -> Option<usize> {
+        match self.heap.get(id) {
+            Object::Dict(dict) => self.dict_find(dict, key),
+            _ => None,
+        }
+    }
+
+    pub fn dict_get(&self, id: ObjId, key: Value) -> Option<Value> {
+        let Object::Dict(dict) = self.heap.get(id) else {
+            return None;
+        };
+        self.dict_find(dict, key).map(|position| dict[position].1)
+    }
+
+    fn dict_set(&mut self, id: ObjId, key: Value, value: Value) {
+        let position = self.dict_find_in(id, key);
+        let key_hash = if position.is_none() {
+            self.dict_key_hash(key)
+        } else {
+            None
+        };
+        self.heap.mutate(id, |object| {
+            let Object::Dict(dict) = object else {
+                unreachable!("dict object changed between lookup and update");
+            };
+            if let Some(position) = position {
+                dict.set_value(position, value);
+            } else {
+                dict.push_with_hash(key, value, key_hash);
+            }
+        });
+    }
+
+    /// Hash a dictionary key when its equality is hash-compatible.
+    ///
+    /// - `Int` and `Float` share one hash domain because `values_equal` treats
+    ///   `1` and `1.0` as equal. Integer keys are hashed through `f64`, so
+    ///   integers above 2^53 can collide; the bucket scan still compares them
+    ///   exactly.
+    /// - `-0.0` is normalised to `0.0`, matching numeric equality. `NaN` hashes
+    ///   like any other float, but `values_equal` never considers it equal to
+    ///   itself, so a NaN key is never found by a later lookup.
+    /// - Strings hash by content, not object identity. Other object kinds hash
+    ///   by object id because only identity equality applies to them.
+    /// - Lists and dictionaries return `None`; their structural equality can
+    ///   recurse through cycles, so they stay on the linear exotic path.
     fn dict_key_hash(&self, key: Value) -> Option<u64> {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FxHasher::default();
         match key {
             Value::Null => 0u8.hash(&mut hasher),
             Value::Bool(value) => {
@@ -2449,42 +2489,28 @@ impl Vm {
         let Value::Obj(id) = object else {
             return Err(self.type_error("value is not indexable"));
         };
-        #[derive(Clone, Copy)]
-        enum Target {
-            List(usize),
-            Dict(Option<usize>),
-        }
-        let target = match self.heap.get(id) {
+        let position = match self.heap.get(id) {
             Object::List(items) => {
                 let index = self.integer(index)?;
                 let position = normalize_index(index, items.len());
                 if position >= items.len() {
                     return Err(self.index_error());
                 }
-                Target::List(position)
+                position
             }
-            Object::Dict(entries) => Target::Dict(self.dict_find(entries, index)),
+            Object::Dict(_) => {
+                self.dict_set(id, index, value);
+                return Ok(());
+            }
             _ => return Err(self.type_error("value is not indexable")),
         };
-        let missing_hash = match target {
-            Target::Dict(None) => self.dict_key_hash(index),
-            _ => None,
-        };
-        match (target, self.heap.get_mut(id)) {
-            (Target::List(position), Object::List(items)) => {
-                items[position] = value;
-                Ok(())
-            }
-            (Target::Dict(position), Object::Dict(entries)) => {
-                if let Some(position) = position {
-                    entries.set_value(position, value);
-                } else {
-                    entries.push_with_hash(index, value, missing_hash);
-                }
-                Ok(())
-            }
-            _ => unreachable!("heap object changed between lookup and update"),
-        }
+        self.heap.mutate(id, |object| {
+            let Object::List(items) = object else {
+                unreachable!("heap object changed between lookup and update");
+            };
+            items[position] = value;
+        });
+        Ok(())
     }
 
     fn get_prop(&mut self, object: Value, name: &str) -> Result<Value, RuntimeError> {
@@ -2502,62 +2528,67 @@ impl Vm {
         let Value::Obj(id) = object else {
             return Err(self.type_error("value has no properties"));
         };
-        let entries = match self.heap.get(id).clone() {
-            Object::Dict(entries) => entries,
-            Object::Instance(instance) => {
-                if let Some((_, value)) = instance
+        if matches!(self.heap.get(id), Object::Dict(_)) {
+            let key = self.alloc_string(name.to_string());
+            let Object::Dict(entries) = self.heap.get(id) else {
+                unreachable!("dict object changed during property lookup");
+            };
+            return self
+                .dict_find(entries, key)
+                .map(|position| entries[position].1)
+                .ok_or_else(|| self.error("CTX304", "property not found", "الخاصية غير موجودة"));
+        }
+        let (class, field) = match self.heap.get(id) {
+            Object::Instance(instance) => (
+                instance.class,
+                instance
                     .fields
                     .iter()
                     .find(|(candidate, _)| candidate == name)
-                {
-                    return Ok(*value);
-                }
-                if let Some(method) = self.lookup_method(instance.class, name) {
-                    return Ok(Value::Obj(self.alloc(Object::BoundMethod(
-                        BoundMethodValue {
-                            receiver: id,
-                            method,
-                        },
-                    ))));
-                }
-                return Err(self.error("CTX304", "property not found", "الخاصية غير موجودة"));
-            }
+                    .map(|(_, value)| *value),
+            ),
             _ => return Err(self.type_error("value has no properties")),
         };
-        let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
-        self.dict_find(&entries, key)
-            .map(|position| entries[position].1)
-            .ok_or_else(|| self.error("CTX304", "property not found", "الخاصية غير موجودة"))
+        if let Some(value) = field {
+            return Ok(value);
+        }
+        if let Some(method) = self.lookup_method(class, name) {
+            return Ok(Value::Obj(self.alloc(Object::BoundMethod(
+                BoundMethodValue {
+                    receiver: id,
+                    method,
+                },
+            ))));
+        }
+        Err(self.error("CTX304", "property not found", "الخاصية غير موجودة"))
     }
 
     fn set_prop(&mut self, object: Value, name: &str, value: Value) -> Result<(), RuntimeError> {
         let Value::Obj(id) = object else {
             return Err(self.type_error("value has no properties"));
         };
-        let Object::Dict(mut entries) = self.heap.get(id).clone() else {
-            if let Object::Instance(mut instance) = self.heap.get(id).clone() {
-                if let Some((_, slot)) = instance
-                    .fields
-                    .iter_mut()
-                    .find(|(candidate, _)| candidate == name)
-                {
-                    *slot = value;
-                } else {
-                    instance.fields.push((name.to_string(), value));
-                }
-                self.heap.replace(id, Object::Instance(instance));
-                return Ok(());
-            }
+        if matches!(self.heap.get(id), Object::Dict(_)) {
+            let key = self.alloc_string(name.to_string());
+            self.dict_set(id, key, value);
+            return Ok(());
+        }
+        if !matches!(self.heap.get(id), Object::Instance(_)) {
             return Err(self.type_error("value has no properties"));
-        };
-        let key = Value::Obj(self.alloc(Object::Str(name.to_string())));
-        entries.insert(
-            key,
-            value,
-            |candidate| self.dict_key_hash(candidate),
-            |left, right| self.values_equal(left, right),
-        );
-        self.heap.replace(id, Object::Dict(entries));
+        }
+        self.heap.mutate(id, |object| {
+            let Object::Instance(instance) = object else {
+                unreachable!("instance object changed between lookup and update");
+            };
+            if let Some((_, slot)) = instance
+                .fields
+                .iter_mut()
+                .find(|(candidate, _)| candidate == name)
+            {
+                *slot = value;
+            } else {
+                instance.fields.push((name.to_string(), value));
+            }
+        });
         Ok(())
     }
 

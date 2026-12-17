@@ -1,5 +1,7 @@
 use cortex_bytecode::{FunctionProto, Module, Op};
-use cortex_runtime::{compile_source, run_module, run_source};
+use std::time::Duration;
+
+use cortex_runtime::{RunOptions, compile_source, run_module, run_source, run_source_stdin_with};
 
 #[test]
 fn crlf_sources_lex_and_run() {
@@ -227,4 +229,51 @@ fn sort_by_rejects_non_numeric_comparator_results() {
     let source = "func bad a b {\n  return \"x\"\n}\ntry {\n  sort_by([2, 1], bad)\n} catch err {\n  show err\n}\n";
     let result = run_source(source, "sort-bad-result").unwrap();
     assert!(result.output.contains("negative, zero or positive number"));
+}
+
+#[test]
+fn callbacks_can_catch_their_own_errors() {
+    let source = "func cmp a b {\n  try {\n    throw \"boom\"\n  } catch err {\n  }\n  return 0\n}\nshow sort_by([2, 1], cmp)\n";
+    let result = run_source(source, "sort-catch").unwrap();
+    assert_eq!(result.output, "[2, 1]\n");
+}
+
+#[test]
+fn callback_timeout_is_catchable_by_the_caller() {
+    let source = "func spin a b {\n  i = 0\n  while i < 100000000 {\n    i = i + 1\n  }\n  return 0\n}\ntry {\n  sort_by([2, 1], spin)\n} catch err {\n  show err\n}\n";
+    let result = run_source_stdin_with(
+        source,
+        "sort-timeout",
+        RunOptions {
+            timeout: Some(Duration::from_millis(5)),
+            ..RunOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(result.output.contains("timed out"));
+}
+
+#[test]
+fn callback_heap_limit_is_catchable_by_the_caller() {
+    let source = "func grow a b {\n  x = range(0, 1000000)\n  return 0\n}\ntry {\n  sort_by([2, 1], grow)\n} catch err {\n  show err\n}\n";
+    let result = run_source_stdin_with(
+        source,
+        "sort-heap",
+        RunOptions {
+            max_heap_bytes: 1_000_000,
+            ..RunOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(result.output.contains("heap memory limit"));
+}
+
+#[test]
+fn type_names_cover_container_callable_and_class_values() {
+    let source = "func f {\n  return 1\n}\nclass C {\n  func m {\n    return 1\n  }\n}\nasync func task {\n  return 1\n}\nc = C()\nshow type({})\nshow type(f)\nshow type(C)\nshow type(c)\nshow type(c.m)\nshow type(task())\n";
+    let result = run_source(source, "type-names").unwrap();
+    assert_eq!(
+        result.output,
+        "dict\nfunction\nclass\ninstance\nfunction\nfuture\n"
+    );
 }

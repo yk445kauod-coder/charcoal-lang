@@ -4,6 +4,30 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
+## [Unreleased]
+
+### Changed
+
+- Dictionaries now use an insertion-ordered hash index with an in-repo
+  FxHash-style hasher. Lookups and inserts are O(1) average for scalar and
+  string keys while `keys()`, `values()`, iteration and JSON output keep
+  insertion order. List and dictionary keys keep the structural-equality
+  fallback because their equality can recurse through cycles.
+- Key hashing rules: `Int` and `Float` share a hash domain because `1` and
+  `1.0` compare equal; integers are hashed through `f64` and exact equality
+  still resolves collisions. `-0.0` is normalised to `0.0`; `NaN` hashes like
+  any float but is never equal to itself, so a NaN key cannot be found again.
+  Strings hash by content; other object kinds hash by identity.
+
+### Fixed
+
+- `has_key`, `dict.get`, and dictionary property reads/writes no longer clone
+  the whole dictionary. This removes the quadratic behaviour in text models
+  that called `has_key` once per token.
+- 100k string-key inserts plus lookups take 158 ms in release (203 ms before)
+  and 20k insert + `has_key` calls take 26 ms in release (7.7 s before) in
+  `cortex-vm/tests/dict_semantics.rs`.
+
 ## [4.2.3] - 2026-12-17
 
 ### Added

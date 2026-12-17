@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
+use std::hash::{BuildHasher, Hasher};
 use std::ops::{Deref, DerefMut};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,17 +30,86 @@ pub enum Object {
     Future(FutureValue),
 }
 
-/// Insertion-ordered dictionary with a lazy lookup index.
+/// Insertion-ordered dictionary with a hash lookup index.
 ///
-/// The index is built on the first hashable lookup and invalidated whenever
-/// entries are mutated. Non-hashable keys (lists and dictionaries) fall back to
-/// a linear scan so structural equality keeps working.
+/// `entries` is the source of truth for order; `index` maps a key hash to the
+/// slots that share it. The index is built on the first hashable lookup after
+/// [`INDEX_THRESHOLD`] entries and is kept in sync by [`DictValue::insert`] and
+/// [`DictValue::push_with_hash`]. Any other mutation through `DerefMut`
+/// invalidates it.
+///
+/// Keys that are lists or dictionaries are not hashed: their equality is
+/// structural and may recurse, so they stay in `entries` and are found by a
+/// linear scan. That path is only as expensive as the number of exotic keys.
 const INDEX_THRESHOLD: usize = 16;
+
+/// FxHash-style hasher: a multiply-xor step over 64-bit words. It is used for
+/// the dictionary's internal hash map, not for untrusted input in a network
+/// protocol, so collision resistance is not a goal.
+#[derive(Clone, Copy, Default)]
+pub struct FxHasher {
+    hash: u64,
+}
+
+impl FxHasher {
+    const SEED: u64 = 0x51_7c_c1_b7_27_22_0a_95;
+
+    fn add(&mut self, word: u64) {
+        self.hash = (self.hash.rotate_left(5) ^ word).wrapping_mul(Self::SEED);
+    }
+}
+
+impl Hasher for FxHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        let (chunks, remainder) = bytes.as_chunks::<8>();
+        for chunk in chunks {
+            self.add(u64::from_ne_bytes(*chunk));
+        }
+        if !remainder.is_empty() {
+            let mut tail = 0u64;
+            for (shift, byte) in remainder.iter().enumerate() {
+                tail |= u64::from(*byte) << (shift * 8);
+            }
+            self.add(tail);
+        }
+    }
+
+    fn write_u8(&mut self, value: u8) {
+        self.add(u64::from(value));
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        self.add(u64::from(value));
+    }
+
+    fn write_u64(&mut self, value: u64) {
+        self.add(value);
+    }
+
+    fn write_usize(&mut self, value: usize) {
+        self.add(value as u64);
+    }
+
+    fn finish(&self) -> u64 {
+        self.hash
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct FxBuildHasher;
+
+impl BuildHasher for FxBuildHasher {
+    type Hasher = FxHasher;
+
+    fn build_hasher(&self) -> Self::Hasher {
+        FxHasher::default()
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct DictValue {
     entries: Vec<(Value, Value)>,
-    index: RefCell<Option<HashMap<u64, Vec<usize>>>>,
+    index: RefCell<Option<HashMap<u64, Vec<usize>, FxBuildHasher>>>,
 }
 
 impl DictValue {
@@ -90,7 +160,8 @@ impl DictValue {
         };
         let mut index = self.index.borrow_mut();
         let map = index.get_or_insert_with(|| {
-            let mut map: HashMap<u64, Vec<usize>> = HashMap::with_capacity(self.entries.len());
+            let mut map: HashMap<u64, Vec<usize>, FxBuildHasher> =
+                HashMap::with_capacity_and_hasher(self.entries.len(), FxBuildHasher);
             for (position, (candidate, _)) in self.entries.iter().enumerate() {
                 if let Some(candidate_hash) = hash(*candidate) {
                     map.entry(candidate_hash).or_default().push(position);
@@ -131,15 +202,14 @@ impl DictValue {
         }
     }
 
+    /// Approximate resident size in O(1). Per-bucket `Vec` allocations are
+    /// not summed because this runs on every mutation; the table capacity and
+    /// entry buffer dominate and keep the memory limit responsive.
     pub fn heap_bytes(&self) -> usize {
         let entries = self.entries.capacity() * std::mem::size_of::<(Value, Value)>();
         let index = self.index.borrow();
         let index_bytes = index.as_ref().map_or(0, |map| {
             map.capacity() * std::mem::size_of::<(u64, Vec<usize>)>()
-                + map
-                    .values()
-                    .map(|positions| positions.capacity() * std::mem::size_of::<usize>())
-                    .sum::<usize>()
         });
         entries + index_bytes
     }

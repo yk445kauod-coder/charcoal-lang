@@ -52,6 +52,31 @@ impl Heap {
             .unwrap_or_else(|| panic!("dead object {}", id.0))
     }
 
+    /// Mutate an object in place and update the byte accounting around it.
+    pub fn mutate<R>(&mut self, id: ObjId, change: impl FnOnce(&mut Object) -> R) -> R {
+        let index = id.0 as usize;
+        let before = object_size(
+            self.slots
+                .get(index)
+                .and_then(Option::as_ref)
+                .unwrap_or_else(|| panic!("dead object {}", id.0)),
+        );
+        let result = change(
+            self.slots
+                .get_mut(index)
+                .and_then(Option::as_mut)
+                .unwrap_or_else(|| panic!("dead object {}", id.0)),
+        );
+        let after = object_size(
+            self.slots
+                .get(index)
+                .and_then(Option::as_ref)
+                .unwrap_or_else(|| panic!("dead object {}", id.0)),
+        );
+        self.bytes = self.bytes.saturating_sub(before) + after;
+        result
+    }
+
     pub fn is_alive(&self, id: ObjId) -> bool {
         self.slots.get(id.0 as usize).is_some_and(Option::is_some)
     }
