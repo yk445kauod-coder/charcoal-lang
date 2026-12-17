@@ -19,7 +19,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `type(value)` | Runtime type name |
 | `print(value)` | Write a value without a trailing newline |
 | `assert(condition)` | Raise `CTX306` when the condition is false |
-| `assert_eq(left, right)` | Raise `CTX306` when the values differ |
+| `assert_eq(left, right)` | Raise `CTX306` when the values differ (`assert_eq failed: left != right`) |
 | `read_line()` | Read one line from stdin; `null` at end of input |
 
 `show value` is the statement form of printing with a newline.

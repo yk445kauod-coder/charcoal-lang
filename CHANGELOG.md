@@ -67,6 +67,10 @@ Versioning: breaking changes require a major release.
   `round`/`floor`/`ceil` return NaN instead of zero. New `is_nan`, `is_finite`
   and `is_infinite` predicates expose the float state.
 - `0 ** -1` now raises `CTX301` like `1 / 0` instead of returning infinity.
+- `cortex check --json` now fills `line` (and project `column`); `cortex doctor`
+  reports the warning count and accepts `--strict`; `cortex plugin run` rejects
+  unknown hooks with the valid list; `assert_eq` reports `left != right`
+  instead of reversing expected/got.
 - `http_listen` now keeps serving after a handler error: the client gets a
   `500`, an optional `on_error(message)` runs, and the next connection is
   accepted. Oversized headers answer `431`, oversized bodies `413`, and

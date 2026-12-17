@@ -55,7 +55,9 @@ cortex check main.cortex
 cortex check . --json
 ```
 
-`check` accepts `.cortex` sources only.
+`check` accepts `.cortex` sources only. With `--json`, every diagnostic carries
+a non-null `line`; project diagnostics also include `column` and the source file
+name in the surrounding report.
 
 ## `cortex build [SOURCE] [-o OUTPUT] [--emit exe|bytecode]`
 
@@ -200,16 +202,19 @@ cortex test --list
 cortex test --fail-fast
 ```
 
-## `cortex doctor [PATH] [--json]`
+## `cortex doctor [PATH] [--json] [--strict]`
 
 Checks the binary version, `cortex.toml`, the entry file, lockfile integrity,
-`tests/` and `packages/`. `warn` checks do not fail the command; `error` checks
-return `1`. `--json` prints
-`{"root":"...","ok":true,"checks":[{"name":"manifest","status":"ok","detail":"..."}]}`.
+`tests/` and `packages/`. `warn` checks do not fail the command by default;
+`error` checks return `1`. The text summary reports the warning count
+(`all checks passed (3 warnings)`). `--strict` turns warnings into exit `1`.
+`--json` prints
+`{"root":"...","ok":true,"warnings":3,"strict":false,"checks":[{"name":"manifest","status":"ok","detail":"..."}]}`.
 
 ```bash
 cortex doctor
 cortex doctor my-project --json
+cortex doctor --strict
 ```
 
 ## `cortex migrate [PATH] [--dry-run] [--json FILE]`

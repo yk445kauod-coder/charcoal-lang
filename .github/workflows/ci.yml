@@ -182,7 +182,7 @@ jobs:
       - run: cargo install cargo-fuzz --locked
       - run: cargo +nightly fuzz run parser -- -max_total_time=60
       - run: cargo +nightly fuzz run vm -- -max_total_time=60
-      - run: cargo +nightly fuzz run tokenizer -- -runs=1000000
+      - run: cargo +nightly fuzz run tokenizer -- -max_total_time=60
   sbom:
     runs-on: ubuntu-latest
     steps:

@@ -93,12 +93,16 @@ fn version_reports_cli_and_bytecode_format() {
 fn check_reports_json_diagnostic_and_exit_one() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("bad.cortex");
-    std::fs::write(&file, "show )\n").unwrap();
-    let mut cmd = Command::cargo_bin("cortex").unwrap();
-    cmd.args(["check", "--json", file.to_str().unwrap()]);
-    cmd.assert()
-        .code(1)
-        .stdout(predicate::str::contains("\"CTX002\""));
+    std::fs::write(&file, "show 1\nshow 2\nshow )\n").unwrap();
+    let output = Command::cargo_bin("cortex")
+        .unwrap()
+        .args(["check", "--json", file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let diagnostics: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(diagnostics[0]["code"], "CTX002");
+    assert_eq!(diagnostics[0]["line"], 3);
 }
 
 #[test]
@@ -575,6 +579,15 @@ fn plugin_add_run_and_remove_round_trip() {
         .success()
         .stdout(predicate::str::contains("[trace] tracing enabled"));
 
+    Command::cargo_bin("cortex")
+        .unwrap()
+        .current_dir(&project)
+        .args(["plugin", "run", "nonsense"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("unknown hook 'nonsense'"))
+        .stderr(predicate::str::contains("on_start, on_run or on_build"));
+
     let mut remove = Command::cargo_bin("cortex").unwrap();
     remove
         .current_dir(&project)
@@ -725,6 +738,24 @@ fn doctor_reports_project_health_as_json() {
             .iter()
             .any(|check| check["name"] == "lockfile" && check["status"] == "warn")
     );
+    assert!(report["warnings"].as_u64().unwrap() > 0);
+
+    Command::cargo_bin("cortex")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["doctor"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("all checks passed ("))
+        .stdout(predicate::str::contains("warnings)"));
+
+    Command::cargo_bin("cortex")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["doctor", "--strict"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("warnings treated as errors"));
 
     let empty = tempfile::tempdir().unwrap();
     let mut broken = Command::cargo_bin("cortex").unwrap();
@@ -3191,4 +3222,18 @@ fn plain_repl_respects_heap_and_timeout_limits() {
     cmd.assert()
         .success()
         .stderr(predicate::str::contains("CTX301"));
+}
+
+#[test]
+fn assert_eq_reports_both_values_symmetrically() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("eq.cortex"), "assert_eq(1, 2)\n").unwrap();
+    Command::cargo_bin("cortex")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "eq.cortex"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("assert_eq failed: 1 != 2"))
+        .stderr(predicate::str::contains("فشل assert_eq: 1 != 2"));
 }

@@ -541,8 +541,8 @@ fn native_assert_eq(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> 
         let right_text = vm.value_to_string(right);
         Err(vm.runtime_error(
             "CTX306",
-            format!("assertion failed: expected {right_text}, got {left_text}"),
-            "فشل التحقق: القيم غير متساوية",
+            format!("assert_eq failed: {left_text} != {right_text}"),
+            format!("فشل assert_eq: {left_text} != {right_text}"),
         ))
     }
 }

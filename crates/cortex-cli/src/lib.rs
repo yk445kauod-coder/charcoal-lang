@@ -145,6 +145,9 @@ enum Command {
         /// Print a machine-readable report.
         #[arg(long)]
         json: bool,
+        /// Exit non-zero when warnings are present.
+        #[arg(long)]
+        strict: bool,
     },
     /// Migrate a CharCoal project to Cortex.
     Migrate {
@@ -887,7 +890,7 @@ pub fn run_cli() -> i32 {
             fail_fast,
             list,
         } => run_tests(path, filter.as_deref(), json, fail_fast, list),
-        Command::Doctor { path, json } => doctor(path, json),
+        Command::Doctor { path, json, strict } => doctor(path, json, strict),
         Command::Migrate {
             path,
             dry_run,
@@ -1352,6 +1355,14 @@ impl Host for WindowHost {
     }
 }
 
+fn fill_lines(diagnostics: &mut [Diagnostic], source: &str) {
+    for diagnostic in diagnostics {
+        if diagnostic.line.is_none() {
+            diagnostic.line = Some(format::line_column(source, diagnostic.span.start as usize).0);
+        }
+    }
+}
+
 fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
     let path = match path {
         Ok(path) => path,
@@ -1382,7 +1393,8 @@ fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
             }
         };
     }
-    let result = check_source(&source, &name);
+    let mut result = check_source(&source, &name);
+    fill_lines(&mut result.diagnostics, &source);
     if json {
         match serde_json::to_string(&result.diagnostics) {
             Ok(text) => println!("{text}"),
@@ -3243,6 +3255,10 @@ fn plugin_command(command: PluginCommand) -> i32 {
 }
 
 fn run_plugin_hook(root: &Path, hook: &str) -> i32 {
+    if !matches!(hook, "on_start" | "on_run" | "on_build") {
+        eprintln!("cortex: unknown hook '{hook}'; expected on_start, on_run or on_build");
+        return 1;
+    }
     let manifest = match Manifest::load(root) {
         Ok(manifest) => manifest,
         Err(error) => {
@@ -3523,7 +3539,7 @@ fn run_tests(
     i32::from(failed > 0)
 }
 
-fn doctor(path: Option<PathBuf>, json: bool) -> i32 {
+fn doctor(path: Option<PathBuf>, json: bool, strict: bool) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let target = path.unwrap_or_else(|| cwd.clone());
     let start = if target.is_dir() {
@@ -3626,7 +3642,12 @@ fn doctor(path: Option<PathBuf>, json: bool) -> i32 {
         }
     }
 
-    let ok = checks.iter().all(|(_, status, _)| *status != "error");
+    let warnings = checks
+        .iter()
+        .filter(|(_, status, _)| *status == "warn")
+        .count();
+    let errors = checks.iter().any(|(_, status, _)| *status == "error");
+    let ok = !errors && !(strict && warnings > 0);
     if json {
         let checks: Vec<_> = checks
             .into_iter()
@@ -3636,21 +3657,29 @@ fn doctor(path: Option<PathBuf>, json: bool) -> i32 {
             .collect();
         println!(
             "{}",
-            serde_json::json!({ "root": root.display().to_string(), "ok": ok, "checks": checks })
+            serde_json::json!({
+                "root": root.display().to_string(),
+                "ok": ok,
+                "warnings": warnings,
+                "strict": strict,
+                "checks": checks
+            })
         );
     } else {
         println!("Cortex doctor\nroot: {}", root.display());
         for (name, status, detail) in checks {
             println!("[{status}] {name}: {detail}");
         }
-        println!(
-            "\n{}",
-            if ok {
-                "all checks passed"
-            } else {
-                "fix the errors above"
-            }
-        );
+        let summary = if errors {
+            "fix the errors above".to_string()
+        } else if strict && warnings > 0 {
+            "warnings treated as errors (--strict)".to_string()
+        } else if warnings > 0 {
+            format!("all checks passed ({warnings} warnings)")
+        } else {
+            "all checks passed".to_string()
+        };
+        println!("\n{summary}");
     }
     i32::from(!ok)
 }
@@ -3824,11 +3853,22 @@ fn collect_coal_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Re
 
 fn report_located(diagnostics: &[LocatedDiagnostic], root: &Path, json: bool) -> i32 {
     if json {
-        let plain: Vec<&Diagnostic> = diagnostics
+        let entries: Vec<_> = diagnostics
             .iter()
-            .map(|diagnostic| &diagnostic.diagnostic)
+            .map(|diagnostic| {
+                serde_json::json!({
+                    "code": diagnostic.diagnostic.code,
+                    "severity": diagnostic.diagnostic.severity,
+                    "message_en": diagnostic.diagnostic.message_en,
+                    "message_ar": diagnostic.diagnostic.message_ar,
+                    "span": diagnostic.diagnostic.span,
+                    "line": diagnostic.line,
+                    "column": diagnostic.column,
+                    "hint": diagnostic.diagnostic.hint,
+                })
+            })
             .collect();
-        match serde_json::to_string(&plain) {
+        match serde_json::to_string(&entries) {
             Ok(text) => println!("{text}"),
             Err(error) => eprintln!("cortex: {error}"),
         }
