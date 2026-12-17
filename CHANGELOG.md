@@ -16,6 +16,10 @@ Versioning: breaking changes require a major release.
   concatenation in loops.
 - `remove_key(dict, key)` and `remove_at(list, index)` complete collection
   mutation; `remove_at` accepts negative indexes.
+- `make_dir`, `make_dir_all`, `remove_file`, `rename` and `copy_file` complete
+  the sandbox-aware file API, and `path_join`, `path_dirname`,
+  `path_basename` and `path_ext` remove platform-specific string handling from
+  user programs.
 - `matmul(a, b, rows, inner, columns)` exposes the CPU/GPU matrix kernel to
   Cortex; the reference kernel uses cache-friendly k-i-j ordering.
 - `ai_load`, `ai_generate` and `ai_forward` are available when `cortex-std` is
@@ -28,6 +32,13 @@ Versioning: breaking changes require a major release.
   `++` and `^` are not Cortex operators.
 
 ### Changed
+
+- `cortex run` and `cortex repl` now default to a 30-second wall-clock limit.
+  `--timeout 0` and `--no-timeout` disable it; `--timeout SECS` overrides it.
+  This restores a terminating default after `--fuel` was removed.
+- `docs/HOST_IO.md` and `docs/CLI_REFERENCE.md` now state that `--sandbox` is a
+  filesystem jail only; untrusted code also needs an empty environment and no
+  network, preferably in a container or VM.
 
 - Dictionaries now use an insertion-ordered hash index with an in-repo
   FxHash-style hasher. Lookups and inserts are O(1) average for scalar and
@@ -47,6 +58,15 @@ Versioning: breaking changes require a major release.
 - `has_key`, `dict.get`, and dictionary property reads/writes no longer clone
   the whole dictionary. This removes the quadratic behaviour in text models
   that called `has_key` once per token.
+- A NaN dictionary key is now found and overwritten by later NaN keys instead
+  of adding an unreachable entry on every insert. `nan == nan` still evaluates
+  to false in expressions.
+- `clamp_num(value, low, high)` reports `CTX302` when `low > high` for both
+  integer and float arguments instead of panicking on the integer path.
+- NaN ordering comparisons now return false instead of raising `CTX302`, and
+  `round`/`floor`/`ceil` return NaN instead of zero. New `is_nan`, `is_finite`
+  and `is_infinite` predicates expose the float state.
+- `0 ** -1` now raises `CTX301` like `1 / 0` instead of returning infinity.
 - 100k string-key inserts plus lookups take 158 ms in release (203 ms before)
   and 20k insert + `has_key` calls take 26 ms in release (7.7 s before) in
   `cortex-vm/tests/dict_semantics.rs`.

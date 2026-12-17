@@ -13,7 +13,7 @@
 - User errors exit with `1`. A missing launcher or another tool failure exits
   with `2`.
 
-## `cortex run [FILE] [--json] [--heap BYTES] [--timeout SECS] [--sandbox] [--sandbox-root DIR] [--stats] [ARGS...]`
+## `cortex run [FILE] [--json] [--heap BYTES] [--timeout SECS | --no-timeout] [--sandbox] [--sandbox-root DIR] [--stats] [ARGS...]`
 
 Runs a `.cortex` source file or a compiled `.cortexc` module.
 
@@ -22,11 +22,13 @@ Runs a `.cortex` source file or a compiled `.cortexc` module.
 - A directory uses its manifest entry.
 - `--json` prints diagnostics as JSON.
 - `--heap BYTES` sets the heap limit (default 67108864).
-- `--timeout SECS` stops execution after a wall-clock limit; without it,
-  execution has no instruction budget.
-- `--sandbox` confines `read_file`, `write_file`, `append_file`, `file_exists`,
-  `read_dir` and `stat` to the project directory; absolute paths and `..`
-  escapes are rejected.
+- `--timeout SECS` sets the wall-clock limit (default 30 seconds). `--timeout 0`
+  or `--no-timeout` disables it. The limit raises `CTX301` and a non-zero exit
+  status; use `--no-timeout` only for programs you trust to terminate.
+- `--sandbox` confines file access (`read_file`, `write_file`, `append_file`,
+  `file_exists`, `read_dir`, `stat`) to the project directory; absolute paths
+  and `..` escapes are rejected. It does not restrict `env()` or network-capable
+  hosts; use an OS container or VM for untrusted code.
 - `--sandbox-root DIR` sets an explicit sandbox root (implies `--sandbox`).
 - `--stats` prints wall-clock time to stderr after a successful run.
 - Program output streams to stdout as it is produced unless `--json` or
@@ -225,10 +227,11 @@ cortex migrate --dry-run
 cortex migrate my-project --json migration-report.json
 ```
 
-## `cortex repl [--plain]` / `cortex tui`
+## `cortex repl [--plain] [--timeout SECS | --no-timeout]` / `cortex tui`
 
 Opens the full-screen terminal UI. `--plain` selects the line-oriented REPL,
-which is useful in pipes and CI.
+which is useful in pipes and CI. Each snippet has the same 30-second default
+wall-clock limit as `cortex run`; `--timeout 0` and `--no-timeout` disable it.
 
 ```bash
 cortex repl

@@ -72,16 +72,53 @@ pub fn exp(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Float(number(vm, args, 0, "exp")?.exp()))
 }
 
+fn integral_result(value: f64) -> Value {
+    if !value.is_finite() || !(i64::MIN as f64..=i64::MAX as f64).contains(&value) {
+        Value::Float(value)
+    } else {
+        Value::Int(value as i64)
+    }
+}
+
 pub fn floor(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    Ok(Value::Int(number(vm, args, 0, "floor")?.floor() as i64))
+    Ok(integral_result(number(vm, args, 0, "floor")?.floor()))
 }
 
 pub fn ceil(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    Ok(Value::Int(number(vm, args, 0, "ceil")?.ceil() as i64))
+    Ok(integral_result(number(vm, args, 0, "ceil")?.ceil()))
 }
 
 pub fn round(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    Ok(Value::Int(number(vm, args, 0, "round")?.round() as i64))
+    Ok(integral_result(number(vm, args, 0, "round")?.round()))
+}
+
+fn float_predicate(
+    vm: &Vm,
+    args: &[Value],
+    name: &str,
+    predicate: impl Fn(f64) -> bool,
+) -> Result<Value, RuntimeError> {
+    match args.first() {
+        Some(Value::Float(value)) => Ok(Value::Bool(predicate(*value))),
+        Some(_) => Ok(Value::Bool(false)),
+        None => Err(vm.runtime_error(
+            "CTX302",
+            format!("{name} expects one argument"),
+            "متوقع وسيط واحد",
+        )),
+    }
+}
+
+pub fn is_nan(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    float_predicate(vm, args, "is_nan", f64::is_nan)
+}
+
+pub fn is_finite(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    float_predicate(vm, args, "is_finite", f64::is_finite)
+}
+
+pub fn is_infinite(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    float_predicate(vm, args, "is_infinite", f64::is_infinite)
 }
 
 pub fn pi(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
@@ -246,12 +283,26 @@ pub fn rad(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn clamp_num(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     if let [Value::Int(value), Value::Int(low), Value::Int(high)] = args {
+        if low > high {
+            return Err(clamp_bounds_error(vm));
+        }
         return Ok(Value::Int((*value).clamp(*low, *high)));
     }
     let value = number(vm, args, 0, "clamp_num")?;
     let low = number(vm, args, 1, "clamp_num")?;
     let high = number(vm, args, 2, "clamp_num")?;
+    if low > high {
+        return Err(clamp_bounds_error(vm));
+    }
     Ok(Value::Float(value.max(low).min(high)))
+}
+
+fn clamp_bounds_error(vm: &Vm) -> RuntimeError {
+    vm.runtime_error(
+        "CTX302",
+        "clamp_num requires low <= high",
+        "clamp_num يتطلب أن يكون الحد الأدنى أقل من أو يساوي الحد الأعلى",
+    )
 }
 
 pub fn lerp(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

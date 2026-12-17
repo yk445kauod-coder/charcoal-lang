@@ -81,6 +81,26 @@ impl Host for CaptureHost {
         false
     }
 
+    fn make_dir(&mut self, _path: &str) -> Result<(), String> {
+        Err("file I/O is not available in the browser".to_string())
+    }
+
+    fn make_dir_all(&mut self, _path: &str) -> Result<(), String> {
+        Err("file I/O is not available in the browser".to_string())
+    }
+
+    fn remove_file(&mut self, _path: &str) -> Result<(), String> {
+        Err("file I/O is not available in the browser".to_string())
+    }
+
+    fn rename(&mut self, _from: &str, _to: &str) -> Result<(), String> {
+        Err("file I/O is not available in the browser".to_string())
+    }
+
+    fn copy_file(&mut self, _from: &str, _to: &str) -> Result<(), String> {
+        Err("file I/O is not available in the browser".to_string())
+    }
+
     fn read_dir(&mut self, _path: &str) -> Result<Vec<String>, String> {
         Err("file I/O is not available in the browser".to_string())
     }

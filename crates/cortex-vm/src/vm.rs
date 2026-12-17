@@ -78,6 +78,54 @@ pub trait Host {
         }
     }
 
+    fn make_dir(&mut self, path: &str) -> Result<(), String> {
+        let target = match crate::sandbox::root() {
+            Some(root) => crate::sandbox::resolve_write(&root, path)?,
+            None => PathBuf::from(path),
+        };
+        std::fs::create_dir(target).map_err(|error| error.to_string())
+    }
+
+    fn make_dir_all(&mut self, path: &str) -> Result<(), String> {
+        let target = match crate::sandbox::root() {
+            Some(root) => crate::sandbox::resolve_write(&root, path)?,
+            None => PathBuf::from(path),
+        };
+        std::fs::create_dir_all(target).map_err(|error| error.to_string())
+    }
+
+    fn remove_file(&mut self, path: &str) -> Result<(), String> {
+        let target = match crate::sandbox::root() {
+            Some(root) => crate::sandbox::resolve_write(&root, path)?,
+            None => PathBuf::from(path),
+        };
+        std::fs::remove_file(target).map_err(|error| error.to_string())
+    }
+
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
+        let (source, target) = match crate::sandbox::root() {
+            Some(root) => (
+                crate::sandbox::resolve_write(&root, from)?,
+                crate::sandbox::resolve_write(&root, to)?,
+            ),
+            None => (PathBuf::from(from), PathBuf::from(to)),
+        };
+        std::fs::rename(source, target).map_err(|error| error.to_string())
+    }
+
+    fn copy_file(&mut self, from: &str, to: &str) -> Result<(), String> {
+        let (source, target) = match crate::sandbox::root() {
+            Some(root) => (
+                crate::sandbox::resolve_read(&root, from)?,
+                crate::sandbox::resolve_write(&root, to)?,
+            ),
+            None => (PathBuf::from(from), PathBuf::from(to)),
+        };
+        std::fs::copy(source, target)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
     /// Directory entry names, sorted, including dotfiles but not `.`/`..`.
     fn read_dir(&mut self, path: &str) -> Result<Vec<String>, String> {
         let directory = match crate::sandbox::root() {
@@ -2241,6 +2289,9 @@ impl Vm {
             }
             _ => {
                 let (a, b) = self.numbers(left, right)?;
+                if a == 0.0 && b < 0.0 {
+                    return Err(self.error("CTX301", "division by zero", "قسمة على صفر"));
+                }
                 Ok(Value::Float(a.powf(b)))
             }
         }
@@ -2260,22 +2311,15 @@ impl Vm {
     fn compare(&self, op: Op, left: Value, right: Value) -> Result<Value, RuntimeError> {
         let result = match (left, right) {
             (Value::Int(a), Value::Int(b)) => compare_ordering(a.cmp(&b), op),
-            (Value::Int(a), Value::Float(b)) => compare_ordering(
-                (a as f64)
-                    .partial_cmp(&b)
-                    .ok_or_else(|| self.type_error("bad comparison"))?,
-                op,
-            ),
-            (Value::Float(a), Value::Int(b)) => compare_ordering(
-                a.partial_cmp(&(b as f64))
-                    .ok_or_else(|| self.type_error("bad comparison"))?,
-                op,
-            ),
-            (Value::Float(a), Value::Float(b)) => compare_ordering(
-                a.partial_cmp(&b)
-                    .ok_or_else(|| self.type_error("bad comparison"))?,
-                op,
-            ),
+            (Value::Int(a), Value::Float(b)) => (a as f64)
+                .partial_cmp(&b)
+                .is_some_and(|ordering| compare_ordering(ordering, op)),
+            (Value::Float(a), Value::Int(b)) => a
+                .partial_cmp(&(b as f64))
+                .is_some_and(|ordering| compare_ordering(ordering, op)),
+            (Value::Float(a), Value::Float(b)) => a
+                .partial_cmp(&b)
+                .is_some_and(|ordering| compare_ordering(ordering, op)),
             (Value::Obj(a), Value::Obj(b)) => {
                 let left_text = match self.heap.get(a) {
                     Object::Str(value) => value.clone(),
@@ -2328,7 +2372,7 @@ impl Vm {
         dict.find_index(
             key,
             |candidate| self.dict_key_hash(candidate),
-            |left, right| self.values_equal(left, right),
+            |left, right| self.dict_keys_equal(left, right),
         )
     }
 
@@ -2381,9 +2425,9 @@ impl Vm {
     ///   `1` and `1.0` as equal. Integer keys are hashed through `f64`, so
     ///   integers above 2^53 can collide; the bucket scan still compares them
     ///   exactly.
-    /// - `-0.0` is normalised to `0.0`, matching numeric equality. `NaN` hashes
-    ///   like any other float, but `values_equal` never considers it equal to
-    ///   itself, so a NaN key is never found by a later lookup.
+    /// - `-0.0` is normalised to `0.0`, matching numeric equality. All NaN
+    ///   payloads normalise to one bit pattern so a NaN key can be found again;
+    ///   `nan == nan` remains false in expressions.
     /// - Strings hash by content, not object identity. Other object kinds hash
     ///   by object id because only identity equality applies to them.
     /// - Lists and dictionaries return `None`; their structural equality can
@@ -2402,7 +2446,13 @@ impl Vm {
             }
             Value::Float(value) => {
                 2u8.hash(&mut hasher);
-                let value = if value == 0.0 { 0.0 } else { value };
+                let value = if value == 0.0 {
+                    0.0
+                } else if value.is_nan() {
+                    f64::NAN
+                } else {
+                    value
+                };
                 value.to_bits().hash(&mut hasher);
             }
             Value::Obj(id) => match self.heap.get(id) {
@@ -2418,6 +2468,13 @@ impl Vm {
             },
         }
         Some(hasher.finish())
+    }
+
+    fn dict_keys_equal(&self, left: Value, right: Value) -> bool {
+        match (left, right) {
+            (Value::Float(a), Value::Float(b)) if a.is_nan() && b.is_nan() => true,
+            _ => self.values_equal(left, right),
+        }
     }
 
     fn values_equal_seen(&self, left: Value, right: Value, seen: &mut HashSet<(u32, u32)>) -> bool {

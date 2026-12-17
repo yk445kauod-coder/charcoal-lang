@@ -48,6 +48,12 @@ From lowest to highest precedence:
   (`"ab" * 3`); the count is capped at 1,000,000 and the result at 64 MiB.
 - Lists and dictionaries compare structurally with a cycle guard. Classes,
   instances, functions and bound methods compare by identity.
+- NaN follows IEEE 754: every ordering comparison (`<`, `<=`, `>`, `>=`) is
+  false, `nan == nan` is false and `nan != nan` is true. `round`, `floor` and
+  `ceil` return NaN rather than zero. Use `is_nan(x)`, `is_finite(x)` and
+  `is_infinite(x)` to test a float; they return false for non-floats.
+- `1 / 0`, `0 ** -1` and `x % 0` raise `CTX301` division by zero. Infinite
+  values can still be produced by overflow, for example `1e308 * 10`.
 
 ## Statements
 

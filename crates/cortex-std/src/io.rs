@@ -67,6 +67,82 @@ pub fn file_exists(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Bool(vm.host().file_exists(&path)))
 }
 
+pub fn make_dir(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "make_dir")?;
+    vm.host()
+        .make_dir(&path)
+        .map_err(|error| host_error(vm, "make_dir", &error))?;
+    Ok(Value::Null)
+}
+
+pub fn make_dir_all(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "make_dir_all")?;
+    vm.host()
+        .make_dir_all(&path)
+        .map_err(|error| host_error(vm, "make_dir_all", &error))?;
+    Ok(Value::Null)
+}
+
+pub fn remove_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "remove_file")?;
+    vm.host()
+        .remove_file(&path)
+        .map_err(|error| host_error(vm, "remove_file", &error))?;
+    Ok(Value::Null)
+}
+
+pub fn rename(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let from = text_arg(vm, args, 0, "rename")?;
+    let to = text_arg(vm, args, 1, "rename")?;
+    vm.host()
+        .rename(&from, &to)
+        .map_err(|error| host_error(vm, "rename", &error))?;
+    Ok(Value::Null)
+}
+
+pub fn copy_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let from = text_arg(vm, args, 0, "copy_file")?;
+    let to = text_arg(vm, args, 1, "copy_file")?;
+    vm.host()
+        .copy_file(&from, &to)
+        .map_err(|error| host_error(vm, "copy_file", &error))?;
+    Ok(Value::Null)
+}
+
+pub fn path_join(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = text_arg(vm, args, 0, "path_join")?;
+    let right = text_arg(vm, args, 1, "path_join")?;
+    let joined = std::path::Path::new(&left).join(right);
+    Ok(vm.alloc_string(joined.to_string_lossy().into_owned()))
+}
+
+pub fn path_dirname(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "path_dirname")?;
+    let parent = std::path::Path::new(&path)
+        .parent()
+        .map(|parent| parent.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(vm.alloc_string(parent))
+}
+
+pub fn path_basename(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "path_basename")?;
+    let name = std::path::Path::new(&path)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(vm.alloc_string(name))
+}
+
+pub fn path_ext(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "path_ext")?;
+    let extension = std::path::Path::new(&path)
+        .extension()
+        .map(|extension| extension.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(vm.alloc_string(extension))
+}
+
 pub fn read_dir(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let path = text_arg(vm, args, 0, "read_dir")?;
     let entries = vm

@@ -13,6 +13,15 @@ process; the browser (WASM) host reports file I/O as unavailable and returns
 | `write_file(path, text)` | null | Creates or overwrites; `CTX311` on failure. |
 | `append_file(path, text)` | null | Creates or appends; `CTX311` on failure. |
 | `file_exists(path)` | bool | True for an existing file. |
+| `make_dir(path)` | null | Creates one directory; fails if it exists. |
+| `make_dir_all(path)` | null | Creates missing parents (`mkdir -p`). |
+| `remove_file(path)` | null | Removes one file; `CTX311` on failure. |
+| `rename(from, to)` | null | Moves or renames a file; `CTX311` on failure. |
+| `copy_file(from, to)` | null | Copies one file; `CTX311` on failure. |
+| `path_join(a, b)` | string | Joins with the host separator. |
+| `path_dirname(path)` | string | Parent directory, or `""`. |
+| `path_basename(path)` | string | Final component, or `""`. |
+| `path_ext(path)` | string | Extension without the dot, or `""`. |
 | `read_dir(path)` | list | Sorted entry names, dotfiles included; `CTX311` on failure. |
 | `stat(path)` | dict | `kind` (`file`/`dir`/`symlink`/`other`), `size` in bytes and `mtime` in Unix seconds; `CTX311` on failure. |
 | `env(name)` | string or null | Environment variable. |
@@ -39,11 +48,17 @@ with "file I/O is not available in the browser"; `file_exists` is false, `env` i
 ## Security
 
 The native host runs with the user's permissions by default: `read_file`,
-`write_file`, `append_file`, `read_dir` and `stat` can touch any path the process can. Run
-untrusted programs with `cortex run --sandbox` (or set
-`CORTEX_SANDBOX_ROOT=DIR`), which confines all four to that directory.
-Absolute paths and `..` escapes are rejected, and symlinks that resolve outside
-the root raise `CTX311` with "path escapes the project sandbox".
+`write_file`, `append_file`, `read_dir` and `stat` can touch any path the process
+can. `cortex run --sandbox` (or `CORTEX_SANDBOX_ROOT=DIR`) confines those five
+file functions to one directory. Absolute paths and `..` escapes are rejected,
+and symlinks that resolve outside the root raise `CTX311` with "path escapes the
+project sandbox".
+
+`--sandbox` is a filesystem jail only. It does not clear the environment, remove
+`env()` access, or disable network-capable hosts. A program confined to a
+directory can still read process environment variables. For genuinely untrusted
+code, combine `--sandbox` with an empty environment and no network, or run the
+process inside a container or VM.
 
 ## Implementing a host
 

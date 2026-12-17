@@ -1,0 +1,14 @@
+set nan to sqrt(-1)
+show nan < 1
+show nan > 1
+show nan <= 1
+show nan >= 1
+show nan == nan
+show nan != nan
+show is_nan(nan)
+show is_finite(1.0)
+show is_infinite(1e308 * 10)
+show is_nan("x")
+show is_nan(round(nan))
+show is_nan(floor(nan))
+show is_nan(ceil(nan))

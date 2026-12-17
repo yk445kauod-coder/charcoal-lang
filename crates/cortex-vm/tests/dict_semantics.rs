@@ -43,12 +43,15 @@ show len(d)
 }
 
 #[test]
-fn nan_keys_are_never_found_again() {
-    let output = run(r#"d = {float("nan"): "nan"}
+fn nan_keys_are_found_and_overwritten() {
+    let output = run(r#"d = {float("nan"): "first"}
+d[float("nan")] = "second"
 show len(d)
 show has_key(d, float("nan"))
+show d[float("nan")]
+show float("nan") == float("nan")
 "#);
-    assert_eq!(output, "1\nfalse\n");
+    assert_eq!(output, "1\ntrue\nsecond\nfalse\n");
 }
 
 #[test]

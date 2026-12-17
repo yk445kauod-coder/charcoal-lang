@@ -48,9 +48,12 @@ enum Command {
         /// Heap limit in bytes (default 67108864).
         #[arg(long = "heap")]
         heap: Option<usize>,
-        /// Wall-clock limit in seconds (default: no limit).
-        #[arg(long, value_name = "SECS")]
+        /// Wall-clock limit in seconds (default: 30, 0 disables).
+        #[arg(long, value_name = "SECS", conflicts_with = "no_timeout")]
         timeout: Option<u64>,
+        /// Disable the default wall-clock limit.
+        #[arg(long)]
+        no_timeout: bool,
         /// Open a native window and present the canvas each frame.
         #[arg(long)]
         window: bool,
@@ -224,9 +227,12 @@ enum Command {
         /// Heap limit in bytes (default 67108864).
         #[arg(long = "heap")]
         heap: Option<usize>,
-        /// Wall-clock limit per snippet in seconds (default: no limit).
-        #[arg(long, value_name = "SECS")]
+        /// Wall-clock limit per snippet in seconds (default: 30, 0 disables).
+        #[arg(long, value_name = "SECS", conflicts_with = "no_timeout")]
         timeout: Option<u64>,
+        /// Disable the default wall-clock limit.
+        #[arg(long)]
+        no_timeout: bool,
     },
 }
 
@@ -769,17 +775,39 @@ enum PluginCommand {
     Run { hook: String },
 }
 
+const DEFAULT_RUN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+fn effective_timeout(
+    timeout: Option<u64>,
+    no_timeout: bool,
+    defaults: &RunOptions,
+) -> Option<std::time::Duration> {
+    if no_timeout {
+        return None;
+    }
+    match timeout
+        .map(std::time::Duration::from_secs)
+        .or(defaults.timeout)
+    {
+        Some(duration) if duration.is_zero() => None,
+        Some(duration) => Some(duration),
+        None => Some(DEFAULT_RUN_TIMEOUT),
+    }
+}
+
 pub fn run_cli() -> i32 {
     match Cli::parse().command.unwrap_or(Command::Repl {
         plain: false,
         heap: None,
         timeout: None,
+        no_timeout: false,
     }) {
         Command::Run {
             file,
             json,
             heap,
             timeout,
+            no_timeout,
             window,
             sandbox,
             sandbox_root,
@@ -812,9 +840,7 @@ pub fn run_cli() -> i32 {
                 RunOptions {
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
                     args: program_args,
-                    timeout: timeout
-                        .map(std::time::Duration::from_secs)
-                        .or(defaults.timeout),
+                    timeout: effective_timeout(timeout, no_timeout, &defaults),
                     stream_output: !json && !window,
                 },
                 window,
@@ -914,6 +940,7 @@ pub fn run_cli() -> i32 {
             plain,
             heap,
             timeout,
+            no_timeout,
         } => {
             let defaults = RunOptions::from_env();
             repl::start(
@@ -921,9 +948,7 @@ pub fn run_cli() -> i32 {
                 RunOptions {
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
                     args: Vec::new(),
-                    timeout: timeout
-                        .map(std::time::Duration::from_secs)
-                        .or(defaults.timeout),
+                    timeout: effective_timeout(timeout, no_timeout, &defaults),
                     stream_output: false,
                 },
             );
@@ -3862,6 +3887,21 @@ fn format_finetune_summary(report: &cortex_ai::FinetuneReport, out: &Path) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effective_timeout_defaults_to_thirty_seconds() {
+        let defaults = RunOptions::default();
+        assert_eq!(
+            effective_timeout(None, false, &defaults),
+            Some(std::time::Duration::from_secs(30))
+        );
+        assert_eq!(effective_timeout(Some(0), false, &defaults), None);
+        assert_eq!(effective_timeout(None, true, &defaults), None);
+        assert_eq!(
+            effective_timeout(Some(5), false, &defaults),
+            Some(std::time::Duration::from_secs(5))
+        );
+    }
 
     #[test]
     fn finetune_summary_separates_base_lora_and_total() {

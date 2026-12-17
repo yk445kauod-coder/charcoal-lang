@@ -2871,6 +2871,131 @@ fn run_timeout_stops_an_infinite_loop() {
 }
 
 #[test]
+fn zero_to_a_negative_power_is_a_division_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("pow.cortex");
+    std::fs::write(&file, "show 0 ** -1\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("CTX301"))
+        .stderr(predicate::str::contains("division by zero"));
+}
+
+#[test]
+fn clamp_num_rejects_reversed_bounds_instead_of_panicking() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("clamp.cortex");
+    std::fs::write(&file, "show clamp_num(5, 3, 1)\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("CTX302"))
+        .stderr(predicate::str::contains("low <= high"));
+}
+
+#[test]
+fn file_io_creates_directories_and_moves_files_inside_the_sandbox() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("files.cortex");
+    std::fs::write(
+        &file,
+        r#"make_dir_all("runs/2026-12-16")
+write_file("runs/2026-12-16/model.json", "{}")
+show read_file("runs/2026-12-16/model.json")
+copy_file("runs/2026-12-16/model.json", "runs/2026-12-16/copy.json")
+rename("runs/2026-12-16/copy.json", "runs/2026-12-16/moved.json")
+show file_exists("runs/2026-12-16/moved.json")
+remove_file("runs/2026-12-16/moved.json")
+show file_exists("runs/2026-12-16/moved.json")
+show path_basename("runs/2026-12-16/model.json")
+show path_ext("runs/2026-12-16/model.json")
+show path_dirname("runs/2026-12-16/model.json")
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args([
+        "run",
+        "--sandbox-root",
+        dir.path().to_str().unwrap(),
+        file.to_str().unwrap(),
+    ]);
+    cmd.assert()
+        .success()
+        .stdout("{}\ntrue\nfalse\nmodel.json\njson\nruns/2026-12-16\n");
+}
+
+#[test]
+fn file_io_rejects_escapes_and_existing_make_dir() {
+    let dir = tempfile::tempdir().unwrap();
+    let escape = dir.path().join("escape.cortex");
+    std::fs::write(&escape, "make_dir_all(\"../escape\")\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args([
+        "run",
+        "--sandbox-root",
+        dir.path().to_str().unwrap(),
+        escape.to_str().unwrap(),
+    ]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("CTX311"))
+        .stderr(predicate::str::contains("sandbox"));
+
+    let existing = dir.path().join("existing.cortex");
+    std::fs::write(&existing, "make_dir(\"runs\")\n").unwrap();
+    std::fs::create_dir(dir.path().join("runs")).unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args([
+        "run",
+        "--sandbox-root",
+        dir.path().to_str().unwrap(),
+        existing.to_str().unwrap(),
+    ]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("CTX311"));
+}
+
+#[test]
+fn run_uses_the_default_timeout_from_the_environment() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("loop.cortex");
+    std::fs::write(&file, "set i to 0\nwhile true {\n  set i to i + 1\n}\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.env("CORTEX_TIMEOUT_SECS", "1")
+        .args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("timed out"))
+        .stderr(predicate::str::contains("CTX301"));
+}
+
+#[test]
+fn run_timeout_zero_disables_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("slow.cortex");
+    std::fs::write(&file, "sleep(1.2)\nshow \"done\"\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", "--timeout", "0", file.to_str().unwrap()]);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("done"));
+}
+
+#[test]
+fn run_rejects_timeout_with_no_timeout() {
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", "--timeout", "1", "--no-timeout"]);
+    cmd.assert()
+        .failure()
+        .stderr(predicate::str::contains("cannot be used with"));
+}
+
+#[test]
 fn run_reports_stack_overflow_for_deep_recursion() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("recursion.cortex");
