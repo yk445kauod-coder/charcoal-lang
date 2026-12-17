@@ -39,12 +39,17 @@ The tool walks the given path and rewrites every UTF-8 text file:
 - `*.coalc` → `*.cortexc`;
 - `charcoal.toml` → `cortex.toml`;
 - `charcoal.lock` → `cortex.lock`;
-- imports and package references that use `.coal`;
-- `CHC###` strings in source, tests and configuration;
+- identifiers such as `charcoal_count` → `cortex_count` and `CHC` prefixes;
+- `.coal`/`.coalc` extensions in unquoted paths;
 - `CHARCOAL_*` environment variable references in source and CI files;
 - binary names in shell scripts, Makefiles, Dockerfiles and CI files;
-- documentation snippets in Markdown and reStructuredText;
-- editor settings that use `charcoal` as a language id or DAP type.
+- documentation snippets in Markdown and reStructuredText.
+
+It **does not rewrite string literals or comments**. A string such as
+`"data/coal.csv"`, a corpus label `"charcoal"` or an external id `"CHC123"`
+stays byte-identical. When a string still contains a legacy token, the report
+adds a manual action with the file and line so the author can decide. This is
+deliberate: rewriting data silently is worse than asking.
 
 It skips:
 
@@ -64,11 +69,14 @@ It skips:
   "files_changed": 87,
   "renames": 12,
   "manual_actions": [
-    "Update the repository URL in .github/workflows/release.yml",
+    "src/main.cortex:4: string literal still contains a legacy token: \"data/coal.csv\"",
     "Reinstall the cortex-language VS Code extension"
   ],
   "warnings": [
     "charcoal.toml contains a custom registry URL; review it manually"
+  ],
+  "changes": [
+    "main.coal:1: - charcoal run\nmain.coal:1: + cortex run"
   ]
 }
 ```
@@ -87,7 +95,9 @@ Users must install Cortex 4.0.0 and run `cortex migrate`.
 ## Manual actions users must take
 
 1. Install the `cortex` binary or the `cortex-language` editor extension.
-2. Run `cortex migrate . --dry-run`, review the report, then run it for real.
+2. Run `cortex migrate . --dry-run`. It prints a `path:line: - old` /
+   `path:line: + new` diff for every changed line, plus any string literal that
+   still needs a manual decision. Review it, then run for real.
 3. Update CI images, Dockerfiles and deployment scripts that call `charcoal`.
 4. Replace pinned `charcoal-signing.pub` with `cortex-signing.pub` and re-pin
    the new key after verifying its fingerprint.

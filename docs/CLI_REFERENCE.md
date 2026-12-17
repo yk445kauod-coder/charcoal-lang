@@ -214,10 +214,12 @@ cortex doctor my-project --json
 
 ## `cortex migrate [PATH] [--dry-run] [--json FILE]`
 
-Migrates a CharCoal project to Cortex. It rewrites text files, renames
-`.coal`/`.coalc` paths and manifests, and leaves `.git`, `target`,
-`node_modules`, `dist` and symlinks alone. Binary files that still contain the
-old brand are reported for a rebuild.
+Migrates a CharCoal project to Cortex. It rewrites identifiers and unquoted
+paths, renames `.coal`/`.coalc` paths and manifests, and leaves `.git`,
+`target`, `node_modules`, `dist` and symlinks alone. String literals and
+comments are never modified; legacy tokens inside them become manual actions.
+Binary files that still contain the old brand are reported for a rebuild.
+`--dry-run` prints a per-line diff instead of writing.
 
 Exit codes: `0` migrated with no manual actions, `1` manual actions remain,
 `2` invalid path, `3` write failure.

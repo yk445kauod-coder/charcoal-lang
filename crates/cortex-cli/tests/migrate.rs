@@ -27,6 +27,18 @@ fn dry_run_reports_without_writing() {
     assert_eq!(report.files_changed, 2);
     assert_eq!(report.renames, 2);
     assert!(report.manual_actions.is_empty());
+    assert!(
+        report
+            .changes
+            .iter()
+            .any(|change| change.contains("- charcoal run"))
+    );
+    assert!(
+        report
+            .changes
+            .iter()
+            .any(|change| change.contains("+ cortex run"))
+    );
     assert!(dir.path().join("main.coal").exists());
     assert!(dir.path().join("charcoal.toml").exists());
     assert_eq!(
@@ -56,9 +68,9 @@ fn rewrites_contents_and_paths() {
     let report = migrate::migrate(dir.path(), false).unwrap();
 
     assert_eq!(report.files_scanned, 6);
-    assert_eq!(report.files_changed, 4);
+    assert_eq!(report.files_changed, 2);
     assert_eq!(report.renames, 4);
-    assert!(report.manual_actions.is_empty());
+    assert_eq!(report.manual_actions.len(), 3);
     assert!(dir.path().join("main.cortex").exists());
     assert!(dir.path().join("cortex.toml").exists());
     assert!(dir.path().join("cortex.lock").exists());
@@ -70,14 +82,30 @@ fn rewrites_contents_and_paths() {
     );
     assert_eq!(
         fs::read_to_string(dir.path().join("src/lib.cortex")).unwrap(),
-        "import \"main.cortex\"\n"
+        "import \"main.coal\"\n"
     );
     let launch = fs::read_to_string(dir.path().join(".vscode/launch.json")).unwrap();
-    assert!(launch.contains("\"type\":\"cortex\""));
-    assert!(launch.contains("\"program\":\"main.cortex\""));
+    assert!(launch.contains("\"type\":\"charcoal\""));
+    assert!(launch.contains("\"program\":\"main.coal\""));
     let ci = fs::read_to_string(dir.path().join(".github/workflows/ci.yml")).unwrap();
     assert!(ci.contains("CORTEX_SIGNING_KEY"));
     assert!(ci.contains("cortex test"));
+}
+
+#[test]
+fn already_migrated_files_are_unchanged() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "main.cortex", b"cortex run\nCTX001\n");
+
+    let report = migrate::migrate(dir.path(), false).unwrap();
+
+    assert_eq!(report.files_changed, 0);
+    assert_eq!(report.renames, 0);
+    assert!(report.manual_actions.is_empty());
+    assert_eq!(
+        fs::read_to_string(dir.path().join("main.cortex")).unwrap(),
+        "cortex run\nCTX001\n"
+    );
 }
 
 #[test]

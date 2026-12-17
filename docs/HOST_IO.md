@@ -41,9 +41,11 @@ cortex run app.cortex alpha beta   # args() == ["alpha", "beta"]
 
 ## Browser
 
-`read_file`, `write_file`, `append_file`, `read_dir` and `stat` raise `CTX311`
-with "file I/O is not available in the browser"; `file_exists` is false, `env` is null,
-`args()` is empty and `sleep` returns immediately.
+`read_file`, `write_file`, `append_file`, `read_dir`, `stat`, `make_dir`,
+`make_dir_all`, `remove_file`, `rename` and `copy_file` raise `CTX311` with
+"file I/O is not available in the browser"; `file_exists` is false, `env` is
+null, `args()` is empty and `sleep` returns immediately. The `path_*` helpers
+are pure string operations and work in the browser.
 
 ## Security
 

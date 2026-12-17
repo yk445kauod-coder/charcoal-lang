@@ -25,6 +25,7 @@ pub struct Report {
     pub renames: usize,
     pub manual_actions: Vec<String>,
     pub warnings: Vec<String>,
+    pub changes: Vec<String>,
 }
 
 impl Report {
@@ -35,6 +36,7 @@ impl Report {
             "renames": self.renames,
             "manual_actions": self.manual_actions,
             "warnings": self.warnings,
+            "changes": self.changes,
         })
     }
 
@@ -166,10 +168,32 @@ fn migrate_file(path: &Path, dry_run: bool, report: &mut Report) -> Result<(), M
             .push(format!("skipped non-UTF-8 file {}", path.display()));
         return Ok(());
     };
-    let migrated = migrate_text(text);
+    let (migrated, manual) = migrate_source(text);
+    for (line, literal) in manual {
+        report.manual_actions.push(format!(
+            "{}:{}: string literal still contains a legacy token: {}",
+            path.display(),
+            line,
+            literal
+        ));
+    }
     if migrated != text {
         report.files_changed += 1;
-        if !dry_run {
+        if dry_run {
+            for (number, (before, after)) in text.lines().zip(migrated.lines()).enumerate() {
+                if before != after {
+                    report.changes.push(format!(
+                        "{}:{}: - {}\n{}:{}: + {}",
+                        path.display(),
+                        number + 1,
+                        before,
+                        path.display(),
+                        number + 1,
+                        after
+                    ));
+                }
+            }
+        } else {
             fs::write(path, migrated.as_bytes()).map_err(|error| {
                 MigrateError::Write(format!("write {}: {error}", path.display()))
             })?;
@@ -183,21 +207,84 @@ fn contains_legacy_brand(bytes: &[u8]) -> bool {
     lower.windows(8).any(|window| window == b"charcoal")
 }
 
-pub fn migrate_text(text: &str) -> String {
-    let text = text
-        .replace(".coalc", ".cortexc")
-        .replace(".coal", ".cortex");
-    let text = text
-        .replace("charcoalc", "cortexc")
-        .replace("coalc", "cortexc");
-    let text = text.replace("charcoal", "cortex");
-    let text = text
-        .replace("CharCoal", "Cortex")
-        .replace("Charcoal", "Cortex")
-        .replace("CHARCOAL", "CORTEX");
-    let text = replace_word_prefix(&text, "Coal", "Cortex");
-    let text = replace_word_prefix(&text, "coal", "cortex");
-    text.replace("CHC", "CTX")
+fn contains_legacy_literal(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("coal") || text.contains("CHC")
+}
+
+/// Rewrite code positions only. String literals and comments are copied
+/// byte-for-byte; legacy words inside them are returned as manual actions.
+pub fn migrate_source(text: &str) -> (String, Vec<(u32, String)>) {
+    let mut out = String::with_capacity(text.len());
+    let mut manual = Vec::new();
+    let mut line = 1u32;
+    let mut index = 0usize;
+    while index < text.len() {
+        let rest = &text[index..];
+        let ch = rest.chars().next().unwrap();
+        if ch == '#' {
+            let end = rest.find('\n').map_or(text.len(), |offset| index + offset);
+            out.push_str(&text[index..end]);
+            index = end;
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            let quote = ch;
+            let start = index;
+            let start_line = line;
+            index += quote.len_utf8();
+            let mut escaped = false;
+            while index < text.len() {
+                let current = text[index..].chars().next().unwrap();
+                index += current.len_utf8();
+                if current == '\n' {
+                    line += 1;
+                }
+                if escaped {
+                    escaped = false;
+                } else if current == '\\' {
+                    escaped = true;
+                } else if current == quote {
+                    break;
+                }
+            }
+            let literal = &text[start..index];
+            out.push_str(literal);
+            if contains_legacy_literal(literal) {
+                manual.push((start_line, literal.to_string()));
+            }
+            continue;
+        }
+        if ch.is_alphanumeric() || ch == '_' {
+            let start = index;
+            while index < text.len() {
+                let current = text[index..].chars().next().unwrap();
+                if current.is_alphanumeric() || current == '_' {
+                    index += current.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            out.push_str(&migrate_identifier(&text[start..index]));
+            continue;
+        }
+        if rest.starts_with(".coalc") {
+            out.push_str(".cortexc");
+            index += ".coalc".len();
+            continue;
+        }
+        if rest.starts_with(".coal") {
+            out.push_str(".cortex");
+            index += ".coal".len();
+            continue;
+        }
+        out.push(ch);
+        if ch == '\n' {
+            line += 1;
+        }
+        index += ch.len_utf8();
+    }
+    (out, manual)
 }
 
 fn replace_word_prefix(text: &str, old: &str, new: &str) -> String {
@@ -226,6 +313,23 @@ fn replace_word_prefix(text: &str, old: &str, new: &str) -> String {
     out
 }
 
+fn migrate_identifier(identifier: &str) -> String {
+    let text = identifier
+        .replace("charcoalc", "cortexc")
+        .replace("coalc", "cortexc")
+        .replace("charcoal", "cortex")
+        .replace("CharCoal", "Cortex")
+        .replace("Charcoal", "Cortex")
+        .replace("CHARCOAL", "CORTEX");
+    let text = replace_word_prefix(&text, "Coal", "Cortex");
+    let text = replace_word_prefix(&text, "coal", "cortex");
+    text.replace("CHC", "CTX")
+}
+
+pub fn migrate_text(text: &str) -> String {
+    migrate_source(text).0
+}
+
 pub fn migrate_name(name: &str) -> String {
     migrate_text(name)
 }
@@ -241,6 +345,9 @@ pub fn run(path: &Path, dry_run: bool, json_path: Option<&Path>) -> i32 {
                 report.manual_actions.len(),
                 report.warnings.len()
             );
+            for change in &report.changes {
+                println!("{change}");
+            }
             for action in &report.manual_actions {
                 println!("manual: {action}");
             }
@@ -295,5 +402,16 @@ mod tests {
     #[test]
     fn leaves_coalesce_alone() {
         assert_eq!(migrate_text("coalesce(a, b)"), "coalesce(a, b)");
+    }
+
+    #[test]
+    fn leaves_strings_and_comments_byte_identical() {
+        let source = "# a dataset about charcoal burning\nset charcoal_count to 3\nset label to \"charcoal\"\nset path to \"data/coal.csv\"\nset msg to \"CharCoal was renamed; CHC123 is an id\"\n";
+        let (migrated, manual) = migrate_source(source);
+        assert_eq!(
+            migrated,
+            "# a dataset about charcoal burning\nset cortex_count to 3\nset label to \"charcoal\"\nset path to \"data/coal.csv\"\nset msg to \"CharCoal was renamed; CHC123 is an id\"\n"
+        );
+        assert_eq!(manual.len(), 3);
     }
 }

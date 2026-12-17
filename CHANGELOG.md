@@ -67,6 +67,10 @@ Versioning: breaking changes require a major release.
   `round`/`floor`/`ceil` return NaN instead of zero. New `is_nan`, `is_finite`
   and `is_infinite` predicates expose the float state.
 - `0 ** -1` now raises `CTX301` like `1 / 0` instead of returning infinity.
+- `cortex migrate` now rewrites identifiers and unquoted paths only. String
+  literals and comments stay byte-identical; strings that still contain a
+  legacy token are reported as manual actions with file and line.
+  `--dry-run` prints a per-line diff.
 - 100k string-key inserts plus lookups take 158 ms in release (203 ms before)
   and 20k insert + `has_key` calls take 26 ms in release (7.7 s before) in
   `cortex-vm/tests/dict_semantics.rs`.

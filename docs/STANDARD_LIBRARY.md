@@ -35,7 +35,8 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `sqrt`, `cbrt` | Square and cube roots |
 | `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` | Trigonometry |
 | `log`, `log10`, `exp` | Logarithms and exponential |
-| `floor`, `ceil`, `round` | Rounding |
+| `floor`, `ceil`, `round` | Rounding; non-finite input returns a float instead of an integer |
+| `is_nan`, `is_finite`, `is_infinite` | Float state predicates; false for non-floats |
 | `pi`, `e` | Constants |
 | `hypot`, `deg`, `rad` | Distance and angle conversion |
 | `clamp_num`, `lerp` | Clamp and linear interpolation |
