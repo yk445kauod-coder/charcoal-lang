@@ -18,7 +18,7 @@ Reference: `main` at `3737bd7`, tag `v4.2.1`.
 | Line coverage, bytecode | 83.94% | >= 80% |
 | Line coverage, syntax | 87.90% | >= 80% |
 | Line coverage, runtime | 90.03% | >= 80% |
-| Line coverage, workspace | 71.69% | >= 70% |
+| Line coverage, workspace | 71.74% | >= 70% |
 | Coverage gate | `bash scripts/coverage.sh` fails below the floors | required in CI |
 | Panic gate | `bash scripts/check-panics.sh` rejects `unwrap`/`todo` in production VM/bytecode | required in CI |
 | Conformance | 67 cases, including Unicode, stdlib, JSON, dict indexing and error paths | all pass |
@@ -92,7 +92,7 @@ this local gate.
 | browser playground | `docs/playground/` runs Hello World, FizzBuzz, collections, classes, Arabic, HTTP fetch and canvas examples in Chromium |
 | `cargo audit` | no known vulnerabilities; 7 unmaintained/unsound warnings |
 
-Coverage (`cargo llvm-cov --workspace --summary-only`) is **71.69% line**,
+Coverage (`cargo llvm-cov --workspace --summary-only`) is **71.74% line**,
 with `cortex-vm` at 80.15%. The CI gate enforces 70% workspace and 80% for the
 core VM/bytecode/syntax/runtime crates; both remain below the 80% line target.
 
