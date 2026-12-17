@@ -35,8 +35,9 @@ Versioning: breaking changes require a major release.
 - Runtime errors now point at the failing call or operator instead of the
   statement start (`cortex-bytecode/tests/locations.rs`,
   `cortex-runtime/tests/diagnostics.rs`).
-- Comparator exceptions propagate through `sort_by`, and an inconsistent
-  comparator cannot panic the host (`cortex-runtime/tests/regressions.rs`).
+- Comparator exceptions and async comparators are rejected, and an
+  inconsistent comparator cannot panic the host
+  (`cortex-runtime/tests/regressions.rs`).
 - `--stats` is covered by `cortex-cli/tests/cli.rs`.
 
 ## [4.2.2] - 2026-12-17

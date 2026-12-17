@@ -192,3 +192,39 @@ fn inconsistent_comparators_do_not_panic_the_host() {
     let result = run_source(source, "sort-inconsistent").unwrap();
     assert_eq!(result.output, "4\n");
 }
+
+#[test]
+fn sort_by_rejects_async_comparators() {
+    let source = "async func cmp a b {\n  return 0\n}\ntry {\n  sort_by([1, 2], cmp)\n} catch err {\n  show err\n}\n";
+    let result = run_source(source, "sort-async").unwrap();
+    assert!(
+        result
+            .output
+            .contains("callback must be a synchronous function")
+    );
+}
+
+#[test]
+fn sort_by_rejects_async_bound_methods() {
+    let source = "class Sorter {\n  async func cmp a b {\n    return 0\n  }\n}\ns = Sorter()\ntry {\n  sort_by([1, 2], s.cmp)\n} catch err {\n  show err\n}\n";
+    let result = run_source(source, "sort-async-bound").unwrap();
+    assert!(
+        result
+            .output
+            .contains("callback must be a synchronous function")
+    );
+}
+
+#[test]
+fn sort_by_rejects_non_callable_comparators() {
+    let source = "try {\n  sort_by([1, 2], 3)\n} catch err {\n  show err\n}\n";
+    let result = run_source(source, "sort-non-callable").unwrap();
+    assert!(result.output.contains("callable comparator"));
+}
+
+#[test]
+fn sort_by_rejects_non_numeric_comparator_results() {
+    let source = "func bad a b {\n  return \"x\"\n}\ntry {\n  sort_by([2, 1], bad)\n} catch err {\n  show err\n}\n";
+    let result = run_source(source, "sort-bad-result").unwrap();
+    assert!(result.output.contains("negative, zero or positive number"));
+}
