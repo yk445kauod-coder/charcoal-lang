@@ -540,6 +540,7 @@ async fn chat_completions(
         seed: request.seed.unwrap_or(42),
         stop_sequences: chat_stops(state.chat_template),
         deadline: Some(Instant::now() + state.request_timeout),
+        ..GenerateOptions::default()
     };
     if options.temperature <= 0.0 || !options.temperature.is_finite() {
         return api_error(StatusCode::BAD_REQUEST, "temperature must be positive");

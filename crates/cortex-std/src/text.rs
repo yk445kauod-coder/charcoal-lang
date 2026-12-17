@@ -1,4 +1,6 @@
-use cortex_vm::{Object, RuntimeError, Value, Vm};
+use std::cell::RefCell;
+
+use cortex_vm::{NativeValue, Object, RuntimeError, Value, Vm};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthChar;
 
@@ -42,6 +44,74 @@ pub fn normalize_text(text: &str) -> String {
 }
 
 const MAX_COLLECTION_ITEMS: usize = 1_000_000;
+
+/// Mutable string accumulator. `text_builder_push` appends in place, so a
+/// character-by-character loop stays linear instead of copying the prefix.
+pub struct TextBuilder {
+    text: RefCell<String>,
+}
+
+fn builder_arg<'a>(
+    vm: &'a Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+) -> Result<&'a TextBuilder, RuntimeError> {
+    let Some(Value::Obj(id)) = args.get(index) else {
+        return Err(type_error(vm, &format!("{name} expects a text builder")));
+    };
+    match vm.heap_get(*id) {
+        Object::Native(native) => native
+            .downcast_ref::<TextBuilder>()
+            .ok_or_else(|| type_error(vm, &format!("{name} expects a text builder"))),
+        _ => Err(type_error(vm, &format!("{name} expects a text builder"))),
+    }
+}
+
+pub fn text_builder_new(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_object_value(Object::Native(NativeValue::new(
+        "text_builder",
+        TextBuilder {
+            text: RefCell::new(String::new()),
+        },
+    ))))
+}
+
+pub fn text_builder_push(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = match args.first() {
+        Some(Value::Obj(id)) => *id,
+        _ => return Err(type_error(vm, "text_builder_push expects a text builder")),
+    };
+    let text = text_arg(vm, args, 1, "text_builder_push")?;
+    let builder = builder_arg(vm, args, 0, "text_builder_push")?;
+    let mut buffer = builder.text.borrow_mut();
+    let total = buffer
+        .len()
+        .checked_add(text.len())
+        .filter(|length| *length <= crate::MAX_TEXT_BYTES)
+        .ok_or_else(|| {
+            vm.runtime_error(
+                "CTX301",
+                "text builder result is too large",
+                "نتيجة منشئ النص كبيرة جدًا",
+            )
+        })?;
+    let needed = total - buffer.len();
+    buffer.reserve(needed);
+    buffer.push_str(&text);
+    Ok(Value::Obj(id))
+}
+
+pub fn text_builder_finish(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let builder = builder_arg(vm, args, 0, "text_builder_finish")?;
+    let text = std::mem::take(&mut *builder.text.borrow_mut());
+    text_result(vm, text, "text_builder_finish")
+}
+
+pub fn text_builder_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let builder = builder_arg(vm, args, 0, "text_builder_len")?;
+    Ok(Value::Int(builder.text.borrow().len() as i64))
+}
 
 fn text_result(vm: &mut Vm, text: String, name: &str) -> Result<Value, RuntimeError> {
     check_text_size(vm, &text, name)?;

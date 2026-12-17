@@ -115,12 +115,40 @@ fn ai_train_inspect_and_generate() {
             model.to_str().unwrap(),
             "--max-new",
             "2",
+            "--repetition-penalty",
+            "1.2",
+            "--no-repeat-ngram",
+            "2",
             "Cortex",
         ])
         .output()
         .unwrap();
     assert!(output.status.success());
     assert!(!String::from_utf8_lossy(&output.stdout).trim().is_empty());
+
+    let script = dir.path().join("use_model.cortex");
+    fs::write(
+        &script,
+        format!(
+            "m = ai_load({:?})\nout = ai_generate(m, \"Cortex\", 2, 0.8)\nshow type(m)\nshow len(out) > 0\nshow len(ai_forward(m, [1, 2, 3])) > 0\n",
+            model.to_str().unwrap()
+        ),
+    )
+    .unwrap();
+    let output = Command::cargo_bin("cortex")
+        .unwrap()
+        .args(["run", script.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "ai_model\ntrue\ntrue\n"
+    );
 }
 
 #[test]

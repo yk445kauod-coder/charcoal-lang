@@ -160,6 +160,25 @@ cortex run examples/ml_knn.cortex
 MSE and a prediction. `examples/ml_knn.cortex` classifies 2-D points as red or
 blue with a majority vote.
 
+## Using a trained checkpoint from Cortex
+
+The `cortex` CLI builds `cortex-std` with the `ai` feature, so a Cortex program
+can load the same checkpoint that `cortex ai train` writes:
+
+```cortex
+set model to ai_load("model")
+set text to ai_generate(model, "Cairo", 32, 0.8, 40, 0.95, 42, 1.1, 3)
+show text
+set logits to ai_forward(model, [1, 2, 3])
+show len(logits)
+```
+
+`ai_generate` arguments after `temperature` are optional: `top_k`, `top_p`,
+`seed`, `repetition_penalty` and `no_repeat_ngram`. Hugging Face causal-LM
+directories are supported for `ai_load` and `ai_generate`; `ai_forward` is
+limited to Cortex checkpoints. See
+[`examples/ai/generate.cortex`](../examples/ai/generate.cortex).
+
 ## Async model calls
 
 Cortex has a cooperative async scheduler. `async func` returns a future;

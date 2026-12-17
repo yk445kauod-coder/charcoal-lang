@@ -6,6 +6,27 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+### Added
+
+- `http_listen(bind, handler[, max_requests])` serves HTTP/1.1 GET and POST
+  requests from Cortex with request dictionaries and response dictionaries;
+  `examples/http/hello.cortex` is covered by a CI integration test.
+- `text_builder_new`, `text_builder_push`, `text_builder_len` and
+  `text_builder_finish` accumulate strings in place, avoiding quadratic
+  concatenation in loops.
+- `remove_key(dict, key)` and `remove_at(list, index)` complete collection
+  mutation; `remove_at` accepts negative indexes.
+- `matmul(a, b, rows, inner, columns)` exposes the CPU/GPU matrix kernel to
+  Cortex; the reference kernel uses cache-friendly k-i-j ordering.
+- `ai_load`, `ai_generate` and `ai_forward` are available when `cortex-std` is
+  built with the `ai` feature, which the `cortex` CLI enables by default.
+  `examples/ai/generate.cortex` and a tiny-model CLI test cover the path.
+- `cortex ai generate` and `cortex ai chat` accept `--repetition-penalty`
+  (default 1.1) and `--no-repeat-ngram`; generation defaults no longer loop on
+  small models.
+- `CTX003` suggests the closest known name, and lexer errors explain that `--`,
+  `++` and `^` are not Cortex operators.
+
 ### Changed
 
 - Dictionaries now use an insertion-ordered hash index with an in-repo
@@ -21,6 +42,8 @@ Versioning: breaking changes require a major release.
 
 ### Fixed
 
+- `method` and `function` keep their spelling when used as member names, so
+  `request.method` works instead of resolving to the canonical `func` keyword.
 - `has_key`, `dict.get`, and dictionary property reads/writes no longer clone
   the whole dictionary. This removes the quadratic behaviour in text models
   that called `has_key` once per token.

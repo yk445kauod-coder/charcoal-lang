@@ -1,0 +1,295 @@
+//! Minimal blocking HTTP/1.1 server. A Cortex handler receives a request dict
+//! and returns a body string or a response dict:
+//!
+//! `{ "status": 200, "headers": {"Content-Type": "text/plain"}, "body": "..." }`
+
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::time::Duration;
+
+use cortex_vm::{DictValue, Object, RuntimeError, Value, Vm};
+
+use crate::{text_arg, type_error};
+
+const MAX_HEADER_BYTES: usize = 64 * 1024;
+const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+
+fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Int(value)) => Ok(*value),
+        _ => Err(type_error(vm, &format!("{name} expects an integer"))),
+    }
+}
+
+fn string(vm: &mut Vm, text: impl Into<String>) -> Value {
+    vm.alloc_string(text.into())
+}
+
+fn dict(vm: &mut Vm, entries: Vec<(&str, Value)>) -> Value {
+    let entries = entries
+        .into_iter()
+        .map(|(key, value)| (string(vm, key), value))
+        .collect();
+    vm.alloc_object_value(Object::Dict(DictValue::new(entries)))
+}
+
+fn text_value(vm: &Vm, value: Value) -> Option<String> {
+    match value {
+        Value::Obj(id) => match vm.heap_get(id) {
+            Object::Str(text) => Some(text.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+struct Request {
+    method: String,
+    path: String,
+    query: String,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
+    let mut buffer = Vec::with_capacity(4096);
+    let header_end = loop {
+        if let Some(position) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+            break position;
+        }
+        if buffer.len() > MAX_HEADER_BYTES {
+            return Ok(None);
+        }
+        let mut chunk = [0u8; 4096];
+        let read = stream.read(&mut chunk)?;
+        if read == 0 {
+            return Ok(None);
+        }
+        buffer.extend_from_slice(&chunk[..read]);
+    };
+    let header = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+    let mut lines = header.split("\r\n");
+    let Some(request_line) = lines.next() else {
+        return Ok(None);
+    };
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or_default().to_ascii_uppercase();
+    let target = parts.next().unwrap_or("/");
+    let (path, query) = target
+        .split_once('?')
+        .map_or((target, ""), |(path, query)| (path, query));
+    let mut headers = Vec::new();
+    for line in lines {
+        if let Some((name, value)) = line.split_once(':') {
+            headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
+        }
+    }
+    let content_length = headers
+        .iter()
+        .find(|(name, _)| name == "content-length")
+        .and_then(|(_, value)| value.parse::<usize>().ok())
+        .unwrap_or(0);
+    if content_length > MAX_BODY_BYTES {
+        return Ok(None);
+    }
+    let mut body = buffer[header_end + 4..].to_vec();
+    while body.len() < content_length {
+        let mut chunk = [0u8; 4096];
+        let read = stream.read(&mut chunk)?;
+        if read == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..read]);
+    }
+    body.truncate(content_length);
+    Ok(Some(Request {
+        method,
+        path: path.to_string(),
+        query: query.to_string(),
+        headers,
+        body,
+    }))
+}
+
+fn request_value(vm: &mut Vm, request: &Request) -> Value {
+    let headers = request
+        .headers
+        .iter()
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect::<Vec<_>>();
+    let header_dict = {
+        let entries = headers
+            .into_iter()
+            .map(|(name, value)| (string(vm, name), string(vm, value)))
+            .collect();
+        vm.alloc_object_value(Object::Dict(DictValue::new(entries)))
+    };
+    let body = string(vm, String::from_utf8_lossy(&request.body).to_string());
+    let method = string(vm, request.method.clone());
+    let path = string(vm, request.path.clone());
+    let query = string(vm, request.query.clone());
+    dict(
+        vm,
+        vec![
+            ("method", method),
+            ("path", path),
+            ("query", query),
+            ("headers", header_dict),
+            ("body", body),
+        ],
+    )
+}
+
+type ResponseParts = (u16, Vec<(String, String)>, String);
+
+fn response_parts(vm: &mut Vm, value: Value) -> Result<ResponseParts, RuntimeError> {
+    match value {
+        Value::Null => Ok((200, Vec::new(), String::new())),
+        Value::Obj(id) => match vm.heap_get(id).clone() {
+            Object::Str(body) => Ok((200, Vec::new(), body)),
+            Object::Dict(entries) => {
+                let find = |name: &str| {
+                    entries.iter().find_map(|(key, value)| {
+                        (text_value(vm, *key).as_deref() == Some(name)).then_some(*value)
+                    })
+                };
+                let status = match find("status") {
+                    Some(Value::Int(status)) if (100..=599).contains(&status) => status as u16,
+                    Some(_) => return Err(type_error(vm, "HTTP status must be an integer")),
+                    None => 200,
+                };
+                let body = find("body")
+                    .and_then(|value| text_value(vm, value))
+                    .unwrap_or_default();
+                let mut headers = Vec::new();
+                if let Some(Value::Obj(header_id)) = find("headers")
+                    && let Object::Dict(header_entries) = vm.heap_get(header_id)
+                {
+                    for (key, value) in header_entries.iter() {
+                        if let (Some(name), Some(value)) =
+                            (text_value(vm, *key), text_value(vm, *value))
+                        {
+                            headers.push((name, value));
+                        }
+                    }
+                }
+                Ok((status, headers, body))
+            }
+            _ => Err(type_error(
+                vm,
+                "HTTP handler must return a string, a response dict, or null",
+            )),
+        },
+        _ => Err(type_error(
+            vm,
+            "HTTP handler must return a string, a response dict, or null",
+        )),
+    }
+}
+
+fn write_response(
+    stream: &mut TcpStream,
+    status: u16,
+    headers: &[(String, String)],
+    body: &str,
+) -> std::io::Result<()> {
+    let reason = match status {
+        200 => "OK",
+        201 => "Created",
+        204 => "No Content",
+        400 => "Bad Request",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        500 => "Internal Server Error",
+        _ => "Status",
+    };
+    let mut response = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        body.len()
+    );
+    let mut has_type = false;
+    for (name, value) in headers {
+        if name.contains(['\r', '\n']) || value.contains(['\r', '\n']) {
+            continue;
+        }
+        if name.eq_ignore_ascii_case("content-type") {
+            has_type = true;
+        }
+        response.push_str(name);
+        response.push_str(": ");
+        response.push_str(value);
+        response.push_str("\r\n");
+    }
+    if !has_type {
+        response.push_str("Content-Type: text/plain; charset=utf-8\r\n");
+    }
+    response.push_str("\r\n");
+    response.push_str(body);
+    stream.write_all(response.as_bytes())
+}
+
+/// `http_listen(bind, handler[, max_requests])`
+///
+/// Blocks while serving connections. `handler(request)` receives a dict with
+/// `method`, `path`, `query`, `headers` and `body`, and returns a string or a
+/// response dict. `max_requests` is useful for tests; `0` means unlimited.
+pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let bind = text_arg(vm, args, 0, "http_listen")?;
+    let handler = *args.get(1).ok_or_else(|| {
+        vm.runtime_error(
+            "CTX302",
+            "http_listen expects a handler",
+            "http_listen يحتاج معالجًا",
+        )
+    })?;
+    let max_requests = if args.get(2).is_some() {
+        int_arg(vm, args, 2, "http_listen")?.max(0) as usize
+    } else {
+        0
+    };
+    let listener = TcpListener::bind(&bind).map_err(|error| {
+        vm.runtime_error(
+            "CTX302",
+            format!("http_listen could not bind {bind}: {error}"),
+            "تعذر بدء خادم HTTP",
+        )
+    })?;
+    let mut served = 0usize;
+    for stream in listener.incoming() {
+        let mut stream = match stream {
+            Ok(stream) => stream,
+            Err(_) => continue,
+        };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+        let request = match read_request(&mut stream) {
+            Ok(Some(request)) => request,
+            Ok(None) => {
+                let _ = write_response(&mut stream, 400, &[], "bad request");
+                continue;
+            }
+            Err(_) => continue,
+        };
+        let value = request_value(vm, &request);
+        let result = vm.call_value(handler, vec![value]);
+        let (status, headers, body) = match result.and_then(|value| response_parts(vm, value)) {
+            Ok(parts) => parts,
+            Err(error) => {
+                let _ = write_response(&mut stream, 500, &[], "internal server error");
+                return Err(error);
+            }
+        };
+        write_response(&mut stream, status, &headers, &body).map_err(|error| {
+            vm.runtime_error(
+                "CTX302",
+                format!("http_listen write failed: {error}"),
+                "فشل إرسال رد HTTP",
+            )
+        })?;
+        served += 1;
+        if max_requests > 0 && served >= max_requests {
+            break;
+        }
+    }
+    Ok(Value::Null)
+}

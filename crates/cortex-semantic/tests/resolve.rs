@@ -79,3 +79,14 @@ fn doubly_nested_function_is_allowed() {
     ));
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
 }
+
+#[test]
+fn undefined_name_suggests_a_close_known_name() {
+    let known = std::collections::HashSet::new();
+    let out = cortex_semantic::resolve_with_known(&parse_src("count = 1\nshow cuont\n"), &known);
+    assert!(
+        out.diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message_en.contains("did you mean 'count'?"))
+    );
+}

@@ -100,6 +100,29 @@ pub fn pop(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Obj(id))
 }
 
+pub fn remove_at(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = list_id(vm, args, 0, "remove_at")?;
+    let raw = int_arg(vm, args, 1, "remove_at")?;
+    let len = match vm.heap_get(id) {
+        Object::List(items) => items.len(),
+        _ => 0,
+    };
+    let index = if raw < 0 { len as i64 + raw } else { raw };
+    if index < 0 || index as usize >= len {
+        return Err(vm.runtime_error(
+            "CTX304",
+            "remove_at index out of range",
+            "فهرس remove_at خارج النطاق",
+        ));
+    }
+    let index = index as usize;
+    let removed = match vm.heap_get_mut(id) {
+        Object::List(items) => items.remove(index),
+        _ => Value::Null,
+    };
+    Ok(removed)
+}
+
 pub fn first(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let id = list_id(vm, args, 0, "first")?;
     Ok(match vm.heap_get(id) {
@@ -503,6 +526,14 @@ pub fn has_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         vm.runtime_error("CTX302", "has_key expects two arguments", "متوقع وسيطان")
     })?;
     Ok(Value::Bool(vm.dict_find_in(id, key).is_some()))
+}
+
+pub fn remove_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = dict_id(vm, args, 0, "remove_key")?;
+    let key = *args.get(1).ok_or_else(|| {
+        vm.runtime_error("CTX302", "remove_key expects two arguments", "متوقع وسيطان")
+    })?;
+    Ok(Value::Bool(vm.dict_remove(id, key)))
 }
 
 pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

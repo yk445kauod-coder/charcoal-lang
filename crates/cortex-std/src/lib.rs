@@ -2,9 +2,12 @@
 
 use cortex_vm::{NativeFn, Object, RuntimeError, Value, Vm};
 
+#[cfg(feature = "ai")]
+mod ai;
 mod canvas;
 mod collections;
 mod encoding;
+mod http;
 mod io;
 mod math;
 mod text;
@@ -56,6 +59,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("assert_eq", 2, native_assert_eq),
     ("push", 2, collections::push),
     ("pop", 1, collections::pop),
+    ("remove_at", 2, collections::remove_at),
     ("first", 1, collections::first),
     ("last", 1, collections::last),
     ("concat", 2, collections::concat),
@@ -74,6 +78,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("values", 1, collections::values),
     ("items", 1, collections::items),
     ("has_key", 2, collections::has_key),
+    ("remove_key", 2, collections::remove_key),
     ("get", 3, collections::get),
     ("unique", 1, collections::unique),
     ("set_union", 2, collections::set_union),
@@ -96,6 +101,10 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("starts_with", 2, text::starts_with),
     ("ends_with", 2, text::ends_with),
     ("repeat_text", 2, text::repeat_text),
+    ("text_builder_new", 0, text::text_builder_new),
+    ("text_builder_push", 2, text::text_builder_push),
+    ("text_builder_finish", 1, text::text_builder_finish),
+    ("text_builder_len", 1, text::text_builder_len),
     ("ord", 1, text::ord),
     ("chr", 1, text::chr),
     ("capitalize", 1, text::capitalize),
@@ -118,6 +127,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("code_point_count", 1, text::code_point_count),
     ("char_at", 2, text::char_at),
     ("sqrt", 1, math::sqrt),
+    ("matmul", 5, math::matmul),
     ("cbrt", 1, math::cbrt),
     ("sin", 1, math::sin),
     ("cos", 1, math::cos),
@@ -220,7 +230,17 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("canvas_mouse_wheel", 0, canvas::mouse_wheel),
 ];
 
+#[cfg(feature = "ai")]
+static AI_NATIVES: &[(&str, u8, NativeFn)] = &[
+    ("ai_load", 1, ai::load),
+    ("ai_generate", 4, ai::generate),
+    ("ai_forward", 2, ai::forward),
+];
+#[cfg(not(feature = "ai"))]
+static AI_NATIVES: &[(&str, u8, NativeFn)] = &[];
+
 static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
+    ("http_listen", 2, 3, http::listen),
     ("pad_left", 2, 3, text::pad_left),
     ("pad_right", 2, 3, text::pad_right),
     ("exit", 0, 1, io::exit),
@@ -237,6 +257,12 @@ impl Stdlib {
         for (name, min, max, function) in OPTIONAL_NATIVES {
             vm.register_native_range(name, *min, *max, *function);
         }
+        #[cfg(feature = "ai")]
+        {
+            vm.register_native("ai_load", 1, ai::load);
+            vm.register_native("ai_forward", 2, ai::forward);
+            vm.register_native_range("ai_generate", 4, 9, ai::generate);
+        }
     }
 
     pub fn native_names() -> impl Iterator<Item = &'static str> {
@@ -244,6 +270,7 @@ impl Stdlib {
             .iter()
             .map(|(name, _, _)| *name)
             .chain(OPTIONAL_NATIVES.iter().map(|(name, _, _, _)| *name))
+            .chain(AI_NATIVES.iter().map(|(name, _, _)| *name))
     }
 }
 

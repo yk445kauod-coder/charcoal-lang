@@ -1,0 +1,9 @@
+true
+2
+false
+[a, c]
+false
+2
+[1, 3]
+3
+[1]

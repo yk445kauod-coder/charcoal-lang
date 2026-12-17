@@ -1,0 +1,11 @@
+d = {"a": 1, "b": 2, "c": 3}
+show remove_key(d, "b")
+show len(d)
+show has_key(d, "b")
+show keys(d)
+show remove_key(d, "missing")
+l = [1, 2, 3]
+show remove_at(l, 1)
+show l
+show remove_at(l, -1)
+show l

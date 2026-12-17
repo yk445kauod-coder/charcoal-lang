@@ -1,0 +1,9 @@
+b = text_builder_new()
+i = 0
+while i < 100000 {
+  text_builder_push(b, "ا")
+  i = i + 1
+}
+s = text_builder_finish(b)
+show len(s)
+show s == repeat_text("ا", 100000)

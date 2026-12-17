@@ -1,0 +1,4 @@
+d = {"method": "GET", "function": "f", "func": "g"}
+show d.method
+show d.function
+show d.func

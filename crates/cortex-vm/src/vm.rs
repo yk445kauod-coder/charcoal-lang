@@ -580,6 +580,7 @@ impl Vm {
                 Object::Instance(_) => "instance",
                 Object::BoundMethod(_) => "function",
                 Object::Future(_) => "future",
+                Object::Native(native) => native.kind(),
             },
         }
     }
@@ -2345,6 +2346,16 @@ impl Vm {
         self.dict_find(dict, key).map(|position| dict[position].1)
     }
 
+    pub fn dict_remove(&mut self, id: ObjId, key: Value) -> bool {
+        let Some(position) = self.dict_find_in(id, key) else {
+            return false;
+        };
+        self.heap.mutate(id, |object| match object {
+            Object::Dict(dict) => dict.remove_at(position).is_some(),
+            _ => false,
+        })
+    }
+
     fn dict_set(&mut self, id: ObjId, key: Value, value: Value) {
         let position = self.dict_find_in(id, key);
         let key_hash = if position.is_none() {
@@ -2615,7 +2626,8 @@ impl Vm {
                 Object::Class(_)
                 | Object::Instance(_)
                 | Object::BoundMethod(_)
-                | Object::Future(_) => true,
+                | Object::Future(_)
+                | Object::Native(_) => true,
             },
         }
     }
@@ -2661,6 +2673,7 @@ impl Vm {
                 }
                 Object::BoundMethod(_) => "<bound method>".into(),
                 Object::Future(_) => "<future>".into(),
+                Object::Native(native) => format!("<native {}>", native.kind()),
             },
         }
     }

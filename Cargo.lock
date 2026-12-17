@@ -736,6 +736,7 @@ dependencies = [
  "cortex-lsp",
  "cortex-pkg",
  "cortex-runtime",
+ "cortex-std",
  "cortex-syntax",
  "cortex-vm",
  "cortex-web",
@@ -859,6 +860,8 @@ dependencies = [
 name = "cortex-std"
 version = "4.2.3"
 dependencies = [
+ "cortex-ai",
+ "cortex-gpu",
  "cortex-vm",
  "regex",
  "serde_json",

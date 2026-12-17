@@ -14,6 +14,15 @@ does not expose (ROCm/HIP and WebGPU). They are not a drop-in replacement for
 the Candle autograd graph yet; `cortex ai train` and `cortex ai finetune` use
 Candle on CUDA/Metal.
 
+## Cortex-level matmul
+
+Cortex programs can call `matmul(a, b, rows, inner, columns)` on flat row-major
+lists. It uses the same CPU reference kernel as `cortex ai gpu --device cpu`;
+the reference kernel is vectorised and reaches the 512×512-under-200 ms target
+in release builds. There is still no unboxed tensor type or numeric-loop JIT,
+so generic element-wise Cortex loops keep normal VM overhead. Use `matmul` for
+the inner matrix products in in-language training and inference.
+
 ## Build features
 
 | Feature | Backend | Notes |

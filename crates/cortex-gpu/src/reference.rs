@@ -13,14 +13,20 @@ pub fn matmul(a: &[f32], b: &[f32], m: usize, k: usize, n: usize) -> Result<Vec<
     if a.len() != m * k || b.len() != k * n {
         return Err("matmul shape does not match the buffers".into());
     }
+    // k-i-j order keeps the inner loop over contiguous `b` and `out` rows,
+    // which lets LLVM vectorise the multiply-add and stays cache friendly.
     let mut out = vec![0.0; m * n];
-    for row in 0..m {
-        for column in 0..n {
-            let mut sum = 0.0;
-            for inner in 0..k {
-                sum += a[row * k + inner] * b[inner * n + column];
+    for inner in 0..k {
+        let b_row = &b[inner * n..(inner + 1) * n];
+        for row in 0..m {
+            let a_value = a[row * k + inner];
+            if a_value == 0.0 {
+                continue;
             }
-            out[row * n + column] = sum;
+            let out_row = &mut out[row * n..(row + 1) * n];
+            for column in 0..n {
+                out_row[column] += a_value * b_row[column];
+            }
         }
     }
     Ok(out)
@@ -109,4 +115,37 @@ pub fn rms_norm(
 /// Sum of all values; a cheap device-independent result fingerprint.
 pub fn checksum(values: &[f32]) -> f32 {
     values.iter().sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(not(debug_assertions))]
+    use std::time::Instant;
+
+    #[test]
+    fn matmul_matches_hand_computed_values() {
+        let a = [1.0, 2.0, 3.0, 4.0];
+        let b = [5.0, 6.0, 7.0, 8.0];
+        assert_eq!(
+            matmul(&a, &b, 2, 2, 2).unwrap(),
+            vec![19.0, 22.0, 43.0, 50.0]
+        );
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn matmul_512x512_is_fast_enough() {
+        let size = 512;
+        let a = vec![0.5f32; size * size];
+        let b = vec![0.25f32; size * size];
+        let started = Instant::now();
+        let out = matmul(&a, &b, size, size, size).unwrap();
+        let elapsed = started.elapsed();
+        assert_eq!(out.len(), size * size);
+        assert!(
+            elapsed.as_millis() < 200,
+            "512x512 matmul took {elapsed:?}, expected < 200 ms"
+        );
+    }
 }

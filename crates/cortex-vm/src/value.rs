@@ -1,8 +1,10 @@
+use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
 use std::hash::{BuildHasher, Hasher};
 use std::ops::{Deref, DerefMut};
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Value {
@@ -28,6 +30,44 @@ pub enum Object {
     Instance(InstanceValue),
     BoundMethod(BoundMethodValue),
     Future(FutureValue),
+    Native(NativeValue),
+}
+
+/// Opaque host value. `data` is downcast by the native function that created
+/// it; the VM only needs identity, cloning and GC marking.
+#[derive(Clone)]
+pub struct NativeValue {
+    kind: &'static str,
+    data: Rc<dyn Any>,
+}
+
+impl NativeValue {
+    pub fn new<T: Any>(kind: &'static str, value: T) -> Self {
+        Self {
+            kind,
+            data: Rc::new(value),
+        }
+    }
+
+    pub fn kind(&self) -> &'static str {
+        self.kind
+    }
+
+    pub fn downcast_ref<T: Any>(&self) -> Option<&T> {
+        self.data.downcast_ref()
+    }
+}
+
+impl fmt::Debug for NativeValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<native {}>", self.kind)
+    }
+}
+
+impl PartialEq for NativeValue {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind && Rc::ptr_eq(&self.data, &other.data)
+    }
 }
 
 /// Insertion-ordered dictionary with a hash lookup index.
@@ -200,6 +240,16 @@ impl DictValue {
         if let (Some(hash), Some(map)) = (key_hash, self.index.get_mut().as_mut()) {
             map.entry(hash).or_default().push(position);
         }
+    }
+
+    /// Removes the entry at `position`, preserving the order of the rest.
+    /// The index is invalidated because every later position shifts down.
+    pub fn remove_at(&mut self, position: usize) -> Option<(Value, Value)> {
+        if position >= self.entries.len() {
+            return None;
+        }
+        *self.index.get_mut() = None;
+        Some(self.entries.remove(position))
     }
 
     /// Approximate resident size in O(1). Per-bucket `Vec` allocations are

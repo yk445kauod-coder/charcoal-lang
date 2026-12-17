@@ -476,9 +476,19 @@ impl Lexer<'_> {
                 '!' => Op::Bang,
                 ';' => Op::Semicolon,
                 other => {
+                    let hint = match other {
+                        '-' if rest.starts_with("--") => {
+                            " ('--' is not an operator; use 'x = x - 1')"
+                        }
+                        '+' if rest.starts_with("++") => {
+                            " ('++' is not an operator; use 'x = x + 1')"
+                        }
+                        '^' => " ('^' is not exponentiation; use '**')",
+                        _ => "",
+                    };
                     self.diagnostics.push(Diagnostic::error(
                         "CTX001",
-                        format!("unexpected character {other:?}"),
+                        format!("unexpected character {other:?}{hint}"),
                         "رمز غير متوقع",
                         Span {
                             source: self.source_id,
@@ -546,7 +556,9 @@ fn keyword(text: &str) -> Option<Keyword> {
         "while" => Keyword::While,
         "for" => Keyword::For,
         "in" => Keyword::In,
-        "func" | "function" | "method" => Keyword::Func,
+        "func" => Keyword::Func,
+        "function" => Keyword::Function,
+        "method" => Keyword::Method,
         "fn" => Keyword::Func,
         "return" => Keyword::Return,
         "ret" => Keyword::Return,

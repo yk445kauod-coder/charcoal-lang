@@ -435,6 +435,12 @@ enum AiCommand {
         top_k: usize,
         #[arg(long, default_value_t = 0.95)]
         top_p: f32,
+        /// Divide positive logits of tokens already in the context by this factor.
+        #[arg(long, default_value_t = 1.1)]
+        repetition_penalty: f32,
+        /// Forbid tokens that would complete an n-gram already present (0 = off).
+        #[arg(long, default_value_t = 0)]
+        no_repeat_ngram: usize,
         #[arg(long, default_value_t = 42)]
         seed: u64,
         #[arg(long)]
@@ -510,6 +516,12 @@ enum AiCommand {
         top_k: usize,
         #[arg(long, default_value_t = 0.95)]
         top_p: f32,
+        /// Divide positive logits of tokens already in the context by this factor.
+        #[arg(long, default_value_t = 1.1)]
+        repetition_penalty: f32,
+        /// Forbid tokens that would complete an n-gram already present (0 = off).
+        #[arg(long, default_value_t = 0)]
+        no_repeat_ngram: usize,
         #[arg(long, default_value_t = 42)]
         seed: u64,
         /// Stop generation when this string is produced; repeatable.
@@ -1873,6 +1885,8 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
             temperature,
             top_k,
             top_p,
+            repetition_penalty,
+            no_repeat_ngram,
             seed,
             rag_index,
             embedding_model,
@@ -1900,6 +1914,8 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
                 top_k,
                 top_p,
                 seed,
+                repetition_penalty,
+                no_repeat_ngram,
                 deadline: None,
                 stop_sequences: match template {
                     ChatTemplate::ChatMl => vec!["<|im_end|>".into(), "<|im_start|>".into()],
@@ -2126,6 +2142,8 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
             temperature,
             top_k,
             top_p,
+            repetition_penalty,
+            no_repeat_ngram,
             seed,
             stop,
         } => {
@@ -2135,6 +2153,8 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
                 top_k,
                 top_p,
                 seed,
+                repetition_penalty,
+                no_repeat_ngram,
                 stop_sequences: stop,
                 deadline: None,
             };

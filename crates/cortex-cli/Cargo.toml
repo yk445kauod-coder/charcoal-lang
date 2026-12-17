@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 cortex-engine = { path = "../cortex-engine", version = "4.1.0" }
 cortex-runtime = { path = "../cortex-runtime", version = "4.1.0" }
+cortex-std = { path = "../cortex-std", version = "4.1.0" }
 cortex-syntax = { path = "../cortex-syntax", version = "4.1.0" }
 cortex-vm = { path = "../cortex-vm", version = "4.1.0" }
 cortex-bytecode = { path = "../cortex-bytecode", version = "4.1.0" }
@@ -31,7 +32,8 @@ predicates.workspace = true
 tempfile.workspace = true
 
 [features]
-default = []
+default = ["ai"]
+ai = ["cortex-std/ai"]
 syntax-v2 = ["cortex-runtime/syntax-v2", "cortex-engine/syntax-v2"]
 cuda = ["cortex-ai/cuda"]
 metal = ["cortex-ai/metal"]

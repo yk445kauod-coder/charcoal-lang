@@ -302,3 +302,60 @@ fn shift_count(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<u32,
         .filter(|count| *count < 64)
         .ok_or_else(|| type_error(vm, &format!("{name} count must be between 0 and 63")))
 }
+
+fn float_list(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<Vec<f32>, RuntimeError> {
+    let Some(Value::Obj(id)) = args.get(index) else {
+        return Err(type_error(vm, &format!("{name} expects a list of numbers")));
+    };
+    let cortex_vm::Object::List(items) = vm.heap_get(*id) else {
+        return Err(type_error(vm, &format!("{name} expects a list of numbers")));
+    };
+    items
+        .iter()
+        .map(|value| match value {
+            Value::Int(value) => Ok(*value as f32),
+            Value::Float(value) => Ok(*value as f32),
+            _ => Err(type_error(vm, &format!("{name} expects a list of numbers"))),
+        })
+        .collect()
+}
+
+/// `matmul(a, b, rows, inner, columns)` for flat row-major matrices.
+pub fn matmul(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = float_list(vm, args, 0, "matmul")?;
+    let right = float_list(vm, args, 1, "matmul")?;
+    let rows = integer(vm, args, 2, "matmul")?;
+    let inner = integer(vm, args, 3, "matmul")?;
+    let columns = integer(vm, args, 4, "matmul")?;
+    if rows < 0 || inner < 0 || columns < 0 {
+        return Err(type_error(vm, "matmul dimensions must be non-negative"));
+    }
+    const MAX_ITEMS: i64 = 1_000_000;
+    let input_items = rows
+        .checked_mul(inner)
+        .and_then(|left| inner.checked_mul(columns).map(|right| left.max(right)));
+    let output_items = rows.checked_mul(columns);
+    if input_items.is_none_or(|items| items > MAX_ITEMS)
+        || output_items.is_none_or(|items| items > MAX_ITEMS)
+    {
+        return Err(vm.runtime_error(
+            "CTX301",
+            "matmul dimensions are too large",
+            "أبعاد matmul كبيرة جدًا",
+        ));
+    }
+    let result = cortex_gpu::reference::matmul(
+        &left,
+        &right,
+        rows as usize,
+        inner as usize,
+        columns as usize,
+    )
+    .map_err(|error| vm.runtime_error("CTX302", format!("matmul: {error}"), "خطأ في matmul"))?;
+    Ok(vm.alloc_object_value(cortex_vm::Object::List(
+        result
+            .into_iter()
+            .map(|value| Value::Float(f64::from(value)))
+            .collect(),
+    )))
+}

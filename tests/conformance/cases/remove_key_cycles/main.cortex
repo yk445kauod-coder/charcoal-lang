@@ -1,0 +1,9 @@
+d = {}
+i = 0
+while i < 100000 {
+  d[i] = i
+  remove_key(d, i)
+  i = i + 1
+}
+show len(d)
+show has_key(d, 99999)

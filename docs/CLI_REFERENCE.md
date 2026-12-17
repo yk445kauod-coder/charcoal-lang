@@ -315,7 +315,7 @@ with `cuda` or `metal` and pass `--device cuda:N` or
 | `eval --model DIR FILE` | Report loss and perplexity on a text corpus |
 | `serve --model DIR [--bind ADDR] [--cors-origin ORIGIN]` | Serve the model over a local HTTP API |
 | `normalize TEXT` | Apply Cortex Arabic normalization rules |
-| `generate --model DIR PROMPT [--stop TEXT]...` | Sample text with temperature/top-k/top-p and stop strings |
+| `generate --model DIR PROMPT [--stop TEXT]...` | Sample text with temperature/top-k/top-p, seed, repetition penalty, no-repeat n-grams and stop strings |
 | `tokenize --model DIR TEXT` | Print token ids |
 | `inspect --model DIR [--json]` | Print config and parameter count without loading weights for Hugging Face models |
 | `train-embedding PAIRS --out DIR` | Train a bi-encoder embedding model |
@@ -341,7 +341,8 @@ cortex ai normalize "أَهْــلاً ١٢٣"
 CORTEX_AI_API_KEY=change-me cortex ai serve --model model --bind 127.0.0.1:8080
 cortex ai serve --model model --embedding-model minilm --rag-index corpus.rag \
   --cors-origin https://app.example
-cortex ai generate --model model --max-new 64 --stop "</s>" "Cortex"
+cortex ai generate --model model --max-new 64 --stop "</s>" \
+  --repetition-penalty 1.15 --no-repeat-ngram 3 "Cortex"
 cortex ai inspect --model model --json
 cortex ai train-embedding pairs.tsv --out embedding --steps 200
 cortex ai rag index docs/ --embedding-model embedding --out corpus.rag

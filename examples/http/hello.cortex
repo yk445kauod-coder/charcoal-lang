@@ -1,0 +1,19 @@
+func handle request {
+  if request.method == "POST" {
+    return {
+      "status": 201,
+      "headers": {"Content-Type": "text/plain; charset=utf-8"},
+      "body": "posted: " + request.body
+    }
+  }
+  if request.path == "/health" {
+    return "ok"
+  }
+  return {
+    "status": 200,
+    "headers": {"Content-Type": "text/plain; charset=utf-8"},
+    "body": "Hello from Cortex!"
+  }
+}
+
+http_listen("127.0.0.1:8080", handle)

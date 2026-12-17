@@ -262,7 +262,7 @@ impl Parser<'_> {
                 span: self.span_from(start),
             });
         }
-        if self.eat_kw(Keyword::Func) {
+        if self.eat_func_keyword() {
             return Some(self.parse_func(false));
         }
         if self.eat_kw(Keyword::Class) {
@@ -270,7 +270,7 @@ impl Parser<'_> {
         }
         if self.eat_kw(Keyword::Async) {
             let start = self.previous_span().start;
-            self.expect_kw(Keyword::Func, "expected 'func' after 'async'");
+            self.expect_func_keyword("expected 'func' after 'async'");
             let mut stmt = self.parse_func(true);
             if let Stmt::Func { span, .. } = &mut stmt {
                 span.start = start;
@@ -1212,6 +1212,18 @@ impl Parser<'_> {
 
     fn expect_op(&mut self, op: Op, message: &'static str) {
         if !self.eat_op(op) {
+            let span = self.peek().span;
+            self.diagnostics
+                .push(Diagnostic::error("CTX002", message, "رمز غير متوقع", span));
+        }
+    }
+
+    fn eat_func_keyword(&mut self) -> bool {
+        self.eat_kw(Keyword::Func) || self.eat_kw(Keyword::Function) || self.eat_kw(Keyword::Method)
+    }
+
+    fn expect_func_keyword(&mut self, message: &'static str) {
+        if !self.eat_func_keyword() {
             let span = self.peek().span;
             self.diagnostics
                 .push(Diagnostic::error("CTX002", message, "رمز غير متوقع", span));

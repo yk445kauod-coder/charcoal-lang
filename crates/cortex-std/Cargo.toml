@@ -5,8 +5,14 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = []
+ai = ["dep:cortex-ai"]
+
 [dependencies]
 cortex-vm = { path = "../cortex-vm", version = "4.1.0" }
+cortex-ai = { path = "../cortex-ai", version = "4.1.0", optional = true }
+cortex-gpu = { path = "../cortex-gpu", version = "4.1.0" }
 regex = "1"
 serde_json.workspace = true
 unicode-width.workspace = true

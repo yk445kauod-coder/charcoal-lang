@@ -1,0 +1,13 @@
+# Usage: cortex run examples/ai/generate.cortex path/to/checkpoint "prompt"
+set model_path to "model"
+set prompt to "Cortex"
+set argv to args()
+if len(argv) > 0 {
+  model_path = argv[0]
+}
+if len(argv) > 1 {
+  prompt = argv[1]
+}
+
+set model to ai_load(model_path)
+show ai_generate(model, prompt, 32, 0.8)

@@ -1,0 +1,10 @@
+b = text_builder_new()
+i = 0
+while i < 1000 {
+  text_builder_push(b, "ab")
+  i = i + 1
+}
+s = text_builder_finish(b)
+show len(s)
+show text_builder_len(b)
+show s == repeat_text("ab", 1000)

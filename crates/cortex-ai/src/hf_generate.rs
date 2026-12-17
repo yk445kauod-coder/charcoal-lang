@@ -101,6 +101,11 @@ impl HfCausalModel {
         if !(0.0..=1.0).contains(&options.top_p) {
             return Err(AiError::Invalid("top_p must be in [0, 1]".into()));
         }
+        if options.repetition_penalty <= 0.0 || !options.repetition_penalty.is_finite() {
+            return Err(AiError::Invalid(
+                "repetition penalty must be a positive finite number".into(),
+            ));
+        }
         let mut ids = self.tokenizer.encode(prompt, true)?.get_ids().to_vec();
         if ids.is_empty() {
             ids.push(self.config.bos_token_id.unwrap_or(0));
@@ -136,7 +141,7 @@ impl HfCausalModel {
             let input = Tensor::from_vec(input_ids.clone(), (1, input_ids.len()), &self.device)?;
             let logits = self.model.forward(&input, index_pos, &mut cache)?;
             let values = logits.squeeze(0)?.to_vec1::<f32>()?;
-            let next = sample_token(&values, options, &mut rng)? as u32;
+            let next = sample_token(&values, options, &ids, &mut rng)? as u32;
             ids.push(next);
             first = false;
             if self.eos_token(next) || crate::take_stop(&mut ids, &stops) {

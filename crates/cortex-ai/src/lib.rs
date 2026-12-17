@@ -226,6 +226,8 @@ pub struct GenerateOptions {
     pub seed: u64,
     pub stop_sequences: Vec<String>,
     pub deadline: Option<Instant>,
+    pub repetition_penalty: f32,
+    pub no_repeat_ngram: usize,
 }
 
 impl Default for GenerateOptions {
@@ -238,6 +240,8 @@ impl Default for GenerateOptions {
             seed: 42,
             stop_sequences: Vec::new(),
             deadline: None,
+            repetition_penalty: 1.1,
+            no_repeat_ngram: 0,
         }
     }
 }
@@ -829,6 +833,11 @@ impl CortexModel {
         if !(0.0..=1.0).contains(&options.top_p) {
             return Err(AiError::Invalid("top_p must be in [0, 1]".into()));
         }
+        if options.repetition_penalty <= 0.0 || !options.repetition_penalty.is_finite() {
+            return Err(AiError::Invalid(
+                "repetition penalty must be a positive finite number".into(),
+            ));
+        }
 
         let mut ids = tokenizer.encode(prompt, false)?.get_ids().to_vec();
         if ids.is_empty() {
@@ -855,7 +864,7 @@ impl CortexModel {
                 .narrow(0, context.len() - 1, 1)?
                 .squeeze(0)?;
             let values = last.to_vec1::<f32>()?;
-            let next = sample_token(&values, options, &mut rng)?;
+            let next = sample_token(&values, options, &ids, &mut rng)?;
             ids.push(next as u32);
             if Some(next as u32) == eos || take_stop(&mut ids, &stops) {
                 break;
@@ -902,19 +911,68 @@ pub(crate) fn take_stop(ids: &mut Vec<u32>, stops: &[Vec<u32>]) -> bool {
     false
 }
 
-fn sample_token(logits: &[f32], options: &GenerateOptions, rng: &mut StdRng) -> Result<usize> {
+fn apply_sampling_constraints(
+    logits: &[f32],
+    options: &GenerateOptions,
+    history: &[u32],
+) -> Vec<f32> {
+    let mut adjusted = logits.to_vec();
+    if options.repetition_penalty > 1.0 {
+        let seen: std::collections::HashSet<usize> =
+            history.iter().map(|token| *token as usize).collect();
+        for index in seen {
+            if let Some(logit) = adjusted.get_mut(index) {
+                *logit = if *logit > 0.0 {
+                    *logit / options.repetition_penalty
+                } else {
+                    *logit * options.repetition_penalty
+                };
+            }
+        }
+    }
+    if options.no_repeat_ngram > 0 && history.len() + 1 >= options.no_repeat_ngram {
+        let n = options.no_repeat_ngram;
+        let prefix = &history[history.len() + 1 - n..];
+        let mut forbidden = std::collections::HashSet::new();
+        for window in history.windows(n) {
+            if window[..n - 1] == *prefix {
+                forbidden.insert(window[n - 1] as usize);
+            }
+        }
+        for index in forbidden {
+            if let Some(logit) = adjusted.get_mut(index) {
+                *logit = f32::NEG_INFINITY;
+            }
+        }
+    }
+    adjusted
+}
+
+fn sample_token(
+    logits: &[f32],
+    options: &GenerateOptions,
+    history: &[u32],
+    rng: &mut StdRng,
+) -> Result<usize> {
     if logits.is_empty() {
         return Err(AiError::Invalid("model produced no logits".into()));
     }
     if logits.iter().any(|value| !value.is_finite()) {
         return Err(AiError::Invalid("model produced non-finite logits".into()));
     }
+    let adjusted = apply_sampling_constraints(logits, options, history);
     let temperature = options.temperature.max(1e-5) as f64;
-    let mut candidates: Vec<(usize, f64)> = logits
+    let mut candidates: Vec<(usize, f64)> = adjusted
         .iter()
         .enumerate()
+        .filter(|(_, value)| value.is_finite())
         .map(|(index, value)| (index, (*value as f64) / temperature))
         .collect();
+    if candidates.is_empty() {
+        return Err(AiError::Invalid(
+            "all logits were forbidden by no-repeat-ngram".into(),
+        ));
+    }
     candidates.sort_by(|a, b| b.1.total_cmp(&a.1));
     if options.top_k > 0 {
         candidates.truncate(options.top_k.min(candidates.len()));
@@ -1975,5 +2033,29 @@ mod tests {
         assert!((scheduled_lr(1.0, 1, 10, 2, 0.1) - 1.0).abs() < 1e-12);
         let last = scheduled_lr(1.0, 9, 10, 2, 0.1);
         assert!((0.1..1.0).contains(&last));
+    }
+
+    #[test]
+    fn repetition_penalty_lowers_seen_positive_logits() {
+        let options = GenerateOptions {
+            repetition_penalty: 2.0,
+            ..GenerateOptions::default()
+        };
+        let adjusted = apply_sampling_constraints(&[4.0, 2.0, -2.0], &options, &[0, 2]);
+        assert!((adjusted[0] - 2.0).abs() < 1e-6);
+        assert!((adjusted[1] - 2.0).abs() < 1e-6);
+        assert!((adjusted[2] + 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn no_repeat_ngram_forbids_the_completing_token() {
+        let options = GenerateOptions {
+            no_repeat_ngram: 2,
+            ..GenerateOptions::default()
+        };
+        let adjusted = apply_sampling_constraints(&[0.0, 0.0, 0.0], &options, &[1, 2, 1]);
+        assert_eq!(adjusted[2], f32::NEG_INFINITY);
+        assert!(adjusted[0].is_finite());
+        assert!(adjusted[1].is_finite());
     }
 }

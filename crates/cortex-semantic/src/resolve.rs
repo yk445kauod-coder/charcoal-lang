@@ -427,12 +427,13 @@ impl Resolver {
         match expr {
             Expr::Ident(name) => {
                 if !self.known.contains(name) {
-                    self.error(
-                        "CTX003",
-                        format!("undefined name '{name}'"),
-                        "اسم غير معرّف",
-                        fallback,
-                    );
+                    let message = match closest_name(name, &self.known) {
+                        Some(candidate) => {
+                            format!("undefined name '{name}'; did you mean '{candidate}'?")
+                        }
+                        None => format!("undefined name '{name}'"),
+                    };
+                    self.error("CTX003", message, "اسم غير معرّف", fallback);
                 }
             }
             Expr::List(items) => {
@@ -489,4 +490,32 @@ impl Resolver {
         self.diagnostics
             .push(Diagnostic::error(code, message_en, message_ar, span));
     }
+}
+
+fn edit_distance(left: &str, right: &str) -> usize {
+    let right: Vec<char> = right.chars().collect();
+    let mut previous: Vec<usize> = (0..=right.len()).collect();
+    for (row, left_char) in left.chars().enumerate() {
+        let mut current = vec![row + 1];
+        for (column, right_char) in right.iter().enumerate() {
+            let cost = usize::from(left_char != *right_char);
+            current.push(
+                (previous[column + 1] + 1)
+                    .min(current[column] + 1)
+                    .min(previous[column] + cost),
+            );
+        }
+        previous = current;
+    }
+    previous[right.len()]
+}
+
+fn closest_name<'a>(name: &str, known: &'a HashSet<String>) -> Option<&'a str> {
+    let limit = (name.chars().count() / 3).clamp(2, 3);
+    known
+        .iter()
+        .map(|candidate| (edit_distance(name, candidate), candidate))
+        .filter(|(distance, _)| *distance <= limit)
+        .min_by_key(|(distance, candidate)| (*distance, candidate.as_str()))
+        .map(|(_, candidate)| candidate.as_str())
 }

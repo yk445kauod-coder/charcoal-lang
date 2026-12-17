@@ -122,6 +122,10 @@ pub fn object_size(object: &Object) -> usize {
             Object::Instance(instance) => {
                 instance.fields.capacity() * std::mem::size_of::<(String, Value)>()
             }
-            Object::Function(_) | Object::Cell(_) | Object::BoundMethod(_) | Object::Future(_) => 0,
+            Object::Function(_)
+            | Object::Cell(_)
+            | Object::BoundMethod(_)
+            | Object::Future(_)
+            | Object::Native(_) => 0,
         }
 }

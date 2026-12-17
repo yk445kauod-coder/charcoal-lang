@@ -42,6 +42,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `random`, `random_int` | Floating and integer randomness |
 | `gcd`, `lcm` | Integer arithmetic; `i64::MIN` is rejected |
 | `is_prime`, `factorial`, `fib` | Number helpers |
+| `matmul(a, b, rows, inner, columns)` | Flat row-major matrix multiply backed by the CPU/GPU kernel layer |
 
 ## Bit operations
 
@@ -74,6 +75,10 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `matches(text, pattern)` | Regex test |
 | `find(text, pattern)` | First regex match |
 | `replace(text, pattern, replacement)` | Regex replacement |
+| `text_builder_new()` | Mutable string builder; avoids O(n²) concatenation in loops |
+| `text_builder_push(builder, text)` | Append text in place; returns the builder |
+| `text_builder_len(builder)` | Current UTF-8 byte length |
+| `text_builder_finish(builder)` | Return the accumulated string; later pushes start a new buffer |
 
 ## Lists
 
@@ -81,6 +86,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | --- | --- |
 | `push(list, value)` | Append in place (amortized O(1)); returns the same list |
 | `pop(list)` | Remove the last item in place; returns the same list |
+| `remove_at(list, index)` | Remove and return the item at `index`; negative indexes count from the end |
 | `first`, `last` | First or last item, or `null` |
 | `concat(left, right)` | Concatenate two lists |
 | `slice(list, start, end)` | Sub-list |
@@ -112,8 +118,11 @@ through every alias of the same list.
 | `keys`, `values` | Key and value lists |
 | `has_key(dict, key)` | Membership test |
 | `get(dict, key, fallback)` | Lookup with a fallback |
+| `remove_key(dict, key)` | Remove `key`; returns `true` when it existed |
 
 Dictionary index assignment (`dict[key] = value`) mutates the dictionary.
+Dictionaries keep insertion order and use a hash index above 16 entries, so
+`get`, `has_key`, `remove_key` and indexed assignment are O(1) on average.
 
 ## Encoding and serialization
 
@@ -175,6 +184,54 @@ See [Canvas and graphics](CANVAS.md).
 | `sleep(seconds)` | null | Blocks natively; no-op in the browser |
 
 See [Host I/O](HOST_IO.md).
+
+## HTTP server
+
+`http_listen(bind, handler[, max_requests])` starts a blocking HTTP/1.1 server
+on the current thread. The handler receives a request dictionary:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `method` | string | Uppercase HTTP method |
+| `path` | string | Request path without the query string |
+| `query` | string | Raw query string |
+| `headers` | dict | Lowercase header names to values |
+| `body` | string | UTF-8 request body |
+
+Return a string for a `200 text/plain` response, `null` for an empty `200`, or
+a response dict with optional `status`, `headers` and `body` keys. `max_requests`
+of `0` (the default) serves until the process stops. Headers are capped at
+64 KiB and bodies at 8 MiB; connections use a 30-second read/write timeout.
+
+```cortex
+func handle request {
+  if request.method == "POST" {
+    return {"status": 201, "body": "posted: " + request.body}
+  }
+  return "Hello from Cortex!"
+}
+http_listen("127.0.0.1:8080", handle)
+```
+
+See [`examples/http/hello.cortex`](../examples/http/hello.cortex).
+
+## AI runtime (optional `ai` feature)
+
+`cortex-std` exposes these natives when built with the `ai` feature, which the
+`cortex` CLI enables by default. They load the same checkpoints used by
+`cortex ai`; Hugging Face causal-LM checkpoints are also supported.
+
+| Function | Description |
+| --- | --- |
+| `ai_load(path)` | Load a Cortex or Hugging Face checkpoint directory; returns an `ai_model` handle |
+| `ai_generate(model, prompt, max_new, temperature[, top_k, top_p, seed, repetition_penalty, no_repeat_ngram])` | Generate text |
+| `ai_forward(model, token_ids)` | Last-position logits as a float list (Cortex checkpoints only) |
+
+Model weights live outside the VM heap; the handle is traced by the GC but the
+tensor allocation is owned by the model object. Call `ai_generate` with
+`repetition_penalty > 1` and/or `no_repeat_ngram > 0` for small models that loop.
+
+See [`examples/ai/generate.cortex`](../examples/ai/generate.cortex).
 
 ## Packages
 
