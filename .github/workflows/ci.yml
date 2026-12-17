@@ -217,4 +217,7 @@ jobs:
       - run: npm --prefix ide ci
       - run: npm --prefix ide run build
       - run: cargo build -p cortex-ide
+      - run: cargo build -p cortex-cli --bin cortex
       - run: node scripts/e2e-ide.mjs --ide target/debug/cortex-ide --chrome "${{ steps.chrome.outputs.chrome-path }}"
+        env:
+          CORTEX_BIN: ${{ github.workspace }}/target/debug/cortex

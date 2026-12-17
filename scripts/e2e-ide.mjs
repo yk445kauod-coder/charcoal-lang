@@ -2,7 +2,8 @@
 // End-to-end smoke test for the Vite IDE served by cortex-ide.
 //
 //   node scripts/e2e-ide.mjs [--ide target/debug/cortex-ide]
-//                             [--chrome /path/to/chrome] [--keep]
+//                             [--chrome /path/to/chrome]
+//                             [--cortex target/debug/cortex] [--keep]
 //
 // Starts the IDE against a temporary project, opens it in headless Chromium
 // over the DevTools protocol, opens main.cortex, clicks Run, and checks that
@@ -11,7 +12,7 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import net from 'node:net';
 
 const argv = process.argv.slice(2);
@@ -20,6 +21,9 @@ const arg = (name, fallback) => {
   return index >= 0 ? argv[index + 1] : fallback;
 };
 const ide = resolve(arg('--ide', 'target/debug/cortex-ide'));
+const cortex = resolve(
+  arg('--cortex', process.env.CORTEX_BIN || join(dirname(ide), 'cortex')),
+);
 const keep = argv.includes('--keep');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -167,6 +171,7 @@ try {
   server = spawn(ide, [], {
     env: {
       ...process.env,
+      CORTEX_BIN: cortex,
       CORTEX_IDE_PROJECT: join(root, 'project'),
       CORTEX_IDE_HOST: '127.0.0.1',
       CORTEX_IDE_PORT: String(port),
