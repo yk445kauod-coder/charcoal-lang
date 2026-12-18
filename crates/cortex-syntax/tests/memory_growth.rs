@@ -31,11 +31,11 @@ fn parsing_many_inputs_keeps_rss_flat() {
 
     parse_all(5_000);
     let baseline = rss_bytes().expect("RSS readable");
-    parse_all(100_000);
+    parse_all(1_000_000);
     let after = rss_bytes().expect("RSS readable");
     let growth = after.saturating_sub(baseline);
     assert!(
         growth < 8 * 1024 * 1024,
-        "RSS grew by {growth} bytes over 100k parses (baseline {baseline})"
+        "RSS grew by {growth} bytes over 1M parses (baseline {baseline})"
     );
 }
