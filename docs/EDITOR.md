@@ -22,13 +22,14 @@ UPDATE_GOLDEN=1 cargo test -p cortex-editor --test golden_frames
 ```
 
 `tests/golden/*.png` are checked in. The golden test allows a 0.5% pixel
-difference to absorb antialiasing changes. The 11 scenarios include plain text,
-selection, multi-cursor, RTL, mixed bidi, soft wrap, breakpoints, error and
-warning squiggles, scrolling and a clipped long line. The suite also covers
-10,000 undo
-round-trips, grapheme backspace, RTL/LTR/mixed bidi movement, occurrence
-selection, the 1M-line open and 1,000-character typing budgets, and the
-per-line re-lex counter, plus 60 frames of scrolling a 1M-line file.
+difference to absorb antialiasing changes. Frames request the bundled DejaVu
+Sans by name, so macOS and Windows do not substitute a system font. The 11
+scenarios include plain text, selection, multi-cursor, RTL, mixed bidi, soft
+wrap, breakpoints, error and warning squiggles, scrolling and a clipped long
+line. The suite also covers 10,000 undo round-trips, grapheme backspace,
+RTL/LTR/mixed bidi movement, occurrence selection, the 1M-line open and
+1,000-character typing budgets, and the per-line re-lex counter, plus 60
+frames of scrolling a 1M-line file.
 
 ## Dependency rule
 
