@@ -488,3 +488,11 @@
   exceed 20G.
 - Use `CARGO_INCREMENTAL=0` for big builds and prefer `CARGO_TARGET_DIR` under
   `/tmp/cortex-*` when the workspace is tight; delete those dirs afterwards.
+
+## Open-issue batch shipped (2026-12-18)
+- `b02e674` on `main`: syntax hints/escapes, AI architecture validation,
+  hard wall-clock timeouts, native panic containment, dict hashing, CSV,
+  `read_bytes`/`write_bytes`, locale sorting, colour hex, test filters.
+- Verified 550 workspace tests, clippy `-D warnings`, fmt clean. Closed 24
+  issues; only #2/#5 (tensor/JIT) and RS Code #40-#48 remain as feature epics.
+- Use `CARGO_TARGET_DIR=/tmp/cortex-target`; full suite ~7 min, clippy ~1 min.
