@@ -1,8 +1,11 @@
 # Formatter and linter
 
-`cortex fmt` and `cortex lint` provide a conservative source contract. The
-formatter never re-indents, rewrites tokens or changes comments. It only
-normalizes whitespace that cannot change program meaning.
+`cortex fmt` and `cortex lint` provide a conservative source contract.
+Plain `cortex fmt` only normalises whitespace. `cortex fmt --indent [N]`
+additionally re-indents by brace depth (N spaces per level, default 2) and
+leaves braces inside strings and comments alone. Neither mode rewrites tokens
+or changes comments; they only touch whitespace that cannot change program
+meaning.
 
 ## Format
 
@@ -10,6 +13,8 @@ normalizes whitespace that cannot change program meaning.
 cortex fmt main.cortex
 cortex fmt .
 cortex fmt --check .
+cortex fmt --indent .
+cortex fmt --indent=4 --check .
 ```
 
 - A file argument formats that file.

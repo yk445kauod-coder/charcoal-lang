@@ -664,8 +664,8 @@ impl<'a> Compiler<'a> {
                     } else {
                         self.diagnostics.push(Diagnostic::error(
                             "CTX204",
-                            "functions must be declared at the top level",
-                            "يجب تعريف الدوال في المستوى الأعلى",
+                            "a function can only be declared at the top level or directly inside a function, not in a loop or conditional body; define it outside and pass the value in",
+                            "لا يمكن تعريف الدالة داخل حلقة أو جسم شرط؛ عرّفها خارجًا ومرّر القيمة كوسيط",
                             *span,
                         ));
                     }

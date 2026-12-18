@@ -185,6 +185,51 @@ impl Lexer<'_> {
         self.operator_token(start, line_end)
     }
 
+    /// Reads exactly `count` hex digits starting at `from` and returns the
+    /// decoded character plus the cursor just past the digits.
+    fn hex_escape(&self, from: usize, line_end: usize, count: usize) -> Option<(char, usize)> {
+        if from >= line_end {
+            return None;
+        }
+        let mut value = 0u32;
+        let mut cursor = from;
+        for _ in 0..count {
+            let ch = self.source[cursor..line_end].chars().next()?;
+            let digit = ch.to_digit(16)?;
+            value = value * 16 + digit;
+            cursor += ch.len_utf8();
+        }
+        let ch = char::from_u32(value)?;
+        Some((ch, cursor))
+    }
+
+    /// Parses the `{...}` form of a `\u` escape; `from` points at the `{`.
+    fn braced_unicode_escape(&self, from: usize, line_end: usize) -> Option<(char, usize)> {
+        let rest = &self.source[from..line_end];
+        let close = rest.find('}')?;
+        let digits = &rest[1..close];
+        if digits.is_empty() || digits.len() > 6 || !digits.chars().all(|ch| ch.is_ascii_hexdigit())
+        {
+            return None;
+        }
+        let value = u32::from_str_radix(digits, 16).ok()?;
+        let ch = char::from_u32(value)?;
+        Some((ch, from + close + 1))
+    }
+
+    fn invalid_escape(&mut self, start: usize, end: usize, prefix: &str, expected: &str) {
+        self.diagnostics.push(Diagnostic::error(
+            "CTX001",
+            format!("invalid {prefix} escape in string literal: expected {expected}"),
+            format!("تسلسل {prefix} غير صالح في النص: المتوقع {expected}"),
+            Span {
+                source: self.source_id,
+                start: start as u32,
+                end: end as u32,
+            },
+        ));
+    }
+
     fn string_token(&mut self, start: usize, line_end: usize) -> usize {
         let mut cursor = start + 1;
         let mut value = String::new();
@@ -203,21 +248,107 @@ impl Lexer<'_> {
                 return cursor;
             }
             if ch == '\\' {
+                let escape_start = cursor;
                 cursor += 1;
                 if cursor >= line_end {
                     break;
                 }
                 let escaped = self.source[cursor..].chars().next().unwrap();
                 match escaped {
-                    'n' => value.push('\n'),
-                    't' => value.push('\t'),
-                    'r' => value.push('\r'),
-                    '\\' => value.push('\\'),
-                    '"' => value.push('"'),
-                    '\'' => value.push('\''),
-                    other => value.push(other),
+                    'n' => {
+                        value.push('\n');
+                        cursor += 1;
+                    }
+                    't' => {
+                        value.push('\t');
+                        cursor += 1;
+                    }
+                    'r' => {
+                        value.push('\r');
+                        cursor += 1;
+                    }
+                    '0' => {
+                        value.push('\0');
+                        cursor += 1;
+                    }
+                    'a' => {
+                        value.push('\u{07}');
+                        cursor += 1;
+                    }
+                    '\\' => {
+                        value.push('\\');
+                        cursor += 1;
+                    }
+                    '"' => {
+                        value.push('"');
+                        cursor += 1;
+                    }
+                    '\'' => {
+                        value.push('\'');
+                        cursor += 1;
+                    }
+                    'x' => match self.hex_escape(cursor + 1, line_end, 2) {
+                        Some((ch, next)) => {
+                            value.push(ch);
+                            cursor = next;
+                        }
+                        None => {
+                            self.invalid_escape(escape_start, cursor + 1, "\\x", "two hex digits");
+                            cursor += 1;
+                        }
+                    },
+                    'u' => {
+                        let rest = &self.source[cursor + 1..line_end];
+                        if rest.starts_with('{') {
+                            match self.braced_unicode_escape(cursor + 1, line_end) {
+                                Some((ch, next)) => {
+                                    value.push(ch);
+                                    cursor = next;
+                                }
+                                None => {
+                                    self.invalid_escape(
+                                        escape_start,
+                                        cursor + 1,
+                                        "\\u",
+                                        "1 to 6 hex digits inside braces",
+                                    );
+                                    cursor += 1;
+                                }
+                            }
+                        } else {
+                            match self.hex_escape(cursor + 1, line_end, 4) {
+                                Some((ch, next)) => {
+                                    value.push(ch);
+                                    cursor = next;
+                                }
+                                None => {
+                                    self.invalid_escape(
+                                        escape_start,
+                                        cursor + 1,
+                                        "\\u",
+                                        "four hex digits or {1-6 hex digits}",
+                                    );
+                                    cursor += 1;
+                                }
+                            }
+                        }
+                    }
+                    other => {
+                        let mut shown = String::new();
+                        shown.push(other);
+                        self.diagnostics.push(Diagnostic::error(
+                            "CTX001",
+                            format!("unknown escape sequence '\\{shown}' in string literal"),
+                            format!("تسلسل هروب غير معروف '\\{shown}' في النص"),
+                            Span {
+                                source: self.source_id,
+                                start: escape_start as u32,
+                                end: (cursor + other.len_utf8()) as u32,
+                            },
+                        ));
+                        cursor += other.len_utf8();
+                    }
                 }
-                cursor += escaped.len_utf8();
                 continue;
             }
             value.push(ch);
@@ -435,6 +566,28 @@ impl Lexer<'_> {
 
     fn operator_token(&mut self, start: usize, line_end: usize) -> usize {
         let rest = &self.source[start..line_end];
+        for (text, hint) in [
+            ("===", " '===' is not an operator; use '=='"),
+            ("/*", " block comments are not supported; use '#'"),
+            (
+                "->",
+                " '->' is not an operator; declare a named function or a closure",
+            ),
+        ] {
+            if rest.starts_with(text) {
+                self.diagnostics.push(Diagnostic::error(
+                    "CTX001",
+                    format!("unexpected character {text:?}{hint}"),
+                    "رمز غير متوقع",
+                    Span {
+                        source: self.source_id,
+                        start: start as u32,
+                        end: (start + text.len()) as u32,
+                    },
+                ));
+                return start + text.len();
+            }
+        }
         let (op, width) = if rest.starts_with("**=") {
             (Op::PowerAssign, 3)
         } else if rest.starts_with("//=") {
@@ -498,6 +651,7 @@ impl Lexer<'_> {
                             " ('++' is not an operator; use 'x = x + 1')"
                         }
                         '^' => " ('^' is not exponentiation; use '**')",
+                        '?' => " ('?' has no ternary form; use if/else, and '??' is not supported)",
                         _ => "",
                     };
                     self.diagnostics.push(Diagnostic::error(
@@ -633,5 +787,76 @@ mod tests {
                 .iter()
                 .any(|token| matches!(token.kind, TokenKind::Newline))
         );
+    }
+
+    fn string_value(source: &str) -> String {
+        let output = lex(source, 0);
+        assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+        output
+            .tokens
+            .into_iter()
+            .find_map(|token| match token.kind {
+                TokenKind::Str(value) => Some(value),
+                _ => None,
+            })
+            .expect("string token")
+    }
+
+    #[test]
+    fn decodes_unicode_hex_and_control_escapes() {
+        assert_eq!(string_value(r#""\u0645""#), "\u{0645}");
+        assert_eq!(string_value(r#""\u{1F600}""#), "\u{1F600}");
+        assert_eq!(string_value(r#""\x41""#), "A");
+        assert_eq!(string_value(r#""\0""#), "\0");
+        assert_eq!(string_value(r#""\a""#), "\u{07}");
+        assert_eq!(string_value(r#""\t\n\r""#), "\t\n\r");
+        assert_eq!(
+            string_value(r#""C:\\new\\table.txt""#),
+            "C:\\new\\table.txt"
+        );
+    }
+
+    #[test]
+    fn unknown_and_invalid_escapes_are_errors() {
+        for source in [r#""\q""#, r#""\u12""#, r#""\x""#, r#""\u{}""#] {
+            let output = lex(source, 0);
+            assert!(
+                output
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "CTX001"),
+                "{source} should be rejected"
+            );
+        }
+        let unknown = lex(r#""\q""#, 0);
+        assert!(
+            unknown.diagnostics[0]
+                .message_en
+                .contains("unknown escape sequence '\\q'"),
+            "{:?}",
+            unknown.diagnostics
+        );
+    }
+
+    #[test]
+    fn foreign_syntax_errors_name_the_cortex_alternative() {
+        for (source, needle) in [
+            ("show 1 === 1", "use '=='"),
+            ("show 1 /* note */", "use '#'"),
+            ("set f to (x) -> x", "declare a named function"),
+            ("show 2 ^ 3", "use '**'"),
+            ("show a ? 1 : 0", "no ternary"),
+        ] {
+            let output = lex(source, 0);
+            let message = output
+                .diagnostics
+                .first()
+                .map(|diagnostic| diagnostic.message_en.as_str())
+                .unwrap_or("");
+            assert!(
+                message.contains(needle),
+                "{source}: expected {needle:?} in {message:?}"
+            );
+        }
     }
 }

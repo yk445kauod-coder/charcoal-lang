@@ -258,7 +258,9 @@ p.greet()
 - Method lookup walks the class and its base chain.
 - A subclass overrides a method with the same name.
 - Single inheritance: `class Dog inherit Animal:`.
-- There is no `super` keyword.
+- There is no `super` keyword. Reuse a base method with the class value:
+  `Base.method(me, args)` (for example `A.init(me, x)`), which passes the
+  current receiver explicitly.
 - Classes MUST be declared at the top level.
 
 ## 10. Exceptions
@@ -353,6 +355,7 @@ Stable diagnostic families:
 - `CTX310` heap byte limit
 - `CTX311` host I/O (`read_file`/`write_file`)
 - `CTX312` stack overflow (call depth)
+- `CTX399` internal native error (a builtin panicked; catchable like any runtime error)
 
 Runtime limits:
 

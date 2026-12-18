@@ -27,6 +27,11 @@ is the normative description, including edge cases and known limitations.
 `false`, `null`, `0`, `0.0`, `""`, `[]` and `{}` are false; everything else is
 true.
 
+String escapes: `\\`, `\"`, `\n`, `\r`, `\t`, `\0`, `\a`, `\xNN`,
+`\uXXXX` and `\u{...}` (a Unicode scalar value, e.g. `"\u{1F600}"`). Any other
+backslash sequence is `CTX001 unknown escape sequence`, not a silent drop, so a
+regex such as `"\d+"` must be written `"\\d+"`.
+
 ## Operators
 
 From lowest to highest precedence:
@@ -54,6 +59,21 @@ From lowest to highest precedence:
   `is_infinite(x)` to test a float; they return false for non-floats.
 - `1 / 0`, `0 ** -1` and `x % 0` raise `CTX301` division by zero. Infinite
   values can still be produced by overflow, for example `1e308 * 10`.
+
+## Coming from another language
+
+| Habit from C/JS/Python/Rust | Cortex form | Diagnostic |
+| --- | --- | --- |
+| `x += 1`, `a[i] -= 2` | Supported as shorthand for `set x to x + 1` / `a[i] = a[i] - 2` | — |
+| `2 ^ 3` | `2 ** 3` | `CTX001` hint: `^` is not exponentiation |
+| `bit ^ mask` | `bit_xor(bit, mask)` | `CTX001` hint points at `bit_xor` |
+| `a ? b : c` | `if a { b } else { c }` | `CTX001` hint: no ternary |
+| `x ?? fallback` | `if x == null { fallback } else { x }` | `CTX001` hint: `??` is not supported |
+| `x in list` | `contains(list, x)`; dictionaries: `has_key(d, x)` | `CTX002` help line |
+| `a === b` | `a == b` | `CTX001` hint: `===` is not an operator |
+| `(x) -> x` | A named `func`, or an anonymous `func` closure | `CTX001` hint |
+| `/* note */` | `# note` | `CTX001` hint: block comments are unsupported |
+| `// note` | `# note`; `//` is floor division, so `1 // note` parses as a division | `CTX003` undefined name — check for a `//` comment |
 
 ## Statements
 
@@ -140,8 +160,11 @@ func add a b {
 - Functions are first-class.
 - Nested functions are closures: they capture enclosing locals by reference,
   so rebinding, counters and self-recursion work at any depth.
-- Top-level declarations must be at the top level; nesting deeper than 64 is
-  `CTX204`.
+- A `func` may be declared at the top level or directly inside a function.
+  Declaring one inside a loop, `if` or other block is `CTX204`; define it
+  outside and pass the value in (the factory pattern above), because a
+  declaration in a loop body would capture one shared binding. Nesting deeper
+  than 64 functions is also `CTX204`.
 
 ```cortex
 func make_adder n {
@@ -171,6 +194,21 @@ class Dog inherit Animal:
 
 `me` is the receiver. `init` runs when the class is called. A class inherits
 from at most one base. Classes, instances and methods are first-class values.
+
+A subclass reuses a base method by calling it through the class value with the
+receiver as the first argument:
+
+```cortex
+class B inherit A:
+  func init x:
+    A.init(me, x)        # runs A's init on this instance
+    me.extra = x * 2
+
+  func greet:
+    return "B+" + A.greet(me)
+```
+
+There is no `super` keyword; `Base.method(me, args)` is the supported form.
 
 ## Exceptions
 

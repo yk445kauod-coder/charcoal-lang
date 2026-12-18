@@ -884,6 +884,26 @@ impl Parser {
     }
 
     fn parse_unary(&mut self) -> Expr {
+        if self.depth >= MAX_EXPR_DEPTH {
+            let span = self.peek().span;
+            self.diagnostics.push(Diagnostic::error(
+                "CTX002",
+                "expression nesting is too deep",
+                "تعشيش التعبير عميق جدًا",
+                span,
+            ));
+            if !self.at_eof() {
+                self.advance();
+            }
+            return Expr::Null;
+        }
+        self.depth += 1;
+        let expr = self.parse_unary_inner();
+        self.depth -= 1;
+        expr
+    }
+
+    fn parse_unary_inner(&mut self) -> Expr {
         let start = self.peek().span.start;
         if self.eat_kw(Keyword::Await) {
             let value = self.parse_unary();
@@ -1014,12 +1034,8 @@ impl Parser {
                 | TokenKind::Op(Op::Semicolon)
                 | TokenKind::Eof
         ) {
-            self.diagnostics.push(Diagnostic::error(
-                "CTX002",
-                "expected an expression",
-                "متوقع تعبير",
-                token.span,
-            ));
+            let diagnostic = self.expected_expression(&token);
+            self.diagnostics.push(diagnostic);
             return Expr::Null;
         }
         self.advance();
@@ -1043,15 +1059,32 @@ impl Parser {
             TokenKind::Op(Op::LBracket) => self.parse_list(),
             TokenKind::Op(Op::LBrace) => self.parse_dict(),
             _ => {
-                self.diagnostics.push(Diagnostic::error(
-                    "CTX002",
-                    "expected an expression",
-                    "متوقع تعبير",
-                    token.span,
-                ));
+                let diagnostic = self.expected_expression(&token);
+                self.diagnostics.push(diagnostic);
                 Expr::Null
             }
         }
+    }
+
+    fn expected_expression(&self, token: &Token) -> Diagnostic {
+        let hint = match &token.kind {
+            TokenKind::Keyword(Keyword::In) => {
+                Some("membership is contains(list, value) or has_key(dict, key)".to_string())
+            }
+            TokenKind::Op(Op::Assign) => Some(
+                "assignment is a statement; write 'set x to ...' and use '==' to compare"
+                    .to_string(),
+            ),
+            _ => None,
+        };
+        let mut diagnostic = Diagnostic::error(
+            "CTX002",
+            "expected an expression",
+            "متوقع تعبير",
+            token.span,
+        );
+        diagnostic.hint = hint;
+        diagnostic
     }
 
     fn parse_list(&mut self) -> Expr {
@@ -1294,6 +1327,21 @@ mod tests {
     #[test]
     fn deeply_nested_expressions_are_rejected_without_stack_overflow() {
         let source = format!("set x to {}1{}\n", "[".repeat(200), "]".repeat(200));
+        let lexed = lex(&source, 0);
+        let parsed = parse(lexed.tokens, 0);
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message_en.contains("nesting")),
+            "{:?}",
+            parsed.diagnostics
+        );
+    }
+
+    #[test]
+    fn long_unary_chains_are_rejected_without_stack_overflow() {
+        let source = format!("set x to {}1\n", "-".repeat(2000));
         let lexed = lex(&source, 0);
         let parsed = parse(lexed.tokens, 0);
         assert!(

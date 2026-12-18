@@ -11,7 +11,7 @@ pub mod token;
 
 pub use ast::{BinaryOp, Block, Expr, Program, Stmt, UnaryOp};
 pub use diagnostic::{Diagnostic, Severity};
-pub use format::format_source;
+pub use format::{format_source, reindent_source};
 pub use lexer::{LexOutput, lex};
 pub use lint::{LintIssue, line_column, lint_source};
 pub use parser::{ParseOutput, parse};
