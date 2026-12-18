@@ -22,7 +22,7 @@ export function TitleBar({
   return (
     <header className="titlebar">
       <div className="brand">
-        <img src="/logo-light.svg" alt="Cortex" className="brand-logo" />
+        <img src="/brand-mark.svg" alt="Cortex" className="brand-logo" />
         <div className="brand-text">
           <strong>Cortex</strong>
           <span>لغة برمجة كاملة، وأدواتها أصلية</span>

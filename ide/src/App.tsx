@@ -665,11 +665,8 @@ export default function App() {
               />
             ) : (
               <div className="welcome">
-                <img src="/logo-light.svg" alt="" className="welcome-logo" />
+                <img src="/brand-mark.svg" alt="" className="welcome-logo" />
                 <h1>Cortex</h1>
-                <pre className="welcome-ascii" aria-hidden="true">
-                  {cortexLogo}
-                </pre>
                 <p>
                   لغة برمجة كاملة بأدوات أصلية: محرر، رانتايم، حزم، بناء، ومساعد
                   موديلات.
@@ -758,7 +755,6 @@ export default function App() {
       <AboutModal
         open={aboutOpen}
         version={health?.version}
-        logo={cortexLogo}
         onClose={() => setAboutOpen(false)}
       />
 

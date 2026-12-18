@@ -3,11 +3,10 @@ import { X } from 'lucide-react'
 type Props = {
   open: boolean
   version?: string
-  logo: string
   onClose: () => void
 }
 
-export function AboutModal({ open, version, logo, onClose }: Props) {
+export function AboutModal({ open, version, onClose }: Props) {
   if (!open) return null
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -21,10 +20,8 @@ export function AboutModal({ open, version, logo, onClose }: Props) {
             <X size={18} />
           </button>
         </div>
-        <img src="/logo-light.svg" alt="" className="about-logo" />
-        <pre className="welcome-ascii about-ascii" aria-label="Cortex wordmark">
-          {logo}
-        </pre>
+        <img src="/brand-lockup.svg" alt="Cortex — كورتكس" className="about-logo" />
+        <p className="about-name-ar" lang="ar">كورتكس</p>
         <p className="muted small">
           الإصدار {version ?? '…'} · Rust VM · WebAssembly · LSP · DAP
         </p>

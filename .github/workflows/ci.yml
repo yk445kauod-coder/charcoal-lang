@@ -215,6 +215,7 @@ jobs:
       - id: chrome
         uses: browser-actions/setup-chrome@v1
       - run: npm --prefix ide ci
+      - run: node scripts/brand-css.mjs --check
       - run: npm --prefix ide run build
       - run: cargo build -p cortex-ide
       - run: cargo build -p cortex-cli --bin cortex

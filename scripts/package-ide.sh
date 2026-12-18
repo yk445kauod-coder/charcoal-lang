@@ -55,6 +55,7 @@ cp README.md "$OUT/README.md"
 printf '%s\n' "$VERSION" > "$OUT/VERSION"
 mkdir -p "$OUT/docs" "$OUT/examples" "$OUT/ide/public"
 cp docs/*.md "$OUT/docs/"
+cp -R brand "$OUT/brand"
 cp ide/public/logo*.svg "$OUT/ide/public/"
 cp -R examples/ide-project "$OUT/examples/" 2>/dev/null || true
 cp scripts/install.sh scripts/uninstall.sh "$OUT/"

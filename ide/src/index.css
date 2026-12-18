@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  /* brand:tokens:start */
   --bg: #0c0a09;
   --surface: #14110f;
   --surface-2: #1c1917;
@@ -16,6 +17,17 @@
   --red: #f87171;
   --yellow: #fbbf24;
   --blue: #7dd3fc;
+  --selection: #3b2a1d;
+  --current-line: #1a1614;
+  --gutter: #57534e;
+  --minimap: #292524;
+  --diff-add: #14532d;
+  --diff-remove: #7f1d1d;
+  --breakpoint: #f87171;
+  --squiggle-error: #f87171;
+  --squiggle-warn: #fbbf24;
+  --focus-ring: #fb923c;
+  /* brand:tokens:end */
   font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -467,5 +479,6 @@ kbd { background: var(--surface-3); border: 1px solid var(--border-strong); bord
   gap: 10px;
   text-align: center;
 }
-.about-logo { width: 64px; height: 64px; }
+.about-logo { width: min(320px, 72vw); height: auto; }
+.about-name-ar { margin: 0; font-size: 20px; font-weight: 700; color: var(--ember); }
 .about-ascii { font-size: 6px; }

@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "brand:css": "node ../scripts/brand-css.mjs",
+    "brand:check": "node ../scripts/brand-css.mjs --check"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

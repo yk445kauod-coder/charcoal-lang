@@ -11,16 +11,90 @@ The approved logo is a monochrome, faceted cortex shard whose negative space
 forms a **C**. The wordmark is **Cortex** in a heavy geometric sans. Keep the
 mark monochrome; the ember orange is a UI action accent, not part of the logo.
 
-Production assets:
+`brand/` is the single source of truth for the identity. The web IDE, packaging
+scripts and future native shell read from it instead of inventing their own
+colours or icons.
 
-- `ide/public/logo.svg` — square icon for the favicon and light backgrounds.
-- `ide/public/logo-light.svg` — transparent light-facet icon for dark UI.
-- `ide/public/logo-wordmark.svg` — horizontal lockup for light backgrounds.
-- `ide/public/logo-wordmark-dark.svg` — horizontal lockup for dark backgrounds.
+| Path | Purpose |
+| --- | --- |
+| `brand/tokens.json` | Colour tokens shared by every front end |
+| `brand/logo-mark.svg` | Square mark, used for the title bar, favicon and app icon |
+| `brand/logo-lockup.svg` | Mark plus the Latin and Arabic wordmarks |
+| `brand/logo-ar.svg` | Arabic-only wordmark «كورتكس» |
+| `brand/logo-mono.svg` | One-colour mark for docs and the About dialog |
+| `brand/splash.svg` | One-screen splash: mark, `Cortex`, «كورتكس» |
+| `brand/about.json` | Product name, Arabic name, tagline, licence and repository |
+| `brand/icons/` | `icon.ico`, `icon.icns`, PNGs 16–1024, `splash.png` |
+
+The older web-only copies remain in `ide/public/` for compatibility:
+
+- `logo.svg` — square icon for the favicon and light backgrounds.
+- `logo-light.svg` — transparent light-facet icon for dark UI.
+- `logo-wordmark.svg` — horizontal lockup for light backgrounds.
+- `logo-wordmark-dark.svg` — horizontal lockup for dark backgrounds.
 
 Do not stretch, recolor, outline, add glow to, or rotate the mark. Keep clear
 space around it equal to at least half the height of the icon. The C opening must
 stay visible at 16 px.
+
+## Colour tokens
+
+`brand/tokens.json` uses camelCase keys. The generator converts them to CSS
+custom properties (`emberStrong` → `--ember-strong`, `surface2` → `--surface-2`):
+
+```bash
+npm --prefix ide run brand:css     # rewrite the block in ide/src/index.css
+npm --prefix ide run brand:check   # CI: fail when the CSS drifts
+```
+
+The web IDE keeps `ide/src/index.css` between the `brand:tokens:start` and
+`brand:tokens:end` markers. Edit the JSON, run the generator, never edit the
+generated block by hand. The native editor will load the same JSON.
+
+Tokens beyond the original ember palette cover selection, current line, gutter,
+minimap, diff add/remove, breakpoints, error/warning squiggles and the focus
+ring.
+
+## Icons and splash
+
+`scripts/generate-brand-icons.py` rasterises the mark and splash. It needs
+`cairosvg` and `Pillow`; the generated files are checked in, so CI does not
+need either package.
+
+```bash
+python3 -m pip install cairosvg pillow
+python3 scripts/generate-brand-icons.py
+```
+
+`scripts/package-ide.sh` copies `brand/` into every release archive. Every
+binary icon has its SVG source next to it, and no committed asset is larger
+than 200 KB.
+
+## Typography
+
+- UI: `IBM Plex Sans Arabic`, then `Segoe UI`, `Tahoma`, sans-serif.
+- Code: `JetBrains Mono`, `Fira Code`, `Cascadia Code`, monospace.
+- Panel titles: 13–15 px, weight 600. Body: 12–13 px, weight 400.
+- Code: 14 px, line height 22 px.
+
+Arabic-capable fonts come first so mixed Arabic/Latin lines do not fall back to
+a Latin-only face.
+
+## RTL rules
+
+Mirror layout, padding, margins, arrows and progress direction. Do **not**
+mirror code, file paths, URLs, numbers, terminal output or the logo. Icons that
+mean “next” follow the reading direction; media transport controls do not.
+`direction: rtl` belongs on the document and panel containers, not on code
+editors.
+
+## Logo usage
+
+- Keep clear space equal to the mark's inner stroke on every side.
+- Minimum sizes: mark 16 px, lockup 96 px wide.
+- Do not add gradients, shadows, outlines or text inside the mark.
+- The monochrome variant uses `currentColor`; set the surrounding text colour.
+- The Arabic wordmark is a separate variant, not part of the mark.
 
 ## Logo prompt
 
@@ -58,10 +132,11 @@ Copy this into an image model:
 
 ## Negative prompt
 
-> No text other than **Cortex**. No “3.0”, “v3”, “Studio”, “IDE”, “app”,
-> “beta”, or version numbers. No second word. No Arabic lettering in the logo.
-> No gradients across the whole mark, no neon glow, no bevel, no chrome, no
-> detailed texture, no stock-code imagery, no terminal window, no computer.
+> No text other than **Cortex** in the mark. No “3.0”, “v3”, “Studio”, “IDE”,
+> “app”, “beta”, or version numbers. No second word. No Arabic lettering inside
+> the mark; Arabic appears only in the separate «كورتكس» wordmark. No gradients
+> across the whole mark, no neon glow, no bevel, no chrome, no detailed texture,
+> no stock-code imagery, no terminal window, no computer.
 
 ## Short variant
 
@@ -100,6 +175,6 @@ Rules for the text lockup:
 - Keep it at or below ~72 columns so it fits an 80-column terminal; hide it
   below 760px in the IDE.
 - It is a wordmark, not the icon: do not use it as a favicon or app icon. Use
-  `cortex-256.png` / `cortex.ico` / `cortex.icns` for those.
+  `brand/icons/icon-256.png` / `icon.ico` / `icon.icns` for those.
 - `examples/ascii_logo` is a demo of the same rendering idea for arbitrary
   images; it is not part of the brand system.
