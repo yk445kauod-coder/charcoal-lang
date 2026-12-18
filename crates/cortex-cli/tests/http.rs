@@ -184,3 +184,72 @@ http_listen("127.0.0.1:{port}", handle)
     );
     assert!(still_alive.starts_with("HTTP/1.1 200"), "{still_alive}");
 }
+
+#[test]
+fn http_listen_accepts_error_handler_and_request_limit_together() {
+    let port = free_port();
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("server.cortex");
+    std::fs::write(
+        &script,
+        format!(
+            r#"func handle request {{
+  if request.path == "/boom" {{
+    return int("not a number")
+  }}
+  return "ok"
+}}
+func log_error message {{
+  show "handler error: " + message
+}}
+http_listen("127.0.0.1:{port}", handle, log_error, 4)
+"#
+        ),
+    )
+    .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", script.to_str().unwrap()])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_for_port(port);
+
+    let boom = request(
+        port,
+        "GET /boom HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    assert!(boom.starts_with("HTTP/1.1 500"), "{boom}");
+    for _ in 0..2 {
+        let ok = request(
+            port,
+            "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        );
+        assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "server did not stop after 4 requests"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(status.success(), "{status:?}");
+    let mut output = String::new();
+    use std::io::Read as _;
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut output)
+        .unwrap();
+    assert!(
+        output.contains("handler error:"),
+        "on_error was not called: {output}"
+    );
+}

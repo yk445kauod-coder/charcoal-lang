@@ -23,8 +23,8 @@ use cortex_pkg::{
     frameworks, parse_keys, plugins, scaffold,
 };
 use cortex_runtime::{
-    RunOptions, check_source, run_module_stdin_with, run_module_with_host, run_source_capture,
-    run_source_stdin_with, run_source_with_host,
+    RunOptions, check_source, run_module_stdin_with, run_module_with_host, run_source_stdin_with,
+    run_source_with_host,
 };
 use cortex_syntax::Diagnostic;
 use cortex_vm::Host;
@@ -54,6 +54,9 @@ enum Command {
         /// Disable the default wall-clock limit.
         #[arg(long)]
         no_timeout: bool,
+        /// Maximum call depth before CTX312 (default 1000).
+        #[arg(long, value_name = "FRAMES")]
+        stack: Option<std::num::NonZeroU32>,
         /// Open a native window and present the canvas each frame.
         #[arg(long)]
         window: bool,
@@ -144,6 +147,12 @@ enum Command {
         /// Exit successfully when no tests are discovered.
         #[arg(long)]
         allow_empty: bool,
+        /// Wall-clock limit per test in seconds; 0 disables it.
+        #[arg(long, default_value_t = 30, value_name = "SECS")]
+        test_timeout: u64,
+        /// Re-run the suite whenever a .cortex file changes (Ctrl-C to stop).
+        #[arg(long)]
+        watch: bool,
     },
     /// Diagnose the project and local Cortex installation.
     Doctor {
@@ -187,6 +196,9 @@ enum Command {
         path: Option<PathBuf>,
         #[arg(long)]
         check: bool,
+        /// Re-indent with this many spaces per brace level (default 2).
+        #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "2", value_name = "N")]
+        indent: Option<usize>,
     },
     /// Report style issues; --fix applies whitespace-only formatting.
     Lint {
@@ -360,7 +372,8 @@ enum AiCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Fine-tune an existing Cortex model, optionally with LoRA or QLoRA.
+    /// Fine-tune an existing model. LoRA/QLoRA apply to Cortex checkpoints;
+    /// Hugging Face checkpoints are fully fine-tuned (`--full` is implied).
     Finetune {
         #[arg(long, default_value = "model")]
         model: PathBuf,
@@ -817,6 +830,7 @@ pub fn run_cli() -> i32 {
             heap,
             timeout,
             no_timeout,
+            stack,
             window,
             sandbox,
             sandbox_root,
@@ -850,6 +864,9 @@ pub fn run_cli() -> i32 {
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
                     args: program_args,
                     timeout: effective_timeout(timeout, no_timeout, &defaults),
+                    max_call_depth: stack
+                        .map_or(defaults.max_call_depth, |depth| depth.get() as usize),
+                    timeout_hard: timeout.is_some() || defaults.timeout.is_some(),
                     stream_output: !json && !window,
                 },
                 window,
@@ -897,15 +914,34 @@ pub fn run_cli() -> i32 {
             list,
             timing,
             allow_empty,
-        } => run_tests(
-            path,
-            filter.as_deref(),
-            json,
-            fail_fast,
-            list,
-            timing,
-            allow_empty,
-        ),
+            test_timeout,
+            watch,
+        } => {
+            let timeout = (test_timeout > 0).then(|| std::time::Duration::from_secs(test_timeout));
+            if watch {
+                watch_tests(
+                    path,
+                    filter.as_deref(),
+                    json,
+                    fail_fast,
+                    list,
+                    timing,
+                    allow_empty,
+                    timeout,
+                )
+            } else {
+                run_tests(
+                    path,
+                    filter.as_deref(),
+                    json,
+                    fail_fast,
+                    list,
+                    timing,
+                    allow_empty,
+                    timeout,
+                )
+            }
+        }
         Command::Doctor { path, json, strict } => doctor(path, json, strict),
         Command::Migrate {
             path,
@@ -926,7 +962,11 @@ pub fn run_cli() -> i32 {
             }),
         Command::Dap => dap::run_stdio(),
         Command::Debug { file, breakpoints } => debug::run(file, breakpoints),
-        Command::Fmt { path, check } => format_command(path, check),
+        Command::Fmt {
+            path,
+            check,
+            indent,
+        } => format_command(path, check, indent),
         Command::Lint { path, json, fix } => lint_command(path, json, fix),
         Command::Lsp => cortex_lsp::run_stdio(),
         Command::Keygen { out, force } => match sign::keygen(&out, force) {
@@ -968,6 +1008,8 @@ pub fn run_cli() -> i32 {
                     max_heap_bytes: heap.unwrap_or(defaults.max_heap_bytes),
                     args: Vec::new(),
                     timeout: effective_timeout(timeout, no_timeout, &defaults),
+                    max_call_depth: defaults.max_call_depth,
+                    timeout_hard: timeout.is_some() || defaults.timeout.is_some(),
                     stream_output: false,
                 },
             );
@@ -1115,7 +1157,10 @@ fn run_file(path: Result<PathBuf, i32>, json: bool, options: RunOptions, window:
     }
 }
 
-fn run_windowed(path: PathBuf, json: bool, options: RunOptions) -> i32 {
+fn run_windowed(path: PathBuf, json: bool, mut options: RunOptions) -> i32 {
+    if !options.timeout_hard {
+        options.timeout = None;
+    }
     let name = path.display().to_string();
     if path.extension().and_then(|extension| extension.to_str()) == Some("cortexc") {
         let bytes = match fs::read(&path) {
@@ -1766,9 +1811,8 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
             if is_trainable_hf(&model) {
                 if !full {
                     eprintln!(
-                        "cortex ai: Hugging Face LoRA is not implemented yet; pass --full for full fine-tuning or use a Cortex checkpoint for LoRA/QLoRA"
+                        "cortex ai: LoRA adapters are available for Cortex checkpoints only; fine-tuning the Hugging Face model with --full instead"
                     );
-                    return 1;
                 }
                 if qlora_bits.is_some() {
                     eprintln!("cortex ai: QLoRA currently requires a Cortex checkpoint");
@@ -2714,26 +2758,37 @@ fn hf_command(command: HfCommand) -> i32 {
             max_bytes,
             force,
             json,
-        } => match client.download_model(&repo, &revision, &out, &files, force, max_bytes) {
-            Ok(report) => {
-                if json {
-                    println!("{}", serde_json::to_string_pretty(&report).unwrap());
-                } else {
-                    println!(
-                        "downloaded {} file(s), {} bytes; skipped {}; destination {}",
-                        report.files.len(),
-                        report.bytes,
-                        report.skipped.len(),
-                        out.display()
-                    );
+        } => {
+            if let Ok(config) = client.model_config(&repo, &revision)
+                && let Some(model_type) = config.get("model_type").and_then(|value| value.as_str())
+                && !cortex_ai::is_supported_hf_model_type(model_type)
+            {
+                eprintln!(
+                    "cortex ai: unsupported Hugging Face model type '{model_type}'; supported: llama, mistral, bert, xlm-roberta, distilbert"
+                );
+                return 1;
+            }
+            match client.download_model(&repo, &revision, &out, &files, force, max_bytes) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                    } else {
+                        println!(
+                            "downloaded {} file(s), {} bytes; skipped {}; destination {}",
+                            report.files.len(),
+                            report.bytes,
+                            report.skipped.len(),
+                            out.display()
+                        );
+                    }
+                    0
                 }
-                0
+                Err(error) => {
+                    eprintln!("cortex ai: Hugging Face model download failed: {error}");
+                    1
+                }
             }
-            Err(error) => {
-                eprintln!("cortex ai: Hugging Face model download failed: {error}");
-                1
-            }
-        },
+        }
     }
 }
 
@@ -3378,6 +3433,67 @@ fn new_project(name: &str, framework_name: &str) -> i32 {
 }
 
 #[allow(clippy::too_many_arguments)]
+fn watch_tests(
+    path: Option<PathBuf>,
+    filter: Option<&str>,
+    json: bool,
+    fail_fast: bool,
+    list: bool,
+    timing: bool,
+    allow_empty: bool,
+    timeout: Option<std::time::Duration>,
+) -> i32 {
+    let root = path
+        .as_ref()
+        .map(|path| {
+            if path.is_dir() {
+                path.clone()
+            } else {
+                path.parent().unwrap_or(Path::new(".")).to_path_buf()
+            }
+        })
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let mut snapshot = watch_snapshot(&root);
+    loop {
+        run_tests(
+            path.clone(),
+            filter,
+            json,
+            fail_fast,
+            list,
+            timing,
+            allow_empty,
+            timeout,
+        );
+        eprintln!(
+            "cortex: watching {} for changes (Ctrl-C to stop)",
+            root.display()
+        );
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let next = watch_snapshot(&root);
+            if next != snapshot {
+                snapshot = next;
+                break;
+            }
+        }
+    }
+}
+
+fn watch_snapshot(root: &Path) -> Vec<(PathBuf, std::time::SystemTime, u64)> {
+    let mut files = Vec::new();
+    let _ = collect_source_files(root, &mut files);
+    files.sort();
+    files
+        .into_iter()
+        .filter_map(|path| {
+            let metadata = fs::metadata(&path).ok()?;
+            Some((path, metadata.modified().ok()?, metadata.len()))
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_tests(
     path: Option<PathBuf>,
     filter: Option<&str>,
@@ -3386,6 +3502,7 @@ fn run_tests(
     list: bool,
     timing: bool,
     allow_empty: bool,
+    timeout: Option<std::time::Duration>,
 ) -> i32 {
     let started = Instant::now();
     let root = match path {
@@ -3498,10 +3615,15 @@ fn run_tests(
             }
         };
         let name = file.display().to_string();
+        let options = RunOptions {
+            timeout,
+            timeout_hard: timeout.is_some(),
+            ..RunOptions::default()
+        };
         let run = Project::open(file).map(|project| {
             let label = project.relative(file).display().to_string();
             project
-                .run_source(&source, &label)
+                .run_source_stdin_with(&source, &label, options.clone())
                 .map_err(|error| (error, project.root().to_path_buf()))
         });
         match run {
@@ -3571,7 +3693,7 @@ fn run_tests(
                     break;
                 }
             }
-            Err(_) => match run_source_capture(&source, &name) {
+            Err(_) => match cortex_runtime::run_source_stdin_with(&source, &name, options) {
                 Ok(result) => {
                     if !json && !result.output.is_empty() {
                         print!("{}", result.output);
@@ -3850,7 +3972,7 @@ fn collect_source_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::
     Ok(())
 }
 
-fn format_command(path: Option<PathBuf>, check: bool) -> i32 {
+fn format_command(path: Option<PathBuf>, check: bool, indent: Option<usize>) -> i32 {
     let files = match source_files(path) {
         Ok(files) => files,
         Err(code) => return code,
@@ -3865,7 +3987,10 @@ fn format_command(path: Option<PathBuf>, check: bool) -> i32 {
             Ok(source) => source,
             Err(code) => return code,
         };
-        let formatted = format::format_source(&source);
+        let formatted = match indent {
+            Some(width) => cortex_syntax::reindent_source(&format::format_source(&source), width),
+            None => format::format_source(&source),
+        };
         if formatted == source {
             continue;
         }
@@ -4024,6 +4149,8 @@ pub fn install_broken_pipe_hook() {
         if is_broken_pipe(info.payload()) {
             std::process::exit(0);
         }
+        // `show` is block-buffered; flush it so output before a panic survives.
+        let _ = std::io::Write::flush(&mut std::io::stdout());
         default(info);
     }));
 }

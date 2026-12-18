@@ -110,7 +110,7 @@ fn value_formatting_and_truthiness_cover_every_kind() {
     );
     assert!(value.is_ok());
     assert!(out.contains("[1, 2]"));
-    assert!(out.contains("{a: 1}"));
+    assert!(out.contains("{\"a\": 1}"));
     assert!(out.contains("<function>"));
     assert!(out.contains("<class C>"));
     assert!(out.contains("<C instance>"));
@@ -179,4 +179,29 @@ fn debug_hook_can_inspect_and_mutate_state() {
     }));
     vm.run().unwrap();
     assert_eq!(vm.global_value("g"), Some(Value::Int(2)));
+}
+
+#[test]
+fn a_panicking_native_becomes_a_catchable_internal_error() {
+    let (_, err) = support::run_with("show boom()\n", |vm| {
+        vm.register_native("boom", 0, |_, _| panic!("deliberate native panic"));
+    });
+    let err = err.unwrap_err();
+    assert_eq!(err.code, "CTX399");
+    assert!(err.message_en.contains("boom"), "{}", err.message_en);
+    assert!(
+        err.message_en.contains("deliberate native panic"),
+        "{}",
+        err.message_en
+    );
+}
+
+#[test]
+fn a_panicking_native_can_be_caught_by_cortex_code() {
+    let (out, value) =
+        support::run_with("try {\n  show boom()\n} catch e {\n  show e\n}\n", |vm| {
+            vm.register_native("boom", 0, |_, _| panic!("deliberate native panic"));
+        });
+    assert!(value.is_ok());
+    assert!(out.contains("CTX399"), "{out}");
 }

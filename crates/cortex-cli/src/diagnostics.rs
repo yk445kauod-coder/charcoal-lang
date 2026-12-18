@@ -56,12 +56,34 @@ fn print_at(diagnostic: &Diagnostic, source: Option<&str>, name: &str, line: u32
         }
     }
     eprintln!("  = Arabic: {}", diagnostic.message_ar);
-    if let Some(hint) = &diagnostic.hint {
+    let hint = diagnostic
+        .hint
+        .clone()
+        .or_else(|| comment_division_hint(diagnostic, source));
+    if let Some(hint) = hint {
         if hint.starts_with("stack: ") {
             eprintln!("  = {hint}");
         } else {
             eprintln!("  = help: {hint}");
         }
+    }
+}
+
+/// `//` is floor division, so `x // note` parses as a division by an unknown
+/// name. Point that out instead of leaving the user to guess.
+fn comment_division_hint(diagnostic: &Diagnostic, source: Option<&str>) -> Option<String> {
+    if diagnostic.code != "CTX003" {
+        return None;
+    }
+    let source = source?;
+    let start = diagnostic.span.start as usize;
+    let end = (diagnostic.span.end as usize).max(start).min(source.len());
+    let before = source.get(..start)?;
+    let span_text = source.get(start..end)?;
+    if before.trim_end_matches([' ', '\t']).ends_with("//") || span_text.contains("//") {
+        Some("'//' is floor division; comments start with '#'".to_string())
+    } else {
+        None
     }
 }
 

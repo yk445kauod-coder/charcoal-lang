@@ -45,6 +45,7 @@ pub fn mark(roots: &[Value], slots: &[Option<Object>]) -> Vec<bool> {
                 stack.push(bound.receiver);
                 push_value(&bound.method, &mut stack);
             }
+            Object::UnboundMethod(unbound) => push_value(&unbound.method, &mut stack),
             Object::Future(future) => match &future.state {
                 crate::value::FutureState::Fulfilled(value)
                 | crate::value::FutureState::Rejected(value) => push_value(value, &mut stack),

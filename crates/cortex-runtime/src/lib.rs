@@ -44,6 +44,11 @@ pub struct RunOptions {
     pub max_heap_bytes: usize,
     pub args: Vec<String>,
     pub timeout: Option<Duration>,
+    /// Maximum call depth before CTX312 (default 1000).
+    pub max_call_depth: usize,
+    /// True when the timeout came from an explicit flag or environment
+    /// override; a default batch timeout is cleared by long-running programs.
+    pub timeout_hard: bool,
     /// Write program output to stdout as it is produced instead of buffering
     /// it in `RunResult::output`.
     pub stream_output: bool,
@@ -55,6 +60,8 @@ impl Default for RunOptions {
             max_heap_bytes: 64 * 1024 * 1024,
             args: Vec::new(),
             timeout: None,
+            max_call_depth: 1_000,
+            timeout_hard: false,
             stream_output: false,
         }
     }
@@ -75,6 +82,8 @@ impl RunOptions {
                 .ok()
                 .and_then(|value| value.parse().ok())
                 .map(Duration::from_secs),
+            max_call_depth: defaults.max_call_depth,
+            timeout_hard: std::env::var("CORTEX_TIMEOUT_SECS").is_ok(),
             stream_output: false,
         }
     }
@@ -368,8 +377,11 @@ impl ReplSession {
         self.vm.replace_module(self.module.clone());
         self.vm.reset_execution();
         self.vm.set_memory_limit(self.options.max_heap_bytes);
-        self.vm
-            .set_deadline(self.options.timeout.map(|timeout| Instant::now() + timeout));
+        self.vm.set_max_call_depth(self.options.max_call_depth);
+        self.vm.set_deadline_kind(
+            self.options.timeout.map(|timeout| Instant::now() + timeout),
+            self.options.timeout_hard,
+        );
         self.capture.borrow_mut().clear();
         match self.vm.run() {
             Ok(value) => {
@@ -461,7 +473,11 @@ fn run_module_with_host_options(
 ) -> Result<RunResult, RunFailure> {
     let mut vm = new_vm(module, host);
     vm.set_memory_limit(options.max_heap_bytes);
-    vm.set_deadline(options.timeout.map(|timeout| Instant::now() + timeout));
+    vm.set_max_call_depth(options.max_call_depth);
+    vm.set_deadline_kind(
+        options.timeout.map(|timeout| Instant::now() + timeout),
+        options.timeout_hard,
+    );
     match vm.run() {
         Ok(value) => Ok(RunResult {
             output: capture.borrow().clone(),

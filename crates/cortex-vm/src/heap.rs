@@ -125,6 +125,7 @@ pub fn object_size(object: &Object) -> usize {
             Object::Function(_)
             | Object::Cell(_)
             | Object::BoundMethod(_)
+            | Object::UnboundMethod(_)
             | Object::Future(_)
             | Object::Native(_) => 0,
         }

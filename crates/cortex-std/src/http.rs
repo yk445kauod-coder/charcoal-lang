@@ -3,7 +3,7 @@
 //!
 //! `{ "status": 200, "headers": {"Content-Type": "text/plain"}, "body": "..." }`
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
@@ -281,7 +281,11 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let mut max_requests = 0usize;
     match args.get(2) {
         Some(Value::Int(value)) => max_requests = (*value).max(0) as usize,
-        Some(Value::Null) | None => {}
+        Some(Value::Null) | None => {
+            if args.get(3).is_some() {
+                max_requests = int_arg(vm, args, 3, "http_listen")?.max(0) as usize;
+            }
+        }
         Some(value) => {
             on_error = Some(*value);
             if args.get(3).is_some() {
@@ -303,10 +307,24 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             "http_listen: binding {bind} exposes this handler to the network (no authentication)"
         );
     }
+    // A server is long-running by design: the default batch limit does not
+    // apply, but an explicit --timeout still stops it at the deadline.
+    vm.clear_default_deadline();
+    let _ = listener.set_nonblocking(true);
     let mut served = 0usize;
-    for stream in listener.incoming() {
-        let mut stream = match stream {
-            Ok(stream) => stream,
+    loop {
+        if vm.deadline_expired() {
+            return Err(vm.runtime_error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+        }
+        let mut stream = match listener.accept() {
+            Ok((stream, _)) => {
+                let _ = stream.set_nonblocking(false);
+                stream
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(10));
+                continue;
+            }
             Err(_) => continue,
         };
         let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));

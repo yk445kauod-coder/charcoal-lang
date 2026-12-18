@@ -18,7 +18,7 @@ show values(d)
 "#);
     assert_eq!(
         output,
-        "float\nfloat\n[1, a, true, null]\n[float, 1, 2, 3]\n"
+        "float\nfloat\n[1, \"a\", true, null]\n[\"float\", 1, 2, 3]\n"
     );
 }
 
@@ -29,7 +29,7 @@ show keys(d)
 show d["a"]
 show len(d)
 "#);
-    assert_eq!(output, "[a, b]\n3\n2\n");
+    assert_eq!(output, "[\"a\", \"b\"]\n3\n2\n");
 }
 
 #[test]

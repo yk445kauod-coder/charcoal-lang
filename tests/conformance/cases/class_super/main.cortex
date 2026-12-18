@@ -1,0 +1,23 @@
+class A:
+  func init x:
+    me.x = x
+  func greet:
+    return "A:" + str(me.x)
+
+class B inherit A:
+  func init x:
+    A.init(me, x)
+    me.y = x + 1
+  func greet:
+    return "B+" + A.greet(me)
+
+class C inherit B:
+  func greet:
+    return "C+" + B.greet(me)
+
+set b to B(5)
+show b.x
+show b.y
+show b.greet()
+set c to C(7)
+show c.greet()

@@ -3289,3 +3289,265 @@ fn assert_eq_reports_both_values_symmetrically() {
         .stderr(predicate::str::contains("assert_eq failed: 1 != 2"))
         .stderr(predicate::str::contains("فشل assert_eq: 1 != 2"));
 }
+
+#[test]
+fn stack_flag_and_recursion_limit_raise_call_depth() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("deep.cortex");
+    std::fs::write(
+        &file,
+        "func countdown n {\n  if n == 0 {\n    return 0\n  }\n  return countdown(n - 1)\n}\nshow countdown(1500)\n",
+    )
+    .unwrap();
+    let mut default = Command::cargo_bin("cortex").unwrap();
+    default.args(["run", file.to_str().unwrap()]);
+    default
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("CTX312"));
+    let mut raised = Command::cargo_bin("cortex").unwrap();
+    raised.args(["run", "--stack", "3000", file.to_str().unwrap()]);
+    raised.assert().success().stdout("0\n");
+    let script = dir.path().join("limit.cortex");
+    std::fs::write(
+        &script,
+        "func countdown n {\n  if n == 0 {\n    return 0\n  }\n  return countdown(n - 1)\n}\nshow recursion_limit(3000)\nshow countdown(1500)\nshow recursion_limit(1000)\n",
+    )
+    .unwrap();
+    let mut limit = Command::cargo_bin("cortex").unwrap();
+    limit.args(["run", script.to_str().unwrap()]);
+    limit.assert().success().stdout("1000\n0\n3000\n");
+}
+
+#[test]
+fn canvas_colours_accept_text_and_hex_forms() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("colours.cortex");
+    std::fs::write(
+        &file,
+        "canvas_new(2, 2)\ncanvas_pixel(0, 0, \"#f00\")\nshow canvas_get(0, 0)\ncanvas_pixel(1, 1, \"#00ff0080\")\nshow canvas_get(1, 1)\nshow color_hex(\"#123456\")\nshow color_hex(\"red\")\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .success()
+        .stdout("[255, 0, 0, 255]\n[0, 255, 0, 128]\n[18, 52, 86, 255]\n[255, 0, 0, 255]\n");
+    std::fs::write(&file, "canvas_new(1, 1)\ncanvas_pixel(0, 0, \"#ggg\")\n").unwrap();
+    let mut bad = Command::cargo_bin("cortex").unwrap();
+    bad.args(["run", file.to_str().unwrap()]);
+    bad.assert()
+        .code(1)
+        .stderr(predicate::str::contains("argument 3"))
+        .stderr(predicate::str::contains("#rrggbb"));
+}
+
+#[test]
+fn csv_roundtrip_pads_ragged_rows_and_keeps_numbers_as_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("csv.cortex");
+    std::fs::write(
+        &file,
+        "set rows to csv_parse(\"a,b\\n1,2,3\\n\\\"x,y\\\",\\\"he said \\\"\\\"hi\\\"\\\"\\\"\\n\")\nshow rows\nset text to csv_stringify(rows)\nshow csv_parse(text) == rows\nset dicts to csv_parse(\"name,age\\n\\\"Smith, John\\\",007\\n\", true)\nshow dicts\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert().success().stdout(
+        "[[\"a\", \"b\", \"\"], [\"1\", \"2\", \"3\"], [\"x,y\", \"he said \\\"hi\\\"\", \"\"]]\ntrue\n[{\"name\": \"Smith, John\", \"age\": \"007\"}]\n",
+    );
+}
+
+#[test]
+fn caught_errors_expose_codes_and_clear_messages() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("errors.cortex");
+    std::fs::write(
+        &file,
+        "try {\n  char_at(\"abc\", 99)\n} catch e {\n  show error_code(e)\n  show error_message(e)\n}\nset d to {}\ntry {\n  show d[\"missing\"]\n} catch e {\n  show error_code(e)\n  show error_message(e)\n}\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("CTX304"))
+        .stdout(predicate::str::contains(
+            "char_at index out of range: 99 (length 3)",
+        ))
+        .stdout(predicate::str::contains("key not found: missing"));
+}
+
+#[test]
+fn fmt_indent_reindents_by_brace_depth_and_ignores_literals() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("messy.cortex");
+    std::fs::write(
+        &file,
+        "func f {\n\tif true {\n  show \"{\"\n\t\t}\n}\n# } comment\n",
+    )
+    .unwrap();
+    let mut check = Command::cargo_bin("cortex").unwrap();
+    check.args(["fmt", "--indent", "--check", file.to_str().unwrap()]);
+    check.assert().code(1);
+    let mut format = Command::cargo_bin("cortex").unwrap();
+    format.args(["fmt", "--indent", file.to_str().unwrap()]);
+    format.assert().success();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(
+        text,
+        "func f {\n  if true {\n    show \"{\"\n  }\n}\n# } comment\n"
+    );
+    let mut again = Command::cargo_bin("cortex").unwrap();
+    again.args(["fmt", "--indent", "--check", file.to_str().unwrap()]);
+    again.assert().success();
+}
+
+#[test]
+fn set_operations_scale_linearly_and_keep_numeric_key_equality() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("sets.cortex");
+    std::fs::write(
+        &file,
+        r#"set a to range(0, 50000)
+set b to range(25000, 75000)
+set start to now_ms()
+set union to set_union(a, b)
+set intersection to set_intersect(a, b)
+set difference to set_diff(a, b)
+show len(union)
+show len(intersection)
+show len(difference)
+show now_ms() - start
+set data to {1: "one", 2: "two"}
+show data[1.0]
+show len(unique(a))
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    let output = cmd.args(["run", file.to_str().unwrap()]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(&lines[..3], ["75000", "25000", "25000"]);
+    assert_eq!(&lines[4..], ["one", "50000"]);
+    let elapsed: u128 = lines[3].parse().unwrap();
+    assert!(elapsed < 5_000, "set operations took {elapsed} ms");
+}
+
+#[test]
+fn every_native_survives_hostile_arguments_without_panicking() {
+    let blocked = [
+        "print",
+        "read_line",
+        "read_file",
+        "write_file",
+        "append_file",
+        "file_exists",
+        "make_dir",
+        "make_dir_all",
+        "remove_file",
+        "rename",
+        "copy_file",
+        "read_dir",
+        "stat",
+        "env",
+        "args",
+        "argv0",
+        "process_name",
+        "sleep",
+        "exit",
+        "recursion_limit",
+    ];
+    let hostile = [
+        "0",
+        "-1",
+        "-9223372036854775807 - 1",
+        "9223372036854775807",
+        "-1.5",
+        "0.0",
+        "\"\"",
+        "\"مرحبا\"",
+        "\"#zz\"",
+        "[]",
+        "[1]",
+        "{}",
+        "null",
+    ];
+    let mut source = String::new();
+    let mut calls = 0usize;
+    for (name, min, _max) in cortex_std::Stdlib::native_signatures() {
+        if blocked.contains(&name)
+            || name.starts_with("canvas_")
+            || name.starts_with("web_")
+            || name.starts_with("http_")
+            || name.starts_with("ai_")
+        {
+            continue;
+        }
+        let arity = min as usize;
+        let args: Vec<&str> = if arity == 0 { vec![] } else { hostile.to_vec() };
+        for value in args {
+            let list = if arity == 0 {
+                String::new()
+            } else {
+                vec![value; arity].join(", ")
+            };
+            source.push_str(&format!(
+                "try {{ set r to {name}({list}) }} catch e {{ }}\n"
+            ));
+            calls += 1;
+            if arity == 2 {
+                source.push_str(&format!(
+                    "try {{ set r to {name}({value}, 0) }} catch e {{ }}\n"
+                ));
+                source.push_str(&format!(
+                    "try {{ set r to {name}(0, {value}) }} catch e {{ }}\n"
+                ));
+                calls += 2;
+            }
+        }
+    }
+    assert!(calls > 500, "only generated {calls} native calls");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("hostile.cortex");
+    std::fs::write(&file, source).unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", "--timeout", "120", file.to_str().unwrap()]);
+    let output = cmd.output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("panicked"), "a native panicked:\n{stderr}");
+    assert!(
+        output.status.success(),
+        "hostile native run failed: {stderr}"
+    );
+}
+
+#[test]
+fn foreign_syntax_errors_name_the_cortex_alternative() {
+    let cases = [
+        ("show 2 ^ 3\n", "use '**'"),
+        ("show (a > 0) ? 1 : 0\n", "if/else"),
+        ("show null ?? 1\n", "'??' is not supported"),
+        ("show 2 in [1, 2]\n", "contains(list, value)"),
+        ("show 1 === 1\n", "use '=='"),
+        ("set f to (x) -> x\n", "named function"),
+        ("show 1 /* note */\n", "use '#'"),
+        ("show 1 // note\n", "comments start with '#'"),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    for (index, (source, hint)) in cases.iter().enumerate() {
+        let file = dir.path().join(format!("case{index}.cortex"));
+        std::fs::write(&file, source).unwrap();
+        let mut cmd = Command::cargo_bin("cortex").unwrap();
+        cmd.args(["check", file.to_str().unwrap()]);
+        let output = cmd.output().unwrap();
+        assert!(!output.status.success(), "{source:?} unexpectedly passed");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(hint),
+            "{source:?} did not mention {hint:?}:\n{stderr}"
+        );
+    }
+}

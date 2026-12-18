@@ -29,6 +29,7 @@ pub enum Object {
     Class(ClassValue),
     Instance(InstanceValue),
     BoundMethod(BoundMethodValue),
+    UnboundMethod(UnboundMethodValue),
     Future(FutureValue),
     Native(NativeValue),
 }
@@ -358,6 +359,13 @@ pub struct InstanceValue {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoundMethodValue {
     pub receiver: ObjId,
+    pub method: Value,
+}
+
+/// A class method reached through the class itself (`A.init`), so the caller
+/// passes the receiver explicitly: `A.init(me, x)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnboundMethodValue {
     pub method: Value,
 }
 

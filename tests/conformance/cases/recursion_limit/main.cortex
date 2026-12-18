@@ -1,0 +1,10 @@
+func countdown n {
+  if n == 0 {
+    return 0
+  }
+  return countdown(n - 1)
+}
+
+show recursion_limit(2500)
+show countdown(2000)
+show recursion_limit(1000)

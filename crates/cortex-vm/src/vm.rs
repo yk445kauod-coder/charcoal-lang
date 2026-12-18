@@ -12,7 +12,7 @@ use crate::frame::Frame;
 use crate::heap::Heap;
 use crate::value::{
     BoundMethodValue, ClassValue, ClosureValue, DictValue, FunctionValue, FutureState, FutureValue,
-    FxHasher, InstanceValue, ObjId, Object, Value,
+    FxHasher, InstanceValue, ObjId, Object, UnboundMethodValue, Value,
 };
 use cortex_graphics::Graphics;
 
@@ -44,6 +44,26 @@ pub trait Host {
                 std::fs::read_to_string(resolved).map_err(|error| error.to_string())
             }
             None => std::fs::read_to_string(path).map_err(|error| error.to_string()),
+        }
+    }
+
+    fn read_bytes(&mut self, path: &str) -> Result<Vec<u8>, String> {
+        match crate::sandbox::root() {
+            Some(root) => {
+                let resolved = crate::sandbox::resolve_read(&root, path)?;
+                std::fs::read(resolved).map_err(|error| error.to_string())
+            }
+            None => std::fs::read(path).map_err(|error| error.to_string()),
+        }
+    }
+
+    fn write_bytes(&mut self, path: &str, contents: &[u8]) -> Result<(), String> {
+        match crate::sandbox::root() {
+            Some(root) => {
+                let resolved = crate::sandbox::resolve_write(&root, path)?;
+                std::fs::write(resolved, contents).map_err(|error| error.to_string())
+            }
+            None => std::fs::write(path, contents).map_err(|error| error.to_string()),
         }
     }
 
@@ -331,6 +351,8 @@ pub struct Vm {
     graphics: Option<Graphics>,
     deadline: Option<Instant>,
     deadline_ticks: u32,
+    deadline_hard: bool,
+    max_call_depth: usize,
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
@@ -407,6 +429,8 @@ impl Vm {
             graphics: None,
             deadline: None,
             deadline_ticks: 0,
+            deadline_hard: false,
+            max_call_depth: MAX_CALL_DEPTH,
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm
@@ -444,8 +468,51 @@ impl Vm {
 
     /// Sets a wall-clock deadline checked while executing bytecode.
     pub fn set_deadline(&mut self, deadline: Option<Instant>) {
+        self.set_deadline_kind(deadline, true);
+    }
+
+    /// A hard deadline comes from an explicit `--timeout` and also stops
+    /// servers and windows; the default batch deadline can be cleared by a
+    /// long-running program.
+    pub fn set_deadline_kind(&mut self, deadline: Option<Instant>, hard: bool) {
         self.deadline = deadline;
         self.deadline_ticks = 0;
+        self.deadline_hard = hard;
+    }
+
+    /// Long-running programs (`http_listen`, window loops) opt out of the
+    /// default limit while keeping an explicit `--timeout` in force.
+    pub fn clear_default_deadline(&mut self) {
+        if !self.deadline_hard {
+            self.deadline = None;
+        }
+    }
+
+    /// Maximum number of active call frames before CTX312.
+    pub fn max_call_depth(&self) -> usize {
+        self.max_call_depth
+    }
+
+    pub fn set_max_call_depth(&mut self, depth: usize) {
+        self.max_call_depth = depth.max(1);
+    }
+
+    pub fn deadline_expired(&self) -> bool {
+        self.deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+    }
+
+    /// Time left before the deadline; `None` when no deadline is set.
+    pub fn deadline_remaining(&self) -> Option<std::time::Duration> {
+        self.deadline
+            .map(|deadline| deadline.saturating_duration_since(Instant::now()))
+    }
+
+    pub fn check_deadline_now(&self) -> Result<(), RuntimeError> {
+        if self.deadline_expired() {
+            return Err(self.error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+        }
+        Ok(())
     }
 
     pub fn heap_bytes(&self) -> usize {
@@ -606,14 +673,15 @@ impl Vm {
 
     pub fn is_callable(&self, value: Value) -> bool {
         match value {
-            Value::Obj(id) => matches!(
-                self.heap.get(id),
+            Value::Obj(id) => match self.heap.get(id) {
                 Object::Function(_)
-                    | Object::Closure(_)
-                    | Object::BoundMethod(_)
-                    | Object::Class(_)
-                    | Object::Str(_)
-            ),
+                | Object::Closure(_)
+                | Object::BoundMethod(_)
+                | Object::UnboundMethod(_)
+                | Object::Class(_) => true,
+                Object::Str(name) => self.natives.contains_key(name.as_str()),
+                _ => false,
+            },
             _ => false,
         }
     }
@@ -625,7 +693,13 @@ impl Vm {
             Value::Int(_) => "int",
             Value::Float(_) => "float",
             Value::Obj(id) => match self.heap.get(id) {
-                Object::Str(_) => "str",
+                Object::Str(name) => {
+                    if self.natives.contains_key(name.as_str()) {
+                        "function"
+                    } else {
+                        "str"
+                    }
+                }
                 Object::List(_) => "list",
                 Object::Dict(_) => "dict",
                 Object::Function(_) => "function",
@@ -634,6 +708,7 @@ impl Vm {
                 Object::Class(_) => "class",
                 Object::Instance(_) => "instance",
                 Object::BoundMethod(_) => "function",
+                Object::UnboundMethod(_) => "function",
                 Object::Future(_) => "future",
                 Object::Native(native) => native.kind(),
             },
@@ -909,6 +984,13 @@ impl Vm {
             Object::Function(function) => function.is_async,
             Object::Closure(closure) => closure.is_async,
             Object::BoundMethod(bound) => match bound.method {
+                Value::Obj(method) => match self.heap.get(method) {
+                    Object::Function(function) => function.is_async,
+                    _ => false,
+                },
+                _ => false,
+            },
+            Object::UnboundMethod(unbound) => match unbound.method {
                 Value::Obj(method) => match self.heap.get(method) {
                     Object::Function(function) => function.is_async,
                     _ => false,
@@ -1860,6 +1942,7 @@ impl Vm {
                 Object::Str(name) => self.invoke_native(&name, args),
                 Object::Class(_) => self.construct(id, args),
                 Object::BoundMethod(bound) => self.invoke_bound(bound, args),
+                Object::UnboundMethod(unbound) => self.invoke_unbound(unbound, args),
                 _ => Err(self.error(
                     "CTX302",
                     "value is not callable",
@@ -1882,11 +1965,17 @@ impl Vm {
         constructor: bool,
         captures: Vec<Value>,
     ) -> Result<(), RuntimeError> {
-        if self.frames.len() >= MAX_CALL_DEPTH {
+        if self.frames.len() >= self.max_call_depth {
             return Err(self.error(
                 "CTX312",
-                "stack overflow: maximum call depth exceeded; use iteration",
-                "تجاوز سعة المكدس: تم بلوغ الحد الأقصى لعمق الاستدعاء؛ استخدم التكرار",
+                format!(
+                    "stack overflow: maximum call depth {} exceeded; raise it with --stack N",
+                    self.max_call_depth
+                ),
+                format!(
+                    "تجاوز سعة المكدس: تم بلوغ الحد الأقصى لعمق الاستدعاء ({}); ارفعه باستخدام --stack N",
+                    self.max_call_depth
+                ),
             ));
         }
         let (arity, locals_count) = {
@@ -1989,6 +2078,32 @@ impl Vm {
         }
     }
 
+    fn invoke_unbound(
+        &mut self,
+        unbound: UnboundMethodValue,
+        mut args: Vec<Value>,
+    ) -> Result<(), RuntimeError> {
+        if args.is_empty() {
+            return Err(self.error(
+                "CTX302",
+                "an unbound method needs the receiver as its first argument; call A.method(me, ...)",
+                "الدالة غير المرتبطة تحتاج الكائن المستلم كأول وسيط؛ استدعها بالشكل A.method(me, ...)",
+            ));
+        }
+        let receiver = args.remove(0);
+        let Value::Obj(method_id) = unbound.method else {
+            return Err(self.type_error("value is not callable"));
+        };
+        let Object::Function(function) = self.heap.get(method_id).clone() else {
+            return Err(self.type_error("value is not callable"));
+        };
+        if function.is_async {
+            self.spawn_task(function.proto, Some(receiver), args, Vec::new())
+        } else {
+            self.call_proto(function.proto, Some(receiver), args, false, Vec::new())
+        }
+    }
+
     fn class_name(&self, class: ObjId) -> String {
         match self.heap.get(class) {
             Object::Class(class) => class.name.clone(),
@@ -2025,18 +2140,38 @@ impl Vm {
         let Some(native) = self.natives.get(name).copied() else {
             return Err(self.error(
                 "CTX302",
-                format!("unknown function '{name}'"),
-                "دالة غير معروفة",
+                format!("value is not callable: no builtin named '{name}'"),
+                format!("القيمة غير قابلة للاستدعاء: لا توجد دالة مدمجة باسم '{name}'"),
             ));
         };
-        if args.len() < native.min_arity as usize || args.len() > native.max_arity as usize {
+        let (min, max) = (native.min_arity as usize, native.max_arity as usize);
+        if args.len() < min || args.len() > max {
+            let expected = if min == max {
+                format!("{min} argument{}", if min == 1 { "" } else { "s" })
+            } else {
+                format!("{min} to {max} arguments")
+            };
             return Err(self.error(
                 "CTX302",
-                "wrong number of arguments",
-                "عدد الوسائط غير صحيح",
+                format!("{name} expects {expected}, got {}", args.len()),
+                format!("{name} تتوقع {expected}، وتم تمرير {}", args.len()),
             ));
         }
-        let value = (native.function)(self, &args)?;
+        self.check_deadline_now()?;
+        let call = std::panic::AssertUnwindSafe(|| (native.function)(self, &args));
+        let value = std::panic::catch_unwind(call).map_err(|payload| {
+            let detail = payload
+                .downcast_ref::<&str>()
+                .map(|text| (*text).to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "native panicked".to_string());
+            self.error(
+                "CTX399",
+                format!("internal error in {name}: {detail}"),
+                format!("خطأ داخلي في {name}: {detail}"),
+            )
+        })??;
+        self.check_deadline_now()?;
         self.stack.push(value);
         Ok(())
     }
@@ -2383,6 +2518,15 @@ impl Vm {
         )
     }
 
+    /// Hash used by `DictValue`'s index; `None` means the value is not hashable.
+    pub fn hash_key(&self, key: Value) -> Option<u64> {
+        self.dict_key_hash(key)
+    }
+
+    pub fn keys_equal(&self, left: Value, right: Value) -> bool {
+        self.dict_keys_equal(left, right)
+    }
+
     pub fn dict_find_in(&self, id: ObjId, key: Value) -> Option<usize> {
         match self.heap.get(id) {
             Object::Dict(dict) => self.dict_find(dict, key),
@@ -2449,7 +2593,7 @@ impl Vm {
             }
             Value::Int(value) => {
                 2u8.hash(&mut hasher);
-                (value as f64).to_bits().hash(&mut hasher);
+                value.hash(&mut hasher);
             }
             Value::Float(value) => {
                 2u8.hash(&mut hasher);
@@ -2460,7 +2604,15 @@ impl Vm {
                 } else {
                     value
                 };
-                value.to_bits().hash(&mut hasher);
+                // Integral floats equal their integer counterparts, so they
+                // must share a hash. Hashing raw f64 bits for those leaves the
+                // low 52 bits zero and collapses every integer into one
+                // HashMap bucket, turning inserts quadratic.
+                if value.fract() == 0.0 && value.abs() <= 2f64.powi(63) {
+                    (value as i64).hash(&mut hasher);
+                } else {
+                    value.to_bits().hash(&mut hasher);
+                }
             }
             Value::Obj(id) => match self.heap.get(id) {
                 Object::Str(text) => {
@@ -2555,7 +2707,14 @@ impl Vm {
             Object::Dict(entries) => self
                 .dict_find(entries, index)
                 .map(|position| entries[position].1)
-                .ok_or_else(|| self.index_error()),
+                .ok_or_else(|| {
+                    let key = self.format_value(index, 0);
+                    self.error(
+                        "CTX304",
+                        format!("key not found: {key}"),
+                        format!("المفتاح غير موجود: {key}"),
+                    )
+                }),
             _ => Err(self.type_error("value is not indexable")),
         }
     }
@@ -2612,6 +2771,21 @@ impl Vm {
                 .dict_find(entries, key)
                 .map(|position| entries[position].1)
                 .ok_or_else(|| self.error("CTX304", "property not found", "الخاصية غير موجودة"));
+        }
+        if let Object::Class(class) = self.heap.get(id) {
+            let class_name = class.name.clone();
+            if let Some(method) = self.lookup_method(id, name) {
+                return Ok(Value::Obj(
+                    self.alloc(Object::UnboundMethod(UnboundMethodValue { method })),
+                ));
+            }
+            return Err(self.error(
+                "CTX302",
+                format!(
+                    "class '{class_name}' has no method '{name}'; methods are reached on an instance"
+                ),
+                format!("الصنف '{class_name}' لا يملك دالة '{name}'؛ تُستدعى الدوال عبر كائن"),
+            ));
         }
         let (class, field) = match self.heap.get(id) {
             Object::Instance(instance) => (
@@ -2690,6 +2864,7 @@ impl Vm {
                 Object::Class(_)
                 | Object::Instance(_)
                 | Object::BoundMethod(_)
+                | Object::UnboundMethod(_)
                 | Object::Future(_)
                 | Object::Native(_) => true,
             },
@@ -2697,6 +2872,10 @@ impl Vm {
     }
 
     fn format_value(&self, value: Value, depth: usize) -> String {
+        self.format_value_nested(value, depth, false)
+    }
+
+    fn format_value_nested(&self, value: Value, depth: usize, nested: bool) -> String {
         if depth > 16 {
             return "...".into();
         }
@@ -2705,13 +2884,19 @@ impl Vm {
             Value::Bool(true) => "true".into(),
             Value::Bool(false) => "false".into(),
             Value::Int(value) => value.to_string(),
-            Value::Float(value) => value.to_string(),
+            Value::Float(value) => format_float(value),
             Value::Obj(id) => match self.heap.get(id) {
-                Object::Str(value) => value.clone(),
+                Object::Str(value) => {
+                    if nested {
+                        quote_text(value)
+                    } else {
+                        value.clone()
+                    }
+                }
                 Object::List(items) => {
                     let inner: Vec<String> = items
                         .iter()
-                        .map(|item| self.format_value(*item, depth + 1))
+                        .map(|item| self.format_value_nested(*item, depth + 1, true))
                         .collect();
                     format!("[{}]", inner.join(", "))
                 }
@@ -2721,8 +2906,8 @@ impl Vm {
                         .map(|(key, value)| {
                             format!(
                                 "{}: {}",
-                                self.format_value(*key, depth + 1),
-                                self.format_value(*value, depth + 1)
+                                self.format_value_nested(*key, depth + 1, true),
+                                self.format_value_nested(*value, depth + 1, true)
                             )
                         })
                         .collect();
@@ -2736,6 +2921,7 @@ impl Vm {
                     format!("<{} instance>", self.class_name(instance.class))
                 }
                 Object::BoundMethod(_) => "<bound method>".into(),
+                Object::UnboundMethod(_) => "<unbound method>".into(),
                 Object::Future(_) => "<future>".into(),
                 Object::Native(native) => format!("<native {}>", native.kind()),
             },
@@ -2854,6 +3040,46 @@ impl Vm {
     fn index_error(&self) -> RuntimeError {
         self.error("CTX304", "index out of range", "الفهرس خارج النطاق")
     }
+}
+
+fn format_float(value: f64) -> String {
+    if value.is_nan() {
+        return "NaN".into();
+    }
+    if value.is_infinite() {
+        return if value.is_sign_negative() {
+            "-inf".into()
+        } else {
+            "inf".into()
+        };
+    }
+    let text = value.to_string();
+    if text.contains(['.', 'e', 'E']) {
+        text
+    } else {
+        format!("{text}.0")
+    }
+}
+
+fn quote_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if (ch as u32) < 0x20 => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "\\u{:04x}", ch as u32);
+            }
+            ch => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn compare_ordering(ordering: std::cmp::Ordering, op: Op) -> bool {

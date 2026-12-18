@@ -1,0 +1,17 @@
+class A:
+  func init x:
+    me.x = x
+  func greet:
+    return "A:" + str(me.x)
+
+class B inherit A:
+  func init x:
+    A.init(me, x)
+    me.y = x * 2
+  func greet:
+    return "B+" + A.greet(me)
+
+b = B(3)
+show b.x
+show b.y
+show b.greet()

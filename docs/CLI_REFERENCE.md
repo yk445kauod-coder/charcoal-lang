@@ -13,7 +13,7 @@
 - User errors exit with `1`. A missing launcher or another tool failure exits
   with `2`.
 
-## `cortex run [FILE] [--json] [--heap BYTES] [--timeout SECS | --no-timeout] [--sandbox] [--sandbox-root DIR] [--stats] [ARGS...]`
+## `cortex run [FILE] [--json] [--heap BYTES] [--timeout SECS | --no-timeout] [--stack FRAMES] [--sandbox] [--sandbox-root DIR] [--stats] [ARGS...]`
 
 Runs a `.cortex` source file or a compiled `.cortexc` module.
 
@@ -24,7 +24,14 @@ Runs a `.cortex` source file or a compiled `.cortexc` module.
 - `--heap BYTES` sets the heap limit (default 67108864).
 - `--timeout SECS` sets the wall-clock limit (default 30 seconds). `--timeout 0`
   or `--no-timeout` disables it. The limit raises `CTX301` and a non-zero exit
-  status; use `--no-timeout` only for programs you trust to terminate.
+  status. It is checked around every host call, so `sleep` is clamped to the
+  remaining budget instead of running past the deadline.
+- The 30 s default applies to batch programs. `http_listen` servers and
+  `cortex run --window` clear the default and run until stopped; an explicit
+  `--timeout` still stops them at the deadline.
+- `--stack FRAMES` raises the maximum call depth (default 1000, must be at
+  least 1). Exceeding it raises `CTX312`; `recursion_limit(n)` changes the
+  limit from inside a program.
 - `--sandbox` confines file access (`read_file`, `write_file`, `append_file`,
   `file_exists`, `read_dir`, `stat`) to the project directory; absolute paths
   and `..` escapes are rejected. It does not restrict `env()` or network-capable
@@ -88,15 +95,20 @@ cortex debug main.cortex
 cortex debug --break 12 --break 20 main.cortex
 ```
 
-## `cortex fmt [PATH] [--check]`
+## `cortex fmt [PATH] [--check] [--indent[=N]]`
 
 Formats `.cortex` files by normalizing line endings, trailing whitespace and the
 final newline. `--check` writes nothing and exits `1` if any file would change.
-See [FORMATTER.md](FORMATTER.md) for the exact rules and skipped directories.
+`--indent` also re-indents by brace depth with two spaces per level; `--indent=N`
+picks another width. Braces inside strings and comments are ignored, and a file
+that does not parse is left untouched. See [FORMATTER.md](FORMATTER.md) for the
+exact rules and skipped directories.
 
 ```bash
 cortex fmt main.cortex
 cortex fmt --check .
+cortex fmt --indent .
+cortex fmt --indent=4 --check .
 ```
 
 ## `cortex lint [PATH] [--json] [--fix]`
@@ -184,7 +196,7 @@ cortex new hello
 cortex new api --framework web
 ```
 
-## `cortex test [PATH] [--filter TEXT] [--json] [--fail-fast] [--list] [--timing] [--allow-empty]`
+## `cortex test [PATH] [--filter TEXT] [--json] [--fail-fast] [--list] [--timing] [--allow-empty] [--test-timeout SECS] [--watch]`
 
 Runs every `.cortex` file under `tests/` as an independent program. Symlinked
 test files are skipped. Each file is reported as `ok` or `FAILED`; the command
@@ -192,7 +204,10 @@ returns `1` if any test fails. `--filter` keeps paths containing `TEXT` and
 fails when nothing matches, `--fail-fast` stops at the first failure, and
 `--list` prints discovered tests without running them. `--timing` adds the
 duration of each test and a slowest-first summary. An empty run fails unless
-`--allow-empty` is given. `--json` suppresses program output and prints
+`--allow-empty` is given. `--test-timeout SECS` bounds each test (default 30,
+`0` disables) and reports a timed-out file as `FAILED` instead of hanging the
+suite. `--watch` re-runs the suite whenever a `.cortex` file under the target
+changes; stop it with Ctrl-C. `--json` suppresses program output and prints
 `{"passed":N,"failed":N,"duration_ms":T,"tests":[{"name":"tests/a.cortex","status":"ok","duration_ms":T}]}`;
 with `--list` it prints `{"tests":["tests/a.cortex"]}`.
 
@@ -204,6 +219,8 @@ cortex test --json
 cortex test --list
 cortex test --fail-fast
 cortex test --allow-empty
+cortex test --test-timeout 10
+cortex test --watch
 ```
 
 ## `cortex doctor [PATH] [--json] [--strict]`
