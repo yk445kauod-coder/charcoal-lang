@@ -309,7 +309,7 @@ impl Graphics {
         buffer.set_text(
             &mut self.font_system,
             text,
-            Attrs::new().family(Family::SansSerif),
+            Attrs::new().family(Family::Name("DejaVu Sans")),
             Shaping::Advanced,
         );
         let width = buffer
@@ -365,7 +365,7 @@ impl Graphics {
         buffer.set_text(
             &mut self.font_system,
             text,
-            Attrs::new().family(Family::SansSerif),
+            Attrs::new().family(Family::Name("DejaVu Sans")),
             Shaping::Advanced,
         );
         buffer
@@ -381,7 +381,7 @@ impl Graphics {
         buffer.set_text(
             &mut self.font_system,
             text,
-            Attrs::new().family(Family::SansSerif),
+            Attrs::new().family(Family::Name("DejaVu Sans")),
             Shaping::Advanced,
         );
         buffer.layout_runs().count() as f32 * metrics.line_height

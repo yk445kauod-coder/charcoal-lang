@@ -15,8 +15,9 @@ Versioning: breaking changes require a major release.
   selections, breakpoints, squiggles and deterministic frame output.
 - `softmax(values, rows, columns)`, `layer_norm(values, weight, bias, rows,
   columns[, epsilon])` and `rms_norm(values, weight, rows, columns[, epsilon])`
-  join `matmul` as native tensor primitives. A 512x512 `matmul` measures 19 ms
-  and 14.1 GFLOP/s on the reference CPU kernel (`benchmarks/bench_neural.cortex`).
+  join `matmul` as native tensor primitives. A 512x512 `matmul` measures about
+  18 ms and 14.9 GFLOP/s on the reference CPU kernel
+  (`benchmarks/bench_neural.cortex`).
 - `cortex fmt --indent[=N]` re-indents brace-delimited blocks while preserving
   strings, escapes and comments.
 - `cortex test` gains `--filter`, `--watch`, `--timing`, `--list`,
@@ -56,6 +57,11 @@ Versioning: breaking changes require a major release.
   values instead of placeholders.
 - The parser fuzz gate caps the corpus, preserves crash artifacts and no
   longer dies from the 2 GB RSS default; the nightly limit is 4 KiB per input.
+- The tokenizer treats literal `<unk>`, `<bos>`, `<eos>` and `<pad>` text as
+  ordinary bytes, so encoding and decoding no longer drops it; the fuzz smoke
+  test covers this regression.
+- Editor frame goldens render with the bundled DejaVu Sans on every platform
+  instead of a system sans font.
 - `cortex fmt` documentation now matches `--indent`, and `#50`'s four-argument
   `http_listen` form is documented consistently.
 

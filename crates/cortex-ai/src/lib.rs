@@ -1062,6 +1062,8 @@ pub fn train_tokenizer_with(
     tokenizer.with_pre_tokenizer(Some(ByteLevel::default().add_prefix_space(false)));
     tokenizer.with_decoder(Some(ByteLevel::default().add_prefix_space(false)));
     tokenizer.train(&mut trainer, [text].into_iter())?;
+    // Literal special-token spellings in user text must survive a round trip.
+    tokenizer.set_encode_special_tokens(true);
     Ok(tokenizer.into())
 }
 
