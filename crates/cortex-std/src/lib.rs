@@ -6,6 +6,7 @@ use cortex_vm::{NativeFn, Object, RuntimeError, Value, Vm};
 mod ai;
 mod canvas;
 mod collections;
+mod csv;
 mod encoding;
 mod http;
 mod io;
@@ -17,6 +18,8 @@ mod web;
 pub struct Stdlib;
 
 static NATIVES: &[(&str, u8, NativeFn)] = &[
+    ("color_hex", 1, canvas::color_hex),
+    ("recursion_limit", 1, native_recursion_limit),
     ("len", 1, native_len),
     ("pending", 0, native_pending),
     ("cancel", 1, native_cancel),
@@ -25,6 +28,8 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("float", 1, native_float),
     ("bool", 1, native_bool),
     ("type", 1, native_type),
+    ("error_code", 1, native_error_code),
+    ("error_message", 1, native_error_message),
     ("abs", 1, native_abs),
     ("min", 2, native_min),
     ("max", 2, native_max),
@@ -32,7 +37,9 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("print", 1, native_print),
     ("read_line", 0, io::read_line),
     ("read_file", 1, io::read_file),
+    ("read_bytes", 1, io::read_bytes),
     ("write_file", 2, io::write_file),
+    ("write_bytes", 2, io::write_bytes),
     ("append_file", 2, io::append_file),
     ("file_exists", 1, io::file_exists),
     ("make_dir", 1, io::make_dir),
@@ -77,6 +84,9 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("sort", 1, collections::sort),
     ("sort_desc", 1, collections::sort_desc),
     ("sort_by", 2, collections::sort_by),
+    ("sort_key", 2, collections::sort_key),
+    ("shuffle", 1, collections::shuffle),
+    ("shuffle_seed", 2, collections::shuffle_seed),
     ("top_k", 3, collections::top_k),
     ("contains", 2, collections::contains),
     ("index_of", 2, collections::index_of),
@@ -196,18 +206,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("canvas_new", 2, canvas::new_canvas),
     ("canvas_width", 0, canvas::width),
     ("canvas_height", 0, canvas::height),
-    ("canvas_clear", 4, canvas::clear),
-    ("canvas_pixel", 6, canvas::pixel),
     ("canvas_get", 2, canvas::get),
-    ("canvas_line", 8, canvas::line),
-    ("canvas_rect", 8, canvas::rect),
-    ("canvas_fill_rect", 8, canvas::fill_rect),
-    ("canvas_circle", 7, canvas::circle),
-    ("canvas_fill_circle", 7, canvas::fill_circle),
-    ("canvas_ellipse", 8, canvas::ellipse),
-    ("canvas_round_rect", 9, canvas::round_rect),
-    ("canvas_polygon", 5, canvas::polygon),
-    ("canvas_text", 8, canvas::text),
     ("canvas_text_width", 2, canvas::text_width),
     ("canvas_text_height", 2, canvas::text_height),
     ("canvas_push", 0, canvas::push),
@@ -221,8 +220,6 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("canvas_quad_to", 4, canvas::quad_to),
     ("canvas_cubic_to", 6, canvas::cubic_to),
     ("canvas_path_close", 0, canvas::path_close),
-    ("canvas_fill", 4, canvas::fill),
-    ("canvas_stroke", 5, canvas::stroke),
     ("canvas_image_load", 1, canvas::image_load),
     ("canvas_image_from_base64", 1, canvas::image_from_base64),
     ("canvas_image_draw", 3, canvas::image_draw),
@@ -231,7 +228,6 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("canvas_image_height", 1, canvas::image_height),
     ("canvas_image_save", 2, canvas::image_save),
     ("canvas_image_get", 3, canvas::image_get),
-    ("canvas_image_set", 7, canvas::image_set),
     ("canvas_image_resize", 3, canvas::image_resize),
     ("canvas_image_grayscale", 1, canvas::image_grayscale),
     ("canvas_image_blur", 2, canvas::image_blur),
@@ -256,7 +252,24 @@ static AI_NATIVES: &[(&str, u8, NativeFn)] = &[
 static AI_NATIVES: &[(&str, u8, NativeFn)] = &[];
 
 static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
-    ("http_listen", 2, 3, http::listen),
+    ("canvas_clear", 1, 4, canvas::clear),
+    ("canvas_pixel", 3, 6, canvas::pixel),
+    ("canvas_line", 5, 8, canvas::line),
+    ("canvas_rect", 5, 8, canvas::rect),
+    ("canvas_fill_rect", 5, 8, canvas::fill_rect),
+    ("canvas_circle", 4, 7, canvas::circle),
+    ("canvas_fill_circle", 4, 7, canvas::fill_circle),
+    ("canvas_ellipse", 5, 8, canvas::ellipse),
+    ("canvas_round_rect", 6, 9, canvas::round_rect),
+    ("canvas_polygon", 2, 5, canvas::polygon),
+    ("canvas_text", 5, 8, canvas::text),
+    ("canvas_fill", 1, 4, canvas::fill),
+    ("canvas_stroke", 2, 5, canvas::stroke),
+    ("canvas_image_set", 4, 7, canvas::image_set),
+    ("http_listen", 2, 4, http::listen),
+    ("csv_parse", 1, 2, csv::parse),
+    ("csv_stringify", 1, 2, csv::stringify),
+    ("sort_locale", 2, 3, collections::sort_locale),
     ("pad_left", 2, 3, text::pad_left),
     ("pad_right", 2, 3, text::pad_right),
     ("exit", 0, 1, io::exit),
@@ -282,15 +295,44 @@ impl Stdlib {
     }
 
     pub fn native_names() -> impl Iterator<Item = &'static str> {
+        Self::native_signatures().map(|(name, _, _)| name)
+    }
+
+    /// Every registered native with its accepted arity range.
+    pub fn native_signatures() -> impl Iterator<Item = (&'static str, u8, u8)> {
         NATIVES
             .iter()
-            .map(|(name, _, _)| *name)
-            .chain(OPTIONAL_NATIVES.iter().map(|(name, _, _, _)| *name))
-            .chain(AI_NATIVES.iter().map(|(name, _, _)| *name))
+            .map(|(name, arity, _)| (*name, *arity, *arity))
+            .chain(
+                OPTIONAL_NATIVES
+                    .iter()
+                    .map(|(name, min, max, _)| (*name, *min, *max)),
+            )
+            .chain(
+                AI_NATIVES
+                    .iter()
+                    .map(|(name, arity, _)| (*name, *arity, *arity)),
+            )
     }
 }
 
 pub(crate) const MAX_TEXT_BYTES: usize = 64 * 1024 * 1024;
+
+/// Maps Arabic-Indic (U+0660..U+0669) and Extended Arabic-Indic (U+06F0..U+06F9)
+/// digits to ASCII so numeric parsing and `is_digit` accept both scripts.
+pub(crate) fn normalize_digits(text: &str) -> String {
+    text.chars()
+        .map(|ch| match ch {
+            '\u{0660}'..='\u{0669}' => {
+                char::from_u32(ch as u32 - 0x0660 + '0' as u32).unwrap_or(ch)
+            }
+            '\u{06F0}'..='\u{06F9}' => {
+                char::from_u32(ch as u32 - 0x06F0 + '0' as u32).unwrap_or(ch)
+            }
+            other => other,
+        })
+        .collect()
+}
 
 pub(crate) fn check_text_size(vm: &Vm, text: &str, name: &str) -> Result<(), RuntimeError> {
     if text.len() > MAX_TEXT_BYTES {
@@ -352,9 +394,12 @@ fn native_int(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         }
         Value::Bool(value) => Ok(Value::Int(i64::from(*value))),
         Value::Obj(id) => match vm.heap_get(*id) {
-            Object::Str(text) => text.trim().parse::<i64>().map(Value::Int).map_err(|_| {
-                type_error(vm, &format!("invalid integer string: \"{}\"", text.trim()))
-            }),
+            Object::Str(text) => {
+                let normalized = normalize_digits(text.trim());
+                normalized.parse::<i64>().map(Value::Int).map_err(|_| {
+                    type_error(vm, &format!("invalid integer string: \"{}\"", text.trim()))
+                })
+            }
             _ => Err(type_error(vm, "int expects a number or string")),
         },
         _ => Err(type_error(vm, "int expects a number or string")),
@@ -366,14 +411,15 @@ fn native_float(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Value::Int(value) => Ok(Value::Float(*value as f64)),
         Value::Float(value) => Ok(Value::Float(*value)),
         Value::Bool(value) => Ok(Value::Float(if *value { 1.0 } else { 0.0 })),
-        Value::Obj(id) => {
-            match vm.heap_get(*id) {
-                Object::Str(text) => text.trim().parse::<f64>().map(Value::Float).map_err(|_| {
+        Value::Obj(id) => match vm.heap_get(*id) {
+            Object::Str(text) => {
+                let normalized = normalize_digits(text.trim());
+                normalized.parse::<f64>().map(Value::Float).map_err(|_| {
                     type_error(vm, &format!("invalid float string: \"{}\"", text.trim()))
-                }),
-                _ => Err(type_error(vm, "float expects a number or string")),
+                })
             }
-        }
+            _ => Err(type_error(vm, "float expects a number or string")),
+        },
         _ => Err(type_error(vm, "float expects a number or string")),
     }
 }
@@ -387,6 +433,43 @@ fn native_type(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(vm.alloc_string(name.to_string()))
 }
 
+fn native_error_code(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    error_field(vm, args, "code")
+}
+
+fn native_error_message(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    error_field(vm, args, "message")
+}
+
+/// Runtime errors caught by `try/catch` are text today, but a program may also
+/// throw a dict. Both forms expose a code and a message without string parsing.
+fn error_field(vm: &mut Vm, args: &[Value], field: &str) -> Result<Value, RuntimeError> {
+    let value = *one(vm, args)?;
+    if let Value::Obj(id) = value {
+        match vm.heap_get(id).clone() {
+            Object::Str(text) => {
+                let (code, message) = match text.split_once(':') {
+                    Some((code, message)) => (code.trim(), message.trim()),
+                    None => (text.trim(), ""),
+                };
+                let out = if field == "code" { code } else { message };
+                return Ok(vm.alloc_string(out.to_string()));
+            }
+            Object::Dict(_) => {
+                let key = vm.alloc_string(field.to_string());
+                if let Some(value) = vm.dict_get(id, key) {
+                    return Ok(value);
+                }
+            }
+            _ => {}
+        }
+    }
+    Err(type_error(
+        vm,
+        "error_code/error_message expect a caught error (text or dict)",
+    ))
+}
+
 fn native_abs(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     match one(vm, args)? {
         Value::Int(value) => value.checked_abs().map(Value::Int).ok_or_else(|| {
@@ -395,6 +478,23 @@ fn native_abs(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Value::Float(value) => Ok(Value::Float(value.abs())),
         _ => Err(type_error(vm, "abs expects a number")),
     }
+}
+
+fn native_recursion_limit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let limit = match one(vm, args)? {
+        Value::Int(value) if *value >= 1 => *value as usize,
+        Value::Int(_) => {
+            return Err(vm.runtime_error(
+                "CTX302",
+                "recursion_limit expects a positive integer",
+                "recursion_limit يتوقع عددًا صحيحًا موجبًا",
+            ));
+        }
+        _ => return Err(type_error(vm, "recursion_limit expects an integer")),
+    };
+    let previous = vm.max_call_depth();
+    vm.set_max_call_depth(limit);
+    Ok(Value::Int(previous as i64))
 }
 
 fn native_min(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

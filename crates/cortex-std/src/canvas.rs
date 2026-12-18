@@ -27,13 +27,100 @@ fn float_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<f32, R
     }
 }
 
+fn color_component(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<u8, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Int(value)) => Ok((*value).clamp(0, 255) as u8),
+        Some(Value::Float(value)) if value.fract() == 0.0 => Ok(*value as i64 as u8),
+        _ => Err(vm.runtime_error(
+            "CTX302",
+            format!(
+                "{name}: argument {} must be an integer or a colour string; got {}",
+                index + 1,
+                args.get(index)
+                    .map_or("nothing", |_| "a value of another type")
+            ),
+            format!(
+                "{name}: الوسيط {} يجب أن يكون عددًا صحيحًا أو نص لون",
+                index + 1
+            ),
+        )),
+    }
+}
+
+fn named_color(name: &str) -> Option<[u8; 4]> {
+    Some(match name.to_ascii_lowercase().as_str() {
+        "transparent" => [0, 0, 0, 0],
+        "black" => [0, 0, 0, 255],
+        "white" => [255, 255, 255, 255],
+        "red" => [255, 0, 0, 255],
+        "green" => [0, 128, 0, 255],
+        "lime" => [0, 255, 0, 255],
+        "blue" => [0, 0, 255, 255],
+        "yellow" => [255, 255, 0, 255],
+        "cyan" | "aqua" => [0, 255, 255, 255],
+        "magenta" | "fuchsia" => [255, 0, 255, 255],
+        "gray" | "grey" => [128, 128, 128, 255],
+        "orange" => [255, 165, 0, 255],
+        "purple" => [128, 0, 128, 255],
+        _ => return None,
+    })
+}
+
+/// Accepts `#rgb`, `#rrggbb`, `#rrggbbaa` or a common colour name.
+pub(crate) fn parse_color_text(text: &str) -> Option<[u8; 4]> {
+    if let Some(named) = named_color(text) {
+        return Some(named);
+    }
+    let hex = text.strip_prefix('#')?;
+    let digit = |ch: char| ch.to_digit(16).map(|value| value as u8);
+    let bytes: Vec<u8> = hex.chars().map(digit).collect::<Option<_>>()?;
+    match bytes.as_slice() {
+        [r, g, b] => Some([r * 17, g * 17, b * 17, 255]),
+        [r, g, b, a] => Some([*r, *g, *b, *a]),
+        [r1, r2, g1, g2, b1, b2] => Some([r1 * 16 + r2, g1 * 16 + g2, b1 * 16 + b2, 255]),
+        [r1, r2, g1, g2, b1, b2, a1, a2] => {
+            Some([r1 * 16 + r2, g1 * 16 + g2, b1 * 16 + b2, a1 * 16 + a2])
+        }
+        _ => None,
+    }
+}
+
 fn color(vm: &Vm, args: &[Value], start: usize, name: &str) -> Result<[u8; 4], RuntimeError> {
+    if let Some(Value::Obj(id)) = args.get(start)
+        && let Object::Str(text) = vm.heap_get(*id)
+    {
+        return parse_color_text(text).ok_or_else(|| {
+            vm.runtime_error(
+                "CTX302",
+                format!(
+                    "{name}: argument {} is not a colour; use #rgb, #rrggbb, #rrggbbaa or a name like red",
+                    start + 1
+                ),
+                format!(
+                    "{name}: الوسيط {} ليس لونًا؛ استخدم #rrggbb أو اسمًا مثل red",
+                    start + 1
+                ),
+            )
+        });
+    }
     Ok([
-        int_arg(vm, args, start, name)?.clamp(0, 255) as u8,
-        int_arg(vm, args, start + 1, name)?.clamp(0, 255) as u8,
-        int_arg(vm, args, start + 2, name)?.clamp(0, 255) as u8,
-        int_arg(vm, args, start + 3, name)?.clamp(0, 255) as u8,
+        color_component(vm, args, start, name)?,
+        color_component(vm, args, start + 1, name)?,
+        color_component(vm, args, start + 2, name)?,
+        color_component(vm, args, start + 3, name)?,
     ])
+}
+
+pub fn color_hex(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = crate::text_arg(vm, args, 0, "color_hex")?;
+    let color = parse_color_text(&text).ok_or_else(|| {
+        vm.runtime_error(
+            "CTX302",
+            "color_hex expects #rgb, #rrggbb, #rrggbbaa or a colour name",
+            "color_hex يتوقع #rrggbb أو اسم لون",
+        )
+    })?;
+    Ok(color_list(vm, color))
 }
 
 fn graphics<'a>(vm: &'a mut Vm, name: &str) -> Result<&'a mut Graphics, RuntimeError> {
@@ -545,4 +632,24 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod color_tests {
+    use super::parse_color_text;
+
+    #[test]
+    fn parses_hex_forms_and_names() {
+        assert_eq!(parse_color_text("#f00"), Some([255, 0, 0, 255]));
+        assert_eq!(parse_color_text("#00ff0080"), Some([0, 255, 0, 128]));
+        assert_eq!(parse_color_text("red"), Some([255, 0, 0, 255]));
+        assert_eq!(parse_color_text("Transparent"), Some([0, 0, 0, 0]));
+    }
+
+    #[test]
+    fn rejects_bad_colours() {
+        for text in ["", "#", "#ggg", "#12345", "notacolour", "ff0000"] {
+            assert_eq!(parse_color_text(text), None, "{text}");
+        }
+    }
 }

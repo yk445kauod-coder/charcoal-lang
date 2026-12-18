@@ -11,6 +11,8 @@ process; the browser (WASM) host reports file I/O as unavailable and returns
 | --- | --- | --- |
 | `read_file(path)` | string | UTF-8 contents; `CTX311` on failure. |
 | `write_file(path, text)` | null | Creates or overwrites; `CTX311` on failure. |
+| `read_bytes(path)` | list | Raw bytes as integers in `0..=255`; `CTX311` on failure, 64 MiB cap. |
+| `write_bytes(path, bytes)` | null | Writes a list of integers in `0..=255`; `CTX302` for other values. |
 | `append_file(path, text)` | null | Creates or appends; `CTX311` on failure. |
 | `file_exists(path)` | bool | True for an existing file. |
 | `make_dir(path)` | null | Creates one directory; fails if it exists. |

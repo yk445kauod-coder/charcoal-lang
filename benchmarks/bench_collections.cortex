@@ -1,0 +1,14 @@
+func time_unique n {
+  set data to range(0, n)
+  set start to now_ms()
+  set out to unique(data)
+  return now_ms() - start
+}
+
+set small to time_unique(50000)
+set large to time_unique(100000)
+show small
+show large
+if large > small * 2.5 + 5 {
+  throw "unique is not linear"
+}

@@ -1,0 +1,9 @@
+bytes = [0, 1, 127, 128, 255]
+write_bytes("binary_io.tmp", bytes)
+show read_bytes("binary_io.tmp")
+remove_file("binary_io.tmp")
+try {
+  write_bytes("binary_io.tmp", [256])
+} catch e {
+  show error_code(e)
+}

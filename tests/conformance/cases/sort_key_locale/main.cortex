@@ -1,0 +1,7 @@
+show sort(["ث", "ا", "ب", "أ", "إ"])
+show sort_locale(["ث", "ا", "ب", "أ", "إ"], "ar")
+func key row {
+  return row[0]
+}
+show sort_key([[3, "c"], [1, "a"], [2, "b"]], key)
+show sort_key([[2, "first"], [1, "second"], [2, "third"]], key)

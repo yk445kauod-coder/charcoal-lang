@@ -1,0 +1,7 @@
+rows = csv_parse("a,b\n\"x,y\",\"he said \"\"hi\"\"\"\n")
+show rows
+show csv_stringify(rows)
+header = csv_parse("name,age\nAda,36\nOmar,41\n", true)
+show header[0]["name"]
+show header[1]["age"]
+show csv_stringify(header, true)

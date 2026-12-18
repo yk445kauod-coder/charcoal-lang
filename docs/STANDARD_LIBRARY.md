@@ -21,6 +21,8 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `assert(condition)` | Raise `CTX306` when the condition is false |
 | `assert_eq(left, right)` | Raise `CTX306` when the values differ (`assert_eq failed: left != right`) |
 | `read_line()` | Read one line from stdin; `null` at end of input |
+| `recursion_limit(n)` | Raise or lower the VM call-depth limit for this run; returns the previous limit |
+| `error_code(err)`, `error_message(err)` | `CTX` code and message of a caught error, without parsing `str(err)` |
 
 `show value` is the statement form of printing with a newline.
 
@@ -64,7 +66,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `repeat`, `repeat_text(text, count)` | Repeat text; count 0..=1,000,000, result ≤64 MiB (also `text * count`) |
 | `replace_literal(text, from, to)` | Literal replacement; an empty `from` returns the text unchanged |
 | `ord`, `chr` | Code point conversion |
-| `char_at`, `char_code_at`, `code_point_count` | Character access |
+| `char_at`, `char_code_at`, `code_point_count` | Character access; `char_at`/`char_code_at` raise `CTX304` when the index is out of range |
 | `display_width(text)` | Terminal columns: wide/emoji = 2, combining marks = 0, ZWJ/VS16 clusters = 2 |
 | `grapheme_count(text)` | User-perceived characters (grapheme clusters) |
 | `is_digit`, `is_alpha`, `is_space` | Character-class tests |
@@ -92,16 +94,19 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `concat(left, right)` | Concatenate two lists |
 | `slice(list, start, end)` | Sub-list |
 | `reverse(list)` | Reversed copy |
-| `sort`, `sort_desc` | Sorted copy |
+| `sort`, `sort_desc` | Sorted copy; strings compare by code point |
 | `sort_by(list, comparator)` | Stable sort using `comparator(a, b)`; returns a copy |
+| `sort_key(list, fn)` | Stable sort by `fn(element)` (a function value or its name); keys are all numbers or all strings |
+| `sort_locale(list, "ar"[, ignore_case])` | Collation order: Arabic alphabet, hamza forms next to alef; `"en"`/other tags use a simple Unicode order |
+| `shuffle(list)`, `shuffle_seed(list, seed)` | Uniform permutation as a new list; the seeded form is reproducible |
 | `top_k(list, count, comparator)` | Highest `count` items by comparator |
 | `items(dict)` | List of `[key, value]` pairs in insertion order |
-| `contains(list, value)` | Membership test |
+| `contains(list, value)` | Membership test; O(n) on lists. Use a dict keyed by the value for O(1) membership |
 | `index_of(list, value)` | Index or `-1` |
 | `join(list, separator)` | Join text items |
 | `split(text, separator)` | Split text into a list |
 | `chars(text)` | List of characters |
-| `unique`, `set_union`, `set_intersect`, `set_diff` | Set-style helpers |
+| `unique`, `set_union`, `set_intersect`, `set_diff` | Set-style helpers; hash-based and O(n) for hashable values, with a structural fallback for lists/dicts. Results keep first-seen order and contain no duplicates |
 | `zip`, `enumerate` | Pair or index items |
 | `flatten` | Flatten one level |
 | `take`, `drop` | Prefix and suffix slices |
@@ -135,6 +140,7 @@ Dictionaries keep insertion order and use a hash index above 16 entries, so
 | `html_escape`, `html_unescape` | HTML entities |
 | `json_escape`, `json_unescape` | JSON string escaping |
 | `json_parse`, `json_stringify` | JSON values |
+| `csv_parse(text[, header])`, `csv_stringify(rows[, header])` | RFC 4180 CSV; `header` switches to dicts keyed by the first row |
 | `json_string(text)` | In the `json` package (`use json`): quoted JSON string |
 
 ## Time
@@ -174,6 +180,8 @@ See [Canvas and graphics](CANVAS.md).
 | --- | --- | --- |
 | `read_file(path)` | string | UTF-8 contents; `CTX311` on failure |
 | `write_file(path, text)` | null | Creates or overwrites; `CTX311` |
+| `read_bytes(path)` | list | Raw bytes as integers in `0..=255`; `CTX311`, 64 MiB cap |
+| `write_bytes(path, bytes)` | null | Writes integers in `0..=255`; `CTX302` otherwise |
 | `append_file(path, text)` | null | Creates or appends; `CTX311` |
 | `file_exists(path)` | bool | Existing file or directory |
 | `read_dir(path)` | list | Sorted entry names, dotfiles included; `CTX311` |

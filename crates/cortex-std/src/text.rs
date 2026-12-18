@@ -229,24 +229,31 @@ pub fn capitalize(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn title(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "title")?;
-    let result = text
-        .split_whitespace()
-        .map(|word| {
-            let mut chars = word.chars();
-            match chars.next() {
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                None => String::new(),
+    let mut result = String::with_capacity(text.len());
+    let mut start_of_word = true;
+    for ch in text.chars() {
+        if ch.is_alphanumeric() {
+            if start_of_word {
+                result.extend(ch.to_uppercase());
+            } else {
+                result.extend(ch.to_lowercase());
             }
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
+            start_of_word = false;
+        } else {
+            result.push(ch);
+            start_of_word = ch.is_whitespace() || ch == '-';
+        }
+    }
     text_result(vm, result, "title")
 }
 
 pub fn is_digit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "is_digit")?;
     Ok(Value::Bool(
-        !text.is_empty() && text.chars().all(|ch| ch.is_ascii_digit()),
+        !text.is_empty()
+            && crate::normalize_digits(&text)
+                .chars()
+                .all(|ch| ch.is_ascii_digit()),
     ))
 }
 
@@ -490,8 +497,25 @@ pub fn slug(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 pub fn char_code_at(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "char_code_at")?;
     let index = int_arg(vm, args, 1, "char_code_at")?;
-    let Some(ch) = text.chars().nth(index.max(0) as usize) else {
-        return Ok(Value::Null);
+    if index < 0 {
+        return Err(vm.runtime_error(
+            "CTX304",
+            format!("char_code_at index out of range: {index}"),
+            format!("فهرس char_code_at خارج النطاق: {index}"),
+        ));
+    }
+    let Some(ch) = text.chars().nth(index as usize) else {
+        return Err(vm.runtime_error(
+            "CTX304",
+            format!(
+                "char_code_at index out of range: {index} (length {})",
+                text.chars().count()
+            ),
+            format!(
+                "فهرس char_code_at خارج النطاق: {index} (الطول {})",
+                text.chars().count()
+            ),
+        ));
     };
     Ok(Value::Int(ch as i64))
 }
@@ -504,10 +528,27 @@ pub fn code_point_count(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeErr
 pub fn char_at(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "char_at")?;
     let index = int_arg(vm, args, 1, "char_at")?;
-    Ok(match text.chars().nth(index.max(0) as usize) {
-        Some(ch) => vm.alloc_string(ch.to_string()),
-        None => Value::Null,
-    })
+    if index < 0 {
+        return Err(vm.runtime_error(
+            "CTX304",
+            format!("char_at index out of range: {index}"),
+            format!("فهرس char_at خارج النطاق: {index}"),
+        ));
+    }
+    match text.chars().nth(index as usize) {
+        Some(ch) => Ok(vm.alloc_string(ch.to_string())),
+        None => Err(vm.runtime_error(
+            "CTX304",
+            format!(
+                "char_at index out of range: {index} (length {})",
+                text.chars().count()
+            ),
+            format!(
+                "فهرس char_at خارج النطاق: {index} (الطول {})",
+                text.chars().count()
+            ),
+        )),
+    }
 }
 
 #[cfg(test)]

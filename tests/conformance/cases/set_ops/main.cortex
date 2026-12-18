@@ -1,0 +1,11 @@
+set a to [3, 1, 2, 1]
+set b to [2, 4, 2]
+show unique(a)
+show set_union(a, b)
+show set_intersect(a, b)
+show set_diff(a, b)
+show set_union([], [])
+show set_intersect([1], [2])
+show unique([[1], [1], [2]])
+set data to {1: "one"}
+show data[1.0]

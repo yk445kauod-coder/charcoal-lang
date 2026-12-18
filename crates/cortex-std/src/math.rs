@@ -131,7 +131,7 @@ pub fn e(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Float(std::f64::consts::E))
 }
 
-fn next_random() -> u64 {
+pub(crate) fn next_random() -> u64 {
     let mut state = RANDOM_STATE.load(Ordering::Relaxed);
     if state == 0 {
         state = SystemTime::now()

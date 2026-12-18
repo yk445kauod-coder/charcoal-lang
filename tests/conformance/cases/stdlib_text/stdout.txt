@@ -3,4 +3,4 @@ Hello World
 helloWorld
 hello_world
 hello-world
-[a, b, c]
+["a", "b", "c"]

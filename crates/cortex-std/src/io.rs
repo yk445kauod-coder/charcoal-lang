@@ -46,6 +46,52 @@ pub fn read_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(vm.alloc_string(contents))
 }
 
+pub fn read_bytes(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "read_bytes")?;
+    let bytes = vm
+        .host()
+        .read_bytes(&path)
+        .map_err(|error| host_error(vm, "read_bytes", &error))?;
+    if bytes.len() > crate::MAX_TEXT_BYTES {
+        return Err(vm.runtime_error(
+            "CTX311",
+            "read_bytes: file exceeds the 64 MiB limit",
+            "read_bytes: الملف يتجاوز حد 64 ميغابايت",
+        ));
+    }
+    let items = bytes
+        .into_iter()
+        .map(|byte| Value::Int(byte as i64))
+        .collect();
+    Ok(vm.alloc_object_value(Object::List(items)))
+}
+
+pub fn write_bytes(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "write_bytes")?;
+    let items = crate::collections::list_arg(vm, args, 1, "write_bytes")?;
+    let mut bytes = Vec::with_capacity(items.len());
+    for item in items {
+        let Value::Int(byte) = item else {
+            return Err(type_error(
+                vm,
+                "write_bytes expects a list of integers in 0..=255",
+            ));
+        };
+        let byte = u8::try_from(byte).map_err(|_| {
+            vm.runtime_error(
+                "CTX302",
+                "write_bytes expects a list of integers in 0..=255",
+                "write_bytes تتوقع قائمة أعداد صحيحة بين 0 و255",
+            )
+        })?;
+        bytes.push(byte);
+    }
+    vm.host()
+        .write_bytes(&path, &bytes)
+        .map_err(|error| host_error(vm, "write_bytes", &error))?;
+    Ok(Value::Null)
+}
+
 pub fn write_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let path = text_arg(vm, args, 0, "write_file")?;
     let contents = text_arg(vm, args, 1, "write_file")?;
@@ -208,6 +254,15 @@ pub fn sleep(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     } else {
         0
     };
+    if let Some(remaining) = vm.deadline_remaining() {
+        if remaining.is_zero() {
+            return Err(vm.runtime_error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+        }
+        if std::time::Duration::from_millis(ms) > remaining {
+            vm.host().sleep_ms(remaining.as_millis() as u64);
+            return Err(vm.runtime_error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+        }
+    }
     vm.host().sleep_ms(ms);
     Ok(Value::Null)
 }

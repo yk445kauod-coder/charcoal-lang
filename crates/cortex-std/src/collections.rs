@@ -22,7 +22,12 @@ pub(crate) fn check_items(vm: &Vm, count: usize, name: &str) -> Result<(), Runti
     Ok(())
 }
 
-fn list_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<Vec<Value>, RuntimeError> {
+pub(crate) fn list_arg(
+    vm: &Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+) -> Result<Vec<Value>, RuntimeError> {
     match args.get(index) {
         Some(Value::Obj(id)) => match vm.heap_get(*id) {
             Object::List(items) => Ok(items.clone()),
@@ -66,7 +71,7 @@ fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, Run
     }
 }
 
-fn text_value(vm: &Vm, value: Value) -> Option<String> {
+pub(crate) fn text_value(vm: &Vm, value: Value) -> Option<String> {
     match value {
         Value::Obj(id) => match vm.heap_get(id) {
             Object::Str(text) => Some(text.clone()),
@@ -376,6 +381,137 @@ pub fn sort_by(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(list_value(vm, items))
 }
 
+/// Accepts either a callable value or the name of a function, the convention
+/// already used by `web_fetch` handlers.
+fn callable_by_name(vm: &Vm, value: Value, name: &str) -> Result<Value, RuntimeError> {
+    if let Value::Obj(id) = value
+        && let Object::Str(text) = vm.heap_get(id).clone()
+    {
+        if let Some(found) = vm.global_value(&text) {
+            return Ok(found);
+        }
+        return Err(vm.runtime_error(
+            "CTX302",
+            format!("{name}: no function named '{text}'"),
+            format!("{name}: لا توجد دالة باسم '{text}'"),
+        ));
+    }
+    if vm.is_callable(value) {
+        Ok(value)
+    } else {
+        Err(type_error(vm, &format!("{name} expects a function")))
+    }
+}
+
+pub fn sort_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "sort_key")?;
+    let key_value = args.get(1).copied().unwrap_or(Value::Null);
+    let key_fn = callable_by_name(vm, key_value, "sort_key")?;
+    let mut keyed = Vec::with_capacity(items.len());
+    for item in items {
+        let key = vm.call_value(key_fn, vec![item])?;
+        keyed.push((key, item));
+    }
+    if let Some((first, _)) = keyed.first() {
+        let numeric = is_number(first);
+        for (key, _) in &keyed {
+            if numeric != is_number(key) || (!numeric && text_value(vm, *key).is_none()) {
+                return Err(type_error(
+                    vm,
+                    "sort_key: the key function must return all numbers or all strings",
+                ));
+            }
+        }
+    }
+    keyed.sort_by(|(left, _), (right, _)| compare_values(vm, *left, *right));
+    Ok(list_value(
+        vm,
+        keyed.into_iter().map(|(_, item)| item).collect(),
+    ))
+}
+
+pub fn sort_locale(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "sort_locale")?;
+    let tag = text_arg(vm, args, 1, "sort_locale")?;
+    let case_insensitive = match args.get(2) {
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(type_error(vm, "sort_locale: the third argument is a bool")),
+        None => false,
+    };
+    let mut texts = Vec::with_capacity(items.len());
+    for item in &items {
+        let Some(text) = text_value(vm, *item) else {
+            return Err(type_error(vm, "sort_locale expects a list of strings"));
+        };
+        texts.push(text);
+    }
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    match tag.as_str() {
+        "ar" => {
+            order.sort_by(|left, right| arabic_key(&texts[*left]).cmp(&arabic_key(&texts[*right])))
+        }
+        "en" => order.sort_by(|left, right| {
+            if case_insensitive {
+                texts[*left]
+                    .to_lowercase()
+                    .cmp(&texts[*right].to_lowercase())
+            } else {
+                texts[*left].cmp(&texts[*right])
+            }
+        }),
+        other => {
+            return Err(type_error(
+                vm,
+                &format!("sort_locale: unsupported locale '{other}'; supported: ar, en"),
+            ));
+        }
+    }
+    let sorted = order.into_iter().map(|index| items[index]).collect();
+    Ok(list_value(vm, sorted))
+}
+
+/// Arabic collation: the alphabet order ا ب ت ث …, with hamza forms next to
+/// their base letter and ة/ى/ؤ/ئ next to ه/ي/و. Diacritics are ignored.
+fn arabic_key(text: &str) -> Vec<u32> {
+    text.chars().filter_map(arabic_rank).collect()
+}
+
+fn arabic_rank(ch: char) -> Option<u32> {
+    let rank = match ch {
+        'ا' | 'أ' | 'إ' | 'آ' | 'ٱ' | 'ء' => 1,
+        'ب' => 2,
+        'ت' => 3,
+        'ث' => 4,
+        'ج' => 5,
+        'ح' => 6,
+        'خ' => 7,
+        'د' => 8,
+        'ذ' => 9,
+        'ر' => 10,
+        'ز' => 11,
+        'س' => 12,
+        'ش' => 13,
+        'ص' => 14,
+        'ض' => 15,
+        'ط' => 16,
+        'ظ' => 17,
+        'ع' => 18,
+        'غ' => 19,
+        'ف' => 20,
+        'ق' => 21,
+        'ك' => 22,
+        'ل' => 23,
+        'م' => 24,
+        'ن' => 25,
+        'ه' | 'ة' => 26,
+        'و' | 'ؤ' => 27,
+        'ي' | 'ى' | 'ئ' => 28,
+        '\u{0640}' | '\u{064B}'..='\u{065F}' | '\u{0670}' => return None,
+        other => 1000 + other as u32,
+    };
+    Some(rank)
+}
+
 pub fn top_k(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let mut items = list_arg(vm, args, 0, "top_k")?;
     let count = int_arg(vm, args, 1, "top_k")?;
@@ -547,22 +683,57 @@ pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(vm.dict_get(id, key).unwrap_or(default))
 }
 
+/// First-seen-order deduplication backed by `DictValue`'s hash index. Values
+/// that cannot be hashed (lists, dicts) fall back to the structural scan inside
+/// `DictValue`, so their behaviour is unchanged.
 fn unique_items(vm: &Vm, items: Vec<Value>) -> Vec<Value> {
-    let mut result = Vec::new();
+    let mut seen = DictValue::new(Vec::new());
     for item in items {
-        if !result
-            .iter()
-            .any(|candidate| vm.values_equal(*candidate, item))
-        {
-            result.push(item);
-        }
+        seen.insert(
+            item,
+            Value::Bool(true),
+            |key| vm.hash_key(key),
+            |left, right| vm.keys_equal(left, right),
+        );
     }
-    result
+    seen.iter().map(|(key, _)| *key).collect()
 }
 
 pub fn unique(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let items = list_arg(vm, args, 0, "unique")?;
     Ok(list_value(vm, unique_items(vm, items)))
+}
+
+pub fn shuffle(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut items = list_arg(vm, args, 0, "shuffle")?;
+    let mut state = crate::math::next_random() | 1;
+    shuffle_with(&mut items, &mut state);
+    Ok(list_value(vm, items))
+}
+
+pub fn shuffle_seed(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut items = list_arg(vm, args, 0, "shuffle_seed")?;
+    let seed = int_arg(vm, args, 1, "shuffle_seed")?;
+    let mut state = seed as u64 ^ 0x9E37_79B9_7F4A_7C15;
+    shuffle_with(&mut items, &mut state);
+    Ok(list_value(vm, items))
+}
+
+fn shuffle_with(items: &mut [Value], state: &mut u64) {
+    for index in (1..items.len()).rev() {
+        let pick = (next_seeded(state) % (index as u64 + 1)) as usize;
+        items.swap(index, pick);
+    }
+}
+
+/// xorshift64*: deterministic for `shuffle_seed`, independent of the global PRNG.
+fn next_seeded(state: &mut u64) -> u64 {
+    let mut value = *state;
+    value ^= value >> 12;
+    value ^= value << 25;
+    value ^= value >> 27;
+    *state = value;
+    value.wrapping_mul(0x2545_F491_4F6C_DD1D)
 }
 
 pub fn set_union(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -571,16 +742,35 @@ pub fn set_union(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(list_value(vm, unique_items(vm, items)))
 }
 
+fn scratch_set(vm: &Vm, items: &[Value]) -> DictValue {
+    let mut set = DictValue::new(Vec::with_capacity(items.len()));
+    for item in items {
+        set.insert(
+            *item,
+            Value::Bool(true),
+            |key| vm.hash_key(key),
+            |left, right| vm.keys_equal(left, right),
+        );
+    }
+    set
+}
+
+fn set_contains(vm: &Vm, set: &DictValue, item: Value) -> bool {
+    set.find_index(
+        item,
+        |key| vm.hash_key(key),
+        |left, right| vm.keys_equal(left, right),
+    )
+    .is_some()
+}
+
 pub fn set_intersect(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let left = list_arg(vm, args, 0, "set_intersect")?;
     let right = list_arg(vm, args, 1, "set_intersect")?;
+    let right = scratch_set(vm, &right);
     let items = left
         .into_iter()
-        .filter(|item| {
-            right
-                .iter()
-                .any(|candidate| vm.values_equal(*candidate, *item))
-        })
+        .filter(|item| set_contains(vm, &right, *item))
         .collect();
     Ok(list_value(vm, unique_items(vm, items)))
 }
@@ -588,15 +778,12 @@ pub fn set_intersect(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
 pub fn set_diff(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let left = list_arg(vm, args, 0, "set_diff")?;
     let right = list_arg(vm, args, 1, "set_diff")?;
+    let right = scratch_set(vm, &right);
     let items = left
         .into_iter()
-        .filter(|item| {
-            !right
-                .iter()
-                .any(|candidate| vm.values_equal(*candidate, *item))
-        })
+        .filter(|item| !set_contains(vm, &right, *item))
         .collect();
-    Ok(list_value(vm, items))
+    Ok(list_value(vm, unique_items(vm, items)))
 }
 
 pub fn zip(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

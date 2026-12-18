@@ -15,8 +15,13 @@ window with keyboard and mouse input.
 | `canvas_clear(r, g, b, a)` | Fill every pixel. |
 | `canvas_pixel(x, y, r, g, b, a)` / `canvas_get(x, y)` | Set/read one pixel. |
 
-Colors are integers 0-255 (clamped). One surface lives in the VM; calling
-`canvas_new` again replaces it.
+Colors are integers 0-255 (clamped), or one text argument wherever four
+integers are expected: `"#rgb"`, `"#rrggbb"`, `"#rrggbbaa"`, or a name
+(`"red"`, `"green"`, `"blue"`, `"yellow"`, `"white"`, `"black"`,
+`"transparent"`, and the other CSS basics). `color_hex("#ff000080")` returns
+`[255, 0, 0, 128]` when a program wants to convert once and keep the fast
+integer path. One surface lives in the VM; calling `canvas_new` again replaces
+it.
 
 ## Shapes (anti-aliased)
 

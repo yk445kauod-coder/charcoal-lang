@@ -2,7 +2,7 @@ package	expression	expected
 ai_knn	ai_knn_euclidean([0, 0], [3, 4])	5
 ai_linear	ai_linear_mean([1, 2, 3])	2
 ai_metrics	ai_metrics_accuracy([1, 0, 1], [1, 0, 0])	0.6666666666666666
-ai_nlp	ai_nlp_tokenize("a b c")	[a, b, c]
+ai_nlp	ai_nlp_tokenize("a b c")	["a", "b", "c"]
 ai_vector	ai_vector_dot([1, 2], [3, 4])	11
 algo_search	algo_search_linear_search([1, 2, 3], 2)	1
 crypto_caesar	crypto_caesar_caesar("abc", 1)	bcd
@@ -11,14 +11,14 @@ encoding_hex	encoding_hex_hex_encode("A")	41
 finance_basic	finance_basic_percent_of(200, 10)	20
 game_grid	game_grid_manhattan([0, 0], [1, 1])	2
 geometry_plane	geometry_plane_area_rect(2, 3)	6
-io_text	io_text_words("a b")	[a, b]
+io_text	io_text_words("a b")	["a", "b"]
 json	json_string("a\"b")	"a\"b"
 list_basic	list_basic_sort([3, 1, 2])	[1, 2, 3]
 math_basic	math_basic_abs(-3)	3
 mathx	sum([1, 2, 3])	6
 matrix_basic	matrix_basic_identity(2)	[[1, 0], [0, 1]]
 matrix_stats	matrix_stats_sum([[1, 2], [3, 4]])	10
-matrix_transform	matrix_transform_rotation(0)	[[1, 0], [0, 1]]
+matrix_transform	matrix_transform_rotation(0)	[[1.0, 0.0], [0.0, 1.0]]
 probability_basic	probability_basic_combinations(5, 2)	10
 probability_dist	probability_dist_combinations(5, 2)	10
 probability_odds	probability_odds_from_odds(1)	0.5
