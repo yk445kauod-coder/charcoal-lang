@@ -410,3 +410,95 @@ pub fn matmul(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             .collect(),
     )))
 }
+
+fn matrix_shape(
+    vm: &Vm,
+    args: &[Value],
+    rows_index: usize,
+    columns_index: usize,
+    name: &str,
+    items: usize,
+) -> Result<(usize, usize), RuntimeError> {
+    let rows = integer(vm, args, rows_index, name)?;
+    let columns = integer(vm, args, columns_index, name)?;
+    if rows < 0 || columns < 0 {
+        return Err(type_error(
+            vm,
+            &format!("{name} dimensions must be non-negative"),
+        ));
+    }
+    let (rows, columns) = (rows as usize, columns as usize);
+    if rows.checked_mul(columns) != Some(items) {
+        return Err(type_error(
+            vm,
+            &format!("{name} shape does not match the list length"),
+        ));
+    }
+    Ok((rows, columns))
+}
+
+fn float_list_result(vm: &mut Vm, values: Vec<f32>) -> Value {
+    vm.alloc_object_value(cortex_vm::Object::List(
+        values
+            .into_iter()
+            .map(|value| Value::Float(f64::from(value)))
+            .collect(),
+    ))
+}
+
+/// `softmax(values, rows, columns)` over flat row-major rows.
+pub fn softmax(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = float_list(vm, args, 0, "softmax")?;
+    let (rows, columns) = matrix_shape(vm, args, 1, 2, "softmax", values.len())?;
+    let result = cortex_gpu::reference::softmax(&values, rows, columns).map_err(|error| {
+        vm.runtime_error("CTX302", format!("softmax: {error}"), "خطأ في softmax")
+    })?;
+    Ok(float_list_result(vm, result))
+}
+
+fn epsilon(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<f32, RuntimeError> {
+    match args.get(index) {
+        None => Ok(1e-5),
+        Some(_) => {
+            let value = number(vm, args, index, name)?;
+            if value < 0.0 || !value.is_finite() {
+                return Err(type_error(
+                    vm,
+                    &format!("{name} epsilon must be finite and non-negative"),
+                ));
+            }
+            Ok(value as f32)
+        }
+    }
+}
+
+/// `layer_norm(values, weight, bias, rows, columns[, epsilon])`.
+pub fn layer_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = float_list(vm, args, 0, "layer_norm")?;
+    let weight = float_list(vm, args, 1, "layer_norm")?;
+    let bias = float_list(vm, args, 2, "layer_norm")?;
+    let (rows, columns) = matrix_shape(vm, args, 3, 4, "layer_norm", values.len())?;
+    let epsilon = epsilon(vm, args, 5, "layer_norm")?;
+    let result = cortex_gpu::reference::layer_norm(&values, &weight, &bias, rows, columns, epsilon)
+        .map_err(|error| {
+            vm.runtime_error(
+                "CTX302",
+                format!("layer_norm: {error}"),
+                "خطأ في layer_norm",
+            )
+        })?;
+    Ok(float_list_result(vm, result))
+}
+
+/// `rms_norm(values, weight, rows, columns[, epsilon])`.
+pub fn rms_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = float_list(vm, args, 0, "rms_norm")?;
+    let weight = float_list(vm, args, 1, "rms_norm")?;
+    let (rows, columns) = matrix_shape(vm, args, 2, 3, "rms_norm", values.len())?;
+    let epsilon = epsilon(vm, args, 4, "rms_norm")?;
+    let result = cortex_gpu::reference::rms_norm(&values, &weight, rows, columns, epsilon)
+        .map_err(|error| {
+            vm.runtime_error("CTX302", format!("rms_norm: {error}"), "خطأ في rms_norm")
+        })?;
+    Ok(float_list_result(vm, result))
+}

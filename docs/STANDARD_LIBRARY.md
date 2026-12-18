@@ -46,6 +46,13 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `gcd`, `lcm` | Integer arithmetic; `i64::MIN` is rejected |
 | `is_prime`, `factorial`, `fib` | Number helpers |
 | `matmul(a, b, rows, inner, columns)` | Flat row-major matrix multiply backed by the CPU/GPU kernel layer |
+| `softmax(values, rows, columns)` | Numerically stable row-wise softmax |
+| `layer_norm(values, weight, bias, rows, columns[, epsilon])` | Row-wise layer normalisation |
+| `rms_norm(values, weight, rows, columns[, epsilon])` | Row-wise RMS normalisation |
+
+Tensor values are flat row-major lists; `rows * columns` must equal the list
+length. `benchmarks/bench_neural.cortex` measures a 512×512 `matmul` (14
+GFLOP/s and 19 ms on the reference CPU kernel at 4.2.4).
 
 ## Bit operations
 

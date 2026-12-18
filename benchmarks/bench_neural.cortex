@@ -1,0 +1,20 @@
+# Native tensor primitives: 512x512 matrix multiply.
+set n to 512
+set total to n * n
+set a to []
+set b to []
+set i to 0
+while i < total {
+  push(a, float((i * 17) % 23) / 23.0)
+  push(b, float((i * 7) % 19) / 19.0)
+  i += 1
+}
+set start to now_ms()
+set c to matmul(a, b, n, n, n)
+set elapsed to now_ms() - start
+set flops to 2.0 * float(n) * float(n) * float(n)
+show "matmul 512x512: " + str(elapsed) + " ms"
+if elapsed > 0 {
+  show "GFLOP/s: " + str(flops / (float(elapsed) * 1000000.0))
+}
+show "checksum: " + str(c[0] + c[len(c) - 1])
