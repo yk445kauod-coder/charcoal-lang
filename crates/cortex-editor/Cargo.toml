@@ -1,0 +1,19 @@
+[package]
+name = "cortex-editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Pure editor core for Cortex: buffer, undo, cursors, bidi, highlighting and frames"
+
+[dependencies]
+cortex-syntax = { path = "../cortex-syntax", version = "4.1.0" }
+cortex-graphics = { path = "../cortex-graphics", version = "4.2.4" }
+ropey.workspace = true
+unicode-segmentation.workspace = true
+unicode-bidi.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
