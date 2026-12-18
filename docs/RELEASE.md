@@ -104,6 +104,26 @@ patch, and post a known-issues note. Never overwrite an existing tag.
 - Language syntax follows the conformance suite: a behavior change adds a
   conformance case before it ships.
 
+## 4.2.5 evidence
+
+- Tag `v4.2.5` at `22a91e5`; release run `50313740963` green on all five
+  targets and the publish job.
+- 41 assets published, including `.sig`, `.sha256` and `.sha256.sig` for every
+  target.
+- `cortex-4.2.5-linux-x86_64.tar.gz` passes `sha256sum -c` and `cortex verify`
+  with `cortex-signing.pub` (blake3
+  `8e4d249243677e0b79c513408e9fa85bf2d8f2b396a5a1d0451bcd88195bfaf6`).
+- `scripts/install.sh --version 4.2.5` installs to `/tmp/cortex-install`;
+  `cortex version --json` reports `4.2.5`, bytecode format `1`.
+- Release-binary gates on linux-x86_64: `--timeout 1` stops `sleep(3)` with
+  `CTX301` at ~1.0 s and prints the 80% warning; `cortex test
+  --test-timeout 1` fails a sleeping test at ~1.0 s; the four-argument
+  `http_listen` serves requests; `fmt --indent` preserves strings, escapes and
+  comments; `code --png` writes a 900x560 PNG; `--stack` reports `CTX312`.
+- Parser leak guard: 1,000,000 parses keep RSS growth under 8 MB. Full-hour
+  fuzz runs are tracked in #53; the 300-second parser, tokenizer and VM runs
+  are green.
+
 ## 4.2.2 evidence
 
 - Tag `v4.2.2` at `cd0c30b`; CI run `50081875117` green on all jobs.
