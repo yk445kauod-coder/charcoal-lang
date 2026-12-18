@@ -2,7 +2,9 @@
 
 use tokenizers::NormalizerWrapper;
 use tokenizers::normalizers::replace::ReplacePattern;
+use tokenizers::normalizers::unicode::NFKC;
 use tokenizers::normalizers::{Replace, Sequence};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::{AiError, Result};
 
@@ -12,14 +14,14 @@ pub struct TokenizerOptions {
 }
 
 pub fn normalize_arabic(text: &str) -> String {
-    let mut normalized = String::with_capacity(text.len());
-    for character in text.chars() {
+    let decomposed: String = text.nfkc().collect();
+    let mut normalized = String::with_capacity(decomposed.len());
+    for character in decomposed.chars() {
         if is_arabic_diacritic(character) || character == '\u{0640}' || is_bidi_control(character) {
             continue;
         }
         normalized.push(match character {
             '\u{0622}' | '\u{0623}' | '\u{0625}' | '\u{0671}' => '\u{0627}',
-            '\u{0649}' => '\u{064A}',
             '\u{0660}'..='\u{0669}' => char::from(b'0' + (character as u32 - 0x0660) as u8),
             '\u{06F0}'..='\u{06F9}' => char::from(b'0' + (character as u32 - 0x06F0) as u8),
             other => other,
@@ -33,6 +35,7 @@ pub(crate) fn normalizers(options: &TokenizerOptions) -> Result<Option<Normalize
         return Ok(None);
     }
     let mut sequence = vec![
+        NormalizerWrapper::NFKC(NFKC),
         replace(
             r"[\u{0610}-\u{061A}\u{064B}-\u{065F}\u{0670}\u{06D6}-\u{06DC}\u{06DF}-\u{06E4}\u{06E7}-\u{06E8}\u{06EA}-\u{06ED}]",
             "",
@@ -40,7 +43,6 @@ pub(crate) fn normalizers(options: &TokenizerOptions) -> Result<Option<Normalize
         replace(r"\u{0640}", "")?,
         replace(r"[\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]", "")?,
         replace(r"[\u{0622}\u{0623}\u{0625}\u{0671}]", "\u{0627}")?,
-        replace(r"\u{0649}", "\u{064A}")?,
     ];
     for (from, to) in [
         ('\u{0660}', '0'),
@@ -114,7 +116,18 @@ mod tests {
     #[test]
     fn folds_alef_and_yaa_and_digits() {
         let input = "إلى ١٢٣ ۱۲۳";
-        assert_eq!(normalize_arabic(input), "الي 123 123");
+        assert_eq!(normalize_arabic(input), "الى 123 123");
+    }
+
+    #[test]
+    fn keeps_alef_maqsura_distinct_from_yaa() {
+        assert_eq!(normalize_arabic("على إلى هدى"), "على الى هدى");
+    }
+
+    #[test]
+    fn folds_presentation_forms() {
+        assert_eq!(normalize_arabic("ﻻ"), "لا");
+        assert_eq!(normalize_arabic("ﻛﺘﺎﺏ"), "كتاب");
     }
 
     #[test]

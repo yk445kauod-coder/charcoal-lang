@@ -353,6 +353,21 @@ impl HfClient {
         Ok(files)
     }
 
+    /// Reads `config.json` without downloading weights, so callers can reject
+    /// an unsupported architecture before a multi-hundred-megabyte transfer.
+    pub fn model_config(&self, repo: &str, revision: &str) -> Result<Value> {
+        if repo.trim().is_empty() {
+            return Err(AiError::Invalid("model repo is empty".into()));
+        }
+        let url = format!(
+            "{}/{}/resolve/{}/config.json",
+            self.endpoint,
+            encode_path(repo),
+            encode(revision)
+        );
+        self.get_json(&url)
+    }
+
     pub fn download_model(
         &self,
         repo: &str,

@@ -343,6 +343,20 @@ them with `--device cuda:0`, `--device metal:0` or `CORTEX_DEVICE=auto`.
 WebGPU, including a CPU reference for checksum comparison. See
 [`docs/GPU.md`](GPU.md) for build features, the status matrix and limits.
 
+## Where each AI feature lives
+
+| Layer | Contains | Can change without touching |
+| --- | --- | --- |
+| Language | grammar, values, VM execution | Rust crates |
+| Stdlib | `read_bytes`, `ai_load`, `ai_generate`, `matmul`, `softmax` | the parser and the VM |
+| Tool | `cortex ai train/finetune/generate/serve`, Hugging Face loading | the language |
+
+A Cortex program can open a model file with `read_bytes(path)` and inspect its
+bytes, but it cannot implement a tensor runtime that trains at scale: the
+interpreter runs at a few MFLOP/s, while the Rust trainer uses vectorised
+native code. Use the stdlib AI builtins or the `cortex ai` tool for training
+and inference; use Cortex for orchestration, data preparation and evaluation.
+
 ## Limits
 
 - CUDA/Metal model execution is feature-gated and needs the native toolchain.
@@ -350,9 +364,9 @@ WebGPU, including a CPU reference for checksum comparison. See
   autograd graph.
 - No ONNX import or GGUF loading.
 - Hugging Face support covers datasets, BERT/XLM-R/DistilBERT embedding
-  inference and Llama/Mistral causal inference;
-  arbitrary generative architectures are downloaded but not loaded by the
-  Cortex decoder.
+  inference and Llama/Mistral causal inference. `cortex ai hf model` reads
+  `config.json` first and refuses an unsupported `model_type` before
+  downloading weights.
 - RAG is single-process and rebuilds term statistics per query. It supports
   incremental `rag add`, but there is no ANN index, metadata filter or
   distributed vector store.

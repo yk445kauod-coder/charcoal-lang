@@ -128,6 +128,7 @@ pub fn finetune_hf(
             });
         }
         let loss = loss.ok_or_else(|| AiError::Invalid("empty training window".into()))?;
+        let loss = loss.affine(1.0 / train.seq_len as f64, 0.0)?;
         let mut grads = loss.backward()?;
         clip_gradients(&mut grads, train.grad_clip)?;
         optimizer.step(&grads)?;

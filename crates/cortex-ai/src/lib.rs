@@ -50,6 +50,14 @@ pub use embedding::{
 };
 pub use hf::{DownloadReport, HfClient, HfRow, HfSplit, safe_relative_path};
 pub use hf_finetune::{HfFinetuneReport, finetune_hf, is_trainable_hf};
+
+/// Architectures this crate can load from a Hugging Face checkpoint.
+pub fn is_supported_hf_model_type(model_type: &str) -> bool {
+    matches!(
+        model_type,
+        "llama" | "mistral" | "bert" | "xlm-roberta" | "distilbert"
+    )
+}
 pub use normalize::{TokenizerOptions, normalize_arabic};
 pub use quant::{QuantReport, quantize_dir};
 pub use rag::{
@@ -2045,6 +2053,28 @@ mod tests {
         assert!((adjusted[0] - 2.0).abs() < 1e-6);
         assert!((adjusted[1] - 2.0).abs() < 1e-6);
         assert!((adjusted[2] + 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn unsupported_hf_architectures_are_named_before_loading() {
+        assert!(is_supported_hf_model_type("llama"));
+        assert!(is_supported_hf_model_type("bert"));
+        assert!(!is_supported_hf_model_type("gpt2"));
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(CONFIG_FILE),
+            r#"{"model_type":"gpt2","vocab_size":50257}"#,
+        )
+        .unwrap();
+        match hf_generate::HfCausalModel::load(dir.path()) {
+            Ok(_) => panic!("gpt2 must be rejected"),
+            Err(error) => assert!(
+                error
+                    .to_string()
+                    .contains("unsupported Hugging Face causal model type 'gpt2'"),
+                "{error}"
+            ),
+        }
     }
 
     #[test]
