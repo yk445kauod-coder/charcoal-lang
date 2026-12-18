@@ -157,6 +157,22 @@ fn one_million_lines_open_and_type_within_budget() {
 }
 
 #[test]
+fn scrolling_a_million_line_file_stays_inside_a_frame_budget() {
+    let text = "show 1\n".repeat(1_000_000);
+    let buffer = Buffer::from_text(&text);
+    let cursors = CursorSet::new(0);
+    let mut highlighter = Highlighter::new();
+    let mut view = EditorView::default();
+    let start = Instant::now();
+    for frame in 0..60 {
+        view.scroll_line = frame * 10;
+        view.frame(&buffer, &cursors, &mut highlighter, Theme::default());
+    }
+    let elapsed = start.elapsed();
+    assert!(elapsed.as_millis() < 1_000, "60 frames took {elapsed:?}");
+}
+
+#[test]
 fn frames_render_deterministically() {
     let buffer = Buffer::from_text("show \"hello\"\nset x to 42\n");
     let cursors = CursorSet::new(0);

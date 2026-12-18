@@ -4,6 +4,61 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
+## [4.2.5] - 2026-12-18
+
+### Added
+
+- `cortex code FILE [--png FILE] [--wrap]` opens the pure `cortex-editor`
+  core headlessly; `--png` writes the rendered frame.
+- `cortex-editor` provides a rope buffer, branching undo tree, multi-cursor,
+  grapheme and bidi-aware movement, per-line highlighting, soft wrap, gutter,
+  selections, breakpoints, squiggles and deterministic frame output.
+- `softmax(values, rows, columns)`, `layer_norm(values, weight, bias, rows,
+  columns[, epsilon])` and `rms_norm(values, weight, rows, columns[, epsilon])`
+  join `matmul` as native tensor primitives. A 512x512 `matmul` measures 19 ms
+  and 14.1 GFLOP/s on the reference CPU kernel (`benchmarks/bench_neural.cortex`).
+- `cortex fmt --indent[=N]` re-indents brace-delimited blocks while preserving
+  strings, escapes and comments.
+- `cortex test` gains `--filter`, `--watch`, `--timing`, `--list`,
+  `--allow-empty` and `--test-timeout`.
+- `cortex run --stack FRAMES` sets the call-depth limit, and deep recursion
+  raises a catchable `CTX312` stack-overflow error.
+- The brand kit under `brand/` is the source of truth for tokens, icons,
+  splash, Arabic and Latin lockups and the About metadata.
+- `read_bytes`, `write_bytes`, CSV helpers, colour parsing, locale-aware
+  sorting and ordered set operations expand the standard library.
+- Foreign-syntax diagnostics explain `^`, `?`, `->`, `//`, `/* */`, `??` and
+  `...`, and string escapes accept real `\u` and `\x` forms.
+
+### Changed
+
+- **Output format:** strings nested inside lists and dictionaries are quoted
+  and escaped, and whole floats print with a decimal point (`1.0`). Top-level
+  `show "text"` still prints unquoted text. Programs that compare or snapshot
+  `str(dict)`/`str(list)` output must be updated.
+- `cortex run` and `cortex repl` enforce the 30-second wall-clock default
+  across bytecode, native calls and `sleep`; `--timeout SECS`, `--timeout 0`
+  and `--no-timeout` still override it. A one-line warning is printed at 80%
+  of the limit. Long-running I/O scripts need an explicit limit.
+- Hugging Face downloads validate `model_type`/architecture before fetching
+  weights, and Arabic normalization keeps `ى` and other letters intact.
+- Dictionaries hash integer and float keys in one domain (`1 == 1.0`), index
+  scalar keys after 16 entries, and keep structural equality for list/dict keys.
+
+### Fixed
+
+- Native panics become catchable `CTX399` errors instead of aborting the VM.
+- Wall-clock deadlines are checked before and after every native call and
+  every 1024 ticks, so a native loop cannot overrun `--timeout`.
+- `--timeout` no longer stops at the first I/O wait; `http_listen` and window
+  loops clear the default deadline and rely on their own shutdown paths.
+- Inherited base methods resolve correctly, and `str`/`type` return real
+  values instead of placeholders.
+- The parser fuzz gate caps the corpus, preserves crash artifacts and no
+  longer dies from the 2 GB RSS default; the nightly limit is 4 KiB per input.
+- `cortex fmt` documentation now matches `--indent`, and `#50`'s four-argument
+  `http_listen` form is documented consistently.
+
 ## [4.2.4] - 2026-12-17
 
 ### Added

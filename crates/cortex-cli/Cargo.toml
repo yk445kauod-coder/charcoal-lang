@@ -17,6 +17,7 @@ cortex-pkg = { path = "../cortex-pkg", version = "4.1.0" }
 cortex-ai = { path = "../cortex-ai", version = "4.1.0" }
 cortex-gpu = { path = "../cortex-gpu", version = "4.1.0" }
 cortex-lsp = { path = "../cortex-lsp", version = "4.1.0" }
+cortex-editor = { path = "../cortex-editor", version = "4.2.5" }
 clap.workspace = true
 serde_json.workspace = true
 ratatui.workspace = true
@@ -25,6 +26,7 @@ unicode-width.workspace = true
 blake3.workspace = true
 ring.workspace = true
 minifb = "0.27"
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
 assert_cmd.workspace = true

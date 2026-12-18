@@ -39,6 +39,10 @@ fn scenario(name: &str) -> (Buffer, CursorSet, EditorView) {
             CursorSet::new(30),
         ),
         "mixed-bidi" => ("abc مرحبا xyz 123\n", CursorSet::new(5)),
+        "wrapped" => (
+            "show \"this line is deliberately long enough to wrap several times inside the editor view\"\n",
+            CursorSet::new(10),
+        ),
         _ => panic!("unknown scenario"),
     };
     match name {
@@ -52,6 +56,7 @@ fn scenario(name: &str) -> (Buffer, CursorSet, EditorView) {
             severity: Severity::Warning,
         }),
         "scrolled" => view.scroll_line = 5,
+        "wrapped" => view.wrap = true,
         _ => {}
     }
     (Buffer::from_text(text), cursors, view)
@@ -96,6 +101,7 @@ fn golden_frames_match() {
         "warning-squiggle",
         "scrolled",
         "mixed-bidi",
+        "wrapped",
     ] {
         let (buffer, cursors, view) = scenario(name);
         let mut highlighter = Highlighter::new();

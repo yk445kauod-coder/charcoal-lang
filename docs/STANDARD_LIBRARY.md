@@ -52,7 +52,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 
 Tensor values are flat row-major lists; `rows * columns` must equal the list
 length. `benchmarks/bench_neural.cortex` measures a 512×512 `matmul` (14
-GFLOP/s and 19 ms on the reference CPU kernel at 4.2.4).
+GFLOP/s and 19 ms on the reference CPU kernel at 4.2.5).
 
 ## Bit operations
 

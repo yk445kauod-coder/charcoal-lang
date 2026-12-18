@@ -1,8 +1,9 @@
 //! Conservative source formatting and style checks.
 //!
-//! The formatter only changes whitespace that cannot alter program meaning:
-//! CRLF line endings, trailing whitespace and the final newline. It never
-//! re-indents or rewrites tokens.
+//! The default formatter only changes whitespace that cannot alter program
+//! meaning: CRLF line endings, trailing whitespace and the final newline.
+//! `--indent[=N]` additionally re-indents brace-delimited blocks; strings,
+//! escapes and comments are preserved.
 
 pub use cortex_syntax::format_source;
 pub use cortex_syntax::lint::{LintIssue, line_column, lint_source};

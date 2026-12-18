@@ -8,7 +8,7 @@ description = "Pure editor core for Cortex: buffer, undo, cursors, bidi, highlig
 
 [dependencies]
 cortex-syntax = { path = "../cortex-syntax", version = "4.1.0" }
-cortex-graphics = { path = "../cortex-graphics", version = "4.2.4" }
+cortex-graphics = { path = "../cortex-graphics", version = "4.2.5" }
 ropey.workspace = true
 unicode-segmentation.workspace = true
 unicode-bidi.workspace = true

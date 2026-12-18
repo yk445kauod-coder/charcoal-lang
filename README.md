@@ -329,18 +329,16 @@ Cortex لغة برمجة عربية أولاً، مكتوبة بلغة Rust، م
 
 ## Status and limitations
 
-Cortex **4.2.4** is the current release. It reports runtime diagnostics with
-line and column, streams program output while it runs, adds `--stats`, and
-fixes `sort_by`/`top_k` comparator callbacks with a panic-safe stable sort. It
-also adds `append_file`, `items(dict)` and sandbox coverage for appends. The
-4.2.2 release added an independent user-level package trust root, a lazy
-dictionary index for large maps, an IDE browser end-to-end test and
-timeout-based execution limits in place of the VM fuel budget. See
-[`CHANGELOG.md`](CHANGELOG.md).
+Cortex **4.2.5** is the current release. It adds the pure `cortex-editor`
+core and `cortex code`, native `softmax`/`layer_norm`/`rms_norm` tensor
+primitives, the checked-in brand kit, `fmt --indent`, test watch/filter/timing
+flags and a real wall-clock deadline across native calls. Container output now
+quotes nested strings, so programs that snapshot `str(dict)` output should be
+reviewed. See [`CHANGELOG.md`](CHANGELOG.md).
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace` (505 tests), `scripts/m1a-acceptance.sh`,
+`cargo test --workspace` (567 tests), `scripts/m1a-acceptance.sh`,
 `scripts/bench-for.sh` and the web-fetch e2e suite. Parser and VM fuzz targets
 have each completed 1,000,000 runs without a crash.
 

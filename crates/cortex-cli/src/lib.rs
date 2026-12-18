@@ -14,7 +14,9 @@ pub mod tui;
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::time::Instant;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use clap::{Parser, Subcommand};
 use cortex_engine::{LocatedDiagnostic, Project, RunFailureOrProjectError};
@@ -112,6 +114,16 @@ enum Command {
     Plugin {
         #[command(subcommand)]
         command: PluginCommand,
+    },
+    /// Open a file in the pure editor core and render a frame.
+    Code {
+        file: PathBuf,
+        /// Write the rendered frame as a PNG instead of printing a summary.
+        #[arg(long, value_name = "FILE")]
+        png: Option<PathBuf>,
+        /// Enable soft wrapping in the rendered frame.
+        #[arg(long)]
+        wrap: bool,
     },
     /// Launch the Cortex IDE.
     #[command(alias = "studio")]
@@ -901,6 +913,7 @@ pub fn run_cli() -> i32 {
         Command::Pkg { command } => package_command(command),
         Command::Framework { command } => framework_command(command),
         Command::Plugin { command } => plugin_command(command),
+        Command::Code { file, png, wrap } => run_code(file, png, wrap),
         Command::Ide {
             project,
             port,
@@ -1091,11 +1104,44 @@ fn read_source(path: &Path) -> Result<String, i32> {
     }
 }
 
+/// Prints one warning when a run reaches 80% of its wall-clock limit. The
+/// thread exits immediately when the guard is dropped, so normal runs do not
+/// wait for the timer.
+struct TimeoutWarning {
+    done: Arc<AtomicBool>,
+}
+
+impl TimeoutWarning {
+    fn start(timeout: Option<Duration>) -> Self {
+        let done = Arc::new(AtomicBool::new(false));
+        if let Some(limit) = timeout.filter(|limit| !limit.is_zero()) {
+            let flag = Arc::clone(&done);
+            std::thread::spawn(move || {
+                std::thread::sleep(limit.mul_f64(0.8));
+                if !flag.load(Ordering::Relaxed) {
+                    eprintln!(
+                        "cortex: warning: 80% of the {}s timeout elapsed; pass --timeout SECS or --no-timeout to change it",
+                        limit.as_secs_f64()
+                    );
+                }
+            });
+        }
+        Self { done }
+    }
+}
+
+impl Drop for TimeoutWarning {
+    fn drop(&mut self) {
+        self.done.store(true, Ordering::Relaxed);
+    }
+}
+
 fn run_file(path: Result<PathBuf, i32>, json: bool, options: RunOptions, window: bool) -> i32 {
     let path = match path {
         Ok(path) => path,
         Err(code) => return code,
     };
+    let _timeout_warning = TimeoutWarning::start(options.timeout);
     if window {
         return run_windowed(path, json, options);
     }
@@ -1470,6 +1516,59 @@ fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
     } else {
         report(&result.diagnostics, Some(&source), &name, false)
     }
+}
+
+fn run_code(file: PathBuf, png: Option<PathBuf>, wrap: bool) -> i32 {
+    let text = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cortex code: cannot read {}: {error}", file.display());
+            return 1;
+        }
+    };
+    let buffer = cortex_editor::Buffer::from_text(&text);
+    let cursors = cortex_editor::CursorSet::new(0);
+    let mut highlighter = cortex_editor::Highlighter::new();
+    let view = cortex_editor::EditorView {
+        wrap,
+        ..cortex_editor::EditorView::default()
+    };
+    let frame = view.frame(
+        &buffer,
+        &cursors,
+        &mut highlighter,
+        cortex_editor::Theme::default(),
+    );
+    match png {
+        Some(path) => {
+            let Some((width, height, pixels)) = frame.render() else {
+                eprintln!("cortex code: cannot create the frame surface");
+                return 1;
+            };
+            if let Err(error) =
+                image::save_buffer(&path, &pixels, width, height, image::ColorType::Rgba8)
+            {
+                eprintln!("cortex code: cannot write {}: {error}", path.display());
+                return 1;
+            }
+            println!(
+                "wrote {} ({}x{}, {} lines)",
+                path.display(),
+                width,
+                height,
+                buffer.len_lines()
+            );
+        }
+        None => {
+            println!(
+                "{}: {} lines, {} draw ops (use --png FILE to render)",
+                file.display(),
+                buffer.len_lines(),
+                frame.ops.len()
+            );
+        }
+    }
+    0
 }
 
 fn launch_ide(project: Option<PathBuf>, port: u16, no_open: bool) -> i32 {
