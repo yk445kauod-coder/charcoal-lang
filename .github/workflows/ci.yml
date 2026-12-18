@@ -192,6 +192,7 @@ jobs:
           path: .
           format: spdx-json
           artifact-name: cortex-sbom.spdx.json
+          upload-release-assets: false
   web-e2e:
     runs-on: ubuntu-latest
     steps:
