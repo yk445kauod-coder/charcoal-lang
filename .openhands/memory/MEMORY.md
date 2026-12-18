@@ -496,3 +496,12 @@
 - Verified 550 workspace tests, clippy `-D warnings`, fmt clean. Closed 24
   issues; only #2/#5 (tensor/JIT) and RS Code #40-#48 remain as feature epics.
 - Use `CARGO_TARGET_DIR=/tmp/cortex-target`; full suite ~7 min, clippy ~1 min.
+
+## v4.2.5 release (2026-12-18)
+- Tag `v4.2.5` at `22a91e5`; CI green incl. macOS/Windows, 3 fuzz-nightly
+  runs green at 300 s each, 569 workspace tests.
+- Tokenizer literal special tokens: call
+  `set_encode_special_tokens(true)` after training. The flag is inverted:
+  `true` means "treat special spellings as text"; `false` extracts them.
+- Editor golden frames must request `Family::Name("DejaVu Sans")`; the generic
+  `Family::SansSerif` picks OS fonts and breaks macOS/Windows PNG goldens.
