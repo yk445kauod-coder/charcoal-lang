@@ -314,7 +314,7 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let mut served = 0usize;
     loop {
         if vm.deadline_expired() {
-            return Err(vm.runtime_error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(vm.runtime_error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
         }
         let mut stream = match listener.accept() {
             Ok((stream, _)) => {

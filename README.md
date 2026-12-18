@@ -779,14 +779,20 @@ Source files use the `.cortex` extension.
 | `CTX002` | Parser error: expected token or malformed statement |
 | `CTX003` | Unknown name |
 | `CTX201`–`CTX204` | Resolver / compiler errors |
-| `CTX301` | Arithmetic error, overflow, division by zero, or timeout |
+| `CTX301` | Arithmetic error, overflow, or division by zero |
 | `CTX302` | Type mismatch or wrong arity |
 | `CTX303` | Debugger stop |
 | `CTX304` | Index or key out of range |
 | `CTX305` | Invalid regular expression |
 | `CTX306` | Assertion failed |
 | `CTX307` | Uncaught `throw` / `raise` value |
+| `CTX308` | Cancelled future |
+| `CTX309` | Async deadlock |
+| `CTX310` | Heap byte limit exceeded |
+| `CTX311` | Host I/O failure |
 | `CTX312` | Stack overflow: call depth exceeded |
+| `CTX313` | Wall-clock timeout |
+| `CTX399` | Internal native error |
 
 Every diagnostic includes English and Arabic text. The CLI prints a Rust-style
 code frame with the source line and caret:

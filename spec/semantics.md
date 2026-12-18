@@ -129,7 +129,7 @@ An invalid pattern is `CTX305`. Patterns use the `regex` crate syntax.
 Runtime errors carry a stable code, an English message, an Arabic message, the
 source line, and a call stack. `CTX305` reports an invalid regular expression.
 The VM never panics on user input. Fuel exhaustion (10 million loop iterations
-by default) is `CTX301` rather than a hang.
+by default) is `CTX313` rather than a hang.
 
 ## Determinism
 

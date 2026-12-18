@@ -8,7 +8,10 @@ fn byte_memory_limit_is_enforced() {
         "s = repeat_text(\"xxxxxxxxxx\", 1000)\nshow len(s)\n",
         |vm| vm.set_memory_limit(2048),
     );
-    assert_eq!(result.unwrap_err().code, "CTX310");
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "CTX310");
+    assert!(error.message_en.contains("2048 bytes"));
+    assert!(error.message_en.contains("--heap"));
 }
 
 #[test]

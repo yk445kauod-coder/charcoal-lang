@@ -510,7 +510,7 @@ impl Vm {
 
     pub fn check_deadline_now(&self) -> Result<(), RuntimeError> {
         if self.deadline_expired() {
-            return Err(self.error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(self.error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
         }
         Ok(())
     }
@@ -1032,8 +1032,14 @@ impl Vm {
             if self.heap.bytes() > self.max_heap_bytes {
                 let error = self.error(
                     "CTX310",
-                    "heap memory limit exceeded",
-                    "تم تجاوز حد ذاكرة الكومة",
+                    format!(
+                        "heap memory limit exceeded ({} bytes); raise it with --heap BYTES",
+                        self.max_heap_bytes
+                    ),
+                    format!(
+                        "تم تجاوز حد ذاكرة الكومة ({} بايت)؛ ارفع الحد باستخدام --heap BYTES",
+                        self.max_heap_bytes
+                    ),
                 );
                 if let Some(error) = self.callback_failure(error, stop_depth) {
                     return Err(error);
@@ -1109,7 +1115,7 @@ impl Vm {
         };
         self.deadline_ticks = self.deadline_ticks.wrapping_add(1);
         if self.deadline_ticks & 0x3ff == 0 && Instant::now() >= deadline {
-            return Err(self.error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(self.error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
         }
         Ok(())
     }
@@ -1146,8 +1152,14 @@ impl Vm {
             if self.heap.bytes() > self.max_heap_bytes {
                 let error = self.error(
                     "CTX310",
-                    "heap memory limit exceeded",
-                    "تم تجاوز حد ذاكرة الكومة",
+                    format!(
+                        "heap memory limit exceeded ({} bytes); raise it with --heap BYTES",
+                        self.max_heap_bytes
+                    ),
+                    format!(
+                        "تم تجاوز حد ذاكرة الكومة ({} بايت)؛ ارفع الحد باستخدام --heap BYTES",
+                        self.max_heap_bytes
+                    ),
                 );
                 if self.handle_exception(&error) {
                     continue;

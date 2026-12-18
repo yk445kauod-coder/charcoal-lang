@@ -280,7 +280,7 @@ catch err:
 - An uncaught throw is `CTX307`.
 - Leaving a `try` through `return`, `break` or `continue` removes its handler.
 - Stack overflow at 1,000 active frames raises `CTX312`. The heap and string
-  limits raise `CTX310`/`CTX301`; these limits are enforced while the handler
+  limits raise `CTX310`/`CTX313`; these limits are enforced while the handler
   runs, so a handler cannot allocate without bound.
 
 ## 11. Modules and packages
@@ -343,7 +343,7 @@ Stable diagnostic families:
 - `CTX004` malformed bytecode container
 - `CTX005` verifier
 - `CTX201`–`CTX204` resolver/compiler
-- `CTX301` arithmetic, overflow, division by zero, timeout
+- `CTX301` arithmetic, overflow, division by zero
 - `CTX302` type mismatch or wrong arity
 - `CTX303` debugger stop
 - `CTX304` index/key/field error
@@ -355,13 +355,14 @@ Stable diagnostic families:
 - `CTX310` heap byte limit
 - `CTX311` host I/O (`read_file`/`write_file`)
 - `CTX312` stack overflow (call depth)
+- `CTX313` wall-clock timeout
 - `CTX399` internal native error (a builtin panicked; catchable like any runtime error)
 
 Runtime limits:
 
 - execution: unlimited instructions; use `--timeout` for a wall-clock cap
 - call depth: 1,000 frames; exceeding it is `CTX312`
-- heap: 1,000,000 live objects
+- heap: 64 MiB bytes (`CTX310`) and 1,000,000 live objects (`CTX301`)
 - one string: 64 MiB
 - range and collection helpers: 1,000,000 elements
 - text helpers that build strings: 64 MiB

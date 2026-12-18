@@ -21,9 +21,9 @@ Runs a `.cortex` source file or a compiled `.cortexc` module.
 - A standalone `.cortex` file runs without a project.
 - A directory uses its manifest entry.
 - `--json` prints diagnostics as JSON.
-- `--heap BYTES` sets the heap limit (default 67108864).
+- `--heap BYTES` sets the heap limit (default 67108864); `kb`/`mb`/`gb` suffixes are accepted, so `--heap 512mb` works.
 - `--timeout SECS` sets the wall-clock limit (default 30 seconds). `--timeout 0`
-  or `--no-timeout` disables it. The limit raises `CTX301` and a non-zero exit
+  or `--no-timeout` disables it. The limit raises `CTX313` and a non-zero exit
   status. It is checked around every host call, so `sleep` is clamped to the
   remaining budget instead of running past the deadline.
 - The 30 s default applies to batch programs. `http_listen` servers and

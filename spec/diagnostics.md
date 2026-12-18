@@ -14,14 +14,20 @@ source span, and an optional hint. Codes do not change meaning after release.
 | `CTX202` | resolver | `break`/`continue` outside a loop |
 | `CTX203` | resolver | `return` outside a function |
 | `CTX204` | compiler/verifier | unsupported construct or invalid prototype |
-| `CTX301` | runtime | arithmetic, overflow, division by zero, or timeout |
+| `CTX301` | runtime | arithmetic, overflow, or division by zero |
 | `CTX302` | runtime | type mismatch or wrong arity |
 | `CTX303` | runtime | debugger stop |
 | `CTX304` | runtime | index/key out of range or missing |
 | `CTX305` | runtime | invalid regular expression |
 | `CTX306` | runtime | assertion failed |
 | `CTX307` | runtime | uncaught `throw`/`raise` value |
+| `CTX308` | runtime | cancelled future |
+| `CTX309` | runtime | async deadlock |
+| `CTX310` | runtime | heap byte limit exceeded |
+| `CTX311` | runtime | host I/O failure |
 | `CTX312` | runtime | stack overflow (call depth exceeded) |
+| `CTX313` | runtime | wall-clock timeout |
+| `CTX399` | runtime | internal native error |
 
 Severity is `error` unless a future warning code says otherwise. The CLI prints
 a code frame with the file, line, column, source line and caret:

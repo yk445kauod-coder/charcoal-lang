@@ -256,11 +256,11 @@ pub fn sleep(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     };
     if let Some(remaining) = vm.deadline_remaining() {
         if remaining.is_zero() {
-            return Err(vm.runtime_error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(vm.runtime_error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
         }
         if std::time::Duration::from_millis(ms) > remaining {
             vm.host().sleep_ms(remaining.as_millis() as u64);
-            return Err(vm.runtime_error("CTX301", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(vm.runtime_error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
         }
     }
     vm.host().sleep_ms(ms);

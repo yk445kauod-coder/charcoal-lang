@@ -1910,7 +1910,22 @@ show len(s)
         .args(["run", "--heap", "4096", "big.cortex"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("heap memory limit exceeded"));
+        .stderr(predicate::str::contains("heap memory limit exceeded"))
+        .stderr(predicate::str::contains("4096 bytes"))
+        .stderr(predicate::str::contains("--heap"));
+}
+
+#[test]
+fn run_accepts_suffixed_heap_limits() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("small.cortex"), "show 1\n").unwrap();
+    Command::cargo_bin("cortex")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["run", "--heap", "512mb", "small.cortex"])
+        .assert()
+        .success()
+        .stdout("1\n");
 }
 
 #[test]
@@ -2982,7 +2997,7 @@ fn run_timeout_stops_an_infinite_loop() {
     cmd.assert()
         .failure()
         .stderr(predicate::str::contains("timed out"))
-        .stderr(predicate::str::contains("CTX301"));
+        .stderr(predicate::str::contains("CTX313"));
 }
 
 #[test]
@@ -3086,7 +3101,7 @@ fn run_uses_the_default_timeout_from_the_environment() {
     cmd.assert()
         .failure()
         .stderr(predicate::str::contains("timed out"))
-        .stderr(predicate::str::contains("CTX301"));
+        .stderr(predicate::str::contains("CTX313"));
 }
 
 #[test]
@@ -3273,7 +3288,7 @@ fn plain_repl_respects_heap_and_timeout_limits() {
         .write_stdin("while true {\n  set x to 1\n}\nexit\n");
     cmd.assert()
         .success()
-        .stderr(predicate::str::contains("CTX301"));
+        .stderr(predicate::str::contains("CTX313"));
 }
 
 #[test]

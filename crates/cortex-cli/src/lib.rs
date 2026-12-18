@@ -25,8 +25,8 @@ use cortex_pkg::{
     frameworks, parse_keys, plugins, scaffold,
 };
 use cortex_runtime::{
-    RunOptions, check_source, run_module_stdin_with, run_module_with_host, run_source_stdin_with,
-    run_source_with_host,
+    RunOptions, check_source, parse_byte_count, run_module_stdin_with, run_module_with_host,
+    run_source_stdin_with, run_source_with_host,
 };
 use cortex_syntax::Diagnostic;
 use cortex_vm::Host;
@@ -47,8 +47,8 @@ enum Command {
         file: Option<PathBuf>,
         #[arg(long)]
         json: bool,
-        /// Heap limit in bytes (default 67108864).
-        #[arg(long = "heap")]
+        /// Heap limit in bytes or with a k/m/g suffix (default 67108864).
+        #[arg(long = "heap", value_name = "BYTES", value_parser = parse_byte_count)]
         heap: Option<usize>,
         /// Wall-clock limit in seconds (default: 30, 0 disables).
         #[arg(long, value_name = "SECS", conflicts_with = "no_timeout")]
@@ -257,8 +257,8 @@ enum Command {
         /// Use the simple line-oriented REPL instead of the full-screen UI.
         #[arg(long)]
         plain: bool,
-        /// Heap limit in bytes (default 67108864).
-        #[arg(long = "heap")]
+        /// Heap limit in bytes or with a k/m/g suffix (default 67108864).
+        #[arg(long = "heap", value_name = "BYTES", value_parser = parse_byte_count)]
         heap: Option<usize>,
         /// Wall-clock limit per snippet in seconds (default: 30, 0 disables).
         #[arg(long, value_name = "SECS", conflicts_with = "no_timeout")]

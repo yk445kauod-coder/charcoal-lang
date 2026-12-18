@@ -498,8 +498,14 @@
 - Use `CARGO_TARGET_DIR=/tmp/cortex-target`; full suite ~7 min, clippy ~1 min.
 
 ## v4.2.5 release (2026-12-18)
-- Tag `v4.2.5` at `22a91e5`; CI green incl. macOS/Windows, 3 fuzz-nightly
-  runs green at 300 s each, 569 workspace tests.
+- Tag `v4.2.5` at `22a91e5`; release run `50313740963` green and published 41
+  assets. All five `.tar.gz` archives pass `sha256sum -c` and `cortex verify`;
+  the installer reports `4.2.5` with bytecode format `1`.
+- A tag CI rerun after publication fails only `sbom`: anchore/sbom-action tries
+  to attach to the existing release with a read-only token. `main` sets
+  `upload-release-assets: false`; the SBOM stays a workflow artifact.
+- `crates/cortex-syntax/tests/memory_growth.rs` parses 1,000,000 inputs after a
+  5,000-parse warmup and asserts RSS growth under 8 MB (~12 s).
 - Tokenizer literal special tokens: call
   `set_encode_special_tokens(true)` after training. The flag is inverted:
   `true` means "treat special spellings as text"; `false` extracts them.

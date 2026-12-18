@@ -254,6 +254,23 @@ fn callback_timeout_is_catchable_by_the_caller() {
 }
 
 #[test]
+fn timeout_and_integer_overflow_have_distinct_codes() {
+    let timeout = run_source_stdin_with(
+        "while true {\n  set i to 1\n}\n",
+        "timeout-code",
+        RunOptions {
+            timeout: Some(Duration::from_millis(5)),
+            ..RunOptions::default()
+        },
+    )
+    .unwrap_err();
+    assert_eq!(timeout.diagnostics[0].code, "CTX313");
+
+    let overflow = run_source("show 9223372036854775807 + 1\n", "overflow-code").unwrap_err();
+    assert_eq!(overflow[0].code, "CTX301");
+}
+
+#[test]
 fn callback_heap_limit_is_catchable_by_the_caller() {
     let source = "func grow a b {\n  x = range(0, 1000000)\n  return 0\n}\ntry {\n  sort_by([2, 1], grow)\n} catch err {\n  show err\n}\n";
     let result = run_source_stdin_with(

@@ -49,7 +49,8 @@ non-loopback address.
 
 - Heap and wall-clock limits in the VM. `cortex run` and `cortex repl` accept
   `--heap` and `--timeout`; the TUI, debugger, DAP and IDE child process honour
-  `CORTEX_HEAP` and `CORTEX_TIMEOUT_SECS`. `CTX301`/`CTX310` report exhaustion.
+  `CORTEX_HEAP` and `CORTEX_TIMEOUT_SECS`. `CTX310` reports heap exhaustion and
+  `CTX313` reports a timeout.
   Execution has no instruction budget; use `--timeout` or an external CPU
   limit for untrusted code.
 - Call depth is capped at 1,000 frames; exceeding it raises `CTX312` stack

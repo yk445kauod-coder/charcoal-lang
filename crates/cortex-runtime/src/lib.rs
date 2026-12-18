@@ -75,7 +75,7 @@ impl RunOptions {
         Self {
             max_heap_bytes: std::env::var("CORTEX_HEAP")
                 .ok()
-                .and_then(|value| value.parse().ok())
+                .and_then(|value| parse_byte_count(&value).ok())
                 .unwrap_or(defaults.max_heap_bytes),
             args: Vec::new(),
             timeout: std::env::var("CORTEX_TIMEOUT_SECS")
@@ -87,6 +87,48 @@ impl RunOptions {
             stream_output: false,
         }
     }
+}
+
+/// Parse a byte count as plain bytes or with a `k`/`kb`/`m`/`mb`/`g`/`gb`
+/// suffix. Suffixes are binary multiples (1 mb = 1,048,576 bytes).
+pub fn parse_byte_count(input: &str) -> Result<usize, String> {
+    let lower = input.trim().to_ascii_lowercase();
+    let (digits, multiplier) = [
+        ("kib", 1024u128),
+        ("mib", 1024 * 1024),
+        ("gib", 1024 * 1024 * 1024),
+        ("kb", 1024),
+        ("mb", 1024 * 1024),
+        ("gb", 1024 * 1024 * 1024),
+        ("k", 1024),
+        ("m", 1024 * 1024),
+        ("g", 1024 * 1024 * 1024),
+        ("b", 1),
+    ]
+    .into_iter()
+    .find_map(|(suffix, multiplier)| {
+        lower
+            .strip_suffix(suffix)
+            .map(|digits| (digits, multiplier))
+    })
+    .unwrap_or((lower.as_str(), 1));
+
+    let digits = digits.trim();
+    if digits.is_empty() || !digits.chars().all(|ch| ch.is_ascii_digit() || ch == '_') {
+        return Err(expected_byte_count(input));
+    }
+    let value: u128 = digits
+        .replace('_', "")
+        .parse()
+        .map_err(|_| expected_byte_count(input))?;
+    let bytes = value
+        .checked_mul(multiplier)
+        .ok_or_else(|| format!("byte count {input:?} is too large"))?;
+    usize::try_from(bytes).map_err(|_| format!("byte count {input:?} is too large"))
+}
+
+fn expected_byte_count(input: &str) -> String {
+    format!("expected a byte count such as 536870912 or 512mb, got {input:?}")
 }
 
 #[derive(Clone, Default)]
@@ -546,4 +588,31 @@ fn source_span(source: &str, line: u32, column: u32) -> Option<Span> {
         offset += text.len();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_byte_count;
+
+    #[test]
+    fn parses_plain_and_suffixed_byte_counts() {
+        assert_eq!(parse_byte_count("4096").unwrap(), 4096);
+        assert_eq!(parse_byte_count("1_048_576").unwrap(), 1_048_576);
+        assert_eq!(parse_byte_count("512mb").unwrap(), 512 * 1024 * 1024);
+        assert_eq!(parse_byte_count("512MB").unwrap(), 512 * 1024 * 1024);
+        assert_eq!(parse_byte_count("512m").unwrap(), 512 * 1024 * 1024);
+        assert_eq!(parse_byte_count("2g").unwrap(), 2 * 1024 * 1024 * 1024);
+        assert_eq!(parse_byte_count("4kb").unwrap(), 4096);
+    }
+
+    #[test]
+    fn rejects_invalid_byte_counts_with_the_expected_format() {
+        for input in ["", "12.5mb", "512xb", "-1", "mb"] {
+            let error = parse_byte_count(input).unwrap_err();
+            assert!(
+                error.contains("536870912 or 512mb"),
+                "unexpected error for {input:?}: {error}"
+            );
+        }
+    }
 }

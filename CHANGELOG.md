@@ -4,6 +4,19 @@ All notable changes to Cortex are recorded here. Cortex was named CharCoal
 before 4.0.0; older entries keep the historical name. Cortex follows Semantic
 Versioning: breaking changes require a major release.
 
+## [Unreleased]
+
+### Changed
+
+- Wall-clock timeouts now raise `CTX313`; `CTX301` is reserved for arithmetic
+  errors, overflow and division by zero, so callers can distinguish a
+  retryable deadline from a programming error.
+- `--heap` and `CORTEX_HEAP` accept `kb`/`mb`/`gb` suffixes such as `512mb`.
+
+### Fixed
+
+- `CTX310` now includes the current heap limit and points at `--heap BYTES`.
+
 ## [4.2.5] - 2026-12-18
 
 ### Added
