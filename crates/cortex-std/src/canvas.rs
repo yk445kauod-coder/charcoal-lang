@@ -177,13 +177,13 @@ pub fn new_canvas(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let height = int_arg(vm, args, 1, "canvas_new")?;
     if width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE {
         return Err(vm.runtime_error(
-            "CTX301",
+            "CTX314",
             format!("canvas size must be between 1 and {MAX_SIDE}"),
             "حجم اللوحة غير صالح",
         ));
     }
     if (width as usize) * (height as usize) * 4 > MAX_BYTES {
-        return Err(vm.runtime_error("CTX301", "canvas is too large", "اللوحة كبيرة جدًا"));
+        return Err(vm.runtime_error("CTX314", "canvas is too large", "اللوحة كبيرة جدًا"));
     }
     vm.canvas_new(width as u32, height as u32);
     Ok(Value::Null)

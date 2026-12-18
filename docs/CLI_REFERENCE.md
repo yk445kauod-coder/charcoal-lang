@@ -18,14 +18,16 @@
 Runs a `.cortex` source file or a compiled `.cortexc` module.
 
 - A file inside a project resolves `use` imports against that project.
-- A standalone `.cortex` file runs without a project.
+- A standalone `.cortex` file runs without a project; leading `use` imports are
+  resolved next to the file, then in `packages/`, `plugins/` and `src/`.
 - A directory uses its manifest entry.
 - `--json` prints diagnostics as JSON.
 - `--heap BYTES` sets the heap limit (default 67108864); `kb`/`mb`/`gb` suffixes are accepted, so `--heap 512mb` works.
 - `--timeout SECS` sets the wall-clock limit (default 30 seconds). `--timeout 0`
   or `--no-timeout` disables it. The limit raises `CTX313` and a non-zero exit
   status. It is checked around every host call, so `sleep` is clamped to the
-  remaining budget instead of running past the deadline.
+  remaining budget instead of running past the deadline. The `CTX313` message
+  names the active limit and suggests `--timeout SECS` or `--no-timeout`.
 - The 30 s default applies to batch programs. `http_listen` servers and
   `cortex run --window` clear the default and run until stopped; an explicit
   `--timeout` still stops them at the deadline.
@@ -40,7 +42,9 @@ Runs a `.cortex` source file or a compiled `.cortexc` module.
 - `--stats` prints wall-clock time to stderr after a successful run.
 - Program output streams to stdout as it is produced unless `--json` or
   `--window` is set.
-- Arguments after the file are exposed to the program as `args()`.
+- Arguments after the file are exposed to the program as `args()`. Flags after
+  the file (for example `cortex run app.cortex --verbose`) are forwarded
+  without requiring `--`.
 
 ```bash
 cortex run
@@ -48,6 +52,7 @@ cortex run main.cortex
 cortex run my-project
 cortex run build/app.cortexc
 cortex run app.cortex alpha beta
+cortex run app.cortex --verbose
 cortex run --sandbox app.cortex
 cortex run --sandbox-root /srv/app app.cortex
 ```

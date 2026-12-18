@@ -455,7 +455,8 @@ impl Server {
                     });
                     Some(token_type)
                 }
-                cortex_syntax::token::TokenKind::Str(_) => Some(5),
+                cortex_syntax::token::TokenKind::Str(_)
+                | cortex_syntax::token::TokenKind::FStr(_) => Some(5),
                 cortex_syntax::token::TokenKind::Int(_)
                 | cortex_syntax::token::TokenKind::Float(_) => Some(6),
                 cortex_syntax::token::TokenKind::Op(_) => Some(7),

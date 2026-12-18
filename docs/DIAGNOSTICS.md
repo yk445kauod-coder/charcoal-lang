@@ -9,9 +9,9 @@ optional hint.
 | `CTX001` | Lexer error: invalid token, indentation, or unterminated string |
 | `CTX002` | Parser error: expected token or malformed statement |
 | `CTX003` | Unknown name |
-| `CTX004` | Malformed bytecode container |
-| `CTX005` | Invalid bytecode |
-| `CTX201`–`CTX204` | Resolver/compiler errors |
+| `CTX004` | Reserved; malformed bytecode containers report `CTX204` |
+| `CTX005` | Reserved; verifier failures report `CTX204` |
+| `CTX201`–`CTX204` | Resolver/compiler errors; `CTX204` also covers malformed bytecode and verifier failures |
 | `CTX301` | Arithmetic error, overflow, or division by zero |
 | `CTX302` | Type mismatch or wrong arity |
 | `CTX303` | Debugger stop |
@@ -24,7 +24,8 @@ optional hint.
 | `CTX310` | Heap byte limit exceeded; the message includes the limit and `--heap` |
 | `CTX311` | Host I/O failure |
 | `CTX312` | Stack overflow: call depth exceeded |
-| `CTX313` | Wall-clock timeout |
+| `CTX313` | Wall-clock timeout; the message names the active limit |
+| `CTX314` | Collection, text, or heap-object capacity limit exceeded; the message names the limit |
 | `CTX399` | Internal native error |
 
 Timeouts are `CTX313`, not `CTX301`. Integer overflow and division by zero

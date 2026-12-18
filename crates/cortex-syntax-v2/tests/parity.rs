@@ -177,6 +177,8 @@ fn logos_lexer_matches_legacy_on_edge_cases() {
         "show @\n",
         "if true {\n\tshow 1\n        show 2\n}\n",
         "show \"عربي\"\r\nshow \"🙂\"\n",
+        "show \"\"\"a\nb\"\"\"\n",
+        "show 1 +\n  2\n",
     ] {
         let expected = cortex_syntax::lex(source, 0);
         let actual = cortex_syntax_v2::lexer::lex(source, 0);

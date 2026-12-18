@@ -107,6 +107,7 @@ struct EmbeddingState {
 
 #[derive(Clone)]
 struct AppState {
+    model_name: Arc<str>,
     model: Arc<ServedModel>,
     tokenizer: Arc<Tokenizer>,
     chat_template: ChatTemplate,
@@ -290,6 +291,11 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
         })?;
     }
     let state = AppState {
+        model_name: Arc::from(
+            dir.file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("cortex"),
+        ),
         model,
         tokenizer,
         chat_template: ChatTemplate::detect(dir),
@@ -327,6 +333,7 @@ fn router(state: AppState) -> Router {
         .route("/healthz", get(health))
         .route("/metrics", get(metrics))
         .route("/v1/model", get(model_info))
+        .route("/v1/models", get(models))
         .route("/v1/completions", post(completions))
         .route("/v1/chat/completions", post(chat_completions))
         .route("/v1/embeddings", post(embeddings))
@@ -390,6 +397,22 @@ fn chat_stops(template: ChatTemplate) -> Vec<String> {
             "</s>".into(),
         ],
     }
+}
+
+async fn models(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Err(response) = authorize(&state, &headers) {
+        return response;
+    }
+    Json(json!({
+        "object": "list",
+        "data": [{
+            "id": state.model_name.as_ref(),
+            "object": "model",
+            "created": 0,
+            "owned_by": "cortex",
+        }],
+    }))
+    .into_response()
 }
 
 async fn model_info(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -917,6 +940,7 @@ mod tests {
         let model = Arc::new(ServedModel::Cortex(CortexModel::load(dir.path()).unwrap()));
         let tokenizer = Arc::new(load_tokenizer(&dir.path().join(TOKENIZER_FILE)).unwrap());
         let state = AppState {
+            model_name: Arc::from("cortex-test"),
             model,
             tokenizer,
             chat_template: ChatTemplate::Simple,
@@ -1009,6 +1033,7 @@ mod tests {
         ));
         let tokenizer = Arc::new(load_tokenizer(&generator_dir.join(TOKENIZER_FILE)).unwrap());
         let state = AppState {
+            model_name: Arc::from("cortex-test"),
             model,
             tokenizer,
             chat_template: ChatTemplate::Simple,
@@ -1120,6 +1145,25 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn models_endpoint_lists_the_served_model() {
+        let (app, _dir) = app();
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/models")
+                    .header(header::AUTHORIZATION, "Bearer test-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_json(response).await;
+        assert_eq!(body["object"], "list");
+        assert_eq!(body["data"][0]["id"], "cortex-test");
     }
 
     #[tokio::test]

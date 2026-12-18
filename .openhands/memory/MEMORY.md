@@ -511,3 +511,20 @@
   `true` means "treat special spellings as text"; `false` extracts them.
 - Editor golden frames must request `Family::Name("DejaVu Sans")`; the generic
   `Family::SansSerif` picks OS fonts and breaks macOS/Windows PNG goldens.
+
+## 2026-12-18 CTX314 and import boundaries
+- `CTX314` is the capacity-limit code for collections, text and live objects;
+  arithmetic/timeout stay `CTX301`/`CTX313`.
+- Expanded imports terminate each imported segment with `;` so trailing
+  operators do not leak into the caller; EOF diagnostics clamp to the last line.
+- `random_bytes`/`uuid` use OS `getrandom` outside wasm.
+- `cortex-syntax-v2` lexer mirrors legacy continuation and delegates to legacy
+  when the source contains `"""`.
+
+## f-strings (2026-12-18)
+- `f"..."`/`f"""..."""` use `TokenKind::FStr`; parser lowers to concatenation
+  with `str(expr)`, not `format`, so literal `{{`/`}}` stay literal.
+- `cortex_syntax::lexer::parse_fstring_parts` is shared with the v2 logos
+  lexer; `parse_expression_fragment` re-lexes interpolation expressions.
+- `sort_by` must stay `sort_with(..., false)` and `top_k` `..., true` to match
+  conformance `sort_by` expected output; don't invert both.

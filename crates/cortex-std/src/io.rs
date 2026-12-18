@@ -256,11 +256,11 @@ pub fn sleep(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     };
     if let Some(remaining) = vm.deadline_remaining() {
         if remaining.is_zero() {
-            return Err(vm.runtime_error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(vm.timeout_error());
         }
         if std::time::Duration::from_millis(ms) > remaining {
             vm.host().sleep_ms(remaining.as_millis() as u64);
-            return Err(vm.runtime_error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(vm.timeout_error());
         }
     }
     vm.host().sleep_ms(ms);
@@ -284,4 +284,92 @@ pub fn exit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         stack: Vec::new(),
         payload: None,
     })
+}
+
+pub fn atomic_write(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "atomic_write")?;
+    let contents = text_arg(vm, args, 1, "atomic_write")?;
+    let temporary = format!(
+        "{path}.tmp.{}.{}",
+        std::process::id(),
+        crate::math::next_random()
+    );
+    if let Err(error) = vm.host().write_file(&temporary, &contents) {
+        return Err(host_error(vm, "atomic_write", &error));
+    }
+    if let Err(error) = vm.host().rename(&temporary, &path) {
+        let _ = vm.host().remove_file(&temporary);
+        return Err(host_error(vm, "atomic_write", &error));
+    }
+    Ok(Value::Null)
+}
+
+pub fn atomic_write_bytes(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "atomic_write_bytes")?;
+    let items = crate::collections::list_arg(vm, args, 1, "atomic_write_bytes")?;
+    let mut bytes = Vec::with_capacity(items.len());
+    for item in items {
+        let Value::Int(byte) = item else {
+            return Err(type_error(
+                vm,
+                "atomic_write_bytes expects a list of integers in 0..=255",
+            ));
+        };
+        bytes.push(u8::try_from(byte).map_err(|_| {
+            type_error(
+                vm,
+                "atomic_write_bytes expects a list of integers in 0..=255",
+            )
+        })?);
+    }
+    let temporary = format!(
+        "{path}.tmp.{}.{}",
+        std::process::id(),
+        crate::math::next_random()
+    );
+    if let Err(error) = vm.host().write_bytes(&temporary, &bytes) {
+        return Err(host_error(vm, "atomic_write_bytes", &error));
+    }
+    if let Err(error) = vm.host().rename(&temporary, &path) {
+        let _ = vm.host().remove_file(&temporary);
+        return Err(host_error(vm, "atomic_write_bytes", &error));
+    }
+    Ok(Value::Null)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn terminal_dimensions() -> (usize, usize) {
+    terminal_size::terminal_size()
+        .map(|(width, height)| (width.0 as usize, height.0 as usize))
+        .unwrap_or((80, 24))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn terminal_dimensions() -> (usize, usize) {
+    (80, 24)
+}
+
+pub fn terminal_width(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    let _ = vm;
+    Ok(Value::Int(terminal_dimensions().0 as i64))
+}
+
+pub fn terminal_height(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    let _ = vm;
+    Ok(Value::Int(terminal_dimensions().1 as i64))
+}
+
+pub fn terminal_size(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    let (width, height) = terminal_dimensions();
+    let entries = vec![
+        (
+            vm.alloc_string("width".to_string()),
+            Value::Int(width as i64),
+        ),
+        (
+            vm.alloc_string("height".to_string()),
+            Value::Int(height as i64),
+        ),
+    ];
+    Ok(vm.alloc_object_value(Object::Dict(entries.into())))
 }

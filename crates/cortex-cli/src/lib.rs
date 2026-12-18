@@ -19,7 +19,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use clap::{Parser, Subcommand};
-use cortex_engine::{LocatedDiagnostic, Project, RunFailureOrProjectError};
+use cortex_engine::{
+    LocatedDiagnostic, Project, RunFailureOrProjectError, expand_standalone_source,
+    locate_diagnostics,
+};
 use cortex_pkg::{
     LOCK_FILE, MANIFEST_FILE, Manifest, PackageManager, TrustStore, find_root, framework,
     frameworks, parse_keys, plugins, scaffold,
@@ -71,8 +74,8 @@ enum Command {
         /// Explicit sandbox root; implies --sandbox.
         #[arg(long, value_name = "DIR")]
         sandbox_root: Option<PathBuf>,
-        /// Arguments passed to the program (`args()`).
-        #[arg(trailing_var_arg = true)]
+        /// Arguments passed to the program (`args()`); flags after FILE are kept.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         program_args: Vec<String>,
     },
     /// Check a source file without running it.
@@ -1136,11 +1139,12 @@ impl Drop for TimeoutWarning {
     }
 }
 
-fn run_file(path: Result<PathBuf, i32>, json: bool, options: RunOptions, window: bool) -> i32 {
+fn run_file(path: Result<PathBuf, i32>, json: bool, mut options: RunOptions, window: bool) -> i32 {
     let path = match path {
         Ok(path) => path,
         Err(code) => return code,
     };
+    options.stream_output = true;
     let _timeout_warning = TimeoutWarning::start(options.timeout);
     if window {
         return run_windowed(path, json, options);
@@ -1191,14 +1195,26 @@ fn run_file(path: Result<PathBuf, i32>, json: bool, options: RunOptions, window:
             }
         };
     }
-    match run_source_stdin_with(&source, &name, options) {
+    let expanded = match expand_standalone_source(&source, &path) {
+        Ok(expanded) => expanded,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
+    match run_source_stdin_with(&expanded.source, &name, options) {
         Ok(result) => {
             print!("{}", result.output);
             0
         }
         Err(failure) => {
             print!("{}", failure.output);
-            report(&failure.diagnostics, Some(&source), &name, json)
+            let root = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+            report_located(
+                &locate_diagnostics(&expanded, &failure.diagnostics),
+                root,
+                json,
+            )
         }
     }
 }
@@ -1254,15 +1270,27 @@ fn run_windowed(path: PathBuf, json: bool, mut options: RunOptions) -> i32 {
             }
         };
     }
+    let expanded = match expand_standalone_source(&source, &path) {
+        Ok(expanded) => expanded,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
+        }
+    };
     let host = Box::new(WindowHost::new(options.args.clone()));
-    match run_source_with_host(&source, &name, host, options) {
+    match run_source_with_host(&expanded.source, &name, host, options) {
         Ok(result) => {
             print!("{}", result.output);
             0
         }
         Err(failure) => {
             print!("{}", failure.output);
-            report(&failure.diagnostics, Some(&source), &name, json)
+            let root = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+            report_located(
+                &locate_diagnostics(&expanded, &failure.diagnostics),
+                root,
+                json,
+            )
         }
     }
 }
@@ -1462,14 +1490,6 @@ impl Host for WindowHost {
     }
 }
 
-fn fill_lines(diagnostics: &mut [Diagnostic], source: &str) {
-    for diagnostic in diagnostics {
-        if diagnostic.line.is_none() {
-            diagnostic.line = Some(format::line_column(source, diagnostic.span.start as usize).0);
-        }
-    }
-}
-
 fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
     let path = match path {
         Ok(path) => path,
@@ -1500,22 +1520,23 @@ fn check_file(path: Result<PathBuf, i32>, json: bool) -> i32 {
             }
         };
     }
-    let mut result = check_source(&source, &name);
-    fill_lines(&mut result.diagnostics, &source);
-    if json {
-        match serde_json::to_string(&result.diagnostics) {
-            Ok(text) => println!("{text}"),
-            Err(error) => {
-                eprintln!("cortex: {error}");
-                return 1;
-            }
+    let expanded = match expand_standalone_source(&source, &path) {
+        Ok(expanded) => expanded,
+        Err(error) => {
+            eprintln!("cortex: {error}");
+            return 1;
         }
-        i32::from(!result.diagnostics.is_empty())
-    } else if result.diagnostics.is_empty() {
-        0
-    } else {
-        report(&result.diagnostics, Some(&source), &name, false)
+    };
+    let result = check_source(&expanded.source, &name);
+    if result.diagnostics.is_empty() {
+        return 0;
     }
+    let located = locate_diagnostics(&expanded, &result.diagnostics);
+    let root = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    report_located(&located, root, json)
 }
 
 fn run_code(file: PathBuf, png: Option<PathBuf>, wrap: bool) -> i32 {
@@ -4133,15 +4154,47 @@ fn lint_command(path: Option<PathBuf>, json: bool, fix: bool) -> i32 {
             }
         }
         let name = file.display().to_string();
-        let checked = check_source(&source, &name);
-        for diagnostic in checked.diagnostics {
-            let (line, column) = format::line_column(&source, diagnostic.span.start as usize);
+        let diagnostics = if let Ok(project) = Project::open(&file) {
+            let label = project.relative(&file).display().to_string();
+            match project.check_source(&source, &label) {
+                Ok(diagnostics) => diagnostics,
+                Err(error) => {
+                    reported.push(serde_json::json!({
+                        "file": name,
+                        "line": 1,
+                        "column": 1,
+                        "code": "CTX203",
+                        "message": error.to_string()
+                    }));
+                    count += 1;
+                    continue;
+                }
+            }
+        } else {
+            let expanded = match expand_standalone_source(&source, &file) {
+                Ok(expanded) => expanded,
+                Err(error) => {
+                    reported.push(serde_json::json!({
+                        "file": name,
+                        "line": 1,
+                        "column": 1,
+                        "code": "CTX203",
+                        "message": error.to_string()
+                    }));
+                    count += 1;
+                    continue;
+                }
+            };
+            let checked = check_source(&expanded.source, &name);
+            locate_diagnostics(&expanded, &checked.diagnostics)
+        };
+        for diagnostic in diagnostics {
             reported.push(serde_json::json!({
-                "file": name,
-                "line": line,
-                "column": column,
-                "code": diagnostic.code,
-                "message": diagnostic.message_en
+                "file": diagnostic.file,
+                "line": diagnostic.line,
+                "column": diagnostic.column,
+                "code": diagnostic.diagnostic.code,
+                "message": diagnostic.diagnostic.message_en
             }));
             count += 1;
         }
@@ -4197,6 +4250,12 @@ fn collect_coal_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Re
 }
 
 fn report_located(diagnostics: &[LocatedDiagnostic], root: &Path, json: bool) -> i32 {
+    if let Some(exit) = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.diagnostic.code == cortex_vm::EXIT_CODE)
+    {
+        return exit.diagnostic.message_en.trim().parse().unwrap_or(1);
+    }
     if json {
         let entries: Vec<_> = diagnostics
             .iter()

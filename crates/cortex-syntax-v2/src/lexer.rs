@@ -3,6 +3,7 @@
 //! rules as the legacy lexer; logos handles the token shapes.
 
 use cortex_syntax::diagnostic::Diagnostic;
+use cortex_syntax::lexer::parse_fstring_parts;
 use cortex_syntax::source::{SourceId, Span};
 use cortex_syntax::token::{Keyword, Op, Token, TokenKind};
 use logos::Logos;
@@ -19,6 +20,8 @@ enum RawToken {
     Number,
     #[regex(r#""([^"\\\n]|\\.)*""#)]
     Str,
+    #[regex(r#"f"([^"\\\n]|\\.)*""#)]
+    FStr,
     #[token("**=")]
     PowerAssign,
     #[token("//=")]
@@ -103,6 +106,13 @@ pub struct LexOutput {
 }
 
 pub fn lex(source: &str, source_id: SourceId) -> LexOutput {
+    if source.contains("\"\"\"") {
+        let legacy = cortex_syntax::lex(source, source_id);
+        return LexOutput {
+            tokens: legacy.tokens,
+            diagnostics: legacy.diagnostics,
+        };
+    }
     let mut lexer = Lexer {
         source,
         source_id,
@@ -114,6 +124,7 @@ pub fn lex(source: &str, source_id: SourceId) -> LexOutput {
         indents: vec![0],
         brace_depth: 0,
         paren_depth: 0,
+        continuation: false,
         tokens: Vec::new(),
         diagnostics: Vec::new(),
     };
@@ -131,6 +142,7 @@ struct Lexer<'a> {
     indents: Vec<usize>,
     brace_depth: usize,
     paren_depth: usize,
+    continuation: bool,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -178,19 +190,24 @@ impl Lexer<'_> {
                     },
                 ));
             }
-            if self.brace_depth == 0 && self.paren_depth == 0 {
+            let continued_from_previous = self.continuation;
+            self.continuation = false;
+            if self.brace_depth == 0 && self.paren_depth == 0 && !continued_from_previous {
                 self.apply_indent(width, line_start);
             }
             self.tokenize_line(line_start + content_start, line_end);
             if self.paren_depth == 0 {
-                self.tokens.push(Token::new(
-                    TokenKind::Newline,
-                    Span {
-                        source: self.source_id,
-                        start: raw_end as u32,
-                        end: (raw_end + terminator_len) as u32,
-                    },
-                ));
+                self.continuation = self.line_continues();
+                if !self.continuation {
+                    self.tokens.push(Token::new(
+                        TokenKind::Newline,
+                        Span {
+                            source: self.source_id,
+                            start: raw_end as u32,
+                            end: (raw_end + terminator_len) as u32,
+                        },
+                    ));
+                }
             }
             self.pos = raw_end + terminator_len;
         }
@@ -213,6 +230,67 @@ impl Lexer<'_> {
                 end: self.source.len() as u32,
             },
         ));
+    }
+
+    fn line_continues(&self) -> bool {
+        let Some(token) = self.tokens.iter().rev().find(|token| {
+            !matches!(
+                token.kind,
+                TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent
+            )
+        }) else {
+            return false;
+        };
+        match &token.kind {
+            TokenKind::Op(op) => matches!(
+                op,
+                Op::Plus
+                    | Op::Minus
+                    | Op::Star
+                    | Op::Slash
+                    | Op::FloorDiv
+                    | Op::Percent
+                    | Op::Power
+                    | Op::EqEq
+                    | Op::NotEq
+                    | Op::Lt
+                    | Op::Le
+                    | Op::Gt
+                    | Op::Ge
+                    | Op::AndAnd
+                    | Op::OrOr
+                    | Op::Comma
+                    | Op::Dot
+                    | Op::Assign
+                    | Op::PlusAssign
+                    | Op::MinusAssign
+                    | Op::StarAssign
+                    | Op::SlashAssign
+                    | Op::FloorDivAssign
+                    | Op::PercentAssign
+                    | Op::PowerAssign
+            ),
+            TokenKind::Keyword(keyword) => matches!(
+                keyword,
+                Keyword::And
+                    | Keyword::Or
+                    | Keyword::Not
+                    | Keyword::In
+                    | Keyword::Is
+                    | Keyword::To
+                    | Keyword::From
+                    | Keyword::At
+                    | Keyword::Than
+                    | Keyword::Greater
+                    | Keyword::More
+                    | Keyword::Less
+                    | Keyword::Least
+                    | Keyword::Most
+                    | Keyword::Equal
+                    | Keyword::Equals
+            ),
+            _ => false,
+        }
     }
 
     fn tokenize_line(&mut self, start: usize, line_end: usize) {
@@ -276,6 +354,7 @@ impl Lexer<'_> {
                 .unwrap_or_else(|| TokenKind::Ident(text.to_string())),
             RawToken::Number => self.number_kind(text, start, end),
             RawToken::Str => TokenKind::Str(decode_string(text)),
+            RawToken::FStr => TokenKind::FStr(parse_fstring_parts(&text[2..text.len() - 1])),
             RawToken::Comment | RawToken::Space | RawToken::Other => return,
             RawToken::Power => TokenKind::Op(Op::Power),
             RawToken::FloorDiv => TokenKind::Op(Op::FloorDiv),
@@ -529,6 +608,7 @@ fn keyword(text: &str) -> Option<Keyword> {
         "to" => Keyword::To,
         "from" => Keyword::From,
         "be" => Keyword::Be,
+        "lambda" => Keyword::Lambda,
         "loop" => Keyword::Loop,
         _ => return None,
     })

@@ -42,6 +42,40 @@ pub fn tan(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Float(number(vm, args, 0, "tan")?.tan()))
 }
 
+pub fn sinh(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "sinh")?.sinh()))
+}
+
+pub fn cosh(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "cosh")?.cosh()))
+}
+
+pub fn tanh(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "tanh")?.tanh()))
+}
+
+pub fn erf(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(libm::erf(number(vm, args, 0, "erf")?)))
+}
+
+pub fn erfc(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(libm::erfc(number(vm, args, 0, "erfc")?)))
+}
+
+pub fn log1p(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "log1p")?.ln_1p()))
+}
+
+pub fn expm1(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "expm1")?.exp_m1()))
+}
+
+pub fn pow(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let base = number(vm, args, 0, "pow")?;
+    let exponent = number(vm, args, 1, "pow")?;
+    Ok(Value::Float(base.powf(exponent)))
+}
+
 pub fn asin(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Float(number(vm, args, 0, "asin")?.asin()))
 }
@@ -89,7 +123,27 @@ pub fn ceil(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 pub fn round(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    Ok(integral_result(number(vm, args, 0, "round")?.round()))
+    let value = number(vm, args, 0, "round")?;
+    match args.get(1) {
+        None => Ok(integral_result(value.round())),
+        Some(_) => {
+            let digits = integer(vm, args, 1, "round")?;
+            if !(0..=15).contains(&digits) {
+                return Err(type_error(vm, "round digits must be between 0 and 15"));
+            }
+            let factor = 10f64.powi(digits as i32);
+            Ok(Value::Float((value * factor).round() / factor))
+        }
+    }
+}
+
+pub fn to_fixed(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = number(vm, args, 0, "to_fixed")?;
+    let digits = integer(vm, args, 1, "to_fixed")?;
+    if !(0..=15).contains(&digits) {
+        return Err(type_error(vm, "to_fixed digits must be between 0 and 15"));
+    }
+    Ok(vm.alloc_string(format!("{value:.digits$}", digits = digits as usize)))
 }
 
 fn float_predicate(
@@ -390,9 +444,9 @@ pub fn matmul(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         || output_items.is_none_or(|items| items > MAX_ITEMS)
     {
         return Err(vm.runtime_error(
-            "CTX301",
-            "matmul dimensions are too large",
-            "أبعاد matmul كبيرة جدًا",
+            "CTX314",
+            "matmul dimensions exceed the 1000000 item limit",
+            "أبعاد matmul تتجاوز حد 1000000 عنصر",
         ));
     }
     let result = cortex_gpu::reference::matmul(
@@ -501,4 +555,185 @@ pub fn rms_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             vm.runtime_error("CTX302", format!("rms_norm: {error}"), "خطأ في rms_norm")
         })?;
     Ok(float_list_result(vm, result))
+}
+
+fn f64_list(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<Vec<f64>, RuntimeError> {
+    let Some(Value::Obj(id)) = args.get(index) else {
+        return Err(type_error(vm, &format!("{name} expects a list of numbers")));
+    };
+    let cortex_vm::Object::List(items) = vm.heap_get(*id) else {
+        return Err(type_error(vm, &format!("{name} expects a list of numbers")));
+    };
+    items
+        .iter()
+        .map(|value| match value {
+            Value::Int(value) => Ok(*value as f64),
+            Value::Float(value) => Ok(*value),
+            _ => Err(type_error(vm, &format!("{name} expects a list of numbers"))),
+        })
+        .collect()
+}
+
+fn f64_list_value(vm: &mut Vm, values: Vec<f64>) -> Value {
+    vm.alloc_object_value(cortex_vm::Object::List(
+        values.into_iter().map(Value::Float).collect(),
+    ))
+}
+
+fn same_length(vm: &Vm, left: &[f64], right: &[f64], name: &str) -> Result<(), RuntimeError> {
+    if left.len() != right.len() {
+        return Err(type_error(
+            vm,
+            &format!("{name} expects lists of equal length"),
+        ));
+    }
+    Ok(())
+}
+
+fn vector_binary(
+    vm: &mut Vm,
+    args: &[Value],
+    name: &str,
+    operation: impl Fn(f64, f64) -> f64,
+) -> Result<Value, RuntimeError> {
+    let left = f64_list(vm, args, 0, name)?;
+    let right = f64_list(vm, args, 1, name)?;
+    same_length(vm, &left, &right, name)?;
+    Ok(f64_list_value(
+        vm,
+        left.into_iter()
+            .zip(right)
+            .map(|(a, b)| operation(a, b))
+            .collect(),
+    ))
+}
+
+pub fn v_add(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    vector_binary(vm, args, "v_add", |a, b| a + b)
+}
+
+pub fn v_sub(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    vector_binary(vm, args, "v_sub", |a, b| a - b)
+}
+
+pub fn v_mul(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    vector_binary(vm, args, "v_mul", |a, b| a * b)
+}
+
+pub fn v_div(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    vector_binary(vm, args, "v_div", |a, b| a / b)
+}
+
+pub fn v_scale(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = f64_list(vm, args, 0, "v_scale")?;
+    let factor = number(vm, args, 1, "v_scale")?;
+    Ok(f64_list_value(
+        vm,
+        values.into_iter().map(|value| value * factor).collect(),
+    ))
+}
+
+fn vector_unary(
+    vm: &mut Vm,
+    args: &[Value],
+    name: &str,
+    operation: impl Fn(f64) -> f64,
+) -> Result<Value, RuntimeError> {
+    let values = f64_list(vm, args, 0, name)?;
+    Ok(f64_list_value(
+        vm,
+        values.into_iter().map(operation).collect(),
+    ))
+}
+
+pub fn v_exp(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    vector_unary(vm, args, "v_exp", f64::exp)
+}
+
+pub fn v_tanh(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    vector_unary(vm, args, "v_tanh", f64::tanh)
+}
+
+pub fn v_relu(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    vector_unary(vm, args, "v_relu", |value| value.max(0.0))
+}
+
+pub fn v_sum(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(f64_list(vm, args, 0, "v_sum")?.iter().sum()))
+}
+
+pub fn v_max(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = f64_list(vm, args, 0, "v_max")?;
+    Ok(Value::Float(
+        values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+    ))
+}
+
+pub fn v_min(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = f64_list(vm, args, 0, "v_min")?;
+    Ok(Value::Float(
+        values.iter().copied().fold(f64::INFINITY, f64::min),
+    ))
+}
+
+pub fn zeros(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let count = integer(vm, args, 0, "zeros")?;
+    if !(0..=1_000_000).contains(&count) {
+        return Err(vm.runtime_error(
+            "CTX314",
+            "zeros length must be between 0 and 1000000",
+            "طول zeros يجب أن يكون بين 0 و1000000",
+        ));
+    }
+    Ok(f64_list_value(vm, vec![0.0; count as usize]))
+}
+
+pub fn filled(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let count = integer(vm, args, 0, "filled")?;
+    if !(0..=1_000_000).contains(&count) {
+        return Err(vm.runtime_error(
+            "CTX314",
+            "filled length must be between 0 and 1000000",
+            "طول filled يجب أن يكون بين 0 و1000000",
+        ));
+    }
+    let value = number(vm, args, 1, "filled")?;
+    Ok(f64_list_value(vm, vec![value; count as usize]))
+}
+
+/// `matmul_f64(a, b, rows, inner, columns)` keeps full float64 precision.
+pub fn matmul_f64(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = f64_list(vm, args, 0, "matmul_f64")?;
+    let right = f64_list(vm, args, 1, "matmul_f64")?;
+    let rows = integer(vm, args, 2, "matmul_f64")?;
+    let inner = integer(vm, args, 3, "matmul_f64")?;
+    let columns = integer(vm, args, 4, "matmul_f64")?;
+    if rows < 0 || inner < 0 || columns < 0 {
+        return Err(type_error(vm, "matmul_f64 dimensions must be non-negative"));
+    }
+    let (rows, inner, columns) = (rows as usize, inner as usize, columns as usize);
+    if left.len() != rows * inner || right.len() != inner * columns {
+        return Err(type_error(
+            vm,
+            "matmul_f64 shape does not match the list lengths",
+        ));
+    }
+    if rows * columns > 1_000_000 {
+        return Err(vm.runtime_error(
+            "CTX314",
+            "matmul_f64 output exceeds the 1000000 item limit",
+            "ناتج matmul_f64 يتجاوز حد 1000000 عنصر",
+        ));
+    }
+    let mut result = vec![0.0; rows * columns];
+    for row in 0..rows {
+        for column in 0..columns {
+            let mut sum = 0.0;
+            for k in 0..inner {
+                sum += left[row * inner + k] * right[k * columns + column];
+            }
+            result[row * columns + column] = sum;
+        }
+    }
+    Ok(f64_list_value(vm, result))
 }

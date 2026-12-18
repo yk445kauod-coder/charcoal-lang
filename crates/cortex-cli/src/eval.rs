@@ -71,7 +71,7 @@ enum UnaryOp {
     Not,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum BinaryOp {
     Add,
     Sub,
@@ -86,6 +86,8 @@ enum BinaryOp {
     Ge,
     And,
     Or,
+    In,
+    NotIn,
 }
 
 pub fn parse_expression(text: &str) -> Result<ParsedExpression, EvalError> {
@@ -186,6 +188,26 @@ fn binary(
     match op {
         BinaryOp::Eq => Ok(EvalValue::Bool(equal(vm, &left, &right))),
         BinaryOp::Ne => Ok(EvalValue::Bool(!equal(vm, &left, &right))),
+        BinaryOp::In | BinaryOp::NotIn => {
+            let found = match (left, right) {
+                (EvalValue::Str(needle), EvalValue::Str(text)) => text.contains(&needle),
+                (needle, EvalValue::Obj(container)) => {
+                    let needle = needle.into_value(vm)?;
+                    vm.contains(container, needle)
+                        .map_err(|error| EvalError::new(error.to_string()))?
+                }
+                _ => {
+                    return Err(EvalError::new(
+                        "'in' expects a list, dict or string on the right",
+                    ));
+                }
+            };
+            Ok(EvalValue::Bool(if op == BinaryOp::In {
+                found
+            } else {
+                !found
+            }))
+        }
         BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => {
             let ordering = compare(vm, &left, &right)?;
             let value = match op {
@@ -431,6 +453,10 @@ impl<'a> Parser<'a> {
             Some(BinaryOp::Lt)
         } else if self.eat_operator(">") {
             Some(BinaryOp::Gt)
+        } else if self.eat_word("not") && self.eat_word("in") {
+            Some(BinaryOp::NotIn)
+        } else if self.eat_word("in") {
+            Some(BinaryOp::In)
         } else {
             None
         };

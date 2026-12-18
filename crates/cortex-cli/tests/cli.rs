@@ -3545,7 +3545,6 @@ fn foreign_syntax_errors_name_the_cortex_alternative() {
         ("show 2 ^ 3\n", "use '**'"),
         ("show (a > 0) ? 1 : 0\n", "if/else"),
         ("show null ?? 1\n", "'??' is not supported"),
-        ("show 2 in [1, 2]\n", "contains(list, value)"),
         ("show 1 === 1\n", "use '=='"),
         ("set f to (x) -> x\n", "named function"),
         ("show 1 /* note */\n", "use '#'"),
@@ -3565,4 +3564,98 @@ fn foreign_syntax_errors_name_the_cortex_alternative() {
             "{source:?} did not mention {hint:?}:\n{stderr}"
         );
     }
+}
+
+#[test]
+fn run_forwards_flags_after_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.cortex");
+    std::fs::write(&file, "show str(args())\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap(), "--verbose", "-n", "2"]);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("[\"--verbose\", \"-n\", \"2\"]"));
+}
+
+#[test]
+fn run_resolves_use_next_to_a_standalone_file() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("helper.cortex"),
+        "func hi {\n  return \"hi\"\n}\n",
+    )
+    .unwrap();
+    let file = dir.path().join("main.cortex");
+    std::fs::write(&file, "use helper\nshow hi()\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert().success().stdout("hi\n");
+}
+
+#[test]
+fn check_reports_a_missing_use_as_a_module_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.cortex");
+    std::fs::write(&file, "use nonexistent_module\nshow 1\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["check", file.to_str().unwrap()]);
+    cmd.assert()
+        .code(1)
+        .stderr(predicate::str::contains("not installed"))
+        .stderr(predicate::str::contains("nonexistent_module"))
+        .stderr(predicate::str::contains("CTX002").not());
+}
+
+#[test]
+fn debug_pause_hides_builtin_globals_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("main.cortex");
+    std::fs::write(&file, "total = 0\nshow total\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["debug", "--break", "2", file.to_str().unwrap()])
+        .write_stdin("c\nq\n");
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("globals: total = 0"))
+        .stdout(predicate::str::contains("builtins; `g` to list"))
+        .stdout(predicate::str::contains("str = str").not());
+}
+
+#[test]
+fn lint_resolves_use_before_checking() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("util.cortex"),
+        "func helper x {\n  return x * 2\n}\n",
+    )
+    .unwrap();
+    let file = dir.path().join("main.cortex");
+    std::fs::write(&file, "use util\nshow helper(2)\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["lint", file.to_str().unwrap()]);
+    cmd.assert().success().stdout("");
+}
+
+#[test]
+fn run_resolves_use_from_the_project_root_for_nested_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("cortex.toml"),
+        "name = \"nested\"\nversion = \"0.1.0\"\nentry = \"gpt.cortex\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("nn.cortex"), "func base {\n  return 4\n}\n").unwrap();
+    std::fs::write(
+        dir.path().join("gpt.cortex"),
+        "use nn\nfunc answer {\n  return base() + 1\n}\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.path().join("tests")).unwrap();
+    let test = dir.path().join("tests/gpt_test.cortex");
+    std::fs::write(&test, "use gpt\nshow answer()\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.current_dir(dir.path())
+        .args(["run", "tests/gpt_test.cortex"]);
+    cmd.assert().success().stdout("5\n");
 }

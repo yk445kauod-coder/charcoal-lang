@@ -6,6 +6,7 @@ use cortex_vm::{NativeFn, Object, RuntimeError, Value, Vm};
 mod ai;
 mod canvas;
 mod collections;
+mod crypto;
 mod csv;
 mod encoding;
 mod http;
@@ -33,19 +34,25 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("abs", 1, native_abs),
     ("min", 2, native_min),
     ("max", 2, native_max),
-    ("range", 2, native_range),
     ("print", 1, native_print),
     ("read_line", 0, io::read_line),
     ("read_file", 1, io::read_file),
     ("read_bytes", 1, io::read_bytes),
     ("write_file", 2, io::write_file),
     ("write_bytes", 2, io::write_bytes),
+    ("atomic_write", 2, io::atomic_write),
+    ("atomic_write_bytes", 2, io::atomic_write_bytes),
     ("append_file", 2, io::append_file),
     ("file_exists", 1, io::file_exists),
     ("make_dir", 1, io::make_dir),
+    ("mkdir", 1, io::make_dir),
     ("make_dir_all", 1, io::make_dir_all),
+    ("mkdir_all", 1, io::make_dir_all),
     ("remove_file", 1, io::remove_file),
+    ("delete_file", 1, io::remove_file),
+    ("rm", 1, io::remove_file),
     ("rename", 2, io::rename),
+    ("move", 2, io::rename),
     ("copy_file", 2, io::copy_file),
     ("path_join", 2, io::path_join),
     ("path_dirname", 1, io::path_dirname),
@@ -58,6 +65,9 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("env", 1, io::env),
     ("args", 0, io::args),
     ("sleep", 1, io::sleep),
+    ("terminal_width", 0, io::terminal_width),
+    ("terminal_height", 0, io::terminal_height),
+    ("terminal_size", 0, io::terminal_size),
     ("web_render", 1, web::render),
     ("web_title", 1, web::title),
     ("web_css", 1, web::css),
@@ -71,8 +81,6 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("repeat", 2, text::repeat),
     ("display_width", 1, text::display_width),
     ("grapheme_count", 1, text::grapheme_count),
-    ("assert", 1, native_assert),
-    ("assert_eq", 2, native_assert_eq),
     ("push", 2, collections::push),
     ("pop", 1, collections::pop),
     ("remove_at", 2, collections::remove_at),
@@ -82,9 +90,10 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("slice", 3, collections::slice),
     ("reverse", 1, collections::reverse),
     ("sort", 1, collections::sort),
-    ("sort_desc", 1, collections::sort_desc),
     ("sort_by", 2, collections::sort_by),
     ("sort_key", 2, collections::sort_key),
+    ("map", 2, collections::map),
+    ("filter", 2, collections::filter),
     ("shuffle", 1, collections::shuffle),
     ("shuffle_seed", 2, collections::shuffle_seed),
     ("top_k", 3, collections::top_k),
@@ -117,6 +126,10 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("upper", 1, text::upper),
     ("lower", 1, text::lower),
     ("trim", 1, text::trim),
+    ("trim_start", 1, text::trim_start),
+    ("trim_right", 1, text::trim_right),
+    ("is_number", 1, text::is_number),
+    ("to_number", 1, text::to_number),
     ("starts_with", 2, text::starts_with),
     ("ends_with", 2, text::ends_with),
     ("repeat_text", 2, text::repeat_text),
@@ -158,6 +171,14 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("sin", 1, math::sin),
     ("cos", 1, math::cos),
     ("tan", 1, math::tan),
+    ("sinh", 1, math::sinh),
+    ("cosh", 1, math::cosh),
+    ("tanh", 1, math::tanh),
+    ("erf", 1, math::erf),
+    ("erfc", 1, math::erfc),
+    ("log1p", 1, math::log1p),
+    ("expm1", 1, math::expm1),
+    ("pow", 2, math::pow),
     ("asin", 1, math::asin),
     ("acos", 1, math::acos),
     ("atan", 1, math::atan),
@@ -167,10 +188,25 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("exp", 1, math::exp),
     ("floor", 1, math::floor),
     ("ceil", 1, math::ceil),
-    ("round", 1, math::round),
     ("is_nan", 1, math::is_nan),
     ("is_finite", 1, math::is_finite),
     ("is_infinite", 1, math::is_infinite),
+    ("to_fixed", 2, math::to_fixed),
+    ("format_number", 2, math::to_fixed),
+    ("v_add", 2, math::v_add),
+    ("v_sub", 2, math::v_sub),
+    ("v_mul", 2, math::v_mul),
+    ("v_div", 2, math::v_div),
+    ("v_scale", 2, math::v_scale),
+    ("v_exp", 1, math::v_exp),
+    ("v_tanh", 1, math::v_tanh),
+    ("v_relu", 1, math::v_relu),
+    ("v_sum", 1, math::v_sum),
+    ("v_max", 1, math::v_max),
+    ("v_min", 1, math::v_min),
+    ("zeros", 1, math::zeros),
+    ("filled", 2, math::filled),
+    ("matmul_f64", 5, math::matmul_f64),
     ("pi", 0, math::pi),
     ("e", 0, math::e),
     ("random", 0, math::random),
@@ -196,6 +232,14 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("hex_decode", 1, encoding::hex_decode),
     ("base64_encode", 1, encoding::base64_encode),
     ("base64_decode", 1, encoding::base64_decode),
+    ("sha256", 1, crypto::sha256),
+    ("sha512", 1, crypto::sha512),
+    ("sha256_bytes", 1, crypto::sha256_bytes),
+    ("sha512_bytes", 1, crypto::sha512_bytes),
+    ("hmac_sha256", 2, crypto::hmac_sha256),
+    ("secure_compare", 2, crypto::secure_compare),
+    ("random_bytes", 1, crypto::random_bytes),
+    ("uuid", 0, crypto::uuid),
     ("url_encode", 1, encoding::url_encode),
     ("url_decode", 1, encoding::url_decode),
     ("html_escape", 1, encoding::html_escape),
@@ -206,6 +250,8 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("json_stringify", 1, encoding::json_stringify),
     ("now_ms", 0, time::now_ms),
     ("now_s", 0, time::now_s),
+    ("local_time", 2, time::local_time),
+    ("format_time", 3, time::format_time),
     ("canvas_new", 2, canvas::new_canvas),
     ("canvas_width", 0, canvas::width),
     ("canvas_height", 0, canvas::height),
@@ -255,6 +301,12 @@ static AI_NATIVES: &[(&str, u8, NativeFn)] = &[
 static AI_NATIVES: &[(&str, u8, NativeFn)] = &[];
 
 static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
+    ("range", 1, 2, native_range),
+    ("assert", 1, 2, native_assert),
+    ("assert_eq", 2, 3, native_assert_eq),
+    ("sort_desc", 1, 2, collections::sort_desc),
+    ("round", 1, 2, math::round),
+    ("reduce", 2, 3, collections::reduce),
     ("canvas_clear", 1, 4, canvas::clear),
     ("canvas_pixel", 3, 6, canvas::pixel),
     ("canvas_line", 5, 8, canvas::line),
@@ -340,9 +392,9 @@ pub(crate) fn normalize_digits(text: &str) -> String {
 pub(crate) fn check_text_size(vm: &Vm, text: &str, name: &str) -> Result<(), RuntimeError> {
     if text.len() > MAX_TEXT_BYTES {
         return Err(vm.runtime_error(
-            "CTX301",
-            format!("{name} result is too large"),
-            "النتيجة كبيرة جدًا",
+            "CTX314",
+            format!("{name} exceeds the 64 MiB text limit"),
+            "النتيجة تتجاوز حد النص 64 ميغابايت",
         ));
     }
     Ok(())
@@ -526,15 +578,20 @@ fn min_max(vm: &Vm, args: &[Value], minimum: bool) -> Result<Value, RuntimeError
 
 fn native_range(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let (start, end) = match args {
+        [Value::Int(end)] => (0, *end),
         [Value::Int(start), Value::Int(end)] => (*start, *end),
-        _ => return Err(type_error(vm, "range expects two integers")),
+        _ => return Err(type_error(vm, "range expects one or two integers")),
     };
     let count = end.saturating_sub(start);
     if count < 0 {
         return Ok(vm.alloc_object_value(Object::List(Vec::new())));
     }
     if count > 1_000_000 {
-        return Err(vm.runtime_error("CTX301", "range is too large", "النطاق كبير جدًا"));
+        return Err(vm.runtime_error(
+            "CTX314",
+            "range exceeds the 1000000 item limit",
+            "النطاق يتجاوز حد 1000000 عنصر",
+        ));
     }
     let items = (start..end).map(Value::Int).collect();
     Ok(vm.alloc_object_value(Object::List(items)))
@@ -623,11 +680,29 @@ fn numbers(vm: &Vm, left: Value, right: Value) -> Result<(f64, f64), RuntimeErro
     }
 }
 
+fn assertion_message(
+    vm: &Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+) -> Result<String, RuntimeError> {
+    match args.get(index) {
+        None => Ok(String::new()),
+        Some(_) => text_arg(vm, args, index, name),
+    }
+}
+
 fn native_assert(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let message = assertion_message(vm, args, 1, "assert")?;
     match args.first() {
         Some(Value::Bool(true)) => Ok(Value::Null),
         Some(Value::Bool(false)) => {
-            Err(vm.runtime_error("CTX306", "assertion failed", "فشل التحقق"))
+            let detail = if message.is_empty() {
+                "assertion failed".to_string()
+            } else {
+                format!("assertion failed: {message}")
+            };
+            Err(vm.runtime_error("CTX306", detail, "فشل التحقق"))
         }
         Some(_) => Err(type_error(vm, "assert expects a boolean")),
         None => Err(vm.runtime_error("CTX302", "assert expects one argument", "متوقع وسيط واحد")),
@@ -641,15 +716,22 @@ fn native_assert_eq(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> 
     let Some(right) = args.get(1).copied() else {
         return Err(vm.runtime_error("CTX302", "assert_eq expects two arguments", "متوقع وسيطان"));
     };
+    let message = assertion_message(vm, args, 2, "assert_eq")?;
     if vm.values_equal(left, right) {
         Ok(Value::Null)
     } else {
         let left_text = vm.value_to_string(left);
         let right_text = vm.value_to_string(right);
-        Err(vm.runtime_error(
-            "CTX306",
-            format!("assert_eq failed: {left_text} != {right_text}"),
-            format!("فشل assert_eq: {left_text} != {right_text}"),
-        ))
+        let detail = if message.is_empty() {
+            format!("assert_eq failed: {left_text} != {right_text}")
+        } else {
+            format!("assert_eq failed: {message}: {left_text} != {right_text}")
+        };
+        let arabic = if message.is_empty() {
+            format!("فشل assert_eq: {left_text} != {right_text}")
+        } else {
+            format!("فشل assert_eq: {message}: {left_text} != {right_text}")
+        };
+        Err(vm.runtime_error("CTX306", detail, arabic))
     }
 }

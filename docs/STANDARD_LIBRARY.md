@@ -5,7 +5,7 @@ ordinary Cortex modules loaded with `use`; the bundled catalog is available
 through `cortex pkg list`, `cortex pkg search` and `cortex pkg info`.
 
 All collection and text natives enforce a 1,000,000-item collection limit and a
-64 MiB text limit. Violations raise `CTX301` instead of exhausting memory.
+64 MiB text limit. Violations raise `CTX314` instead of exhausting memory.
 
 ## Core values
 
@@ -32,12 +32,13 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | --- | --- |
 | `abs`, `sign` | Absolute value and sign |
 | `min`, `max` | Two-argument minimum and maximum |
-| `range(start, end)` | Integer range list |
+| `range(end)`, `range(start, end)` | Integer range list |
 | `range_step(start, end, step)` | Range with a step |
 | `sqrt`, `cbrt` | Square and cube roots |
 | `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` | Trigonometry |
 | `log`, `log10`, `exp` | Logarithms and exponential |
-| `floor`, `ceil`, `round` | Rounding; non-finite input returns a float instead of an integer |
+| `floor`, `ceil`, `round` | Rounding; `round(x, digits)` keeps decimals; non-finite input returns a float instead of an integer |
+| `to_fixed(x, digits)`, `format_number(x, digits)` | Fixed-decimal text such as `"2.50"`; `digits` is 0–15 |
 | `is_nan`, `is_finite`, `is_infinite` | Float state predicates; false for non-floats |
 | `pi`, `e` | Constants |
 | `hypot`, `deg`, `rad` | Distance and angle conversion |
@@ -45,7 +46,8 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `random`, `random_int` | Floating and integer randomness |
 | `gcd`, `lcm` | Integer arithmetic; `i64::MIN` is rejected |
 | `is_prime`, `factorial`, `fib` | Number helpers |
-| `matmul(a, b, rows, inner, columns)` | Flat row-major matrix multiply backed by the CPU/GPU kernel layer |
+| `matmul(a, b, rows, inner, columns)` | Flat row-major matrix multiply backed by the CPU/GPU kernel layer; the kernel accumulates in float32 |
+| `matmul_f64(a, b, rows, inner, columns)` | Same multiply with float64 accumulation when full precision matters |
 | `softmax(values, rows, columns)` | Numerically stable row-wise softmax |
 | `layer_norm(values, weight, bias, rows, columns[, epsilon])` | Row-wise layer normalisation |
 | `rms_norm(values, weight, rows, columns[, epsilon])` | Row-wise RMS normalisation |
@@ -156,9 +158,16 @@ Dictionaries keep insertion order and use a hash index above 16 entries, so
 | --- | --- |
 | `now_ms` | Milliseconds since the Unix epoch |
 | `now_s` | Seconds since the Unix epoch |
+| `local_time(zone, epoch_s)` | Converts an epoch to a dict with `year`, `month`, `day`, `hour`, `minute`, `second`, `weekday` (Sunday = 0), `offset_minutes`, `abbreviation` and `dst` |
+| `format_time(zone, epoch_s, format)` | Formats an epoch in `zone` with a `strftime`-style pattern such as `%Y-%m-%d %H:%M` |
+
+Zones come from the bundled IANA timezone database, so daylight-saving rules
+such as `Africa/Cairo` are reproduced without a system configuration. An
+unknown zone raises `CTX302`.
 
 **LIMITATION:** on wasm32 `now_ms()` and `now_s()` return `0`; the browser has
-no system clock. Measure elapsed time from the host instead.
+no system clock. Measure elapsed time from the host instead. `local_time` and
+`format_time` still convert any epoch passed by the host.
 
 On wasm32 the host queues input lines with `cortex_push_input`; `read_line()`
 and `input` consume them in order.
@@ -228,6 +237,13 @@ Limits: headers 64 KiB (`431`), body 8 MiB (`413`), malformed requests `400`,
 and `Transfer-Encoding: chunked` without `Content-Length` `411`. Connections use
 a 30-second read/write timeout. Binding a non-loopback address prints a warning
 because the server has no authentication.
+
+The server handles one request at a time on the VM thread: a slow handler
+blocks every other connection until it returns. There is no worker pool, TLS
+termination, or streaming response body. For production, put a reverse proxy
+(nginx, Caddy) in front for TLS, connection limits and request timeouts, and
+keep handlers short. A scheduler that runs jobs beside the server is not part
+of the standard library.
 
 `request.path` is the raw, percent-encoded target. Do not concatenate it into a
 filesystem path: `/..%2f..%2fetc/passwd` is still a traversal attempt. Decode

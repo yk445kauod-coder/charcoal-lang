@@ -18,8 +18,9 @@ pub struct Project {
 
 impl Project {
     pub fn open(start: &Path) -> Result<Self, ProjectError> {
-        let root = find_root(start).ok_or_else(|| ProjectError::MissingManifest {
-            path: start.to_path_buf(),
+        let start = start.canonicalize().unwrap_or_else(|_| start.to_path_buf());
+        let root = find_root(&start).ok_or_else(|| ProjectError::MissingManifest {
+            path: start.clone(),
         })?;
         let root = root.canonicalize().unwrap_or(root);
         let manifest_path = root.join(MANIFEST_FILE);
@@ -208,7 +209,7 @@ impl Project {
             .parent()
             .map(|parent| self.root.join(parent))
             .unwrap_or_else(|| self.root.clone());
-        context.expand_text(source, &label, &base, 0)?;
+        context.expand_text(source, &label, &base, 0, false)?;
         Ok(ExpandedSource {
             source: context.output,
             segments: context.segments,
@@ -236,6 +237,48 @@ impl Project {
     }
 }
 
+/// Expands leading `use` lines relative to a single file, without a manifest.
+pub fn expand_standalone_source(source: &str, path: &Path) -> Result<ExpandedSource, ProjectError> {
+    let base = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let root = base
+        .ancestors()
+        .find(|directory| {
+            directory.join("cortex.toml").is_file() || directory.join("charcoal.toml").is_file()
+        })
+        .map(|directory| fs::canonicalize(directory).unwrap_or_else(|_| directory.to_path_buf()))
+        .unwrap_or_else(|| fs::canonicalize(base).unwrap_or_else(|_| base.to_path_buf()));
+    let mut context = ExpandContext {
+        root: &root,
+        visited: BTreeSet::new(),
+        output: String::new(),
+        segments: Vec::new(),
+        next_line: 1,
+    };
+    let label = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
+    context.expand_text(source, &label, &root, 0, false)?;
+    Ok(ExpandedSource {
+        source: context.output,
+        segments: context.segments,
+    })
+}
+
+/// Maps diagnostics from expanded source back to their original files.
+pub fn locate_diagnostics(
+    expanded: &ExpandedSource,
+    diagnostics: &[Diagnostic],
+) -> Vec<LocatedDiagnostic> {
+    diagnostics
+        .iter()
+        .map(|diagnostic| locate(expanded, diagnostic))
+        .collect()
+}
+
 struct ExpandContext<'a> {
     root: &'a Path,
     visited: BTreeSet<PathBuf>,
@@ -256,7 +299,7 @@ impl ExpandContext<'_> {
         let source = fs::read_to_string(&canonical)?;
         let label = relative_label(self.root, &canonical);
         let base = canonical.parent().unwrap_or(self.root);
-        self.expand_text(&source, &label, base, depth + 1)
+        self.expand_text(&source, &label, base, depth + 1, true)
     }
 
     fn expand_text(
@@ -265,6 +308,7 @@ impl ExpandContext<'_> {
         label: &str,
         base: &Path,
         depth: usize,
+        terminate: bool,
     ) -> Result<(), ProjectError> {
         let mut lines = source.lines().peekable();
         let mut imports = Vec::new();
@@ -304,18 +348,26 @@ impl ExpandContext<'_> {
         leading.extend(lines.map(str::to_string));
         let remaining = leading.join("\n");
         if !remaining.trim().is_empty() {
-            self.append_segment(label, &remaining);
+            self.append_segment(label, &remaining, terminate);
         }
         Ok(())
     }
 
-    fn append_segment(&mut self, label: &str, source: &str) {
+    fn append_segment(&mut self, label: &str, source: &str, terminate: bool) {
         if !self.output.is_empty() {
             self.output.push('\n');
             self.next_line += 1;
         }
         let start_line = self.next_line;
-        self.output.push_str(source);
+        let mut source = source.to_string();
+        if terminate {
+            if source.ends_with('\n') {
+                source.insert(source.len() - 1, ';');
+            } else {
+                source.push(';');
+            }
+        }
+        self.output.push_str(&source);
         if !source.ends_with('\n') {
             self.output.push('\n');
         }
@@ -440,7 +492,8 @@ fn locate(expanded: &ExpandedSource, diagnostic: &Diagnostic) -> LocatedDiagnost
             .map(|text| text.bytes().filter(|byte| *byte == b'\n').count() as u32 + 1)
             .unwrap_or(1)
     });
-    let (file, line) = expanded.map_line(combined_line);
+    let last_line = expanded.source.lines().count().max(1) as u32;
+    let (file, line) = expanded.map_line(combined_line.min(last_line));
     let line_start = expanded
         .source
         .get(..start)
@@ -507,7 +560,10 @@ impl std::fmt::Display for ProjectError {
             }
             Self::AlreadyExists(path) => write!(formatter, "{} already exists", path.display()),
             Self::MissingModule { name, from } => {
-                write!(formatter, "module '{name}' used by {from} is not installed")
+                write!(
+                    formatter,
+                    "module '{name}' used by {from} is not installed; looked next to the file, in packages/, plugins/ and src/"
+                )
             }
             Self::InvalidImport { file, line } => {
                 write!(formatter, "invalid import in {file}: {line}")

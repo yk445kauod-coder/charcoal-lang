@@ -64,7 +64,7 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - Integers are checked signed 64-bit values. Overflow is `CTX301`.
 - `+`, `-`, `*`, `//` and `%` preserve integers when both operands are integers.
 - `*` also repeats text: `"ab" * 3` is `"ababab"`. The count is capped at
-  1,000,000 and the result at 64 MiB (`CTX301`).
+  1,000,000 and the result at 64 MiB (`CTX314`).
 - `/` always produces a float. `4 / 2` prints `2` but `type 4 / 2` is `float`.
 - `//` is floor division: `-5 // 2` is `-3`.
 - `%` uses the same sign convention as floor division: `-5 % 2` is `1`.
@@ -99,6 +99,14 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - `display_width` follows Unicode terminal width; legacy cowsay's
   `string-width` may count some emoji as 1, so mixed emoji/CJK balloons can
   wrap one line differently. Cortex keeps the Unicode-correct width.
+- `"""..."""` is a raw multiline string; newlines are preserved and no escape
+  processing is applied. `"""` inside the body must be escaped by ending the
+  literal and concatenating.
+- `f"..."` and `f"""..."""` interpolate `{expression}` by converting each value
+  with `str`; `{{` and `}}` produce literal braces.
+- A line ending in a binary operator, `and`/`or`/`not`, `to`, `in`, `is`, a
+  comparison word, a comma or a dot continues on the next line; the
+  continuation line's indentation is ignored.
 
 ### 3.4 Lists and dictionaries
 
@@ -116,6 +124,19 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
   coinductively instead of looping forever.
 - Classes, instances, functions and bound methods compare by identity.
 
+### 3.4.1 Names and statements
+
+- `func add(a, b) { ... }`, `func add a b { ... }`, `add(1, 2)` and
+  `add 1 2` are equivalent; empty parentheses are optional.
+- Reserved words such as `set`, `show`, `if`, `func`, `lambda`, `return`, `and` and `or`
+  cannot be used as function names, parameters or assignment targets. The
+  parser reports `CTX002` and names the reserved word.
+- Assigning an existing module-level name inside a function updates that
+  binding. A parameter with the same name shadows the global, and a name that
+  is not already global stays local.
+- `set x to value`, `set x = value`, `let x to value` and compound forms such
+  as `set x += 1` are supported.
+
 ### 3.5 Equality and comparison
 
 - `null` equals only `null`.
@@ -126,6 +147,11 @@ source data. `show` prints `<function>`, `<class>`, `<X instance>`,
 - Classes, instances, functions and bound methods compare by identity.
 - Ordering (`<`, `<=`, `>`, `>=`) is defined for two numbers or two strings.
   Cross-type ordering and ordering of lists/objects are `CTX302`.
+- `x in y` tests list membership, substring presence for two strings, and key
+  presence for dictionaries; `x not in y` negates it. Any other right operand
+  is `CTX302`.
+- `xs[a:b]` slices lists and strings; either bound may be omitted, and
+  negative bounds count from the end.
 - Comparison chains are supported: `1 < 2 < 3` means `1 < 2 and 2 < 3`.
   Every operand is evaluated once and later operands are skipped when an
   earlier comparison is false.
@@ -143,12 +169,12 @@ From lowest to highest binding:
 1. `or`, `||`
 2. `and`, `&&`
 3. `not`, `!`
-4. comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=`, natural-language forms
+4. comparisons: `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`, natural-language forms
 5. `+`, `-`
 6. `*`, `/`, `//`, `%`
 7. unary `-`
 8. power `**` (right-associative)
-9. postfix call `f(...)`, index `xs[...]`, member `obj.name`
+9. postfix call `f(...)`, index `xs[...]`, slice `xs[a:b]`, member `obj.name`
 10. atoms: literals, identifiers, `(...)`, `[...]`, `{...}`
 
 Consequences of the current implementation:
@@ -203,8 +229,10 @@ func name a b:
 - `fn`, `function` and `method` are aliases for `func`.
 - Parameters are positional. Wrong arity is `CTX302`.
 - A function without `return` returns `null`.
-- Calls are limited to 1,000 active frames; exceeding it is `CTX303`.
+- Calls are limited to 1,000 active frames; exceeding it is `CTX312`.
 - Functions are first-class values.
+- `lambda x, y: expr` is an anonymous function expression. It captures
+  enclosing locals the same way a nested `func` does.
 
 ### 8.1 Async functions
 
@@ -287,7 +315,9 @@ catch err:
 
 - `use mathx` is expanded by the project loader, not parsed as a core statement.
 - Resolution order: importing file's directory, `packages/<name>.cortex`,
-  `packages/<name>/main.cortex`, `src/<name>.cortex`, project root.
+  `packages/<name>/main.cortex`, `plugins/`, `src/<name>.cortex`, project root.
+- A standalone file outside a project resolves imports next to the file with
+  the same order, rooted at the file's directory.
 - Dotted names map to directories.
 - Duplicate imports are skipped; recursion depth is 16.
 - Diagnostics from expanded modules map back to the imported file and line.
@@ -340,9 +370,10 @@ Stable diagnostic families:
 - `CTX001` lexer
 - `CTX002` parser
 - `CTX003` unknown name
-- `CTX004` malformed bytecode container
-- `CTX005` verifier
-- `CTX201`–`CTX204` resolver/compiler
+- `CTX004` reserved (formerly malformed bytecode container)
+- `CTX005` reserved (formerly verifier)
+- `CTX201`–`CTX204` resolver/compiler; `CTX204` also reports a malformed
+  bytecode container and verifier failures
 - `CTX301` arithmetic, overflow, division by zero
 - `CTX302` type mismatch or wrong arity
 - `CTX303` debugger stop
@@ -356,15 +387,16 @@ Stable diagnostic families:
 - `CTX311` host I/O (`read_file`/`write_file`)
 - `CTX312` stack overflow (call depth)
 - `CTX313` wall-clock timeout
+- `CTX314` collection, text or live-object capacity limit
 - `CTX399` internal native error (a builtin panicked; catchable like any runtime error)
 
 Runtime limits:
 
 - execution: unlimited instructions; use `--timeout` for a wall-clock cap
 - call depth: 1,000 frames; exceeding it is `CTX312`
-- heap: 64 MiB bytes (`CTX310`) and 1,000,000 live objects (`CTX301`)
+- heap: 64 MiB bytes (`CTX310`) and 1,000,000 live objects (`CTX314`)
 - one string: 64 MiB
-- range and collection helpers: 1,000,000 elements
+- range and collection helpers: 1,000,000 elements (`CTX314`)
 - text helpers that build strings: 64 MiB
 - `read_dir`: 1,000,000 entries
 - `read_file`: 64 MiB of UTF-8 text

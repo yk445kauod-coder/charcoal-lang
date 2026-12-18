@@ -8,12 +8,12 @@ source span, and an optional hint. Codes do not change meaning after release.
 | `CTX001` | lexer | invalid token, bad indentation, or unterminated string |
 | `CTX002` | parser | expected token or malformed statement |
 | `CTX003` | runtime | unknown name |
-| `CTX004` | bytecode | malformed `.cortexc` container |
-| `CTX005` | verifier | invalid bytecode |
+| `CTX004` | reserved | unused; malformed `.cortexc` containers report `CTX204` |
+| `CTX005` | reserved | unused; verifier failures report `CTX204` |
 | `CTX201` | resolver | duplicate function/parameter name |
 | `CTX202` | resolver | `break`/`continue` outside a loop |
 | `CTX203` | resolver | `return` outside a function |
-| `CTX204` | compiler/verifier | unsupported construct or invalid prototype |
+| `CTX204` | compiler/verifier | unsupported construct, invalid prototype, malformed bytecode container, or verifier failure |
 | `CTX301` | runtime | arithmetic, overflow, or division by zero |
 | `CTX302` | runtime | type mismatch or wrong arity |
 | `CTX303` | runtime | debugger stop |
@@ -27,6 +27,7 @@ source span, and an optional hint. Codes do not change meaning after release.
 | `CTX311` | runtime | host I/O failure |
 | `CTX312` | runtime | stack overflow (call depth exceeded) |
 | `CTX313` | runtime | wall-clock timeout |
+| `CTX314` | runtime | collection, text or heap-object capacity limit exceeded |
 | `CTX399` | runtime | internal native error |
 
 Severity is `error` unless a future warning code says otherwise. The CLI prints

@@ -162,3 +162,30 @@ fn cli_exit_codes_and_json_report() {
         .assert()
         .code(2);
 }
+
+#[test]
+fn manifest_entry_points_at_the_renamed_file() {
+    for entry in ["main.coal", "src/app.coal"] {
+        let dir = tempdir().unwrap();
+        write(
+            dir.path(),
+            "charcoal.toml",
+            format!("name = \"demo\"\nentry = \"{entry}\"\n").as_bytes(),
+        );
+        write(dir.path(), entry, b"show 1\n");
+
+        let report = migrate::migrate(dir.path(), false).unwrap();
+
+        assert!(
+            report.manual_actions.is_empty(),
+            "{:?}",
+            report.manual_actions
+        );
+        let manifest = fs::read_to_string(dir.path().join("cortex.toml")).unwrap();
+        assert!(
+            manifest.contains(&entry.replace(".coal", ".cortex")),
+            "{manifest}"
+        );
+        assert!(dir.path().join(entry.replace(".coal", ".cortex")).exists());
+    }
+}

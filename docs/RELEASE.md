@@ -116,7 +116,7 @@ patch, and post a known-issues note. Never overwrite an existing tag.
 - `scripts/install.sh --version 4.2.5` installs to `/tmp/cortex-install`;
   `cortex version --json` reports `4.2.5`, bytecode format `1`.
 - Release-binary gates on linux-x86_64: `--timeout 1` stops `sleep(3)` with
-  `CTX301` at ~1.0 s and prints the 80% warning; `cortex test
+  `CTX313` at ~1.0 s and prints the 80% warning; `cortex test
   --test-timeout 1` fails a sleeping test at ~1.0 s; the four-argument
   `http_listen` serves requests; `fmt --indent` preserves strings, escapes and
   comments; `code --png` writes a 900x560 PNG; `--stack` reports `CTX312`.

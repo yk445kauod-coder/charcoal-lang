@@ -133,7 +133,7 @@ fn parses_forgiving_punctuation() {
 
 #[test]
 fn recovers_after_missing_expression() {
-    let out = parse(lex("show 1\nx = \nshow 2\n", 0).tokens, 0);
+    let out = parse(lex("show 1\nx = )\nshow 2\n", 0).tokens, 0);
     assert!(!out.diagnostics.is_empty());
     assert_eq!(
         out.program

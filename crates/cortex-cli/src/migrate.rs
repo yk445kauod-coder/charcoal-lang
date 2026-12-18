@@ -168,7 +168,15 @@ fn migrate_file(path: &Path, dry_run: bool, report: &mut Report) -> Result<(), M
             .push(format!("skipped non-UTF-8 file {}", path.display()));
         return Ok(());
     };
-    let (migrated, manual) = migrate_source(text);
+    let prepared = if path
+        .file_name()
+        .is_some_and(|name| matches!(name.to_str(), Some("charcoal.toml" | "cortex.toml")))
+    {
+        migrate_manifest_paths(text)
+    } else {
+        text.to_string()
+    };
+    let (migrated, manual) = migrate_source(&prepared);
     for (line, literal) in manual {
         report.manual_actions.push(format!(
             "{}:{}: string literal still contains a legacy token: {}",
@@ -287,6 +295,36 @@ pub fn migrate_source(text: &str) -> (String, Vec<(u32, String)>) {
     (out, manual)
 }
 
+const MANIFEST_PATH_KEYS: &[&str] = &[
+    "entry", "tests", "packages", "plugins", "assets", "include", "exclude", "source", "output",
+    "template", "icon",
+];
+
+/// Manifest values that name files are data, not code: rewrite their legacy
+/// extensions so a migrated project still points at its renamed entry.
+fn migrate_manifest_paths(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        let key = trimmed
+            .split_once('=')
+            .map(|(key, _)| key.trim())
+            .filter(|key| !key.starts_with('#'));
+        if key.is_some_and(|key| MANIFEST_PATH_KEYS.contains(&key)) {
+            out.push_str(
+                &line
+                    .replace(".coalc\"", ".cortexc\"")
+                    .replace(".coal\"", ".cortex\"")
+                    .replace(".coalc'", ".cortexc'")
+                    .replace(".coal'", ".cortex'"),
+            );
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
 fn replace_word_prefix(text: &str, old: &str, new: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -396,6 +434,15 @@ mod tests {
         assert_eq!(
             migrate_name("CharCoal.sublime-syntax"),
             "Cortex.sublime-syntax"
+        );
+    }
+
+    #[test]
+    fn rewrites_manifest_path_values() {
+        let text = "name = \"demo\"\nentry = \"main.coal\"\nassets = [\"a.coal\", \"b.txt\"]\ndescription = \"data.coal\"\n";
+        assert_eq!(
+            migrate_manifest_paths(text),
+            "name = \"demo\"\nentry = \"main.cortex\"\nassets = [\"a.cortex\", \"b.txt\"]\ndescription = \"data.coal\"\n"
         );
     }
 

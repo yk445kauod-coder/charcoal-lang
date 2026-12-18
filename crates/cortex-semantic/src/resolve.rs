@@ -448,6 +448,18 @@ impl Resolver {
                 }
             }
             Expr::Unary { operand, span, .. } => self.check_expr(operand, *span),
+            Expr::Lambda {
+                params, body, span, ..
+            } => {
+                let saved = self.known.clone();
+                let saved_depth = self.function_depth;
+                self.known.extend(params.iter().cloned());
+                self.function_depth += 1;
+                self.check_block(&body.statements);
+                self.function_depth = saved_depth;
+                self.known = saved;
+                let _ = span;
+            }
             Expr::Await { value, span } => self.check_expr(value, *span),
             Expr::Binary {
                 left, right, span, ..

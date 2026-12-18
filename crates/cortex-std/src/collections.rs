@@ -14,9 +14,9 @@ fn list_value(vm: &mut Vm, items: Vec<Value>) -> Value {
 pub(crate) fn check_items(vm: &Vm, count: usize, name: &str) -> Result<(), RuntimeError> {
     if count > MAX_COLLECTION_ITEMS {
         return Err(vm.runtime_error(
-            "CTX301",
-            format!("{name} result is too large"),
-            "النتيجة كبيرة جدًا",
+            "CTX314",
+            format!("{name} exceeds the 1000000 item limit"),
+            "النتيجة تتجاوز حد 1000000 عنصر",
         ));
     }
     Ok(())
@@ -157,7 +157,7 @@ pub fn concat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             .checked_add(b.len())
             .filter(|length| *length <= MAX_TEXT_BYTES)
             .ok_or_else(|| {
-                vm.runtime_error("CTX301", "concat result is too large", "النتيجة كبيرة جدًا")
+                vm.runtime_error("CTX314", "concat result is too large", "النتيجة كبيرة جدًا")
             })?;
         let mut text = String::with_capacity(total);
         text.push_str(&a);
@@ -167,7 +167,7 @@ pub fn concat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let mut a = list_arg(vm, args, 0, "concat")?;
     let b = list_arg(vm, args, 1, "concat")?;
     let total = a.len().checked_add(b.len()).ok_or_else(|| {
-        vm.runtime_error("CTX301", "concat result is too large", "النتيجة كبيرة جدًا")
+        vm.runtime_error("CTX314", "concat result is too large", "النتيجة كبيرة جدًا")
     })?;
     check_items(vm, total, "concat")?;
     a.reserve(b.len());
@@ -273,10 +273,67 @@ pub fn sort(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 pub fn sort_desc(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let mut items = list_arg(vm, args, 0, "sort_desc")?;
-    check_sortable(vm, &items, "sort_desc")?;
-    items.sort_by(|a, b| compare_values(vm, *b, *a));
-    Ok(list_value(vm, items))
+    if args.len() < 2 {
+        let mut items = list_arg(vm, args, 0, "sort_desc")?;
+        check_sortable(vm, &items, "sort_desc")?;
+        items.sort_by(|a, b| compare_values(vm, *b, *a));
+        return Ok(list_value(vm, items));
+    }
+    let items = list_arg(vm, args, 0, "sort_desc")?;
+    let key_fn = callable_by_name(vm, args[1], "sort_desc")?;
+    let mut keyed = Vec::with_capacity(items.len());
+    for item in items {
+        let key = vm.call_value(key_fn, vec![item])?;
+        keyed.push((key, item));
+    }
+    keyed.sort_by(|(left, _), (right, _)| compare_values(vm, *right, *left));
+    Ok(list_value(
+        vm,
+        keyed.into_iter().map(|(_, item)| item).collect(),
+    ))
+}
+
+pub fn map(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "map")?;
+    let function = callable_by_name(vm, args.get(1).copied().unwrap_or(Value::Null), "map")?;
+    let mut output = Vec::with_capacity(items.len());
+    for item in items {
+        output.push(vm.call_value(function, vec![item])?);
+    }
+    Ok(list_value(vm, output))
+}
+
+pub fn filter(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "filter")?;
+    let function = callable_by_name(vm, args.get(1).copied().unwrap_or(Value::Null), "filter")?;
+    let mut output = Vec::new();
+    for item in items {
+        let keep = vm.call_value(function, vec![item])?;
+        if vm.is_truthy(keep) {
+            output.push(item);
+        }
+    }
+    Ok(list_value(vm, output))
+}
+
+pub fn reduce(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "reduce")?;
+    let function = callable_by_name(vm, args.get(1).copied().unwrap_or(Value::Null), "reduce")?;
+    let mut iter = items.into_iter();
+    let mut accumulator = match args.get(2).copied() {
+        Some(value) => value,
+        None => iter.next().ok_or_else(|| {
+            vm.runtime_error(
+                "CTX302",
+                "reduce on an empty list needs an initial value",
+                "reduce على قائمة فارغة يحتاج قيمة ابتدائية",
+            )
+        })?,
+    };
+    for item in iter {
+        accumulator = vm.call_value(function, vec![accumulator, item])?;
+    }
+    Ok(accumulator)
 }
 
 fn comparator_arg(
@@ -589,7 +646,7 @@ pub fn join(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         })
         .filter(|length| *length <= MAX_TEXT_BYTES)
         .ok_or_else(|| {
-            vm.runtime_error("CTX301", "join result is too large", "النتيجة كبيرة جدًا")
+            vm.runtime_error("CTX314", "join result is too large", "النتيجة كبيرة جدًا")
         })?;
     let mut text = String::with_capacity(total);
     for (index, part) in parts.iter().enumerate() {
@@ -865,7 +922,7 @@ pub fn range_step(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     while (step > 0 && current < end) || (step < 0 && current > end) {
         items.push(Value::Int(current));
         if items.len() > 1_000_000 {
-            return Err(vm.runtime_error("CTX301", "range_step is too large", "النطاق كبير جدًا"));
+            return Err(vm.runtime_error("CTX314", "range_step is too large", "النطاق كبير جدًا"));
         }
         current = current.saturating_add(step);
     }
@@ -951,7 +1008,11 @@ pub fn repeat_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     })?;
     let count = int_arg(vm, args, 1, "repeat_list")?;
     if !(0..=1_000_000).contains(&count) {
-        return Err(type_error(vm, "repeat_list count is out of range"));
+        return Err(vm.runtime_error(
+            "CTX314",
+            "repeat_list count exceeds the 1000000 item limit",
+            "عدد تكرار repeat_list يتجاوز حد 1000000 عنصر",
+        ));
     }
     Ok(list_value(vm, vec![value; count as usize]))
 }

@@ -158,10 +158,17 @@ pub enum Op {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum FStrPart {
+    Literal(String),
+    Expr(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum TokenKind {
     Int(i64),
     Float(f64),
     Str(String),
+    FStr(Vec<FStrPart>),
     Ident(String),
     Keyword(Keyword),
     Op(Op),

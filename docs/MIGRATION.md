@@ -35,6 +35,6 @@ The canvas is backed by `cortex-graphics` (tiny-skia, cosmic-text, image):
 - `cortex doctor` verifies `cortex.toml` dependencies.
 - `cortex pkg install` with no names installs the manifest dependencies.
 - Behavior tests compare exactly (numbers within 1e-6).
-- `repeat`/`repeat_text` enforce `0..=1,000,000` and report `CTX301`.
+- `repeat`/`repeat_text` enforce `0..=1,000,000` and report `CTX314`.
 - `replace_literal` treats an empty `from` as a no-op.
 - `file_exists` is true for directories as well as files.

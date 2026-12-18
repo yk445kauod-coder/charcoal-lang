@@ -132,3 +132,15 @@ fn rejects_malformed_radix_literals() {
         );
     }
 }
+
+#[test]
+fn multiline_strings_and_trailing_operators_are_lexed() {
+    let output = lex("set text to \"\"\"a\nb\"\"\"\nshow 1 +\n  2\n", 0);
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    assert!(
+        output
+            .tokens
+            .iter()
+            .any(|token| matches!(&token.kind, TokenKind::Str(text) if text == "a\nb"))
+    );
+}

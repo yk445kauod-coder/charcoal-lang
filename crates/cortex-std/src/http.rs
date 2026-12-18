@@ -141,7 +141,31 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<ReadOutcome> {
     }))
 }
 
-fn request_value(vm: &mut Vm, request: &Request) -> Value {
+fn base64_bytes(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let first = chunk[0] as u32;
+        let second = chunk.get(1).copied().unwrap_or(0) as u32;
+        let third = chunk.get(2).copied().unwrap_or(0) as u32;
+        let value = (first << 16) | (second << 8) | third;
+        output.push(ALPHABET[((value >> 18) & 63) as usize] as char);
+        output.push(ALPHABET[((value >> 12) & 63) as usize] as char);
+        output.push(if chunk.len() > 1 {
+            ALPHABET[((value >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        output.push(if chunk.len() > 2 {
+            ALPHABET[(value & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    output
+}
+
+fn request_value(vm: &mut Vm, request: &Request, request_id: &str) -> Value {
     let headers = request
         .headers
         .iter()
@@ -155,17 +179,33 @@ fn request_value(vm: &mut Vm, request: &Request) -> Value {
         vm.alloc_object_value(Object::Dict(DictValue::new(entries)))
     };
     let body = string(vm, String::from_utf8_lossy(&request.body).to_string());
+    let body_bytes = if request.body.len() <= 1_000_000 {
+        vm.alloc_object_value(Object::List(
+            request
+                .body
+                .iter()
+                .map(|byte| Value::Int(*byte as i64))
+                .collect(),
+        ))
+    } else {
+        Value::Null
+    };
+    let body_base64 = string(vm, base64_bytes(&request.body));
     let method = string(vm, request.method.clone());
     let path = string(vm, request.path.clone());
     let query = string(vm, request.query.clone());
+    let id = string(vm, request_id.to_string());
     dict(
         vm,
         vec![
+            ("id", id),
             ("method", method),
             ("path", path),
             ("query", query),
             ("headers", header_dict),
             ("body", body),
+            ("body_bytes", body_bytes),
+            ("body_base64", body_base64),
         ],
     )
 }
@@ -312,9 +352,10 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     vm.clear_default_deadline();
     let _ = listener.set_nonblocking(true);
     let mut served = 0usize;
+    let mut request_number = 0u64;
     loop {
         if vm.deadline_expired() {
-            return Err(vm.runtime_error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(vm.timeout_error());
         }
         let mut stream = match listener.accept() {
             Ok((stream, _)) => {
@@ -380,17 +421,25 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             }
             Err(_) => continue,
         };
-        let value = request_value(vm, &request);
+        request_number += 1;
+        let request_id = format!("{}-{}", std::process::id(), request_number);
+        let value = request_value(vm, &request, &request_id);
         let result = vm.call_value(handler, vec![value]);
         let (status, headers, body) = match result.and_then(|value| response_parts(vm, value)) {
             Ok(parts) => parts,
             Err(error) => {
-                let _ = write_response(&mut stream, 500, &[], "internal server error");
+                let headers = vec![("X-Request-Id".to_string(), request_id.clone())];
+                let _ = write_response(
+                    &mut stream,
+                    500,
+                    &headers,
+                    &format!("internal server error (request {request_id})"),
+                );
                 if let Some(log) = on_error {
-                    let message = string(vm, format!("{error}"));
+                    let message = string(vm, format!("{request_id}: {error}"));
                     let _ = vm.call_value(log, vec![message]);
                 } else {
-                    eprintln!("http_listen: handler failed: {error}");
+                    eprintln!("http_listen[{request_id}]: handler failed: {error}");
                 }
                 served += 1;
                 if max_requests > 0 && served >= max_requests {

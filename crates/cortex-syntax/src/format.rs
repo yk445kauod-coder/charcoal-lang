@@ -7,10 +7,66 @@ pub fn format_source(source: &str) -> String {
         if index > 0 {
             output.push('\n');
         }
-        output.push_str(line.trim_end());
+        output.push_str(&collapse_spacing(line.trim_end()));
     }
     if !output.is_empty() && !output.ends_with('\n') {
         output.push('\n');
+    }
+    output
+}
+
+/// Collapses runs of spaces and tabs outside strings and comments. Indentation
+/// is copied verbatim; only spacing between tokens changes.
+fn collapse_spacing(line: &str) -> String {
+    let leading = line.len() - line.trim_start_matches([' ', '\t']).len();
+    let mut output = String::with_capacity(line.len());
+    output.push_str(&line[..leading]);
+    let mut in_string = None;
+    let mut escaped = false;
+    let mut pending_space = false;
+    let mut comment = false;
+    for ch in line[leading..].chars() {
+        if comment {
+            output.push(ch);
+            continue;
+        }
+        if let Some(quote) = in_string {
+            output.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == quote {
+                in_string = None;
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => {
+                if pending_space && !output.is_empty() {
+                    output.push(' ');
+                }
+                pending_space = false;
+                in_string = Some(ch);
+                output.push(ch);
+            }
+            '#' => {
+                if pending_space && !output.is_empty() {
+                    output.push(' ');
+                }
+                pending_space = false;
+                comment = true;
+                output.push(ch);
+            }
+            ' ' | '\t' => pending_space = true,
+            _ => {
+                if pending_space && !output.is_empty() {
+                    output.push(' ');
+                }
+                pending_space = false;
+                output.push(ch);
+            }
+        }
     }
     output
 }

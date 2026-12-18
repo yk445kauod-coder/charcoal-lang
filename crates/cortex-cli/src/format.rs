@@ -59,6 +59,18 @@ mod tests {
     }
 
     #[test]
+    fn formatter_collapses_spacing_between_tokens() {
+        assert_eq!(
+            format_source("set   x   to   1\nshow   str(x)\n"),
+            "set x to 1\nshow str(x)\n"
+        );
+        assert_eq!(
+            format_source("show \"a   b\"   #   note\n"),
+            "show \"a   b\" #   note\n"
+        );
+    }
+
+    #[test]
     fn formatter_removes_trailing_whitespace_only() {
         assert_eq!(format_source("  show 1  \n\n"), "  show 1\n\n");
     }

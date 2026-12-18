@@ -59,9 +59,10 @@ its own grammar, bytecode format and standard library.
 
 | Area | What ships today |
 | --- | --- |
-| Language | Classes, single inheritance, closures, `try`/`catch`, `match`, `async`/`await`, natural-language aliases (`set x to 1`, `repeat 3 times`, `for each`) |
+| Language | Classes, single inheritance, closures, `try`/`catch`, `match`, `async`/`await`, multiline strings, trailing-operator continuation, natural-language aliases (`set x to 1`, `repeat 3 times`, `for each`) |
 | Runtime | Rust bytecode VM, tracing GC, 64 MiB heap cap, stack-overflow guard, deterministic bytecode verifier |
-| Diagnostics | English + Arabic messages, stable `CTX` codes, source frames, runtime stack traces |
+| Standard library | Math and vectors (`tanh`, `erf`, `round`, `matmul_f64`), collections (`map`, `filter`, `reduce`, `sort_desc`), crypto (`sha256`, `hmac_sha256`, `uuid`), atomic file writes, HTTP servers and terminal helpers |
+| Diagnostics | English + Arabic messages, stable `CTX` codes, source frames, runtime stack traces, `CTX314` capacity limits |
 | Tools | `cortex` CLI, TUI/REPL, `cortex-ide`, LSP, DAP, formatter, linter, package manager, plugin hooks |
 | Targets | Linux, macOS and Windows binaries; `.cortexc`; WASM; static web; Android APK scaffold |
 | Editors | Desktop IDE (Monaco), VS Code extension, LSP and DAP |
@@ -792,6 +793,7 @@ Source files use the `.cortex` extension.
 | `CTX311` | Host I/O failure |
 | `CTX312` | Stack overflow: call depth exceeded |
 | `CTX313` | Wall-clock timeout |
+| `CTX314` | Collection, text or live-object capacity limit exceeded |
 | `CTX399` | Internal native error |
 
 Every diagnostic includes English and Arabic text. The CLI prints a Rust-style

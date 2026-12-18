@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use cortex_bytecode::{Constant, Module, Op};
 
@@ -350,6 +350,7 @@ pub struct Vm {
     max_heap_bytes: usize,
     graphics: Option<Graphics>,
     deadline: Option<Instant>,
+    deadline_total: Option<Duration>,
     deadline_ticks: u32,
     deadline_hard: bool,
     max_call_depth: usize,
@@ -428,6 +429,7 @@ impl Vm {
             max_heap_bytes: 64 * 1024 * 1024,
             graphics: None,
             deadline: None,
+            deadline_total: None,
             deadline_ticks: 0,
             deadline_hard: false,
             max_call_depth: MAX_CALL_DEPTH,
@@ -476,6 +478,8 @@ impl Vm {
     /// long-running program.
     pub fn set_deadline_kind(&mut self, deadline: Option<Instant>, hard: bool) {
         self.deadline = deadline;
+        self.deadline_total =
+            deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
         self.deadline_ticks = 0;
         self.deadline_hard = hard;
     }
@@ -485,6 +489,7 @@ impl Vm {
     pub fn clear_default_deadline(&mut self) {
         if !self.deadline_hard {
             self.deadline = None;
+            self.deadline_total = None;
         }
     }
 
@@ -508,9 +513,28 @@ impl Vm {
             .map(|deadline| deadline.saturating_duration_since(Instant::now()))
     }
 
+    /// Builds the timeout diagnostic with the active limit and a fix hint.
+    pub fn timeout_error(&self) -> RuntimeError {
+        match self.deadline_total {
+            Some(total) => {
+                let seconds = total.as_secs_f64();
+                self.error(
+                    "CTX313",
+                    format!(
+                        "execution timed out after {seconds:.1} s; raise it with --timeout SECS or disable it with --no-timeout"
+                    ),
+                    format!(
+                        "انتهت مهلة التنفيذ بعد {seconds:.1} ثانية؛ ارفعها باستخدام --timeout SECS أو عطّلها باستخدام --no-timeout"
+                    ),
+                )
+            }
+            None => self.error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"),
+        }
+    }
+
     pub fn check_deadline_now(&self) -> Result<(), RuntimeError> {
         if self.deadline_expired() {
-            return Err(self.error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(self.timeout_error());
         }
         Ok(())
     }
@@ -1020,9 +1044,12 @@ impl Vm {
             }
             if self.heap.live() >= MAX_LIVE_OBJECTS {
                 let error = self.error(
-                    "CTX301",
-                    "heap object limit exceeded",
-                    "تم تجاوز حد كائنات الذاكرة",
+                    "CTX314",
+                    format!(
+                        "heap object limit exceeded ({} live objects)",
+                        MAX_LIVE_OBJECTS
+                    ),
+                    format!("تم تجاوز حد كائنات الذاكرة ({} كائن)", MAX_LIVE_OBJECTS),
                 );
                 if let Some(error) = self.callback_failure(error, stop_depth) {
                     return Err(error);
@@ -1115,7 +1142,7 @@ impl Vm {
         };
         self.deadline_ticks = self.deadline_ticks.wrapping_add(1);
         if self.deadline_ticks & 0x3ff == 0 && Instant::now() >= deadline {
-            return Err(self.error("CTX313", "execution timed out", "انتهت مهلة التنفيذ"));
+            return Err(self.timeout_error());
         }
         Ok(())
     }
@@ -1140,9 +1167,12 @@ impl Vm {
             }
             if self.heap.live() >= MAX_LIVE_OBJECTS {
                 let error = self.error(
-                    "CTX301",
-                    "heap object limit exceeded",
-                    "تم تجاوز حد كائنات الذاكرة",
+                    "CTX314",
+                    format!(
+                        "heap object limit exceeded ({} live objects)",
+                        MAX_LIVE_OBJECTS
+                    ),
+                    format!("تم تجاوز حد كائنات الذاكرة ({} كائن)", MAX_LIVE_OBJECTS),
                 );
                 if self.handle_exception(&error) {
                     continue;
@@ -1636,7 +1666,9 @@ impl Vm {
             | Op::Lt
             | Op::Le
             | Op::Gt
-            | Op::Ge => self.binary(op)?,
+            | Op::Ge
+            | Op::In
+            | Op::NotIn => self.binary(op)?,
             Op::Neg => {
                 let value = self.pop()?;
                 self.stack.push(self.neg(value)?);
@@ -2199,9 +2231,12 @@ impl Vm {
         if let Some(chars) = chars {
             if chars.len() > MAX_COLLECTION_ITEMS {
                 return Err(self.error(
-                    "CTX301",
-                    "string iteration limit exceeded",
-                    "تم تجاوز حد تكرار النص",
+                    "CTX314",
+                    format!(
+                        "string iteration exceeds the {} item limit",
+                        MAX_COLLECTION_ITEMS
+                    ),
+                    format!("تكرار النص يتجاوز حد {} عنصر", MAX_COLLECTION_ITEMS),
                 ));
             }
             let values = chars
@@ -2286,6 +2321,8 @@ impl Vm {
             Op::Eq => Value::Bool(self.values_equal(left, right)),
             Op::Ne => Value::Bool(!self.values_equal(left, right)),
             Op::Lt | Op::Le | Op::Gt | Op::Ge => self.compare(op, left, right)?,
+            Op::In => Value::Bool(self.contains(right, left)?),
+            Op::NotIn => Value::Bool(!self.contains(right, left)?),
             _ => unreachable!(),
         };
         self.stack.push(value);
@@ -2304,11 +2341,11 @@ impl Vm {
             (Value::Obj(a), Value::Obj(b)) => {
                 let left = match self.heap.get(a) {
                     Object::Str(value) => value.clone(),
-                    _ => return Err(self.type_error("cannot add these values")),
+                    _ => return Err(self.add_type_error(Value::Obj(a), Value::Obj(b))),
                 };
                 let right = match self.heap.get(b) {
                     Object::Str(value) => value.clone(),
-                    _ => return Err(self.type_error("cannot add these values")),
+                    _ => return Err(self.add_type_error(Value::Obj(a), Value::Obj(b))),
                 };
                 const MAX_STRING_BYTES: usize = 64 * 1024 * 1024;
                 let total = left
@@ -2317,9 +2354,9 @@ impl Vm {
                     .filter(|length| *length <= MAX_STRING_BYTES)
                     .ok_or_else(|| {
                         self.error(
-                            "CTX301",
-                            "string size limit exceeded",
-                            "تم تجاوز حد حجم النص",
+                            "CTX314",
+                            "string size limit exceeded (67108864 bytes)",
+                            "تم تجاوز حد حجم النص (67108864 بايت)",
                         )
                     })?;
                 let mut combined = String::with_capacity(total);
@@ -2328,8 +2365,35 @@ impl Vm {
                 let value = Value::Obj(self.alloc(Object::Str(combined)));
                 Ok(value)
             }
-            _ => Err(self.type_error("cannot add these values")),
+            _ => Err(self.add_type_error(left, right)),
         }
+    }
+
+    fn add_type_error(&self, left: Value, right: Value) -> RuntimeError {
+        let name = self
+            .callable_name(left)
+            .or_else(|| self.callable_name(right));
+        match name {
+            Some(name) => self.type_error(&format!(
+                "cannot add a function value; did you mean `{name}()`?"
+            )),
+            None => self.type_error("cannot add these values"),
+        }
+    }
+
+    fn callable_name(&self, value: Value) -> Option<String> {
+        let Value::Obj(id) = value else {
+            return None;
+        };
+        let proto = match self.heap.get(id) {
+            Object::Function(function) => function.proto,
+            Object::Closure(closure) => closure.proto,
+            _ => return None,
+        };
+        self.module
+            .functions
+            .get(proto as usize)
+            .map(|proto| proto.name.clone())
     }
 
     fn sub(&self, left: Value, right: Value) -> Result<Value, RuntimeError> {
@@ -2366,7 +2430,11 @@ impl Vm {
             _ => return Err(self.type_error("cannot multiply these values")),
         };
         if !(0..=1_000_000).contains(&count) {
-            return Err(self.type_error("string repeat count is out of range"));
+            return Err(self.error(
+                "CTX314",
+                "string repeat count exceeds the 1000000 item limit",
+                "عدد تكرار النص يتجاوز حد 1000000 عنصر",
+            ));
         }
         let total = text
             .len()
@@ -2515,6 +2583,26 @@ impl Vm {
             (Value::Float(a), Value::Int(b)) => Ok((a, b as f64)),
             (Value::Float(a), Value::Float(b)) => Ok((a, b)),
             _ => Err(self.type_error("expected numbers")),
+        }
+    }
+
+    pub fn contains(&self, container: Value, needle: Value) -> Result<bool, RuntimeError> {
+        match container {
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::List(items) => {
+                    Ok(items.iter().any(|item| self.values_equal(*item, needle)))
+                }
+                Object::Str(text) => match needle {
+                    Value::Obj(needle_id) => match self.heap.get(needle_id) {
+                        Object::Str(needle) => Ok(text.contains(needle.as_str())),
+                        _ => Err(self.type_error("in on a string expects a string on the left")),
+                    },
+                    _ => Err(self.type_error("in on a string expects a string on the left")),
+                },
+                Object::Dict(dict) => Ok(self.dict_find(dict, needle).is_some()),
+                _ => Err(self.type_error("in expects a list, dict or string on the right")),
+            },
+            _ => Err(self.type_error("in expects a list, dict or string on the right")),
         }
     }
 

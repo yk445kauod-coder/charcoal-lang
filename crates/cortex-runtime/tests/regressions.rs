@@ -171,14 +171,14 @@ fn shifts_reject_counts_outside_zero_to_sixty_three() {
 fn split_rejects_more_than_one_million_parts_before_allocating() {
     let source = "s = repeat_text(\"a\", 500001)\nt = concat(s, s)\nsplit(t, \"\")\n";
     let errors = run_source(source, "split-too-large").unwrap_err();
-    assert_eq!(errors[0].code, "CTX301");
+    assert_eq!(errors[0].code, "CTX314");
 }
 
 #[test]
 fn for_over_a_huge_string_is_rejected_before_allocating_characters() {
     let source = "s = repeat_text(\"a\", 500001)\nt = concat(s, s)\nfor ch in t:\n  show ch\n";
     let errors = run_source(source, "for-huge-string").unwrap_err();
-    assert_eq!(errors[0].code, "CTX301");
+    assert_eq!(errors[0].code, "CTX314");
 }
 
 #[test]
@@ -293,4 +293,248 @@ fn type_names_cover_container_callable_and_class_values() {
         result.output,
         "dict\nfunction\nclass\ninstance\nfunction\nfuture\n"
     );
+}
+
+#[test]
+fn multiline_strings_and_line_continuation_parse() {
+    let result = run_source(
+        "set text to \"\"\"line1\nline2\"\"\"\nshow text\nshow 1 +\n  2\n",
+        "multiline",
+    )
+    .unwrap();
+    assert_eq!(result.output, "line1\nline2\n3\n");
+}
+
+#[test]
+fn functions_can_update_existing_globals() {
+    let result = run_source(
+        "set count to 0\nfunc inc {\n  set count to count + 1\n}\ninc()\ninc()\nshow str(count)\n",
+        "globals",
+    )
+    .unwrap();
+    assert_eq!(result.output, "2\n");
+}
+
+#[test]
+fn parenthesized_parameters_and_reserved_word_errors() {
+    let result = run_source(
+        "func add(a, b) {\n  return a + b\n}\nshow str(add(1, 2))\n",
+        "paren-params",
+    )
+    .unwrap();
+    assert_eq!(result.output, "3\n");
+
+    let diagnostics = compile_source("func set {\n  return 1\n}\n", "reserved").unwrap_err();
+    assert!(
+        diagnostics[0].message_en.contains("reserved word"),
+        "{:?}",
+        diagnostics[0]
+    );
+}
+
+#[test]
+fn math_rounding_and_vector_builtins_work() {
+    let result = run_source(
+        "show str(round(1.2345, 2))\nshow str(tanh(0.0))\nshow str(erf(1.0))\nshow str(pow(2, 10))\nshow str(v_add([1, 2], [3, 4]))\nshow str(v_scale([1, 2], 2))\nshow str(v_sum([1, 2, 3]))\nshow str(matmul_f64([0.1], [1.0], 1, 1, 1))\n",
+        "math-vectors",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "1.23\n0.0\n0.8427007929497149\n1024.0\n[4.0, 6.0]\n[2.0, 4.0]\n6.0\n[0.1]\n"
+    );
+}
+
+#[test]
+fn collection_transforms_accept_named_functions() {
+    let result = run_source(
+        "func double x {\n  return x * 2\n}\nfunc even x {\n  return x % 2 == 0\n}\nfunc add a b {\n  return a + b\n}\nshow str(map([1, 2, 3], \"double\"))\nshow str(filter([1, 2, 3, 4], \"even\"))\nshow str(reduce([1, 2, 3], \"add\", 0))\nfunc n_of item {\n  return item[\"n\"]\n}\nshow str(sort_desc([{\"n\": 1}, {\"n\": 3}], n_of))\n",
+        "transforms",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "[2, 4, 6]\n[2, 4]\n6\n[{\"n\": 3}, {\"n\": 1}]\n"
+    );
+}
+
+#[test]
+fn text_number_helpers_and_assertion_messages() {
+    let result = run_source(
+        "show str(is_number(\"20\"))\nshow str(is_number(\"2o\"))\nshow str(to_number(\"2.5\"))\nshow \"[\" + trim_start(\"  x\") + \"]\"\n",
+        "text-helpers",
+    )
+    .unwrap();
+    assert_eq!(result.output, "true\nfalse\n2.5\n[x]\n");
+
+    let diagnostics = run_source("assert(1 == 2, \"one is not two\")\n", "assert-msg").unwrap_err();
+    assert_eq!(diagnostics[0].code, "CTX306");
+    assert!(diagnostics[0].message_en.contains("one is not two"));
+}
+
+#[test]
+fn hashing_and_identifiers_are_deterministic_or_well_formed() {
+    let result = run_source(
+        "show sha256(\"x\")\nshow hmac_sha256(\"k\", \"m\")\nshow str(len(uuid()))\nshow str(len(random_bytes(8)))\nshow str(secure_compare(\"a\", \"a\"))\n",
+        "crypto",
+    )
+    .unwrap();
+    assert!(
+        result
+            .output
+            .contains("2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881")
+    );
+    assert!(
+        result
+            .output
+            .contains("b60090e3052297aeb5a080889ce2fc4bca957e756faeb4df7d31800ca1e771ec")
+    );
+    assert!(result.output.contains("\n36\n8\ntrue\n"));
+}
+
+#[test]
+fn capacity_errors_use_ctx314_and_name_the_limit() {
+    let diagnostics = run_source("show len(range(0, 1000001))\n", "cap").unwrap_err();
+    assert_eq!(diagnostics[0].code, "CTX314");
+    assert!(diagnostics[0].message_en.contains("1000000"));
+}
+
+#[test]
+fn local_time_tracks_cairo_daylight_saving() {
+    let result = run_source(
+        r#"show local_time("Africa/Cairo", 1768435200)["offset_minutes"]
+show local_time("Africa/Cairo", 1790769600)["offset_minutes"]
+show local_time("UTC", 0)["offset_minutes"]
+show format_time("Africa/Cairo", 1790769600, "%Y-%m-%d %H:%M")
+"#,
+        "timezone",
+    )
+    .unwrap();
+    assert_eq!(result.output, "120\n180\n0\n2026-09-30 15:00\n");
+}
+
+#[test]
+fn unknown_timezone_is_a_type_error() {
+    let diagnostics = run_source(r#"show local_time("Mars/Olympus", 0)"#, "timezone").unwrap_err();
+    assert_eq!(diagnostics[0].code, "CTX302");
+    assert!(diagnostics[0].message_en.contains("Mars/Olympus"));
+}
+
+#[test]
+fn adding_a_function_value_suggests_calling_it() {
+    let diagnostics = run_source(
+        "func screen_text { return \"hello\" }\nshow screen_text + \"\\n\"\n",
+        "function-hint",
+    )
+    .unwrap_err();
+    assert_eq!(diagnostics[0].code, "CTX302");
+    assert!(
+        diagnostics[0]
+            .message_en
+            .contains("did you mean `screen_text()`")
+    );
+}
+
+#[test]
+fn in_operator_covers_lists_strings_and_dicts() {
+    let result = run_source(
+        r#"set xs to [1, 2, 3]
+show str(2 in xs) + " " + str(4 in xs) + " " + str(4 not in xs)
+show str("bc" in "abcd") + " " + str("z" not in "abcd")
+set d to {"a": 1}
+show str("a" in d) + " " + str("b" in d)
+"#,
+        "membership",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "true false true
+true true
+true false
+"
+    );
+}
+
+#[test]
+fn in_operator_rejects_a_non_collection_right_operand() {
+    let diagnostics = run_source("show str(2 in 3)\n", "membership").unwrap_err();
+    assert_eq!(diagnostics[0].code, "CTX302");
+    assert!(diagnostics[0].message_en.contains("list, dict or string"));
+}
+
+#[test]
+fn range_accepts_a_single_end_argument() {
+    let result = run_source("show str(range(3))\nshow str(range(2, 4))\n", "range").unwrap();
+    assert_eq!(result.output, "[0, 1, 2]\n[2, 3]\n");
+}
+
+#[test]
+fn fstrings_interpolate_expressions_and_escapes() {
+    let result = run_source(
+        "set x to 5\nset name to \"Cortex\"\nshow f\"x={x}, {name}!\"\nshow f\"{{literal}} {x + 1}\"\n",
+        "fstring",
+    )
+    .unwrap();
+    assert_eq!(result.output, "x=5, Cortex!\n{literal} 6\n");
+}
+
+#[test]
+fn top_k_returns_highest_items_by_comparator() {
+    let result = run_source(
+        r#"func asc a b { return a["v"] - b["v"] }
+set rows to [{"v": 1}, {"v": 9}, {"v": 5}]
+show str(sort_by(rows, asc)[0]["v"])
+show str(top_k(rows, 1, asc)[0]["v"])
+"#,
+        "top-k",
+    )
+    .unwrap();
+    assert_eq!(result.output, "1\n9\n");
+}
+
+#[test]
+fn slice_syntax_supports_omitted_and_negative_bounds() {
+    let result = run_source(
+        r#"set xs to [0, 1, 2, 3, 4]
+show str(xs[1:3]) + "|" + str(xs[:2]) + "|" + str(xs[3:]) + "|" + str(xs[-2:])
+show "abcdef"[1:4]
+"#,
+        "slice",
+    )
+    .unwrap();
+    assert_eq!(result.output, "[1, 2]|[0, 1]|[3, 4]|[3, 4]\nbcd\n");
+}
+
+#[test]
+fn lambda_expressions_work_as_callbacks_and_closures() {
+    let result = run_source(
+        r#"set double to lambda x: x * 2
+show str(double(5))
+show str(map([1, 2, 3], lambda x: x + 1))
+show str(filter([1, 2, 3, 4], lambda x: x % 2 == 0))
+show str(reduce([1, 2, 3], lambda a b: a + b, 0))
+func make_adder n {
+  return lambda x: x + n
+}
+set add5 to make_adder(5)
+show str(add5(3))
+"#,
+        "lambda",
+    )
+    .unwrap();
+    assert_eq!(result.output, "10\n[2, 3, 4]\n[2, 4]\n6\n8\n");
+}
+
+#[test]
+fn lambda_expressions_work_as_sort_comparators() {
+    let result = run_source(
+        r#"set rows to [{"v": 1}, {"v": 9}, {"v": 5}]
+show str(sort_by(rows, lambda a b: b["v"] - a["v"])[0]["v"])
+show str(top_k(rows, 1, lambda a b: a["v"] - b["v"])[0]["v"])
+"#,
+        "lambda-sort",
+    )
+    .unwrap();
+    assert_eq!(result.output, "9\n9\n");
 }

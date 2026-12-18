@@ -1,7 +1,8 @@
 use crate::ast::{BinaryOp, Block, Expr, MatchPattern, Program, Stmt, UnaryOp};
 use crate::diagnostic::Diagnostic;
+use crate::lexer::lex;
 use crate::source::{SourceId, Span};
-use crate::token::{Keyword, Op, Token, TokenKind};
+use crate::token::{FStrPart, Keyword, Op, Token, TokenKind};
 
 #[derive(Clone, Debug)]
 pub struct ParseOutput {
@@ -32,6 +33,19 @@ pub fn parse(mut tokens: Vec<Token>, source_id: SourceId) -> ParseOutput {
         program,
         diagnostics: parser.diagnostics,
     }
+}
+
+pub fn parse_expression_fragment(source: &str, source_id: SourceId) -> (Expr, Vec<Diagnostic>) {
+    let lexed = lex(source, source_id);
+    let mut parser = Parser {
+        tokens: lexed.tokens,
+        pos: 0,
+        source_id,
+        diagnostics: lexed.diagnostics,
+        depth: 0,
+    };
+    let expr = parser.parse_expression();
+    (expr, parser.diagnostics)
 }
 
 const MAX_EXPR_DEPTH: usize = 64;
@@ -164,11 +178,37 @@ impl Parser {
         ) {
             let start = self.peek().span.start;
             self.advance();
-            let target = self.parse_expression();
-            if !matches!(
-                target,
-                Expr::Ident(_) | Expr::Index { .. } | Expr::Member { .. }
-            ) {
+            let reserved = match self.peek().kind.clone() {
+                TokenKind::Keyword(keyword) => {
+                    let span = self.peek().span;
+                    self.advance();
+                    self.diagnostics.push(Diagnostic::error(
+                        "CTX002",
+                        format!(
+                            "'{}' is a reserved word and cannot be used as an assignment target",
+                            keyword.as_str()
+                        ),
+                        format!(
+                            "'{}' كلمة محجوزة ولا يمكن استخدامها كهدف إسناد",
+                            keyword.as_str()
+                        ),
+                        span,
+                    ));
+                    true
+                }
+                _ => false,
+            };
+            let target = if reserved {
+                Expr::Null
+            } else {
+                self.parse_expression()
+            };
+            if !reserved
+                && !matches!(
+                    target,
+                    Expr::Ident(_) | Expr::Index { .. } | Expr::Member { .. }
+                )
+            {
                 let span = self.previous_span();
                 self.diagnostics.push(Diagnostic::error(
                     "CTX002",
@@ -520,20 +560,39 @@ impl Parser {
             }
         };
         let mut params = Vec::new();
-        while matches!(
-            self.peek().kind,
-            TokenKind::Ident(_) | TokenKind::Keyword(Keyword::Input)
-        ) {
-            let param = match self.peek().kind.clone() {
-                TokenKind::Ident(_) => self.expect_ident("expected parameter"),
-                TokenKind::Keyword(Keyword::Input) => {
-                    self.advance();
-                    Some("input".to_string())
+        if self.eat_op(Op::LParen) {
+            self.skip_layout();
+            if !self.check_op(Op::RParen) {
+                while let Some(param) = self.expect_ident("expected parameter") {
+                    params.push(param);
+                    self.skip_layout();
+                    if !self.eat_op(Op::Comma) {
+                        break;
+                    }
+                    self.skip_layout();
+                    if self.check_op(Op::RParen) {
+                        break;
+                    }
                 }
-                _ => None,
-            };
-            if let Some(param) = param {
-                params.push(param);
+            }
+            self.skip_layout();
+            self.expect_op(Op::RParen, "expected ')' after parameters");
+        } else {
+            while matches!(
+                self.peek().kind,
+                TokenKind::Ident(_) | TokenKind::Keyword(Keyword::Input)
+            ) {
+                let param = match self.peek().kind.clone() {
+                    TokenKind::Ident(_) => self.expect_ident("expected parameter"),
+                    TokenKind::Keyword(Keyword::Input) => {
+                        self.advance();
+                        Some("input".to_string())
+                    }
+                    _ => None,
+                };
+                if let Some(param) = param {
+                    params.push(param);
+                }
             }
         }
         if matches!(self.peek().kind, TokenKind::Keyword(_)) {
@@ -773,6 +832,16 @@ impl Parser {
             TokenKind::Op(Op::Le) => BinaryOp::Le,
             TokenKind::Op(Op::Gt) => BinaryOp::Gt,
             TokenKind::Op(Op::Ge) => BinaryOp::Ge,
+            TokenKind::Keyword(Keyword::In) => BinaryOp::In,
+            TokenKind::Keyword(Keyword::Not)
+                if matches!(
+                    self.tokens.get(self.pos + 1).map(|token| &token.kind),
+                    Some(TokenKind::Keyword(Keyword::In))
+                ) =>
+            {
+                self.advance();
+                BinaryOp::NotIn
+            }
             _ => return self.parse_natural_comparison_op(),
         };
         self.advance();
@@ -954,13 +1023,35 @@ impl Parser {
                 };
             } else if self.check_op(Op::LBracket) && self.bracket_is_adjacent() {
                 self.advance();
-                let index = self.parse_expression();
-                self.expect_op(Op::RBracket, "expected ']'");
-                expr = Expr::Index {
-                    object: Box::new(expr),
-                    index: Box::new(index),
-                    span: self.span_from(start),
+                let first = if self.check_op(Op::Colon) {
+                    None
+                } else {
+                    Some(self.parse_expression())
                 };
+                if self.eat_op(Op::Colon) {
+                    let last = if self.check_op(Op::RBracket) {
+                        None
+                    } else {
+                        Some(self.parse_expression())
+                    };
+                    self.expect_op(Op::RBracket, "expected ']'");
+                    let mut args = vec![expr];
+                    args.push(first.unwrap_or(Expr::Int(0)));
+                    args.push(last.unwrap_or(Expr::Int(i64::MAX)));
+                    expr = Expr::Call {
+                        callee: Box::new(Expr::Ident("slice".to_string())),
+                        args,
+                        span: self.span_from(start),
+                    };
+                } else {
+                    let index = first.unwrap_or(Expr::Null);
+                    self.expect_op(Op::RBracket, "expected ']'");
+                    expr = Expr::Index {
+                        object: Box::new(expr),
+                        index: Box::new(index),
+                        span: self.span_from(start),
+                    };
+                }
             } else if self.eat_op(Op::LParen) {
                 let mut args = Vec::new();
                 self.skip_layout();
@@ -1014,6 +1105,7 @@ impl Parser {
             TokenKind::Int(_)
                 | TokenKind::Float(_)
                 | TokenKind::Str(_)
+                | TokenKind::FStr(_)
                 | TokenKind::Ident(_)
                 | TokenKind::Keyword(Keyword::True)
                 | TokenKind::Keyword(Keyword::False)
@@ -1043,12 +1135,77 @@ impl Parser {
             TokenKind::Int(value) => Expr::Int(value),
             TokenKind::Float(value) => Expr::Float(value),
             TokenKind::Str(value) => Expr::Str(value),
+            TokenKind::FStr(parts) => {
+                let mut result = Expr::Str(String::new());
+                for part in parts {
+                    let piece = match part {
+                        FStrPart::Literal(text) => Expr::Str(text),
+                        FStrPart::Expr(source) => {
+                            let (expr, diagnostics) =
+                                parse_expression_fragment(&source, token.span.source);
+                            self.diagnostics.extend(diagnostics);
+                            Expr::Call {
+                                callee: Box::new(Expr::Ident("str".to_string())),
+                                args: vec![expr],
+                                span: token.span,
+                            }
+                        }
+                    };
+                    result = Expr::Binary {
+                        op: BinaryOp::Add,
+                        left: Box::new(result),
+                        right: Box::new(piece),
+                        span: token.span,
+                    };
+                }
+                result
+            }
             TokenKind::Ident(name) => Expr::Ident(name),
             TokenKind::Keyword(Keyword::True) => Expr::Bool(true),
             TokenKind::Keyword(Keyword::False) => Expr::Bool(false),
             TokenKind::Keyword(Keyword::Null) => Expr::Null,
             TokenKind::Keyword(Keyword::Input) => Expr::Ident("input".to_string()),
             TokenKind::Keyword(Keyword::Repeat) => Expr::Ident("repeat".to_string()),
+            TokenKind::Keyword(Keyword::Lambda) => {
+                let mut params = Vec::new();
+                self.skip_layout();
+                let parenthesized = self.eat_op(Op::LParen);
+                loop {
+                    self.skip_layout();
+                    if parenthesized && self.check_op(Op::RParen) {
+                        break;
+                    }
+                    match self.peek().kind.clone() {
+                        TokenKind::Ident(name) => {
+                            self.advance();
+                            params.push(name);
+                        }
+                        _ => break,
+                    }
+                    if self.eat_op(Op::Comma) {
+                        continue;
+                    }
+                    if !matches!(self.peek().kind, TokenKind::Ident(_)) {
+                        break;
+                    }
+                }
+                if parenthesized {
+                    self.expect_op(Op::RParen, "expected ')'");
+                }
+                self.expect_op(Op::Colon, "expected ':' after lambda parameters");
+                let value = self.parse_expression();
+                let span = self.span_from(token.span.start);
+                Expr::Lambda {
+                    params,
+                    body: Block {
+                        statements: vec![Stmt::Return {
+                            value: Some(value),
+                            span,
+                        }],
+                    },
+                    span,
+                }
+            }
             TokenKind::Op(Op::LParen) => {
                 self.skip_layout();
                 let expr = self.parse_expression();
@@ -1068,9 +1225,6 @@ impl Parser {
 
     fn expected_expression(&self, token: &Token) -> Diagnostic {
         let hint = match &token.kind {
-            TokenKind::Keyword(Keyword::In) => {
-                Some("membership is contains(list, value) or has_key(dict, key)".to_string())
-            }
             TokenKind::Op(Op::Assign) => Some(
                 "assignment is a statement; write 'set x to ...' and use '==' to compare"
                     .to_string(),
@@ -1294,6 +1448,23 @@ impl Parser {
             TokenKind::Ident(name) => {
                 self.advance();
                 Some(name)
+            }
+            TokenKind::Keyword(keyword) => {
+                let span = self.peek().span;
+                self.advance();
+                self.diagnostics.push(Diagnostic::error(
+                    "CTX002",
+                    format!(
+                        "'{}' is a reserved word and cannot be used here; {message}",
+                        keyword.as_str()
+                    ),
+                    format!(
+                        "'{}' كلمة محجوزة ولا يمكن استخدامها هنا؛ {message}",
+                        keyword.as_str()
+                    ),
+                    span,
+                ));
+                None
             }
             _ => {
                 let span = self.peek().span;

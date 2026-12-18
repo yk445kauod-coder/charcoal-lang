@@ -35,6 +35,8 @@ pub enum Op {
     Le,
     Gt,
     Ge,
+    In,
+    NotIn,
     Jump(u32),
     TryBegin(u32),
     TryEnd,

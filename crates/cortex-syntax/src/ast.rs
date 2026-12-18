@@ -122,6 +122,11 @@ pub enum Expr {
         value: Box<Expr>,
         span: Span,
     },
+    Lambda {
+        params: Vec<String>,
+        body: Block,
+        span: Span,
+    },
     Binary {
         op: BinaryOp,
         left: Box<Expr>,
@@ -173,4 +178,6 @@ pub enum BinaryOp {
     Ge,
     And,
     Or,
+    In,
+    NotIn,
 }

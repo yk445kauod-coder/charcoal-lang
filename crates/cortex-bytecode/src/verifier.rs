@@ -250,7 +250,9 @@ fn step(
         | Op::Lt
         | Op::Le
         | Op::Gt
-        | Op::Ge => {
+        | Op::Ge
+        | Op::In
+        | Op::NotIn => {
             if state.stack < 2 {
                 return fail("stack underflow");
             }

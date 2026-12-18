@@ -490,6 +490,7 @@ impl<'a> Compiler<'a> {
         already_cells: &HashSet<String>,
     ) {
         ctx.all_locals = all_locals.clone();
+        ctx.params = params.iter().cloned().collect();
         for param in params {
             if captured.contains(param)
                 && let Some(index) = ctx.local(param)
@@ -610,7 +611,8 @@ impl<'a> Compiler<'a> {
             Stmt::Assign { target, value, .. } => match target {
                 Expr::Ident(name) => {
                     self.expr(value, ctx);
-                    if top {
+                    if top || (self.global_indices.contains_key(name) && !ctx.params.contains(name))
+                    {
                         let index = self.ensure_global(name);
                         ctx.emit(Op::SetGlobal(index));
                     } else {
@@ -1097,6 +1099,44 @@ impl<'a> Compiler<'a> {
                 }
                 ctx.emit(Op::MakeDict(entries.len() as u16));
             }
+            Expr::Lambda { params, body, span } => {
+                if self.nested_depth >= 64 {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CTX204",
+                        "functions are nested too deeply",
+                        "الدوال المتداخلة أعمق من الحد المسموح",
+                        *span,
+                    ));
+                } else {
+                    let captures = closure_captures(params, body, &ctx.all_locals);
+                    for capture in &captures {
+                        match ctx.local(capture) {
+                            Some(index) => ctx.emit(Op::GetCell(index)),
+                            None => {
+                                self.diagnostics.push(Diagnostic::error(
+                                    "CTX204",
+                                    format!("cannot capture '{capture}'"),
+                                    "تعذر التقاط المتغير",
+                                    *span,
+                                ));
+                                ctx.emit(Op::Null);
+                            }
+                        }
+                    }
+                    let proto = self.compile_nested_function(
+                        "<lambda>",
+                        params,
+                        body,
+                        false,
+                        *span,
+                        ClosureContext {
+                            captures: &captures,
+                            enclosing: &ctx.all_locals,
+                        },
+                    );
+                    ctx.emit(Op::MakeClosure(proto, captures.len() as u16));
+                }
+            }
             Expr::Await { value, span } => {
                 if !self.async_allowed {
                     self.diagnostics.push(Diagnostic::error(
@@ -1252,6 +1292,8 @@ fn binary_op(op: BinaryOp) -> Op {
         BinaryOp::Le => Op::Le,
         BinaryOp::Gt => Op::Gt,
         BinaryOp::Ge => Op::Ge,
+        BinaryOp::In => Op::In,
+        BinaryOp::NotIn => Op::NotIn,
         BinaryOp::And | BinaryOp::Or => unreachable!("short-circuit handled above"),
     }
 }
@@ -1259,6 +1301,7 @@ fn binary_op(op: BinaryOp) -> Op {
 fn expr_span(expr: &Expr) -> Option<Span> {
     match expr {
         Expr::Unary { span, .. }
+        | Expr::Lambda { span, .. }
         | Expr::Await { span, .. }
         | Expr::Binary { span, .. }
         | Expr::Chain { span, .. }
@@ -1308,6 +1351,7 @@ struct FnCtx {
     line: u32,
     column: u32,
     all_locals: HashSet<String>,
+    params: HashSet<String>,
 }
 
 impl FnCtx {
@@ -1322,6 +1366,7 @@ impl FnCtx {
             line: 1,
             column: 1,
             all_locals: HashSet::new(),
+            params: HashSet::new(),
         }
     }
 
@@ -1551,6 +1596,13 @@ fn collect_used_expr(expr: &Expr, names: &mut HashSet<String>) {
             }
         }
         Expr::Unary { operand, .. } => collect_used_expr(operand, names),
+        Expr::Lambda { params, body, .. } => {
+            let mut used = collect_used_names(body);
+            for param in params {
+                used.remove(param);
+            }
+            names.extend(used);
+        }
         Expr::Await { value, .. } => collect_used_expr(value, names),
         Expr::Binary { left, right, .. } => {
             collect_used_expr(left, names);
@@ -1654,28 +1706,53 @@ fn collect_captured_block(
 ) {
     for statement in statements {
         match statement {
-            Stmt::Func { params, body, .. } => {
-                for name in closure_captures(params, body, all_locals) {
-                    captured.insert(name);
-                }
+            Stmt::Assign { target, value, .. } => {
+                collect_captured_expr(target, all_locals, captured);
+                collect_captured_expr(value, all_locals, captured);
             }
-            Stmt::Repeat { body, .. } | Stmt::While { body, .. } => {
-                collect_captured_block(&body.statements, all_locals, captured);
+            Stmt::Show { value, .. } | Stmt::Throw { value, .. } => {
+                collect_captured_expr(value, all_locals, captured);
             }
-            Stmt::For { body, .. } => {
-                collect_captured_block(&body.statements, all_locals, captured);
+            Stmt::Return {
+                value: Some(value), ..
+            }
+            | Stmt::Expr { expr: value, .. } => {
+                collect_captured_expr(value, all_locals, captured);
             }
             Stmt::If {
                 branches,
                 else_body,
                 ..
             } => {
-                for (_, block) in branches {
+                for (condition, block) in branches {
+                    collect_captured_expr(condition, all_locals, captured);
                     collect_captured_block(&block.statements, all_locals, captured);
                 }
                 if let Some(block) = else_body {
                     collect_captured_block(&block.statements, all_locals, captured);
                 }
+            }
+            Stmt::Repeat { count, body, .. } => {
+                collect_captured_expr(count, all_locals, captured);
+                collect_captured_block(&body.statements, all_locals, captured);
+            }
+            Stmt::While {
+                condition, body, ..
+            } => {
+                collect_captured_expr(condition, all_locals, captured);
+                collect_captured_block(&body.statements, all_locals, captured);
+            }
+            Stmt::For { iterable, body, .. } => {
+                collect_captured_expr(iterable, all_locals, captured);
+                collect_captured_block(&body.statements, all_locals, captured);
+            }
+            Stmt::Func { params, body, .. } => {
+                for name in closure_captures(params, body, all_locals) {
+                    captured.insert(name);
+                }
+            }
+            Stmt::Class { body, .. } => {
+                collect_captured_block(&body.statements, all_locals, captured);
             }
             Stmt::Try {
                 body, catch_body, ..
@@ -1684,8 +1761,12 @@ fn collect_captured_block(
                 collect_captured_block(&catch_body.statements, all_locals, captured);
             }
             Stmt::Match {
-                arms, else_body, ..
+                subject,
+                arms,
+                else_body,
+                ..
             } => {
+                collect_captured_expr(subject, all_locals, captured);
                 for (_, block) in arms {
                     collect_captured_block(&block.statements, all_locals, captured);
                 }
@@ -1693,7 +1774,65 @@ fn collect_captured_block(
                     collect_captured_block(&block.statements, all_locals, captured);
                 }
             }
-            _ => {}
+            Stmt::Break { .. }
+            | Stmt::Continue { .. }
+            | Stmt::Input { .. }
+            | Stmt::Pass { .. }
+            | Stmt::Return { value: None, .. } => {}
         }
+    }
+}
+
+fn collect_captured_expr(
+    expr: &Expr,
+    all_locals: &HashSet<String>,
+    captured: &mut HashSet<String>,
+) {
+    match expr {
+        Expr::Lambda { params, body, .. } => {
+            for name in closure_captures(params, body, all_locals) {
+                captured.insert(name);
+            }
+        }
+        Expr::List(items) => {
+            for item in items {
+                collect_captured_expr(item, all_locals, captured);
+            }
+        }
+        Expr::Dict(pairs) => {
+            for (key, value) in pairs {
+                collect_captured_expr(key, all_locals, captured);
+                collect_captured_expr(value, all_locals, captured);
+            }
+        }
+        Expr::Unary { operand, .. } | Expr::Await { value: operand, .. } => {
+            collect_captured_expr(operand, all_locals, captured);
+        }
+        Expr::Binary { left, right, .. } => {
+            collect_captured_expr(left, all_locals, captured);
+            collect_captured_expr(right, all_locals, captured);
+        }
+        Expr::Chain { operands, .. } => {
+            for operand in operands {
+                collect_captured_expr(operand, all_locals, captured);
+            }
+        }
+        Expr::Call { callee, args, .. } => {
+            collect_captured_expr(callee, all_locals, captured);
+            for arg in args {
+                collect_captured_expr(arg, all_locals, captured);
+            }
+        }
+        Expr::Member { object, .. } => collect_captured_expr(object, all_locals, captured),
+        Expr::Index { object, index, .. } => {
+            collect_captured_expr(object, all_locals, captured);
+            collect_captured_expr(index, all_locals, captured);
+        }
+        Expr::Ident(_)
+        | Expr::Int(_)
+        | Expr::Float(_)
+        | Expr::Str(_)
+        | Expr::Bool(_)
+        | Expr::Null => {}
     }
 }

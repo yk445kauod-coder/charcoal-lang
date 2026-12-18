@@ -1,7 +1,8 @@
 use cortex_syntax::ast::{BinaryOp, Block, Expr, MatchPattern, Program, Stmt, UnaryOp};
 use cortex_syntax::diagnostic::Diagnostic;
+use cortex_syntax::parser::parse_expression_fragment;
 use cortex_syntax::source::{SourceId, Span};
-use cortex_syntax::token::{Keyword, Op, Token, TokenKind};
+use cortex_syntax::token::{FStrPart, Keyword, Op, Token, TokenKind};
 use rowan::GreenNodeBuilder;
 
 use crate::lexer;
@@ -866,6 +867,16 @@ impl Parser<'_> {
             TokenKind::Op(Op::Le) => BinaryOp::Le,
             TokenKind::Op(Op::Gt) => BinaryOp::Gt,
             TokenKind::Op(Op::Ge) => BinaryOp::Ge,
+            TokenKind::Keyword(Keyword::In) => BinaryOp::In,
+            TokenKind::Keyword(Keyword::Not)
+                if matches!(
+                    self.tokens.get(self.pos + 1).map(|token| &token.kind),
+                    Some(TokenKind::Keyword(Keyword::In))
+                ) =>
+            {
+                self.advance();
+                BinaryOp::NotIn
+            }
             _ => return self.parse_natural_comparison_op(),
         };
         self.advance();
@@ -1027,13 +1038,35 @@ impl Parser<'_> {
                 };
             } else if self.check_op(Op::LBracket) && self.bracket_is_adjacent() {
                 self.advance();
-                let index = self.parse_expression();
-                self.expect_op(Op::RBracket, "expected ']'");
-                expr = Expr::Index {
-                    object: Box::new(expr),
-                    index: Box::new(index),
-                    span: self.span_from(start),
+                let first = if self.check_op(Op::Colon) {
+                    None
+                } else {
+                    Some(self.parse_expression())
                 };
+                if self.eat_op(Op::Colon) {
+                    let last = if self.check_op(Op::RBracket) {
+                        None
+                    } else {
+                        Some(self.parse_expression())
+                    };
+                    self.expect_op(Op::RBracket, "expected ']'");
+                    let mut args = vec![expr];
+                    args.push(first.unwrap_or(Expr::Int(0)));
+                    args.push(last.unwrap_or(Expr::Int(i64::MAX)));
+                    expr = Expr::Call {
+                        callee: Box::new(Expr::Ident("slice".to_string())),
+                        args,
+                        span: self.span_from(start),
+                    };
+                } else {
+                    let index = first.unwrap_or(Expr::Null);
+                    self.expect_op(Op::RBracket, "expected ']'");
+                    expr = Expr::Index {
+                        object: Box::new(expr),
+                        index: Box::new(index),
+                        span: self.span_from(start),
+                    };
+                }
             } else if self.eat_op(Op::LParen) {
                 let mut args = Vec::new();
                 self.skip_layout();
@@ -1087,6 +1120,7 @@ impl Parser<'_> {
             TokenKind::Int(_)
                 | TokenKind::Float(_)
                 | TokenKind::Str(_)
+                | TokenKind::FStr(_)
                 | TokenKind::Ident(_)
                 | TokenKind::Keyword(Keyword::True)
                 | TokenKind::Keyword(Keyword::False)
@@ -1120,12 +1154,77 @@ impl Parser<'_> {
             TokenKind::Int(value) => Expr::Int(value),
             TokenKind::Float(value) => Expr::Float(value),
             TokenKind::Str(value) => Expr::Str(value),
+            TokenKind::FStr(parts) => {
+                let mut result = Expr::Str(String::new());
+                for part in parts {
+                    let piece = match part {
+                        FStrPart::Literal(text) => Expr::Str(text),
+                        FStrPart::Expr(source) => {
+                            let (expr, diagnostics) =
+                                parse_expression_fragment(&source, token.span.source);
+                            self.diagnostics.extend(diagnostics);
+                            Expr::Call {
+                                callee: Box::new(Expr::Ident("str".to_string())),
+                                args: vec![expr],
+                                span: token.span,
+                            }
+                        }
+                    };
+                    result = Expr::Binary {
+                        op: BinaryOp::Add,
+                        left: Box::new(result),
+                        right: Box::new(piece),
+                        span: token.span,
+                    };
+                }
+                result
+            }
             TokenKind::Ident(name) => Expr::Ident(name),
             TokenKind::Keyword(Keyword::True) => Expr::Bool(true),
             TokenKind::Keyword(Keyword::False) => Expr::Bool(false),
             TokenKind::Keyword(Keyword::Null) => Expr::Null,
             TokenKind::Keyword(Keyword::Input) => Expr::Ident("input".to_string()),
             TokenKind::Keyword(Keyword::Repeat) => Expr::Ident("repeat".to_string()),
+            TokenKind::Keyword(Keyword::Lambda) => {
+                let mut params = Vec::new();
+                self.skip_layout();
+                let parenthesized = self.eat_op(Op::LParen);
+                loop {
+                    self.skip_layout();
+                    if parenthesized && self.check_op(Op::RParen) {
+                        break;
+                    }
+                    match self.peek().kind.clone() {
+                        TokenKind::Ident(name) => {
+                            self.advance();
+                            params.push(name);
+                        }
+                        _ => break,
+                    }
+                    if self.eat_op(Op::Comma) {
+                        continue;
+                    }
+                    if !matches!(self.peek().kind, TokenKind::Ident(_)) {
+                        break;
+                    }
+                }
+                if parenthesized {
+                    self.expect_op(Op::RParen, "expected ')'");
+                }
+                self.expect_op(Op::Colon, "expected ':' after lambda parameters");
+                let value = self.parse_expression();
+                let span = self.span_from(token.span.start);
+                Expr::Lambda {
+                    params,
+                    body: Block {
+                        statements: vec![Stmt::Return {
+                            value: Some(value),
+                            span,
+                        }],
+                    },
+                    span,
+                }
+            }
             TokenKind::Op(Op::LParen) => {
                 self.skip_layout();
                 let expr = self.parse_expression();
@@ -1387,7 +1486,7 @@ fn leaf_kind(kind: &TokenKind) -> SyntaxKind {
     match kind {
         TokenKind::Int(_) => SyntaxKind::Int,
         TokenKind::Float(_) => SyntaxKind::Float,
-        TokenKind::Str(_) => SyntaxKind::Str,
+        TokenKind::Str(_) | TokenKind::FStr(_) => SyntaxKind::Str,
         TokenKind::Ident(_) => SyntaxKind::Ident,
         TokenKind::Keyword(_) => SyntaxKind::Keyword,
         TokenKind::Op(_) => SyntaxKind::Punct,

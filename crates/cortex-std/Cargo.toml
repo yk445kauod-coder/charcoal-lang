@@ -17,3 +17,12 @@ regex = "1"
 serde_json.workspace = true
 unicode-width.workspace = true
 unicode-segmentation.workspace = true
+sha2 = "0.10"
+hmac = "0.12"
+libm = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = "0.10"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+terminal_size = "0.4"
+getrandom = "0.3"

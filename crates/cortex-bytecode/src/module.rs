@@ -329,6 +329,8 @@ fn put_op(out: &mut Vec<u8>, op: Op) {
             out.push(51);
             put_u16(out, index);
         }
+        Op::In => out.push(52),
+        Op::NotIn => out.push(53),
     }
 }
 
@@ -386,6 +388,8 @@ fn read_op(reader: &mut Reader<'_>) -> Option<Op> {
         49 => Op::MakeClosure(reader.u32()?, reader.u16()?),
         50 => Op::MakeAsyncClosure(reader.u32()?, reader.u16()?),
         51 => Op::GetCell(reader.u16()?),
+        52 => Op::In,
+        53 => Op::NotIn,
         _ => return None,
     })
 }

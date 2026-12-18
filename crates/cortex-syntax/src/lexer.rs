@@ -1,6 +1,6 @@
 use crate::diagnostic::Diagnostic;
 use crate::source::{SourceId, Span};
-use crate::token::{Keyword, Op, Token, TokenKind};
+use crate::token::{FStrPart, Keyword, Op, Token, TokenKind};
 
 #[derive(Clone, Debug, Default)]
 pub struct LexOutput {
@@ -20,6 +20,7 @@ pub fn lex(source: &str, source_id: SourceId) -> LexOutput {
         indents: vec![0],
         brace_depth: 0,
         paren_depth: 0,
+        continuation: false,
         tokens: Vec::new(),
         diagnostics: Vec::new(),
     };
@@ -37,6 +38,7 @@ struct Lexer<'a> {
     indents: Vec<usize>,
     brace_depth: usize,
     paren_depth: usize,
+    continuation: bool,
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -84,10 +86,13 @@ impl Lexer<'_> {
                     },
                 ));
             }
-            if self.brace_depth == 0 && self.paren_depth == 0 {
+            let continued_from_previous = self.continuation;
+            self.continuation = false;
+            if self.brace_depth == 0 && self.paren_depth == 0 && !continued_from_previous {
                 self.apply_indent(width, line_start);
             }
             let mut cursor = line_start + content_start;
+            let mut consumed_past_line = false;
             while cursor < line_end {
                 let ch = self.source[cursor..].chars().next().unwrap();
                 if ch == ' ' || ch == '\t' {
@@ -98,16 +103,35 @@ impl Lexer<'_> {
                     break;
                 }
                 cursor = self.token_at(cursor, line_end);
+                if cursor > line_end {
+                    consumed_past_line = true;
+                    break;
+                }
+            }
+            if consumed_past_line {
+                let trailing_end = self.source[cursor..]
+                    .char_indices()
+                    .find(|(_, ch)| matches!(ch, '\n' | '\u{2028}' | '\u{2029}'))
+                    .map(|(offset, _)| cursor + offset)
+                    .unwrap_or(self.source.len());
+                if !self.source[cursor..trailing_end].trim().is_empty() {
+                    self.continuation = true;
+                }
+                self.pos = cursor;
+                continue;
             }
             if self.paren_depth == 0 {
-                self.tokens.push(Token::new(
-                    TokenKind::Newline,
-                    Span {
-                        source: self.source_id,
-                        start: raw_end as u32,
-                        end: (raw_end + terminator_len) as u32,
-                    },
-                ));
+                self.continuation = self.line_continues();
+                if !self.continuation {
+                    self.tokens.push(Token::new(
+                        TokenKind::Newline,
+                        Span {
+                            source: self.source_id,
+                            start: raw_end as u32,
+                            end: (raw_end + terminator_len) as u32,
+                        },
+                    ));
+                }
             }
             self.pos = raw_end + terminator_len;
         }
@@ -173,7 +197,16 @@ impl Lexer<'_> {
 
     fn token_at(&mut self, start: usize, line_end: usize) -> usize {
         let ch = self.source[start..].chars().next().unwrap();
+        if ch == 'f' && self.source[start..].starts_with("f\"\"\"") {
+            return self.fstring_multiline_token(start);
+        }
+        if ch == 'f' && self.source[start..].starts_with("f\"") {
+            return self.fstring_token(start, line_end);
+        }
         if ch == '"' {
+            if self.source[start..].starts_with("\"\"\"") {
+                return self.multiline_string_token(start);
+            }
             return self.string_token(start, line_end);
         }
         if ch.is_ascii_digit() {
@@ -228,6 +261,170 @@ impl Lexer<'_> {
                 end: end as u32,
             },
         ));
+    }
+
+    fn multiline_string_token(&mut self, start: usize) -> usize {
+        let content_start = start + 3;
+        let Some(close) = self.source[content_start..].find("\"\"\"") else {
+            self.diagnostics.push(Diagnostic::error(
+                "CTX001",
+                "unterminated multiline string",
+                "نص متعدد الأسطر غير مغلق",
+                Span {
+                    source: self.source_id,
+                    start: start as u32,
+                    end: self.source.len() as u32,
+                },
+            ));
+            return self.source.len();
+        };
+        let close = content_start + close;
+        let end = close + 3;
+        let value = self.source[content_start..close].to_string();
+        self.tokens.push(Token::new(
+            TokenKind::Str(value),
+            Span {
+                source: self.source_id,
+                start: start as u32,
+                end: end as u32,
+            },
+        ));
+        end
+    }
+
+    fn line_continues(&self) -> bool {
+        let Some(token) = self.tokens.iter().rev().find(|token| {
+            !matches!(
+                token.kind,
+                TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent
+            )
+        }) else {
+            return false;
+        };
+        match &token.kind {
+            TokenKind::Op(op) => matches!(
+                op,
+                Op::Plus
+                    | Op::Minus
+                    | Op::Star
+                    | Op::Slash
+                    | Op::FloorDiv
+                    | Op::Percent
+                    | Op::Power
+                    | Op::EqEq
+                    | Op::NotEq
+                    | Op::Lt
+                    | Op::Le
+                    | Op::Gt
+                    | Op::Ge
+                    | Op::AndAnd
+                    | Op::OrOr
+                    | Op::Comma
+                    | Op::Dot
+                    | Op::Assign
+                    | Op::PlusAssign
+                    | Op::MinusAssign
+                    | Op::StarAssign
+                    | Op::SlashAssign
+                    | Op::FloorDivAssign
+                    | Op::PercentAssign
+                    | Op::PowerAssign
+            ),
+            TokenKind::Keyword(keyword) => matches!(
+                keyword,
+                Keyword::And
+                    | Keyword::Or
+                    | Keyword::Not
+                    | Keyword::In
+                    | Keyword::Is
+                    | Keyword::To
+                    | Keyword::From
+                    | Keyword::At
+                    | Keyword::Than
+                    | Keyword::Greater
+                    | Keyword::More
+                    | Keyword::Less
+                    | Keyword::Least
+                    | Keyword::Most
+                    | Keyword::Equal
+                    | Keyword::Equals
+            ),
+            _ => false,
+        }
+    }
+
+    fn fstring_multiline_token(&mut self, start: usize) -> usize {
+        let content_start = start + 4;
+        let Some(close) = self.source[content_start..].find("\"\"\"") else {
+            self.diagnostics.push(Diagnostic::error(
+                "CTX001",
+                "unterminated multiline f-string",
+                "نص منسق متعدد الأسطر غير مغلق",
+                Span {
+                    source: self.source_id,
+                    start: start as u32,
+                    end: self.source.len() as u32,
+                },
+            ));
+            return self.source.len();
+        };
+        let close = content_start + close;
+        let end = close + 3;
+        let raw = &self.source[content_start..close];
+        self.tokens.push(Token::new(
+            TokenKind::FStr(parse_fstring_parts(raw)),
+            Span {
+                source: self.source_id,
+                start: start as u32,
+                end: end as u32,
+            },
+        ));
+        end
+    }
+
+    fn fstring_token(&mut self, start: usize, line_end: usize) -> usize {
+        let content_start = start + 2;
+        let mut cursor = content_start;
+        while cursor < line_end {
+            let ch = self.source[cursor..].chars().next().unwrap();
+            if ch == '\\' {
+                cursor += 2;
+                continue;
+            }
+            if ch == '"' {
+                let raw = &self.source[content_start..cursor];
+                cursor += 1;
+                self.tokens.push(Token::new(
+                    TokenKind::FStr(parse_fstring_parts(raw)),
+                    Span {
+                        source: self.source_id,
+                        start: start as u32,
+                        end: cursor as u32,
+                    },
+                ));
+                return cursor;
+            }
+            cursor += ch.len_utf8();
+        }
+        self.diagnostics.push(Diagnostic::error(
+            "CTX001",
+            "unterminated f-string",
+            "نص منسق غير مغلق",
+            Span {
+                source: self.source_id,
+                start: start as u32,
+                end: line_end as u32,
+            },
+        ));
+        self.tokens.push(Token::new(
+            TokenKind::FStr(parse_fstring_parts(&self.source[content_start..line_end])),
+            Span {
+                source: self.source_id,
+                start: start as u32,
+                end: line_end as u32,
+            },
+        ));
+        line_end
     }
 
     fn string_token(&mut self, start: usize, line_end: usize) -> usize {
@@ -767,9 +964,117 @@ fn keyword(text: &str) -> Option<Keyword> {
         "to" => Keyword::To,
         "from" => Keyword::From,
         "be" => Keyword::Be,
+        "lambda" => Keyword::Lambda,
         "loop" => Keyword::Loop,
         _ => return None,
     })
+}
+
+pub fn parse_fstring_parts(raw: &str) -> Vec<FStrPart> {
+    let mut parts = Vec::new();
+    let mut literal = String::new();
+    let mut chars = raw.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '{' if chars.peek() == Some(&'{') => {
+                chars.next();
+                literal.push('{');
+            }
+            '}' if chars.peek() == Some(&'}') => {
+                chars.next();
+                literal.push('}');
+            }
+            '{' => {
+                if !literal.is_empty() {
+                    parts.push(FStrPart::Literal(decode_fstring_literal(&literal)));
+                    literal.clear();
+                }
+                let mut expr = String::new();
+                let mut depth = 1;
+                let mut quote = None;
+                for inner in chars.by_ref() {
+                    if let Some(active) = quote {
+                        expr.push(inner);
+                        if inner == active {
+                            quote = None;
+                        }
+                        continue;
+                    }
+                    match inner {
+                        '"' | '\'' => {
+                            quote = Some(inner);
+                            expr.push(inner);
+                        }
+                        '{' => {
+                            depth += 1;
+                            expr.push(inner);
+                        }
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                            expr.push(inner);
+                        }
+                        _ => expr.push(inner),
+                    }
+                }
+                parts.push(FStrPart::Expr(expr));
+            }
+            _ => literal.push(ch),
+        }
+    }
+    if !literal.is_empty() {
+        parts.push(FStrPart::Literal(decode_fstring_literal(&literal)));
+    }
+    parts
+}
+
+fn decode_fstring_literal(raw: &str) -> String {
+    let mut out = String::new();
+    let mut chars = raw.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('r') => out.push('\r'),
+            Some('0') => out.push('\0'),
+            Some('a') => out.push('\u{07}'),
+            Some('\\') => out.push('\\'),
+            Some('"') => out.push('"'),
+            Some('\'') => out.push('\''),
+            Some('x') => {
+                let digits: String = chars.by_ref().take(2).collect();
+                if let Ok(value) = u8::from_str_radix(&digits, 16) {
+                    out.push(value as char);
+                }
+            }
+            Some('u') => {
+                let mut digits = String::new();
+                for next in chars.by_ref() {
+                    if next == '{' {
+                        continue;
+                    }
+                    if next == '}' {
+                        break;
+                    }
+                    digits.push(next);
+                }
+                if let Ok(value) = u32::from_str_radix(&digits, 16)
+                    && let Some(decoded) = char::from_u32(value)
+                {
+                    out.push(decoded);
+                }
+            }
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

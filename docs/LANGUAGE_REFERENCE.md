@@ -69,9 +69,10 @@ From lowest to highest precedence:
 | `bit ^ mask` | `bit_xor(bit, mask)` | `CTX001` hint points at `bit_xor` |
 | `a ? b : c` | `if a { b } else { c }` | `CTX001` hint: no ternary |
 | `x ?? fallback` | `if x == null { fallback } else { x }` | `CTX001` hint: `??` is not supported |
-| `x in list` | `contains(list, x)`; dictionaries: `has_key(d, x)` | `CTX002` help line |
+| `x in list` | Supported for lists, strings and dictionary keys; `x not in list` also works | — |
+| `a[1:3]` | Supported for lists and strings, including `a[:3]`, `a[3:]` and negative bounds | — |
 | `a === b` | `a == b` | `CTX001` hint: `===` is not an operator |
-| `(x) -> x` | A named `func`, or an anonymous `func` closure | `CTX001` hint |
+| `(x) -> x` | `lambda x: x`, or a named `func` | — |
 | `/* note */` | `# note` | `CTX001` hint: block comments are unsupported |
 | `// note` | `# note`; `//` is floor division, so `1 // note` parses as a division | `CTX003` undefined name — check for a `//` comment |
 
@@ -158,7 +159,9 @@ func add a b {
 
 - Parameters are positional; calls check arity.
 - Functions are first-class.
-- Nested functions are closures: they capture enclosing locals by reference,
+- `lambda x, y: expr` creates an anonymous function; it can be passed
+  directly to `map`, `filter`, `reduce`, `sort_by`, `top_k` and friends.
+- Nested functions and lambdas are closures: they capture enclosing locals by reference,
   so rebinding, counters and self-recursion work at any depth.
 - A `func` may be declared at the top level or directly inside a function.
   Declaring one inside a loop, `if` or other block is `CTX204`; define it
@@ -249,6 +252,20 @@ not inside synchronous functions.
 `use name` at the top of a file expands another module before compilation.
 Dots map to directories (`use text.case` loads `text/case.cortex`). See
 [MODULES_AND_PACKAGES.md](MODULES_AND_PACKAGES.md).
+
+## String interpolation
+
+Prefix a string with `f` to interpolate expressions:
+
+```cortex
+name = "Cortex"
+count = 3
+show f"{name} has {count} items"
+show f"""total: {count + 1}"""
+```
+
+`{{` and `}}` produce literal braces. Each expression is converted with `str`
+and concatenated left to right, so literal braces need no escaping.
 
 ## Limits
 

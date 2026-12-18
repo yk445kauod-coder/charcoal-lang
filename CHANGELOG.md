@@ -6,6 +6,41 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+### Added
+
+- Multiline strings (`"""..."""`), trailing-operator line continuation, and
+  parenthesized function parameters such as `func add(a, b)`.
+- `map`, `filter`, `reduce`, `sort_desc(list, key)` and named-function keys
+  make collection transforms usable without lambdas.
+- Vector and tensor helpers: `v_add`, `v_sub`, `v_mul`, `v_div`, `v_scale`,
+  `v_exp`, `v_tanh`, `v_relu`, `v_sum`, `v_max`, `v_min`, `zeros`, `filled`
+  and full-precision `matmul_f64`.
+- Math helpers: `sinh`, `cosh`, `tanh`, `erf`, `erfc`, `log1p`, `expm1`,
+  `pow`, `round(x, digits)` and `to_fixed`.
+- `sha256`, `sha512`, `sha256_bytes`, `sha512_bytes`, `hmac_sha256`,
+  `secure_compare`, `random_bytes` and `uuid`.
+- `trim_start`, `trim_right`, `is_number` and `to_number` text helpers.
+- `mkdir`, `mkdir_all`, `delete_file`, `rm`, `move`, `atomic_write` and
+  `atomic_write_bytes` file helpers.
+- `terminal_width`, `terminal_height` and `terminal_size`.
+- `http_listen` request dictionaries now include `id`, `body_bytes` and
+  `body_base64`; handler failures return `X-Request-Id` and log it.
+- A function can now update an existing module-level binding with `set` or
+  `+=`; parameters still shadow globals.
+- `cortex run FILE --flag` forwards flags after FILE to the program without
+  requiring `--`.
+- `use` imports now work in a single file outside a project, resolved next to
+  the file.
+- `x in y` and `x not in y` test list membership, substring presence and
+  dictionary keys.
+- `range(end)` defaults the start to zero, matching Python.
+- Slice syntax `xs[a:b]`, `xs[:b]`, `xs[a:]` and negative bounds for lists and
+  strings.
+- `f"..."` and `f"""..."""` strings interpolate `{expression}` values; use
+  `{{` and `}}` for literal braces.
+- `lambda x, y: expr` function literals, usable directly as `map`, `filter`,
+  `reduce`, `sort_by` and `top_k` arguments.
+
 ### Changed
 
 - Wall-clock timeouts now raise `CTX313`; `CTX301` is reserved for arithmetic
@@ -16,6 +51,20 @@ Versioning: breaking changes require a major release.
 ### Fixed
 
 - `CTX310` now includes the current heap limit and points at `--heap BYTES`.
+- Capacity limits report `CTX314` and name the active limit instead of reusing
+  `CTX301`.
+- `cortex run` streams output as it is produced instead of buffering it.
+- Reserved words used as function names or assignment targets now produce a
+  clear `CTX002` diagnostic.
+- Timeout messages name the active limit and suggest `--timeout`/`--no-timeout`.
+- `assert` and `assert_eq` accept an optional message.
+- `random_bytes` and `uuid` read OS randomness instead of the VM PRNG.
+- Diagnostics at the end of an expanded file map back to that file, and a
+  trailing operator in an imported file no longer continues into the caller.
+- `cortex run FILE -- --flag` exits with the program's status, including
+  `exit(0)`.
+- The `syntax-v2` lexer now matches legacy continuation and multiline-string
+  tokens.
 
 ## [4.2.5] - 2026-12-18
 

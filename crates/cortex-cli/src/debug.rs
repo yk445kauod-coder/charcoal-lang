@@ -176,7 +176,7 @@ pub fn run(path: Option<PathBuf>, breakpoints: Vec<u32>) -> i32 {
                     }
                 }
                 "l" | "locals" => print_locals(vm),
-                "g" | "globals" => print_globals(vm),
+                "g" | "globals" => print_globals(vm, true),
                 "h" | "help" => {
                     println!("c continue, n next, bt backtrace, l locals, g globals");
                     println!("p NAME print a global, b LINE add a breakpoint, q quit");
@@ -215,7 +215,7 @@ pub fn run(path: Option<PathBuf>, breakpoints: Vec<u32>) -> i32 {
 }
 
 fn print_state(vm: &Vm) {
-    print_globals(vm);
+    print_globals(vm, false);
     print_locals(vm);
     let stack = vm.stack_snapshot();
     if !stack.is_empty() {
@@ -223,15 +223,29 @@ fn print_state(vm: &Vm) {
     }
 }
 
-fn print_globals(vm: &Vm) {
-    let globals = vm.globals_snapshot();
-    if !globals.is_empty() {
-        let values: Vec<String> = globals
-            .into_iter()
-            .map(|(name, value)| format!("{name} = {value}"))
-            .collect();
-        println!("globals: {}", values.join(", "));
+fn print_globals(vm: &Vm, include_builtins: bool) {
+    let builtins: std::collections::HashSet<&str> = cortex_std::Stdlib::native_names().collect();
+    let mut hidden = 0;
+    let values: Vec<String> = vm
+        .globals_snapshot()
+        .into_iter()
+        .filter_map(|(name, value)| {
+            if !include_builtins && builtins.contains(name.as_str()) {
+                hidden += 1;
+                return None;
+            }
+            Some(format!("{name} = {value}"))
+        })
+        .collect();
+    if values.is_empty() && hidden == 0 {
+        return;
     }
+    let suffix = if hidden == 0 {
+        String::new()
+    } else {
+        format!(" (+{hidden} builtins; `g` to list)")
+    };
+    println!("globals: {}{suffix}", values.join(", "));
 }
 
 fn print_locals(vm: &Vm) {

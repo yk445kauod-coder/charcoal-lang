@@ -96,7 +96,7 @@ pub fn text_builder_push(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeEr
         .filter(|length| *length <= crate::MAX_TEXT_BYTES)
         .ok_or_else(|| {
             vm.runtime_error(
-                "CTX301",
+                "CTX314",
                 "text builder result is too large",
                 "نتيجة منشئ النص كبيرة جدًا",
             )
@@ -130,7 +130,7 @@ fn push_checked(vm: &Vm, result: &mut String, text: &str, name: &str) -> Result<
         .filter(|length| *length <= crate::MAX_TEXT_BYTES)
         .ok_or_else(|| {
             vm.runtime_error(
-                "CTX301",
+                "CTX314",
                 format!("{name} result is too large"),
                 "النتيجة كبيرة جدًا",
             )
@@ -161,6 +161,39 @@ pub fn trim(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(vm.alloc_string(text_arg(vm, args, 0, "trim")?.trim().to_string()))
 }
 
+pub fn trim_start(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_string(
+        text_arg(vm, args, 0, "trim_start")?
+            .trim_start()
+            .to_string(),
+    ))
+}
+
+pub fn trim_right(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_string(text_arg(vm, args, 0, "trim_right")?.trim_end().to_string()))
+}
+
+fn parsed_number(text: &str) -> Option<Value> {
+    let normalized = crate::normalize_digits(text.trim());
+    if normalized.is_empty() {
+        return None;
+    }
+    if let Ok(value) = normalized.parse::<i64>() {
+        return Some(Value::Int(value));
+    }
+    normalized.parse::<f64>().ok().map(Value::Float)
+}
+
+pub fn is_number(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "is_number")?;
+    Ok(Value::Bool(parsed_number(&text).is_some()))
+}
+
+pub fn to_number(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "to_number")?;
+    Ok(parsed_number(&text).unwrap_or(Value::Null))
+}
+
 pub fn starts_with(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "starts_with")?;
     let prefix = text_arg(vm, args, 1, "starts_with")?;
@@ -178,9 +211,9 @@ pub fn repeat_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let count = int_arg(vm, args, 1, "repeat_text")?;
     if !(0..=1_000_000).contains(&count) {
         return Err(vm.runtime_error(
-            "CTX301",
-            "repeat_text count must be between 0 and 1000000",
-            "عدد التكرار غير صالح",
+            "CTX314",
+            "repeat_text count exceeds the 1000000 item limit",
+            "عدد تكرار repeat_text يتجاوز حد 1000000 عنصر",
         ));
     }
     let total = text
@@ -189,7 +222,7 @@ pub fn repeat_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         .filter(|length| *length <= 64 * 1024 * 1024)
         .ok_or_else(|| {
             vm.runtime_error(
-                "CTX301",
+                "CTX314",
                 "repeat_text result is too large",
                 "الناتج كبير جدًا",
             )
@@ -318,9 +351,9 @@ pub fn repeat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let count = int_arg(vm, args, 1, "repeat")?;
     if !(0..=1_000_000).contains(&count) {
         return Err(vm.runtime_error(
-            "CTX301",
-            "repeat count must be between 0 and 1000000",
-            "عدد التكرار غير صالح",
+            "CTX314",
+            "repeat count exceeds the 1000000 item limit",
+            "عدد التكرار يتجاوز حد 1000000 عنصر",
         ));
     }
     let count = count as usize;
@@ -329,7 +362,11 @@ pub fn repeat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         .checked_mul(count)
         .filter(|length| *length <= crate::MAX_TEXT_BYTES)
         .ok_or_else(|| {
-            vm.runtime_error("CTX301", "repeat result is too large", "الناتج كبير جدًا")
+            vm.runtime_error(
+                "CTX314",
+                "repeat exceeds the 64 MiB text limit",
+                "الناتج يتجاوز حد 64 ميغابايت",
+            )
         })?;
     let mut result = String::with_capacity(total);
     for _ in 0..count {
@@ -377,8 +414,15 @@ pub fn reverse_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> 
 
 pub fn lines(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = normalize_text(&text_arg(vm, args, 0, "lines")?);
-    if text.lines().count() > MAX_COLLECTION_ITEMS {
-        return Err(vm.runtime_error("CTX301", "lines result is too large", "النتيجة كبيرة جدًا"));
+    let count = text.lines().count();
+    if count > MAX_COLLECTION_ITEMS {
+        return Err(vm.runtime_error(
+            "CTX314",
+            format!(
+                "lines result is too large: {count} items exceeds the {MAX_COLLECTION_ITEMS} limit"
+            ),
+            "النتيجة تتجاوز حد 1000000 عنصر",
+        ));
     }
     let items = text
         .lines()
@@ -389,8 +433,15 @@ pub fn lines(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn words(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "words")?;
-    if text.split_whitespace().count() > MAX_COLLECTION_ITEMS {
-        return Err(vm.runtime_error("CTX301", "words result is too large", "النتيجة كبيرة جدًا"));
+    let count = text.split_whitespace().count();
+    if count > MAX_COLLECTION_ITEMS {
+        return Err(vm.runtime_error(
+            "CTX314",
+            format!(
+                "words result is too large: {count} items exceeds the {MAX_COLLECTION_ITEMS} limit"
+            ),
+            "النتيجة تتجاوز حد 1000000 عنصر",
+        ));
     }
     let items = text
         .split_whitespace()
