@@ -144,3 +144,15 @@ fn multiline_strings_and_trailing_operators_are_lexed() {
             .any(|token| matches!(&token.kind, TokenKind::Str(text) if text == "a\nb"))
     );
 }
+
+#[test]
+fn fstring_escape_before_multibyte_char_does_not_panic() {
+    let output = lex("show f\"\\é\"\n", 0);
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    assert!(
+        output
+            .tokens
+            .iter()
+            .any(|token| matches!(token.kind, TokenKind::FStr(_)))
+    );
+}

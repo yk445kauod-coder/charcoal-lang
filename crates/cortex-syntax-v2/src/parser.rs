@@ -596,20 +596,39 @@ impl Parser<'_> {
             }
         };
         let mut params = Vec::new();
-        while matches!(
-            self.peek().kind,
-            TokenKind::Ident(_) | TokenKind::Keyword(Keyword::Input)
-        ) {
-            let param = match self.peek().kind.clone() {
-                TokenKind::Ident(_) => self.expect_ident("expected parameter"),
-                TokenKind::Keyword(Keyword::Input) => {
-                    self.advance();
-                    Some("input".to_string())
+        if self.eat_op(Op::LParen) {
+            self.skip_layout();
+            if !self.check_op(Op::RParen) {
+                while let Some(param) = self.expect_ident("expected parameter") {
+                    params.push(param);
+                    self.skip_layout();
+                    if !self.eat_op(Op::Comma) {
+                        break;
+                    }
+                    self.skip_layout();
+                    if self.check_op(Op::RParen) {
+                        break;
+                    }
                 }
-                _ => None,
-            };
-            if let Some(param) = param {
-                params.push(param);
+            }
+            self.skip_layout();
+            self.expect_op(Op::RParen, "expected ')' after parameters");
+        } else {
+            while matches!(
+                self.peek().kind,
+                TokenKind::Ident(_) | TokenKind::Keyword(Keyword::Input)
+            ) {
+                let param = match self.peek().kind.clone() {
+                    TokenKind::Ident(_) => self.expect_ident("expected parameter"),
+                    TokenKind::Keyword(Keyword::Input) => {
+                        self.advance();
+                        Some("input".to_string())
+                    }
+                    _ => None,
+                };
+                if let Some(param) = param {
+                    params.push(param);
+                }
             }
         }
         if matches!(self.peek().kind, TokenKind::Keyword(_)) {
@@ -1454,6 +1473,23 @@ impl Parser<'_> {
             TokenKind::Ident(name) => {
                 self.advance();
                 Some(name)
+            }
+            TokenKind::Keyword(keyword) => {
+                let span = self.peek().span;
+                self.advance();
+                self.diagnostics.push(Diagnostic::error(
+                    "CTX002",
+                    format!(
+                        "'{}' is a reserved word and cannot be used here; {message}",
+                        keyword.as_str()
+                    ),
+                    format!(
+                        "'{}' كلمة محجوزة ولا يمكن استخدامها هنا؛ {message}",
+                        keyword.as_str()
+                    ),
+                    span,
+                ));
+                None
             }
             _ => {
                 let span = self.peek().span;

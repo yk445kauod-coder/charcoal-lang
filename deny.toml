@@ -20,3 +20,11 @@ confidence-threshold = 0.8
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+
+[advisories]
+# Both crates are unmaintained upstream but have no drop-in replacement yet.
+# Revisit when chrono 0.5 or a time/jiff migration lands.
+ignore = [
+  "RUSTSEC-2026-0543", # chrono
+  "RUSTSEC-2026-0555", # chrono-tz
+]

@@ -67,6 +67,13 @@ Versioning: breaking changes require a major release.
   `exit(0)`.
 - The `syntax-v2` lexer now matches legacy continuation and multiline-string
   tokens.
+- `syntax-v2` accepts parenthesized parameters and reports reserved words with
+  the same `CTX002` guidance as the legacy parser.
+- An escaped multibyte character inside an f-string no longer panics the lexer.
+- `/api/health` is reachable without an IDE session token again, so the
+  end-to-end IDE smoke test can start.
+- `cargo-deny` ignores the unmaintained `chrono` and `chrono-tz` advisories
+  until a maintained replacement is available.
 
 ## [4.2.5] - 2026-12-18
 

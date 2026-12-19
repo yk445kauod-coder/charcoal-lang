@@ -142,7 +142,11 @@ pub async fn authorize(
     next: Next,
 ) -> Response {
     let path = request.uri().path();
-    if !path.starts_with("/api/") || path == "/api/token" || request.method() == Method::OPTIONS {
+    if !path.starts_with("/api/")
+        || path == "/api/token"
+        || path == "/api/health"
+        || request.method() == Method::OPTIONS
+    {
         return next.run(request).await;
     }
     if !request_trusted(request.headers()) {

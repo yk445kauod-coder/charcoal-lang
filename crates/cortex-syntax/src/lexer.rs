@@ -388,7 +388,11 @@ impl Lexer<'_> {
         while cursor < line_end {
             let ch = self.source[cursor..].chars().next().unwrap();
             if ch == '\\' {
-                cursor += 2;
+                cursor += 1;
+                if cursor < line_end {
+                    let escaped = self.source[cursor..].chars().next().unwrap();
+                    cursor += escaped.len_utf8();
+                }
                 continue;
             }
             if ch == '"' {
