@@ -832,8 +832,20 @@ pub fn run_stdio() -> i32 {
                 return 1;
             }
         };
-        let Ok(message) = serde_json::from_slice::<Value>(&body) else {
-            continue;
+        let message = match serde_json::from_slice::<Value>(&body) {
+            Ok(message) => message,
+            Err(error) => {
+                let response = json!({
+                    "jsonrpc": "2.0",
+                    "id": Value::Null,
+                    "error": { "code": -32700, "message": format!("Parse error: {error}") }
+                });
+                if let Err(error) = write_message(&mut writer, &response) {
+                    eprintln!("cortex-lsp: {error}");
+                    return 1;
+                }
+                continue;
+            }
         };
         let exit = message.get("method").and_then(Value::as_str) == Some("exit");
         for response in server.handle(&message) {

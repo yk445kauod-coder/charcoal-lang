@@ -198,7 +198,7 @@ The canvas is a real 2D surface: shapes are anti-aliased, text is shaped
 | `canvas_new`, `canvas_width`, `canvas_height` | Surface lifecycle |
 | `canvas_clear`, `canvas_pixel`, `canvas_get` | Pixels |
 | `canvas_line`, `canvas_rect`, `canvas_fill_rect`, `canvas_circle`, `canvas_fill_circle`, `canvas_ellipse`, `canvas_round_rect`, `canvas_polygon` | Shapes |
-| `canvas_text`, `canvas_text_width`, `canvas_text_height` | Shaped text |
+| `canvas_text`, `canvas_text_width`, `canvas_text_height` | Shaped text; font size must be between 1 and 1024 |
 | `canvas_push`, `canvas_pop`, `canvas_translate`, `canvas_scale`, `canvas_rotate` | Transforms |
 | `canvas_path_begin`, `canvas_move_to`, `canvas_line_to`, `canvas_quad_to`, `canvas_cubic_to`, `canvas_path_close`, `canvas_fill`, `canvas_stroke` | Paths |
 | `canvas_save(path)` | Write the current surface to an image file |

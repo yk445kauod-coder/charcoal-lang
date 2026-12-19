@@ -1136,6 +1136,14 @@ fn csv_empty_fields_round_trip_and_empty_rows_are_rejected() {
     assert_eq!(result.output, "true\ntrue\n");
     let errors = run_source("show csv_stringify([[]])\n", "csv-empty-row").unwrap_err();
     assert_eq!(errors[0].code, "CTX302");
+    for source in [
+        "show csv_parse(\"\\\"a\\\"b\")\n",
+        "show csv_parse(\"\\\"a\")\n",
+        "show csv_parse(\"a\\\"b\")\n",
+    ] {
+        let errors = run_source(source, "csv-malformed").unwrap_err();
+        assert_eq!(errors[0].code, "CTX302", "unexpected error for {source}");
+    }
 }
 
 #[test]
@@ -1152,4 +1160,24 @@ fn inclusive_for_range_handles_the_i64_maximum() {
     )
     .unwrap_err();
     assert_eq!(errors[0].code, "CTX314");
+}
+
+#[test]
+fn format_time_rejects_invalid_strftime_specifiers() {
+    for format in ["%Q", "%", "%E", "%J"] {
+        let source = format!("show format_time(\"UTC\", 0, \"{format}\")\n");
+        let errors = run_source(&source, "format-time").unwrap_err();
+        assert_eq!(errors[0].code, "CTX302", "unexpected error for {format}");
+    }
+}
+
+#[test]
+fn long_inheritance_chains_still_find_base_methods() {
+    let mut source = "class C0 {\n  func f {\n    return 7\n  }\n}\n".to_string();
+    for index in 1..150 {
+        source.push_str(&format!("class C{index} inherit C{} {{\n}}\n", index - 1));
+    }
+    source.push_str("show C149().f()\n");
+    let result = run_source(&source, "deep-inheritance").unwrap();
+    assert_eq!(result.output, "7\n");
 }

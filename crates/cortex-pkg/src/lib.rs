@@ -17,7 +17,9 @@ pub mod trust;
 
 pub use catalog::{BundledPackage, PackageRecord, catalog, source};
 pub use frameworks::{FrameworkTemplate, framework, frameworks, scaffold};
-pub use manager::{InstallResult, LOCK_FILE, PackageError, PackageManager};
+pub use manager::{
+    InstallResult, LOCK_FILE, PackageError, PackageManager, info_catalog, search_catalog,
+};
 pub use plugins::{PluginTemplate, plugin, plugins};
 pub use trust::{TrustStore, TrustStoreError, parse_keys};
 

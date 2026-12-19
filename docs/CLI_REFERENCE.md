@@ -326,6 +326,7 @@ root. `pkg verify --json` returns `{"ok":true,"packages":N,"signed":M}` or
 cortex pkg search text
 cortex pkg info text_basic --json
 cortex pkg install text_basic
+cortex pkg install text_basic --force
 cortex pkg install remote_pkg --registry https://registry.example/index.json
 cortex keygen --out .keys
 cortex pkg sign text_basic --key .keys/cortex-signing.key

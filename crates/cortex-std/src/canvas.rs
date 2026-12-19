@@ -318,11 +318,25 @@ pub fn polygon(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Null)
 }
 
+const MAX_FONT_SIZE: f32 = 1024.0;
+
+fn font_size_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<f32, RuntimeError> {
+    let size = float_arg(vm, args, index, name)?;
+    if !size.is_finite() || !(1.0..=MAX_FONT_SIZE).contains(&size) {
+        return Err(vm.runtime_error(
+            "CTX302",
+            format!("{name} font size must be between 1 and {MAX_FONT_SIZE}"),
+            format!("{name} حجم الخط يجب أن يكون بين 1 و{MAX_FONT_SIZE}"),
+        ));
+    }
+    Ok(size)
+}
+
 pub fn text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let content = crate::text_arg(vm, args, 0, "canvas_text")?;
     let x = float_arg(vm, args, 1, "canvas_text")?;
     let y = float_arg(vm, args, 2, "canvas_text")?;
-    let size = float_arg(vm, args, 3, "canvas_text")?.max(1.0);
+    let size = font_size_arg(vm, args, 3, "canvas_text")?;
     let fill = color(vm, args, 4, "canvas_text")?;
     let width = graphics(vm, "canvas_text")?.text(&content, x, y, size, fill);
     Ok(Value::Float(width as f64))
@@ -330,14 +344,14 @@ pub fn text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn text_width(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let content = crate::text_arg(vm, args, 0, "canvas_text_width")?;
-    let size = float_arg(vm, args, 1, "canvas_text_width")?.max(1.0);
+    let size = font_size_arg(vm, args, 1, "canvas_text_width")?;
     let width = graphics(vm, "canvas_text_width")?.text_width(&content, size);
     Ok(Value::Float(width as f64))
 }
 
 pub fn text_height(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let content = crate::text_arg(vm, args, 0, "canvas_text_height")?;
-    let size = float_arg(vm, args, 1, "canvas_text_height")?.max(1.0);
+    let size = font_size_arg(vm, args, 1, "canvas_text_height")?;
     let height = graphics(vm, "canvas_text_height")?.text_height(&content, size);
     Ok(Value::Float(height as f64))
 }

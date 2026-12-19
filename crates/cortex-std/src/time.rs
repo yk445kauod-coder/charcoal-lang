@@ -1,4 +1,5 @@
 use crate::type_error;
+use chrono::format::{Item, StrftimeItems};
 use chrono::{Datelike, TimeZone, Timelike};
 use chrono_tz::{OffsetComponents, Tz};
 use cortex_vm::{DictValue, Object, RuntimeError, Value, Vm};
@@ -118,6 +119,13 @@ pub fn local_time(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 pub fn format_time(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let local = local_datetime(vm, args, "format_time")?;
     let format = string_arg(vm, args, 2, "format_time")?;
+    if StrftimeItems::new(&format).any(|item| matches!(item, Item::Error)) {
+        return Err(vm.runtime_error(
+            "CTX302",
+            "format_time: invalid strftime specifier",
+            "format_time: محدد strftime غير صالح",
+        ));
+    }
     let text = local.format(&format).to_string();
     Ok(vm.alloc_string(text))
 }

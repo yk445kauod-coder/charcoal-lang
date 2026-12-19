@@ -138,6 +138,8 @@ struct Metrics {
 struct CompletionRequest {
     prompt: String,
     #[serde(default)]
+    max_tokens: Option<usize>,
+    #[serde(default)]
     max_new_tokens: Option<usize>,
     #[serde(default)]
     temperature: Option<f32>,
@@ -439,6 +441,7 @@ async fn completions(
     let options = GenerateOptions {
         max_new_tokens: request
             .max_new_tokens
+            .or(request.max_tokens)
             .unwrap_or(64)
             .min(state.max_new_tokens),
         temperature: request.temperature.unwrap_or(0.8),
@@ -1112,6 +1115,28 @@ mod tests {
         let body = body_json(response).await;
         assert!(body["text"].as_str().unwrap().len() >= "cortex".len());
         assert!(body["completion"].is_string());
+        assert!(body["completion_tokens"].as_u64().unwrap() <= 2);
+    }
+
+    #[tokio::test]
+    async fn completion_honours_max_tokens() {
+        let (app, _dir) = app();
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/completions")
+                    .header(header::AUTHORIZATION, "Bearer test-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"prompt":"cortex","max_tokens":2,"temperature":0.8}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = body_json(response).await;
         assert!(body["completion_tokens"].as_u64().unwrap() <= 2);
     }
 

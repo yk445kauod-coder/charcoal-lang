@@ -33,28 +33,41 @@ fn modified(metadata: &std::fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
+const MAX_HOST_READ_BYTES: u64 = 64 * 1024 * 1024;
+
+fn read_regular_file(path: &Path) -> Result<Vec<u8>, String> {
+    let metadata = std::fs::metadata(path).map_err(|error| error.to_string())?;
+    if !metadata.file_type().is_file() {
+        return Err(format!("{} is not a regular file", path.display()));
+    }
+    if metadata.len() > MAX_HOST_READ_BYTES {
+        return Err("file exceeds the 64 MiB limit".to_string());
+    }
+    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > MAX_HOST_READ_BYTES {
+        return Err("file exceeds the 64 MiB limit".to_string());
+    }
+    Ok(bytes)
+}
+
 pub trait Host {
     fn write(&mut self, text: &str);
     fn read_line(&mut self, prompt: &str) -> Option<String>;
 
     fn read_file(&mut self, path: &str) -> Result<String, String> {
-        match crate::sandbox::root() {
-            Some(root) => {
-                let resolved = crate::sandbox::resolve_read(&root, path)?;
-                std::fs::read_to_string(resolved).map_err(|error| error.to_string())
-            }
-            None => std::fs::read_to_string(path).map_err(|error| error.to_string()),
-        }
+        let path = match crate::sandbox::root() {
+            Some(root) => crate::sandbox::resolve_read(&root, path)?,
+            None => PathBuf::from(path),
+        };
+        String::from_utf8(read_regular_file(&path)?).map_err(|error| error.to_string())
     }
 
     fn read_bytes(&mut self, path: &str) -> Result<Vec<u8>, String> {
-        match crate::sandbox::root() {
-            Some(root) => {
-                let resolved = crate::sandbox::resolve_read(&root, path)?;
-                std::fs::read(resolved).map_err(|error| error.to_string())
-            }
-            None => std::fs::read(path).map_err(|error| error.to_string()),
-        }
+        let path = match crate::sandbox::root() {
+            Some(root) => crate::sandbox::resolve_read(&root, path)?,
+            None => PathBuf::from(path),
+        };
+        read_regular_file(&path)
     }
 
     fn write_bytes(&mut self, path: &str, contents: &[u8]) -> Result<(), String> {
@@ -2215,9 +2228,9 @@ impl Vm {
 
     fn lookup_method(&self, class: ObjId, name: &str) -> Option<Value> {
         let mut current = Some(class);
-        let mut depth = 0;
+        let mut seen = HashSet::new();
         while let Some(id) = current {
-            if depth > 100 {
+            if !seen.insert(id) {
                 return None;
             }
             match self.heap.get(id) {
@@ -2233,7 +2246,6 @@ impl Vm {
                 }
                 _ => return None,
             }
-            depth += 1;
         }
         None
     }

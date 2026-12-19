@@ -61,7 +61,26 @@ Versioning: breaking changes require a major release.
 - `for ... from ... to ...` uses an inclusive range that reports `CTX314` at
   the `i64::MAX` boundary instead of `CTX301`.
 - `csv_stringify` quotes empty fields so they round-trip, and rejects rows with
-  no fields instead of silently dropping them.
+  no fields instead of silently dropping them. `csv_parse` rejects text after a
+  closing quote, unterminated quotes and stray quotes in unquoted fields.
+- `pkg install` reports an already-installed package and leaves the file alone
+  unless `--force` is given; `pkg remove` deletes the matching `.sig` file.
+- `pkg search` and `pkg info` work outside a project, like `pkg list`.
+- The LSP returns a JSON-RPC `-32700` parse error for malformed bodies, and the
+  DAP reports the same problem instead of exiting silently.
+- `/v1/completions` honours the OpenAI `max_tokens` field.
+- `http_listen` rejects requests that combine `Transfer-Encoding` with
+  `Content-Length` (or repeat `Content-Length`), parses absolute-form request
+  targets into path and query, and omits the body from `HEAD` responses while
+  keeping `Content-Length`.
+- `read_file` and `read_bytes` reject devices, FIFOs and other non-regular
+  files instead of blocking forever, and cap reads at 64 MiB.
+- `canvas_text`, `canvas_text_width` and `canvas_text_height` reject font
+  sizes outside 1..=1024 instead of attempting unbounded glyph rendering.
+- `format_time` reports `CTX302` for invalid `strftime` specifiers instead of
+  panicking inside `chrono`.
+- Method lookup walks the whole base chain (cycle-safe) instead of stopping
+  after 101 ancestors.
 - `html_unescape` decodes decimal and hex numeric references, `&apos;` and
   `&nbsp;` in a single pass, so `&amp;lt;` is not double-decoded.
 - Wall-clock timeouts raise `CTX313`, distinct from arithmetic `CTX301`.

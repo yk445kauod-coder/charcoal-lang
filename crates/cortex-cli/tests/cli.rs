@@ -503,6 +503,99 @@ fn run_reads_input_from_stdin() {
 }
 
 #[test]
+fn lsp_reports_malformed_json_as_a_parse_error() {
+    let mut command = Command::cargo_bin("cortex").unwrap();
+    command
+        .args(["lsp"])
+        .write_stdin("Content-Length: 5\r\n\r\n{bad}")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("-32700"))
+        .stdout(predicate::str::contains("Parse error"));
+}
+
+#[test]
+fn dap_reports_malformed_json_as_a_parse_error() {
+    let mut command = Command::cargo_bin("cortex").unwrap();
+    command
+        .args(["dap"])
+        .write_stdin("Content-Length: 5\r\n\r\n{bad}")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Parse error"));
+}
+
+#[test]
+fn package_search_and_info_work_outside_a_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut search = Command::cargo_bin("cortex").unwrap();
+    search
+        .current_dir(dir.path())
+        .args(["pkg", "search", "text", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"query\":\"text\""));
+    let mut info = Command::cargo_bin("cortex").unwrap();
+    info.current_dir(dir.path())
+        .args(["pkg", "info", "text_basic", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"name\":\"text_basic\""));
+}
+
+#[test]
+fn package_install_does_not_overwrite_without_force() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut new = Command::cargo_bin("cortex").unwrap();
+    new.current_dir(dir.path()).args(["new", "app"]);
+    new.assert().success();
+    let project = dir.path().join("app");
+    let mut install = Command::cargo_bin("cortex").unwrap();
+    install
+        .current_dir(&project)
+        .args(["pkg", "install", "text_basic"]);
+    install.assert().success();
+    let package = project.join("packages/text_basic.cortex");
+    let original = std::fs::read_to_string(&package).unwrap();
+    std::fs::write(&package, format!("{original}\n# local edit\n")).unwrap();
+    let mut again = Command::cargo_bin("cortex").unwrap();
+    again
+        .current_dir(&project)
+        .args(["pkg", "install", "text_basic"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("already installed"));
+    assert!(
+        std::fs::read_to_string(&package)
+            .unwrap()
+            .contains("# local edit")
+    );
+}
+
+#[test]
+fn package_remove_deletes_the_signature() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut new = Command::cargo_bin("cortex").unwrap();
+    new.current_dir(dir.path()).args(["new", "app"]);
+    new.assert().success();
+    let project = dir.path().join("app");
+    let mut install = Command::cargo_bin("cortex").unwrap();
+    install
+        .current_dir(&project)
+        .args(["pkg", "install", "text_basic"]);
+    install.assert().success();
+    let signature = project.join("packages/text_basic.cortex.sig");
+    std::fs::write(&signature, "signature").unwrap();
+    let mut remove = Command::cargo_bin("cortex").unwrap();
+    remove
+        .current_dir(&project)
+        .args(["pkg", "remove", "text_basic"])
+        .assert()
+        .success();
+    assert!(!signature.exists());
+}
+
+#[test]
 fn package_install_verify_and_remove_round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let mut new = Command::cargo_bin("cortex").unwrap();
@@ -2300,6 +2393,19 @@ fn catalog_packages_have_behavior_cases() {
             assert_eq!(actual, expected, "{package}: {expression}");
         }
     }
+}
+
+#[test]
+fn canvas_text_rejects_unbounded_font_sizes() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("text.cortex");
+    std::fs::write(&file, "canvas_text(\"x\", 0, 0, 30000, 0, 0, 0, 255)\n").unwrap();
+    let mut command = Command::cargo_bin("cortex").unwrap();
+    command
+        .args(["run", file.to_str().unwrap()])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("font size must be between"));
 }
 
 #[test]

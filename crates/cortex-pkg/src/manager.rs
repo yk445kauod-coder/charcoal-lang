@@ -9,6 +9,23 @@ use crate::{Manifest, ManifestError, PackageRecord, catalog, registry, source};
 
 pub const LOCK_FILE: &str = "cortex.lock";
 
+pub fn search_catalog(query: &str) -> Vec<PackageRecord> {
+    let query = query.to_lowercase();
+    catalog()
+        .into_iter()
+        .filter(|record| {
+            record.name.to_lowercase().contains(&query)
+                || record.category.to_lowercase().contains(&query)
+                || record.description_ar.contains(query.as_str())
+                || record.description_en.to_lowercase().contains(&query)
+        })
+        .collect()
+}
+
+pub fn info_catalog(name: &str) -> Option<PackageRecord> {
+    catalog().into_iter().find(|record| record.name == name)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 pub struct Lockfile {
     #[serde(default)]
@@ -57,20 +74,11 @@ impl PackageManager {
     }
 
     pub fn search(&self, query: &str) -> Vec<PackageRecord> {
-        let query = query.to_lowercase();
-        catalog()
-            .into_iter()
-            .filter(|record| {
-                record.name.to_lowercase().contains(&query)
-                    || record.category.to_lowercase().contains(&query)
-                    || record.description_ar.contains(query.as_str())
-                    || record.description_en.to_lowercase().contains(&query)
-            })
-            .collect()
+        search_catalog(query)
     }
 
     pub fn info(&self, name: &str) -> Option<PackageRecord> {
-        catalog().into_iter().find(|record| record.name == name)
+        info_catalog(name)
     }
 
     pub fn install(&mut self, name: &str) -> Result<InstallResult, PackageError> {
@@ -173,10 +181,18 @@ impl PackageManager {
             self.validate_dependencies(&prospective.dependencies)?;
             let path = self.root.join("packages").join(format!("{name}.cortex"));
             self.ensure_target_inside(&path, name)?;
+            let signature = self
+                .root
+                .join("packages")
+                .join(format!("{name}.cortex.sig"));
+            self.ensure_target_inside(&signature, name)?;
             self.manifest = prospective;
             self.manifest.save(&self.root)?;
             if path.is_file() {
                 fs::remove_file(path)?;
+            }
+            if signature.is_file() {
+                fs::remove_file(signature)?;
             }
             self.update_lock()?;
         }

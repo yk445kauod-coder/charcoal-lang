@@ -59,6 +59,16 @@ enum ReadOutcome {
     LengthRequired,
 }
 
+fn origin_form(target: &str) -> &str {
+    let rest = target
+        .strip_prefix("http://")
+        .or_else(|| target.strip_prefix("https://"));
+    match rest {
+        Some(rest) => rest.find('/').map_or("/", |index| &rest[index..]),
+        None => target,
+    }
+}
+
 fn read_request(stream: &mut TcpStream) -> std::io::Result<ReadOutcome> {
     let mut buffer = Vec::with_capacity(4096);
     let header_end = loop {
@@ -90,6 +100,7 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<ReadOutcome> {
     if method.is_empty() || target.is_empty() || !version.starts_with("HTTP/") {
         return Ok(ReadOutcome::BadRequest);
     }
+    let target = origin_form(target);
     let (path, query) = target
         .split_once('?')
         .map_or((target, ""), |(path, query)| (path, query));
@@ -103,16 +114,18 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<ReadOutcome> {
         };
         headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
     }
-    let content_length_header = headers
+    let content_lengths: Vec<_> = headers
         .iter()
-        .find(|(name, _)| name == "content-length")
-        .map(|(_, value)| value);
-    if headers.iter().any(|(name, _)| name == "transfer-encoding")
-        && content_length_header.is_none()
-    {
+        .filter(|(name, _)| name == "content-length")
+        .map(|(_, value)| value)
+        .collect();
+    if headers.iter().any(|(name, _)| name == "transfer-encoding") {
         return Ok(ReadOutcome::LengthRequired);
     }
-    let content_length = match content_length_header {
+    if content_lengths.len() > 1 {
+        return Ok(ReadOutcome::BadRequest);
+    }
+    let content_length = match content_lengths.first() {
         Some(value) => match value.parse::<usize>() {
             Ok(length) => length,
             Err(_) => return Ok(ReadOutcome::BadRequest),
@@ -262,7 +275,17 @@ fn write_response(
     status: u16,
     headers: &[(String, String)],
     body: &str,
+    include_body: bool,
 ) -> std::io::Result<()> {
+    stream.write_all(&response_bytes(status, headers, body, include_body))
+}
+
+fn response_bytes(
+    status: u16,
+    headers: &[(String, String)],
+    body: &str,
+    include_body: bool,
+) -> Vec<u8> {
     let reason = match status {
         200 => "OK",
         201 => "Created",
@@ -297,8 +320,10 @@ fn write_response(
         response.push_str("Content-Type: text/plain; charset=utf-8\r\n");
     }
     response.push_str("\r\n");
-    response.push_str(body);
-    stream.write_all(response.as_bytes())
+    if include_body {
+        response.push_str(body);
+    }
+    response.into_bytes()
 }
 
 /// `http_listen(bind, handler[, on_error][, max_requests])`
@@ -373,7 +398,7 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         let request = match read_request(&mut stream) {
             Ok(ReadOutcome::Request(request)) => request,
             Ok(ReadOutcome::BadRequest) => {
-                let _ = write_response(&mut stream, 400, &[], "bad request");
+                let _ = write_response(&mut stream, 400, &[], "bad request", true);
                 served += 1;
                 if max_requests > 0 && served >= max_requests {
                     break;
@@ -386,6 +411,7 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                     431,
                     &[],
                     "request headers exceed the 64 KiB limit",
+                    true,
                 );
                 served += 1;
                 if max_requests > 0 && served >= max_requests {
@@ -399,6 +425,7 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                     413,
                     &[],
                     "request body exceeds the 8 MiB limit",
+                    true,
                 );
                 served += 1;
                 if max_requests > 0 && served >= max_requests {
@@ -412,6 +439,7 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                     411,
                     &[],
                     "chunked requests need an explicit Content-Length",
+                    true,
                 );
                 served += 1;
                 if max_requests > 0 && served >= max_requests {
@@ -434,6 +462,7 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                     500,
                     &headers,
                     &format!("internal server error (request {request_id})"),
+                    true,
                 );
                 if let Some(log) = on_error {
                     let message = string(vm, format!("{request_id}: {error}"));
@@ -448,11 +477,37 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                 continue;
             }
         };
-        let _ = write_response(&mut stream, status, &headers, &body);
+        let _ = write_response(
+            &mut stream,
+            status,
+            &headers,
+            &body,
+            request.method != "HEAD",
+        );
         served += 1;
         if max_requests > 0 && served >= max_requests {
             break;
         }
     }
     Ok(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{origin_form, response_bytes};
+
+    #[test]
+    fn absolute_form_targets_become_origin_form() {
+        assert_eq!(origin_form("http://example.com/a?b=1"), "/a?b=1");
+        assert_eq!(origin_form("https://example.com"), "/");
+        assert_eq!(origin_form("/a?b=1"), "/a?b=1");
+    }
+
+    #[test]
+    fn head_responses_keep_content_length_but_omit_the_body() {
+        let response = response_bytes(200, &[], "hello", false);
+        let text = String::from_utf8(response).unwrap();
+        assert!(text.contains("Content-Length: 5\r\n"));
+        assert!(text.ends_with("\r\n\r\n"));
+    }
 }

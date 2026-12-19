@@ -16,12 +16,13 @@ fn header_arg(vm: &Vm, args: &[Value], name: &str) -> Result<bool, RuntimeError>
     }
 }
 
-fn parse_rows(text: &str) -> Vec<Vec<String>> {
+fn parse_rows(text: &str) -> Result<Vec<Vec<String>>, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();
     let mut in_quotes = false;
+    let mut after_quote = false;
     let mut field_touched = false;
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -32,9 +33,30 @@ fn parse_rows(text: &str) -> Vec<Vec<String>> {
                     field.push('"');
                 } else {
                     in_quotes = false;
+                    after_quote = true;
                 }
             } else {
                 field.push(ch);
+            }
+            continue;
+        }
+        if after_quote {
+            match ch {
+                ',' => {
+                    row.push(std::mem::take(&mut field));
+                    after_quote = false;
+                    field_touched = false;
+                }
+                '\r' | '\n' => {
+                    if ch == '\r' && chars.peek() == Some(&'\n') {
+                        chars.next();
+                    }
+                    row.push(std::mem::take(&mut field));
+                    rows.push(std::mem::take(&mut row));
+                    after_quote = false;
+                    field_touched = false;
+                }
+                _ => return Err("unexpected text after a closing quote".into()),
             }
             continue;
         }
@@ -43,6 +65,7 @@ fn parse_rows(text: &str) -> Vec<Vec<String>> {
                 in_quotes = true;
                 field_touched = true;
             }
+            '"' => return Err("unexpected quote in an unquoted field".into()),
             ',' => {
                 row.push(std::mem::take(&mut field));
                 field_touched = false;
@@ -66,11 +89,14 @@ fn parse_rows(text: &str) -> Vec<Vec<String>> {
             }
         }
     }
+    if in_quotes {
+        return Err("unterminated quoted field".into());
+    }
     if field_touched || !field.is_empty() || !row.is_empty() {
         row.push(field);
         rows.push(row);
     }
-    rows
+    Ok(rows)
 }
 
 fn string_value(vm: &mut Vm, text: String) -> Value {
@@ -92,7 +118,13 @@ fn dict_value(vm: &mut Vm, entries: Vec<(String, String)>) -> Value {
 pub fn parse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "csv_parse")?;
     let header = header_arg(vm, args, "csv_parse")?;
-    let mut rows = parse_rows(&text);
+    let mut rows = parse_rows(&text).map_err(|error| {
+        vm.runtime_error(
+            "CTX302",
+            format!("csv_parse: {error}"),
+            "csv_parse: نص CSV غير صالح",
+        )
+    })?;
     if !header {
         let width = rows.iter().map(Vec::len).max().unwrap_or(0);
         let mut out = Vec::with_capacity(rows.len());
@@ -278,7 +310,7 @@ mod tests {
 
     #[test]
     fn parses_quotes_newlines_and_ragged_rows() {
-        let rows = parse_rows("a,b\r\n\"x,y\",\"he said \"\"hi\"\"\"\n\nc\n");
+        let rows = parse_rows("a,b\r\n\"x,y\",\"he said \"\"hi\"\"\"\n\nc\n").unwrap();
         assert_eq!(
             rows,
             vec![
@@ -292,8 +324,11 @@ mod tests {
 
     #[test]
     fn strips_bom_and_handles_empty_input() {
-        assert_eq!(parse_rows(""), Vec::<Vec<String>>::new());
-        assert_eq!(parse_rows("\u{feff}a\n"), vec![vec!["a".to_string()]]);
+        assert_eq!(parse_rows("").unwrap(), Vec::<Vec<String>>::new());
+        assert_eq!(
+            parse_rows("\u{feff}a\n").unwrap(),
+            vec![vec!["a".to_string()]]
+        );
     }
 
     #[test]
@@ -302,6 +337,12 @@ mod tests {
         assert_eq!(escape_field("a,b"), "\"a,b\"");
         assert_eq!(escape_field("say \"hi\""), "\"say \"\"hi\"\"\"");
         assert_eq!(escape_field(""), "\"\"");
-        assert_eq!(parse_rows(&escape_field("")), vec![vec![String::new()]]);
+        assert_eq!(
+            parse_rows(&escape_field("")).unwrap(),
+            vec![vec![String::new()]]
+        );
+        assert!(parse_rows("\"a\"b").is_err());
+        assert!(parse_rows("\"a").is_err());
+        assert!(parse_rows("a\"b").is_err());
     }
 }

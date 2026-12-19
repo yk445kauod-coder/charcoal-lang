@@ -12,6 +12,7 @@ pub mod repl;
 pub mod sign;
 pub mod tui;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -302,6 +303,9 @@ enum PkgCommand {
         /// Exact version to install from a registry.
         #[arg(long)]
         version: Option<String>,
+        /// Reinstall packages that are already present.
+        #[arg(long)]
+        force: bool,
     },
     /// Remove a package from the current project.
     Remove { name: String },
@@ -1690,6 +1694,55 @@ fn list_catalog(json: bool) -> i32 {
     0
 }
 
+fn search_catalog_command(query: &str, json: bool, installed: &BTreeMap<String, String>) -> i32 {
+    let results = cortex_pkg::search_catalog(query);
+    if json {
+        let packages: Vec<_> = results
+            .iter()
+            .map(|record| package_json(record, installed.contains_key(record.name)))
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({ "query": query, "packages": packages })
+        );
+    } else if results.is_empty() {
+        println!("no packages matched '{query}'");
+    } else {
+        for record in results {
+            println!(
+                "{:<22} {:<12} {}",
+                record.name, record.category, record.description_en
+            );
+        }
+    }
+    0
+}
+
+fn info_catalog_command(name: &str, json: bool, installed: &BTreeMap<String, String>) -> i32 {
+    match cortex_pkg::info_catalog(name) {
+        Some(record) => {
+            if json {
+                println!(
+                    "{}",
+                    package_json(&record, installed.contains_key(record.name))
+                );
+            } else {
+                println!("name: {}", record.name);
+                println!("version: {}", record.version);
+                println!("category: {}", record.category);
+                println!("description (ar): {}", record.description_ar);
+                println!("description (en): {}", record.description_en);
+                println!("installed: {}", installed.contains_key(record.name));
+            }
+            0
+        }
+        None => {
+            eprintln!("cortex: package '{name}' is not in the catalog");
+            1
+        }
+    }
+}
+
 fn package_json(record: &cortex_pkg::PackageRecord, installed: bool) -> serde_json::Value {
     serde_json::json!({
         "name": record.name,
@@ -2940,11 +2993,19 @@ fn package_command(command: PkgCommand) -> i32 {
     let root = match find_root(&cwd) {
         Some(root) => root,
         None => {
-            if let PkgCommand::List { json } = &command {
-                return list_catalog(*json);
-            }
-            eprintln!("cortex: not inside a project (missing {MANIFEST_FILE})");
-            return 1;
+            return match &command {
+                PkgCommand::List { json } => list_catalog(*json),
+                PkgCommand::Search { query, json } => {
+                    search_catalog_command(query, *json, &BTreeMap::new())
+                }
+                PkgCommand::Info { name, json } => {
+                    info_catalog_command(name, *json, &BTreeMap::new())
+                }
+                _ => {
+                    eprintln!("cortex: not inside a project (missing {MANIFEST_FILE})");
+                    1
+                }
+            };
         }
     };
     let mut manager = match PackageManager::open(&root) {
@@ -2980,59 +3041,14 @@ fn package_command(command: PkgCommand) -> i32 {
             0
         }
         PkgCommand::Search { query, json } => {
-            let results = manager.search(&query);
-            if json {
-                let packages: Vec<_> = results
-                    .iter()
-                    .map(|record| {
-                        package_json(record, manager.installed().contains_key(record.name))
-                    })
-                    .collect();
-                println!(
-                    "{}",
-                    serde_json::json!({ "query": query, "packages": packages })
-                );
-            } else if results.is_empty() {
-                println!("no packages matched '{query}'");
-            } else {
-                for record in results {
-                    println!(
-                        "{:<22} {:<12} {}",
-                        record.name, record.category, record.description_en
-                    );
-                }
-            }
-            0
+            search_catalog_command(&query, json, &manager.installed())
         }
-        PkgCommand::Info { name, json } => match manager.info(&name) {
-            Some(record) => {
-                if json {
-                    println!(
-                        "{}",
-                        package_json(&record, manager.installed().contains_key(record.name))
-                    );
-                } else {
-                    println!("name: {}", record.name);
-                    println!("version: {}", record.version);
-                    println!("category: {}", record.category);
-                    println!("description (ar): {}", record.description_ar);
-                    println!("description (en): {}", record.description_en);
-                    println!(
-                        "installed: {}",
-                        manager.installed().contains_key(record.name)
-                    );
-                }
-                0
-            }
-            None => {
-                eprintln!("cortex: package '{name}' is not in the catalog");
-                1
-            }
-        },
+        PkgCommand::Info { name, json } => info_catalog_command(&name, json, &manager.installed()),
         PkgCommand::Install {
             names,
             registry,
             version,
+            force,
         } => {
             let registry = registry.or_else(|| std::env::var("CORTEX_REGISTRY").ok());
             if registry.is_none() && version.is_some() {
@@ -3066,6 +3082,10 @@ fn package_command(command: PkgCommand) -> i32 {
                 Vec::new()
             };
             for name in &names {
+                if !force && manager.installed().contains_key(name) {
+                    println!("{name} is already installed; use --force to reinstall");
+                    continue;
+                }
                 let installed = match &registry {
                     Some(url) => manager.install_from_registry_with_keys(
                         name,

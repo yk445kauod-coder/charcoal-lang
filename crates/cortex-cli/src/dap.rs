@@ -152,15 +152,33 @@ impl Host for DapHost {
     }
 }
 
+enum ReaderEvent {
+    Message(Value),
+    ParseError(String),
+}
+
 pub fn run_stdio() -> i32 {
     let out = DapOut::new();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let stdin = io::stdin();
         let mut reader = BufReader::new(stdin.lock());
-        while let Ok(Some(message)) = read_message(&mut reader) {
-            if tx.send(message).is_err() {
-                break;
+        loop {
+            match read_message(&mut reader) {
+                Ok(Some(body)) => {
+                    let event = match serde_json::from_slice(&body) {
+                        Ok(message) => ReaderEvent::Message(message),
+                        Err(error) => ReaderEvent::ParseError(error.to_string()),
+                    };
+                    if tx.send(event).is_err() {
+                        break;
+                    }
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    eprintln!("cortex-dap: {error}");
+                    break;
+                }
             }
         }
     });
@@ -168,7 +186,14 @@ pub fn run_stdio() -> i32 {
     let mut breakpoints: BTreeMap<PathBuf, Vec<Breakpoint>> = BTreeMap::new();
     let mut program = None;
     let mut stop_on_entry = false;
-    while let Ok(message) = rx.recv() {
+    while let Ok(event) = rx.recv() {
+        let message = match event {
+            ReaderEvent::Message(message) => message,
+            ReaderEvent::ParseError(error) => {
+                out.error(0, "", &format!("Parse error: {error}"));
+                continue;
+            }
+        };
         let Some(command) = message.get("command").and_then(Value::as_str) else {
             continue;
         };
@@ -319,7 +344,7 @@ fn run_debuggee(
     program: Option<PathBuf>,
     mut breakpoints: BTreeMap<PathBuf, Vec<Breakpoint>>,
     stop_on_entry: bool,
-    rx: Receiver<Value>,
+    rx: Receiver<ReaderEvent>,
     out: DapOut,
 ) -> i32 {
     let Some(path) = program else {
@@ -397,7 +422,14 @@ fn run_debuggee(
     let hook = Box::new(move |vm: &mut Vm, _function: u32, line: u32| {
         ticks += 1;
         if ticks.is_multiple_of(128) {
-            while let Ok(request) = rx.try_recv() {
+            while let Ok(event) = rx.try_recv() {
+                let request = match event {
+                    ReaderEvent::Message(request) => request,
+                    ReaderEvent::ParseError(error) => {
+                        hook_out.error(0, "", &format!("Parse error: {error}"));
+                        continue;
+                    }
+                };
                 let Some(command) = request.get("command").and_then(Value::as_str) else {
                     continue;
                 };
@@ -517,8 +549,15 @@ fn run_debuggee(
             }),
         );
         loop {
-            let Ok(request) = rx.recv() else {
+            let Ok(event) = rx.recv() else {
                 return false;
+            };
+            let request = match event {
+                ReaderEvent::Message(request) => request,
+                ReaderEvent::ParseError(error) => {
+                    hook_out.error(0, "", &format!("Parse error: {error}"));
+                    continue;
+                }
             };
             let Some(command) = request.get("command").and_then(Value::as_str) else {
                 continue;
@@ -742,7 +781,7 @@ fn parse_local_slot(name: &str) -> Option<usize> {
         .and_then(|text| text.parse().ok())
 }
 
-fn read_message<R: BufRead>(reader: &mut R) -> io::Result<Option<Value>> {
+fn read_message<R: BufRead>(reader: &mut R) -> io::Result<Option<Vec<u8>>> {
     let mut length = None;
     loop {
         let mut line = String::new();
@@ -769,7 +808,5 @@ fn read_message<R: BufRead>(reader: &mut R) -> io::Result<Option<Value>> {
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
-    let message = serde_json::from_slice(&body)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    Ok(Some(message))
+    Ok(Some(body))
 }
