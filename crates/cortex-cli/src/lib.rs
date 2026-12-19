@@ -208,7 +208,8 @@ enum Command {
         path: Option<PathBuf>,
         #[arg(long)]
         check: bool,
-        /// Re-indent with this many spaces per brace level (default 2).
+        /// Re-indent with this many spaces per brace level. `--check` compares
+        /// against 2 spaces when this flag is absent, so the CI gate is real.
         #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "2", value_name = "N")]
         indent: Option<usize>,
     },
@@ -4071,6 +4072,8 @@ fn collect_source_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::
     Ok(())
 }
 
+const DEFAULT_INDENT: usize = 2;
+
 fn format_command(path: Option<PathBuf>, check: bool, indent: Option<usize>) -> i32 {
     let files = match source_files(path) {
         Ok(files) => files,
@@ -4086,7 +4089,12 @@ fn format_command(path: Option<PathBuf>, check: bool, indent: Option<usize>) -> 
             Ok(source) => source,
             Err(code) => return code,
         };
-        let formatted = match indent {
+        let width = if check {
+            indent.or(Some(DEFAULT_INDENT))
+        } else {
+            indent
+        };
+        let formatted = match width {
             Some(width) => cortex_syntax::reindent_source(&format::format_source(&source), width),
             None => format::format_source(&source),
         };

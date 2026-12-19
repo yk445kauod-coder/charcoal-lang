@@ -191,7 +191,6 @@ pub async fn health(State(state): State<Arc<AppState>>) -> Json<serde_json::Valu
     Json(json!({
         "name": "Cortex IDE",
         "version": env!("CARGO_PKG_VERSION"),
-        "root": state.root.display().to_string(),
         "entry": project.as_ref().map(|project| project.manifest().entry.clone()),
         "project": project.as_ref().map(|project| project.manifest().name.clone()),
         "aiConfigured": std::env::var("OPENAI_API_KEY").is_ok(),

@@ -177,9 +177,11 @@ pub fn run(path: Option<PathBuf>, breakpoints: Vec<u32>) -> i32 {
                 }
                 "l" | "locals" => print_locals(vm),
                 "g" | "globals" => print_globals(vm),
+                "builtins" | "bi" => print_builtins(vm),
                 "h" | "help" => {
                     println!("c continue, n next, bt backtrace, l locals, g globals");
-                    println!("p NAME print a global, b LINE add a breakpoint, q quit");
+                    println!("builtins list every builtin, p NAME print a global");
+                    println!("b LINE add a breakpoint, q quit");
                 }
                 command if command.starts_with("p ") => {
                     let name = command[2..].trim();
@@ -224,14 +226,33 @@ fn print_state(vm: &Vm) {
 }
 
 fn print_globals(vm: &Vm) {
-    let globals = vm.globals_snapshot();
-    if !globals.is_empty() {
-        let values: Vec<String> = globals
-            .into_iter()
-            .map(|(name, value)| format!("{name} = {value}"))
-            .collect();
-        println!("globals: {}", values.join(", "));
+    let (builtins, user): (Vec<_>, Vec<_>) = vm
+        .globals_values_snapshot()
+        .into_iter()
+        .partition(|(name, _)| vm.is_native_name(name));
+    if user.is_empty() {
+        println!(
+            "globals: no user globals yet ({} builtins hidden; use `builtins` to list them)",
+            builtins.len()
+        );
+        return;
     }
+    let values: Vec<String> = user
+        .into_iter()
+        .map(|(name, value)| format!("{name} = {}", vm.value_to_string(value)))
+        .collect();
+    println!("globals: {}", values.join(", "));
+}
+
+fn print_builtins(vm: &Vm) {
+    let mut names: Vec<String> = vm
+        .globals_values_snapshot()
+        .into_iter()
+        .filter(|(name, _)| vm.is_native_name(name))
+        .map(|(name, _)| name)
+        .collect();
+    names.sort();
+    println!("builtins ({}): {}", names.len(), names.join(", "));
 }
 
 fn print_locals(vm: &Vm) {

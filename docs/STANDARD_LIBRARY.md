@@ -32,7 +32,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | --- | --- |
 | `abs`, `sign` | Absolute value and sign |
 | `min`, `max` | Two-argument minimum and maximum |
-| `range(start, end)` | Integer range list |
+| `range(end)` / `range(start, end)` | Integer range list; `range(4)` is `[0, 1, 2, 3]` |
 | `range_step(start, end, step)` | Range with a step |
 | `sqrt`, `cbrt` | Square and cube roots |
 | `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` | Trigonometry |
@@ -43,15 +43,24 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `hypot`, `deg`, `rad` | Distance and angle conversion |
 | `clamp_num`, `lerp` | Clamp and linear interpolation |
 | `random`, `random_int` | Floating and integer randomness |
+| `seed(n)` | Make `random`/`random_int`/`shuffle` replayable from an integer seed |
 | `gcd`, `lcm` | Integer arithmetic; `i64::MIN` is rejected |
+| `pow(base, exponent[, modulus])` | Integer power when both arguments are integers; the modular form is `pow(3, 200, 1000000007)` |
+| `tanh(x)`, `erf(x)` | Hyperbolic tangent and error function (`erf` within 1.5e-7) |
 | `is_prime`, `factorial`, `fib` | Number helpers |
 | `matmul(a, b, rows, inner, columns)` | Flat row-major matrix multiply backed by the CPU/GPU kernel layer |
 | `softmax(values, rows, columns)` | Numerically stable row-wise softmax |
 | `layer_norm(values, weight, bias, rows, columns[, epsilon])` | Row-wise layer normalisation |
 | `rms_norm(values, weight, rows, columns[, epsilon])` | Row-wise RMS normalisation |
+| `logsumexp(values, rows, columns)` | One `log(sum(exp(x)))` per row |
+| `cross_entropy(logits, targets, rows, columns)` | Mean softmax cross entropy; one class index per row |
+| `mse(predicted, expected)` | Mean squared error of two equal-length lists |
+| `bce(probabilities, targets)` | Mean binary cross entropy; inputs are clamped to `[1e-7, 1 - 1e-7]` |
+| `transpose(values, rows, columns)` | Column-major view of a flat row-major list |
 
 Tensor values are flat row-major lists; `rows * columns` must equal the list
-length. `benchmarks/bench_neural.cortex` measures a 512×512 `matmul` (14
+length. `layer_norm` and `rms_norm` take an optional sixth/fifth `epsilon`
+argument (default `1e-5`); pass it explicitly for near-constant rows. `benchmarks/bench_neural.cortex` measures a 512×512 `matmul` (14
 GFLOP/s and 19 ms on the reference CPU kernel at 4.2.5).
 
 ## Bit operations
@@ -66,7 +75,8 @@ GFLOP/s and 19 ms on the reference CPU kernel at 4.2.5).
 | Function | Description |
 | --- | --- |
 | `upper`, `lower` | Change case |
-| `trim` | Remove surrounding whitespace |
+| `trim`, `trim_right` | Remove surrounding or trailing whitespace |
+| `is_number(text)`, `to_number(text)` | Numeric test and conversion; `to_number` returns `null` instead of raising |
 | `capitalize`, `title` | Word capitalization |
 | `camel`, `snake`, `kebab`, `slug` | Identifier and URL styles (camelCase-aware) |
 | `starts_with`, `ends_with` | Prefix and suffix tests |
@@ -98,6 +108,7 @@ GFLOP/s and 19 ms on the reference CPU kernel at 4.2.5).
 | `pop(list)` | Remove the last item in place; returns the same list |
 | `remove_at(list, index)` | Remove and return the item at `index`; negative indexes count from the end |
 | `first`, `last` | First or last item, or `null` |
+| `copy(value)`, `deepcopy(value)` | One-level and recursive container copies |
 | `concat(left, right)` | Concatenate two lists |
 | `slice(list, start, end)` | Sub-list |
 | `reverse(list)` | Reversed copy |

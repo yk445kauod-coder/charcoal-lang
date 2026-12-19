@@ -136,6 +136,29 @@ fn collect(
     Ok(())
 }
 
+fn is_manifest(path: &Path) -> bool {
+    matches!(
+        path.file_name().and_then(|name| name.to_str()),
+        Some("cortex.toml" | "charcoal.toml")
+    )
+}
+
+/// `entry = "main.coal"` names a file this migration renames, so the value has
+/// to follow the rename instead of being reported as an untouched literal.
+fn rewrite_manifest_entry(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("entry") && trimmed.contains('=') {
+                line.replace(".coalc\"", ".cortexc\"")
+                    .replace(".coal\"", ".cortex\"")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect()
+}
+
 fn migrate_file(path: &Path, dry_run: bool, report: &mut Report) -> Result<(), MigrateError> {
     let metadata = fs::metadata(path)
         .map_err(|error| MigrateError::Write(format!("stat {}: {error}", path.display())))?;
@@ -168,7 +191,12 @@ fn migrate_file(path: &Path, dry_run: bool, report: &mut Report) -> Result<(), M
             .push(format!("skipped non-UTF-8 file {}", path.display()));
         return Ok(());
     };
-    let (migrated, manual) = migrate_source(text);
+    let prepared = if is_manifest(path) {
+        rewrite_manifest_entry(text)
+    } else {
+        text.to_string()
+    };
+    let (migrated, manual) = migrate_source(&prepared);
     for (line, literal) in manual {
         report.manual_actions.push(format!(
             "{}:{}: string literal still contains a legacy token: {}",

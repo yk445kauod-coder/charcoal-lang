@@ -203,7 +203,8 @@ func name a b:
 - `fn`, `function` and `method` are aliases for `func`.
 - Parameters are positional. Wrong arity is `CTX302`.
 - A function without `return` returns `null`.
-- Calls are limited to 1,000 active frames; exceeding it is `CTX303`.
+- Calls are limited to 1,000 active frames (raise it with `--stack N`);
+  exceeding it is `CTX312`.
 - Functions are first-class values.
 
 ### 8.1 Async functions
@@ -340,9 +341,9 @@ Stable diagnostic families:
 - `CTX001` lexer
 - `CTX002` parser
 - `CTX003` unknown name
-- `CTX004` malformed bytecode container
-- `CTX005` verifier
-- `CTX201`–`CTX204` resolver/compiler
+- `CTX201`–`CTX204` resolver/compiler, including a malformed bytecode
+  container and a verifier rejection (both report `CTX204`; `CTX004` and
+  `CTX005` are reserved and never emitted)
 - `CTX301` arithmetic, overflow, division by zero
 - `CTX302` type mismatch or wrong arity
 - `CTX303` debugger stop

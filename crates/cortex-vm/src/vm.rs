@@ -753,6 +753,11 @@ impl Vm {
         self.graphics = Graphics::new(width, height);
     }
 
+    /// True when `name` is a builtin rather than a user binding.
+    pub fn is_native_name(&self, name: &str) -> bool {
+        self.natives.contains_key(name)
+    }
+
     pub fn register_native(&mut self, name: &'static str, arity: u8, function: NativeFn) {
         self.insert_native(
             name,

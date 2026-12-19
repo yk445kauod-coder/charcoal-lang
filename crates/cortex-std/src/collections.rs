@@ -15,8 +15,8 @@ pub(crate) fn check_items(vm: &Vm, count: usize, name: &str) -> Result<(), Runti
     if count > MAX_COLLECTION_ITEMS {
         return Err(vm.runtime_error(
             "CTX301",
-            format!("{name} result is too large"),
-            "النتيجة كبيرة جدًا",
+            format!("{name} result is too large: {count} items, limit {MAX_COLLECTION_ITEMS}"),
+            format!("النتيجة كبيرة جدًا: {count} عنصرًا والحد {MAX_COLLECTION_ITEMS}"),
         ));
     }
     Ok(())
@@ -954,4 +954,65 @@ pub fn repeat_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         return Err(type_error(vm, "repeat_list count is out of range"));
     }
     Ok(list_value(vm, vec![value; count as usize]))
+}
+
+/// `copy(value)` -> a new list or dict holding the same items (one level).
+pub fn copy(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = *args
+        .first()
+        .ok_or_else(|| type_error(vm, "copy expects one argument"))?;
+    match value {
+        Value::Obj(id) => match vm.heap_get(id) {
+            Object::List(items) => Ok(list_value(vm, items.clone())),
+            Object::Dict(entries) => Ok(vm.alloc_object_value(Object::Dict(entries.clone()))),
+            _ => Ok(value),
+        },
+        other => Ok(other),
+    }
+}
+
+/// `deepcopy(value)` -> a new list or dict with every nested container copied.
+pub fn deepcopy(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = *args
+        .first()
+        .ok_or_else(|| type_error(vm, "deepcopy expects one argument"))?;
+    deep_copy(vm, value, 0)
+}
+
+fn deep_copy(vm: &mut Vm, value: Value, depth: usize) -> Result<Value, RuntimeError> {
+    if depth > 64 {
+        return Err(type_error(vm, "deepcopy is nested too deeply"));
+    }
+    enum Snapshot {
+        List(Vec<Value>),
+        Dict(Vec<(Value, Value)>),
+    }
+    let snapshot = match value {
+        Value::Obj(id) => match vm.heap_get(id) {
+            Object::List(items) => Some(Snapshot::List(items.clone())),
+            Object::Dict(entries) => Some(Snapshot::Dict(entries.clone().into_iter().collect())),
+            _ => None,
+        },
+        _ => None,
+    };
+    match snapshot {
+        Some(Snapshot::List(items)) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                out.push(deep_copy(vm, item, depth + 1)?);
+            }
+            Ok(list_value(vm, out))
+        }
+        Some(Snapshot::Dict(entries)) => {
+            let mut out = Vec::with_capacity(entries.len());
+            for (key, item) in entries {
+                out.push((
+                    deep_copy(vm, key, depth + 1)?,
+                    deep_copy(vm, item, depth + 1)?,
+                ));
+            }
+            Ok(vm.alloc_object_value(Object::Dict(DictValue::new(out))))
+        }
+        None => Ok(value),
+    }
 }

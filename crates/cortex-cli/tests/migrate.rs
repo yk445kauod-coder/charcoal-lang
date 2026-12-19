@@ -162,3 +162,28 @@ fn cli_exit_codes_and_json_report() {
         .assert()
         .code(2);
 }
+
+#[test]
+fn manifest_entry_follows_the_rename() {
+    let dir = tempdir().unwrap();
+    write(
+        dir.path(),
+        "cortex.toml",
+        b"[package]\nname = \"demo\"\nentry = \"src/main.coal\"\n",
+    );
+    write(dir.path(), "src/main.coal", b"show \"hi\"\n");
+
+    let report = migrate::migrate(dir.path(), false).unwrap();
+
+    assert!(
+        report.manual_actions.is_empty(),
+        "the entry value is rewritten, not reported: {:?}",
+        report.manual_actions
+    );
+    let manifest = fs::read_to_string(dir.path().join("cortex.toml")).unwrap();
+    assert!(
+        manifest.contains("entry = \"src/main.cortex\""),
+        "{manifest}"
+    );
+    assert!(dir.path().join("src/main.cortex").is_file());
+}

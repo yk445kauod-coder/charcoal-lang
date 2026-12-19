@@ -502,3 +502,205 @@ pub fn rms_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         })?;
     Ok(float_list_result(vm, result))
 }
+
+pub fn tanh(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(number(vm, args, 0, "tanh")?.tanh()))
+}
+
+/// Abramowitz & Stegun 7.1.26; absolute error below 1.5e-7, enough for GELU.
+fn erf_approx(x: f64) -> f64 {
+    let sign = if x < 0.0 { -1.0 } else { 1.0 };
+    let x = x.abs();
+    let t = 1.0 / (1.0 + 0.327_591_1 * x);
+    let poly = t
+        * (0.254_829_592
+            + t * (-0.284_496_736
+                + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429))));
+    sign * (1.0 - poly * (-x * x).exp())
+}
+
+pub fn erf(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Float(erf_approx(number(vm, args, 0, "erf")?)))
+}
+
+/// `pow(base, exponent)` or `pow(base, exponent, modulus)` for integers.
+pub fn pow(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    if args.len() == 3 {
+        let base = integer(vm, args, 0, "pow")?;
+        let exponent = integer(vm, args, 1, "pow")?;
+        let modulus = integer(vm, args, 2, "pow")?;
+        if modulus == 0 {
+            return Err(type_error(vm, "pow modulus must be non-zero"));
+        }
+        if exponent < 0 {
+            return Err(type_error(
+                vm,
+                "pow with a modulus needs a non-negative exponent",
+            ));
+        }
+        let modulus = modulus as i128;
+        let mut result: i128 = 1;
+        let mut factor: i128 = (base as i128).rem_euclid(modulus);
+        let mut exponent = exponent;
+        while exponent > 0 {
+            if exponent & 1 == 1 {
+                result = (result * factor).rem_euclid(modulus);
+            }
+            factor = (factor * factor).rem_euclid(modulus);
+            exponent >>= 1;
+        }
+        return Ok(Value::Int(result as i64));
+    }
+    if let (Some(Value::Int(base)), Some(Value::Int(exponent))) = (args.first(), args.get(1))
+        && *exponent >= 0
+    {
+        let exponent =
+            u32::try_from(*exponent).map_err(|_| type_error(vm, "pow exponent is too large"))?;
+        return match base.checked_pow(exponent) {
+            Some(value) => Ok(Value::Int(value)),
+            None => Err(vm.runtime_error(
+                "CTX301",
+                "pow result overflows an integer; use floats or the modular form",
+                "ناتج pow يتجاوز حدود العدد الصحيح",
+            )),
+        };
+    }
+    Ok(Value::Float(
+        number(vm, args, 0, "pow")?.powf(number(vm, args, 1, "pow")?),
+    ))
+}
+
+pub fn seed(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut state = (integer(vm, args, 0, "seed")? as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    RANDOM_STATE.store(state, Ordering::Relaxed);
+    Ok(Value::Null)
+}
+
+fn number_list(
+    vm: &Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+) -> Result<Vec<f64>, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            cortex_vm::Object::List(items) => items
+                .iter()
+                .map(|item| match item {
+                    Value::Int(value) => Ok(*value as f64),
+                    Value::Float(value) => Ok(*value),
+                    _ => Err(type_error(vm, &format!("{name} expects a list of numbers"))),
+                })
+                .collect(),
+            _ => Err(type_error(vm, &format!("{name} expects a list of numbers"))),
+        },
+        _ => Err(type_error(vm, &format!("{name} expects a list of numbers"))),
+    }
+}
+
+/// `logsumexp(values, rows, columns)` -> one value per row.
+pub fn logsumexp(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = number_list(vm, args, 0, "logsumexp")?;
+    let (rows, columns) = matrix_shape(vm, args, 1, 2, "logsumexp", values.len())?;
+    let mut out = Vec::with_capacity(rows);
+    for row in values.chunks(columns.max(1)) {
+        let max = row.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let sum: f64 = row.iter().map(|value| (value - max).exp()).sum();
+        out.push(max + sum.ln());
+    }
+    Ok(vm.alloc_object_value(cortex_vm::Object::List(
+        out.into_iter().map(Value::Float).collect(),
+    )))
+}
+
+/// `cross_entropy(logits, targets, rows, columns)` -> mean loss over rows,
+/// with one class index per row in `targets`.
+pub fn cross_entropy(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let logits = number_list(vm, args, 0, "cross_entropy")?;
+    let targets = number_list(vm, args, 1, "cross_entropy")?;
+    let (rows, columns) = matrix_shape(vm, args, 2, 3, "cross_entropy", logits.len())?;
+    if targets.len() != rows {
+        return Err(type_error(
+            vm,
+            "cross_entropy needs one target index per row",
+        ));
+    }
+    let mut total = 0.0;
+    for (row_index, row) in logits.chunks(columns.max(1)).enumerate() {
+        let target = targets[row_index];
+        if target < 0.0 || target.fract() != 0.0 || target as usize >= columns {
+            return Err(type_error(
+                vm,
+                "cross_entropy target is out of range for the row",
+            ));
+        }
+        let max = row.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let sum: f64 = row.iter().map(|value| (value - max).exp()).sum();
+        total -= row[target as usize] - (max + sum.ln());
+    }
+    Ok(Value::Float(total / rows as f64))
+}
+
+/// `mse(predicted, expected)` -> mean squared error of two equal-length lists.
+pub fn mse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let predicted = number_list(vm, args, 0, "mse")?;
+    let expected = number_list(vm, args, 1, "mse")?;
+    if predicted.len() != expected.len() || predicted.is_empty() {
+        return Err(type_error(
+            vm,
+            "mse expects two non-empty lists of the same length",
+        ));
+    }
+    let total: f64 = predicted
+        .iter()
+        .zip(&expected)
+        .map(|(a, b)| (a - b) * (a - b))
+        .sum();
+    Ok(Value::Float(total / predicted.len() as f64))
+}
+
+/// `bce(probabilities, targets)` -> mean binary cross entropy.
+pub fn bce(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let probabilities = number_list(vm, args, 0, "bce")?;
+    let targets = number_list(vm, args, 1, "bce")?;
+    if probabilities.len() != targets.len() || probabilities.is_empty() {
+        return Err(type_error(
+            vm,
+            "bce expects two non-empty lists of the same length",
+        ));
+    }
+    const FLOOR: f64 = 1e-7;
+    let mut total = 0.0;
+    for (probability, target) in probabilities.iter().zip(&targets) {
+        let clamped = probability.clamp(FLOOR, 1.0 - FLOOR);
+        total -= target * clamped.ln() + (1.0 - target) * (1.0 - clamped).ln();
+    }
+    Ok(Value::Float(total / probabilities.len() as f64))
+}
+
+/// `transpose(values, rows, columns)` -> the same items, column-major.
+pub fn transpose(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = crate::collections::list_arg(vm, args, 0, "transpose")?;
+    let rows = integer(vm, args, 1, "transpose")?;
+    let columns = integer(vm, args, 2, "transpose")?;
+    if rows < 0 || columns < 0 {
+        return Err(type_error(vm, "transpose dimensions must be non-negative"));
+    }
+    let (rows, columns) = (rows as usize, columns as usize);
+    if rows.checked_mul(columns) != Some(values.len()) {
+        return Err(type_error(
+            vm,
+            "transpose shape does not match the list length",
+        ));
+    }
+    let mut out = Vec::with_capacity(values.len());
+    for column in 0..columns {
+        for row in 0..rows {
+            out.push(values[row * columns + column]);
+        }
+    }
+    Ok(vm.alloc_object_value(cortex_vm::Object::List(out)))
+}

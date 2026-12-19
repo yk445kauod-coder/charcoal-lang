@@ -551,6 +551,27 @@ pub fn char_at(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     }
 }
 
+pub fn trim_right(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(vm.alloc_string(text_arg(vm, args, 0, "trim_right")?.trim_end().to_string()))
+}
+
+pub fn is_number(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = crate::normalize_digits(&text_arg(vm, args, 0, "is_number")?);
+    let trimmed = text.trim();
+    Ok(Value::Bool(
+        !trimmed.is_empty() && trimmed.parse::<f64>().is_ok(),
+    ))
+}
+
+/// `to_number(text)` -> float, or null when the text is not numeric.
+pub fn to_number(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = crate::normalize_digits(&text_arg(vm, args, 0, "to_number")?);
+    match text.trim().parse::<f64>() {
+        Ok(value) => Ok(Value::Float(value)),
+        Err(_) => Ok(Value::Null),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::display_width_str;

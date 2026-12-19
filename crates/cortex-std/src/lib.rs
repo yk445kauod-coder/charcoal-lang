@@ -33,7 +33,6 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("abs", 1, native_abs),
     ("min", 2, native_min),
     ("max", 2, native_max),
-    ("range", 2, native_range),
     ("print", 1, native_print),
     ("read_line", 0, io::read_line),
     ("read_file", 1, io::read_file),
@@ -71,8 +70,6 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("repeat", 2, text::repeat),
     ("display_width", 1, text::display_width),
     ("grapheme_count", 1, text::grapheme_count),
-    ("assert", 1, native_assert),
-    ("assert_eq", 2, native_assert_eq),
     ("push", 2, collections::push),
     ("pop", 1, collections::pop),
     ("remove_at", 2, collections::remove_at),
@@ -117,6 +114,9 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("upper", 1, text::upper),
     ("lower", 1, text::lower),
     ("trim", 1, text::trim),
+    ("trim_right", 1, text::trim_right),
+    ("is_number", 1, text::is_number),
+    ("to_number", 1, text::to_number),
     ("starts_with", 2, text::starts_with),
     ("ends_with", 2, text::ends_with),
     ("repeat_text", 2, text::repeat_text),
@@ -152,8 +152,14 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("sqrt", 1, math::sqrt),
     ("matmul", 5, math::matmul),
     ("softmax", 3, math::softmax),
-    ("layer_norm", 5, math::layer_norm),
-    ("rms_norm", 4, math::rms_norm),
+    ("logsumexp", 3, math::logsumexp),
+    ("cross_entropy", 4, math::cross_entropy),
+    ("mse", 2, math::mse),
+    ("bce", 2, math::bce),
+    ("transpose", 3, math::transpose),
+    ("tanh", 1, math::tanh),
+    ("erf", 1, math::erf),
+    ("seed", 1, math::seed),
     ("cbrt", 1, math::cbrt),
     ("sin", 1, math::sin),
     ("cos", 1, math::cos),
@@ -255,6 +261,14 @@ static AI_NATIVES: &[(&str, u8, NativeFn)] = &[
 static AI_NATIVES: &[(&str, u8, NativeFn)] = &[];
 
 static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
+    ("assert", 1, 2, native_assert),
+    ("assert_eq", 2, 3, native_assert_eq),
+    ("range", 1, 2, native_range),
+    ("pow", 2, 3, math::pow),
+    ("layer_norm", 5, 6, math::layer_norm),
+    ("rms_norm", 4, 5, math::rms_norm),
+    ("copy", 1, 1, collections::copy),
+    ("deepcopy", 1, 1, collections::deepcopy),
     ("canvas_clear", 1, 4, canvas::clear),
     ("canvas_pixel", 3, 6, canvas::pixel),
     ("canvas_line", 5, 8, canvas::line),
@@ -526,15 +540,20 @@ fn min_max(vm: &Vm, args: &[Value], minimum: bool) -> Result<Value, RuntimeError
 
 fn native_range(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let (start, end) = match args {
+        [Value::Int(end)] => (0, *end),
         [Value::Int(start), Value::Int(end)] => (*start, *end),
-        _ => return Err(type_error(vm, "range expects two integers")),
+        _ => return Err(type_error(vm, "range expects one or two integers")),
     };
     let count = end.saturating_sub(start);
     if count < 0 {
         return Ok(vm.alloc_object_value(Object::List(Vec::new())));
     }
     if count > 1_000_000 {
-        return Err(vm.runtime_error("CTX301", "range is too large", "النطاق كبير جدًا"));
+        return Err(vm.runtime_error(
+            "CTX301",
+            format!("range is too large: {count} items, limit 1000000"),
+            format!("النطاق كبير جدًا: {count} عنصرًا والحد 1000000"),
+        ));
     }
     let items = (start..end).map(Value::Int).collect();
     Ok(vm.alloc_object_value(Object::List(items)))
@@ -627,7 +646,11 @@ fn native_assert(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     match args.first() {
         Some(Value::Bool(true)) => Ok(Value::Null),
         Some(Value::Bool(false)) => {
-            Err(vm.runtime_error("CTX306", "assertion failed", "فشل التحقق"))
+            let detail = match args.get(1) {
+                Some(message) => format!("assertion failed: {}", vm.value_to_string(*message)),
+                None => "assertion failed".to_string(),
+            };
+            Err(vm.runtime_error("CTX306", detail.clone(), format!("فشل التحقق: {detail}")))
         }
         Some(_) => Err(type_error(vm, "assert expects a boolean")),
         None => Err(vm.runtime_error("CTX302", "assert expects one argument", "متوقع وسيط واحد")),
@@ -646,10 +669,14 @@ fn native_assert_eq(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> 
     } else {
         let left_text = vm.value_to_string(left);
         let right_text = vm.value_to_string(right);
+        let detail = match args.get(2) {
+            Some(message) => format!(" ({})", vm.value_to_string(*message)),
+            None => String::new(),
+        };
         Err(vm.runtime_error(
             "CTX306",
-            format!("assert_eq failed: {left_text} != {right_text}"),
-            format!("فشل assert_eq: {left_text} != {right_text}"),
+            format!("assert_eq failed: {left_text} != {right_text}{detail}"),
+            format!("فشل assert_eq: {left_text} != {right_text}{detail}"),
         ))
     }
 }
