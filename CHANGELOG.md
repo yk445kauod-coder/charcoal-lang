@@ -6,6 +6,8 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+## [4.2.6] - 2026-12-18
+
 ### Added
 
 - Multiline strings (`"""..."""`), trailing-operator line continuation, and

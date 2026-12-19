@@ -17,7 +17,7 @@ cortex-pkg = { path = "../cortex-pkg", version = "4.1.0" }
 cortex-ai = { path = "../cortex-ai", version = "4.1.0" }
 cortex-gpu = { path = "../cortex-gpu", version = "4.1.0" }
 cortex-lsp = { path = "../cortex-lsp", version = "4.1.0" }
-cortex-editor = { path = "../cortex-editor", version = "4.2.5" }
+cortex-editor = { path = "../cortex-editor", version = "4.2.6" }
 clap.workspace = true
 serde_json.workspace = true
 ratatui.workspace = true

@@ -330,12 +330,10 @@ Cortex لغة برمجة عربية أولاً، مكتوبة بلغة Rust، م
 
 ## Status and limitations
 
-Cortex **4.2.5** is the current release. It adds the pure `cortex-editor`
-core and `cortex code`, native `softmax`/`layer_norm`/`rms_norm` tensor
-primitives, the checked-in brand kit, `fmt --indent`, test watch/filter/timing
-flags and a real wall-clock deadline across native calls. Container output now
-quotes nested strings, so programs that snapshot `str(dict)` output should be
-reviewed. See [`CHANGELOG.md`](CHANGELOG.md).
+Cortex **4.2.6** is the current release. It adds list and string slicing,
+`lambda` closures, `f"..."` interpolation, membership operators, collection
+transforms, math/crypto/file helpers and the `CTX314` capacity diagnostic.
+See [`CHANGELOG.md`](CHANGELOG.md).
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
