@@ -528,3 +528,19 @@
   lexer; `parse_expression_fragment` re-lexes interpolation expressions.
 - `sort_by` must stay `sort_with(..., false)` and `top_k` `..., true` to match
   conformance `sort_by` expected output; don't invert both.
+
+## v4.2.6 release (2026-12-18)
+- Tag `v4.2.6` at `5cbdb9f`; release published with 41 signed assets
+  (https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v4.2.6).
+  CI run `50484763173` and tag CI `50486936996` green; Release run
+  `50486937029` green.
+- CI runs the v2 parser through `cortex-runtime --features syntax-v2`, not
+  `--all-features` (all-features pulls `objc2` on Linux and fails).
+- v2 `parse_func` must accept parenthesized params and `expect_ident` must
+  report reserved words with the legacy `CTX002` text.
+- f-string scanning must advance escaped characters by `len_utf8()`, never by
+  two bytes; the old `cursor += 2` panicked in fuzz on `f"\é"`.
+- `/api/health` must bypass the IDE token middleware; the e2e script waits on
+  it before `/api/token`.
+- `deny.toml` ignores `RUSTSEC-2026-0543` (chrono) and `RUSTSEC-2026-0555`
+  (chrono-tz) until a maintained replacement is chosen.
