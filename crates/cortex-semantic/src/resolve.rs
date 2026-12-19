@@ -217,7 +217,9 @@ impl Resolver {
                     self.block(&body.statements);
                 }
             }
+            Stmt::Decorated { target, .. } => self.statement(target),
             Stmt::Assign { .. }
+            | Stmt::Unpack { .. }
             | Stmt::Show { .. }
             | Stmt::Input { .. }
             | Stmt::Throw { .. }
@@ -243,7 +245,8 @@ impl Resolver {
             } => {
                 self.known.insert(name.clone());
                 for param in params {
-                    self.known.insert(param.clone());
+                    self.known
+                        .insert(param.strip_prefix('*').unwrap_or(param).to_string());
                 }
                 self.collect_block(&body.statements);
             }
@@ -259,7 +262,8 @@ impl Resolver {
                     {
                         self.known.insert(method.clone());
                         for param in params {
-                            self.known.insert(param.clone());
+                            self.known
+                                .insert(param.strip_prefix('*').unwrap_or(param).to_string());
                         }
                         self.collect_block(&body.statements);
                     }
@@ -270,6 +274,14 @@ impl Resolver {
                     self.known.insert(name.clone());
                 }
             }
+            Stmt::Unpack { targets, .. } => {
+                for target in targets {
+                    if let Expr::Ident(name) = target {
+                        self.known.insert(name.clone());
+                    }
+                }
+            }
+            Stmt::Decorated { target, .. } => self.collect_statement(target),
             Stmt::Input { name, .. } => {
                 self.known.insert(name.clone());
             }
@@ -346,6 +358,24 @@ impl Resolver {
                     }
                     Expr::Member { object, .. } => self.check_expr(object, *span),
                     other => self.check_expr(other, *span),
+                }
+                self.check_expr(value, *span);
+            }
+            Stmt::Decorated {
+                decorator,
+                target,
+                span,
+            } => {
+                self.check_expr(decorator, *span);
+                self.check_statement(target);
+            }
+            Stmt::Unpack {
+                targets,
+                value,
+                span,
+            } => {
+                for target in targets {
+                    self.check_expr(target, *span);
                 }
                 self.check_expr(value, *span);
             }
@@ -453,7 +483,11 @@ impl Resolver {
             } => {
                 let saved = self.known.clone();
                 let saved_depth = self.function_depth;
-                self.known.extend(params.iter().cloned());
+                self.known.extend(
+                    params
+                        .iter()
+                        .map(|param| param.strip_prefix('*').unwrap_or(param).to_string()),
+                );
                 self.function_depth += 1;
                 self.check_block(&body.statements);
                 self.function_depth = saved_depth;
@@ -479,6 +513,14 @@ impl Resolver {
                 }
             }
             Expr::Member { object, span, .. } => self.check_expr(object, *span),
+            Expr::MethodCall {
+                object, args, span, ..
+            } => {
+                self.check_expr(object, *span);
+                for arg in args {
+                    self.check_expr(arg, *span);
+                }
+            }
             Expr::Index {
                 object,
                 index,

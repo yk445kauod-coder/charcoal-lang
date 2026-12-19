@@ -5,6 +5,7 @@ use cortex_vm::{NativeFn, Object, RuntimeError, Value, Vm};
 #[cfg(feature = "ai")]
 mod ai;
 mod canvas;
+mod cli;
 mod collections;
 mod crypto;
 mod csv;
@@ -19,6 +20,7 @@ mod web;
 pub struct Stdlib;
 
 static NATIVES: &[(&str, u8, NativeFn)] = &[
+    ("_conditional", 3, native_conditional),
     ("color_hex", 1, canvas::color_hex),
     ("recursion_limit", 1, native_recursion_limit),
     ("len", 1, native_len),
@@ -35,6 +37,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("min", 2, native_min),
     ("max", 2, native_max),
     ("print", 1, native_print),
+    ("flush", 0, io::flush),
     ("read_line", 0, io::read_line),
     ("read_file", 1, io::read_file),
     ("read_bytes", 1, io::read_bytes),
@@ -43,6 +46,10 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("atomic_write", 2, io::atomic_write),
     ("atomic_write_bytes", 2, io::atomic_write_bytes),
     ("append_file", 2, io::append_file),
+    ("save_floats", 2, io::save_floats),
+    ("load_floats", 1, io::load_floats),
+    ("save_state", 2, io::save_state),
+    ("load_state", 1, io::load_state),
     ("file_exists", 1, io::file_exists),
     ("make_dir", 1, io::make_dir),
     ("mkdir", 1, io::make_dir),
@@ -62,8 +69,18 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("stat", 1, io::stat),
     ("argv0", 0, io::argv0),
     ("process_name", 0, io::process_name),
+    ("log_debug", 1, io::log_debug),
+    ("log_info", 1, io::log_info),
+    ("log_warn", 1, io::log_warn),
+    ("log_error", 1, io::log_error),
+    ("log_set_level", 1, io::log_set_level),
+    ("log_to_file", 1, io::log_to_file),
+    ("cwd", 0, io::cwd),
+    ("chdir", 1, io::chdir),
+    ("run_process", 2, io::run_process),
     ("env", 1, io::env),
     ("args", 0, io::args),
+    ("parse_args", 2, cli::parse_args),
     ("sleep", 1, io::sleep),
     ("terminal_width", 0, io::terminal_width),
     ("terminal_height", 0, io::terminal_height),
@@ -97,6 +114,9 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("shuffle", 1, collections::shuffle),
     ("shuffle_seed", 2, collections::shuffle_seed),
     ("top_k", 3, collections::top_k),
+    ("top_k_key", 3, collections::top_k_key),
+    ("copy", 1, collections::copy),
+    ("deepcopy", 1, collections::deepcopy),
     ("contains", 2, collections::contains),
     ("index_of", 2, collections::index_of),
     ("join", 2, collections::join),
@@ -107,6 +127,15 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("items", 1, collections::items),
     ("has_key", 2, collections::has_key),
     ("remove_key", 2, collections::remove_key),
+    ("without_key", 2, collections::without_key),
+    ("batch", 2, collections::batch),
+    ("split_dataset", 2, collections::split_dataset),
+    ("count_by", 2, collections::count_by),
+    ("group_by", 2, collections::group_by),
+    ("chain", 1, collections::chain),
+    ("product", 2, collections::product),
+    ("combinations", 2, collections::combinations),
+    ("zip_longest", 3, collections::zip_longest),
     ("get", 3, collections::get),
     ("unique", 1, collections::unique),
     ("set_union", 2, collections::set_union),
@@ -205,6 +234,24 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("zeros", 1, math::zeros),
     ("filled", 2, math::filled),
     ("matmul_f64", 5, math::matmul_f64),
+    ("transpose", 3, math::transpose),
+    ("logsumexp", 3, math::logsumexp),
+    ("log_softmax", 3, math::log_softmax),
+    ("cross_entropy", 4, math::cross_entropy),
+    ("mse", 2, math::mse),
+    ("mae", 2, math::mae),
+    ("binary_cross_entropy", 2, math::binary_cross_entropy),
+    ("sgd_update", 3, math::sgd_update),
+    ("sgd_momentum_update", 5, math::sgd_momentum_update),
+    ("adam_update", 6, math::adam_update),
+    ("lr_step", 4, math::lr_step),
+    ("lr_cosine", 4, math::lr_cosine),
+    ("clip_grad_norm", 2, math::clip_grad_norm),
+    ("seed", 1, math::seed),
+    ("normal_random", 2, math::normal_random),
+    ("xavier_uniform", 2, math::xavier_uniform),
+    ("kaiming_uniform", 2, math::kaiming_uniform),
+    ("rand_matrix", 4, math::rand_matrix),
     ("pi", 0, math::pi),
     ("e", 0, math::e),
     ("random", 0, math::random),
@@ -250,6 +297,9 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("now_s", 0, time::now_s),
     ("local_time", 2, time::local_time),
     ("format_time", 3, time::format_time),
+    ("time_add", 2, time::time_add),
+    ("time_diff", 2, time::time_diff),
+    ("format_epoch", 2, time::format_epoch),
     ("canvas_new", 2, canvas::new_canvas),
     ("canvas_width", 0, canvas::width),
     ("canvas_height", 0, canvas::height),
@@ -274,6 +324,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("canvas_image_width", 1, canvas::image_width),
     ("canvas_image_height", 1, canvas::image_height),
     ("canvas_image_save", 2, canvas::image_save),
+    ("canvas_save", 1, canvas::save),
     ("canvas_image_get", 3, canvas::image_get),
     ("canvas_image_resize", 3, canvas::image_resize),
     ("canvas_image_grayscale", 1, canvas::image_grayscale),
@@ -299,7 +350,17 @@ static AI_NATIVES: &[(&str, u8, NativeFn)] = &[
 static AI_NATIVES: &[(&str, u8, NativeFn)] = &[];
 
 static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
+    ("set", 0, 1, collections::set_new),
+    ("add", 2, 2, collections::set_add),
+    ("remove", 2, 2, collections::set_remove),
+    ("union", 2, 2, collections::set_union),
+    ("intersect", 2, 2, collections::set_intersect),
+    ("difference", 2, 2, collections::set_diff),
+    ("to_list", 1, 1, collections::set_to_list),
     ("range", 1, 2, native_range),
+    ("_list_comp", 2, 3, collections::list_comprehension),
+    ("_dict_comp", 3, 4, collections::dict_comprehension),
+    ("parse_time", 1, 2, time::parse_time),
     ("assert", 1, 2, native_assert),
     ("assert_eq", 2, 3, native_assert_eq),
     ("sort_desc", 1, 2, collections::sort_desc),
@@ -425,7 +486,7 @@ fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Value::Obj(id) => match vm.heap_get(*id) {
             Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
             Object::List(items) => Ok(Value::Int(items.len() as i64)),
-            Object::Dict(entries) => Ok(Value::Int(entries.len() as i64)),
+            Object::Dict(entries) | Object::Set(entries) => Ok(Value::Int(entries.len() as i64)),
             _ => Err(type_error(vm, "len expects a string, list or dict")),
         },
         _ => Err(type_error(vm, "len expects a string, list or dict")),
@@ -573,6 +634,19 @@ fn min_max(vm: &Vm, args: &[Value], minimum: bool) -> Result<Value, RuntimeError
             let (a, b) = numbers(vm, *left, *right)?;
             Ok(Value::Float(if minimum { a.min(b) } else { a.max(b) }))
         }
+    }
+}
+
+fn native_conditional(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let condition = args.first().copied().unwrap_or(Value::Null);
+    let branch = if vm.is_truthy(condition) {
+        args.get(1).copied()
+    } else {
+        args.get(2).copied()
+    };
+    match branch {
+        Some(branch) => vm.call_value(branch, Vec::new()),
+        None => Err(type_error(vm, "_conditional expects three arguments")),
     }
 }
 

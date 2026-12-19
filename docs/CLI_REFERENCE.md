@@ -185,7 +185,7 @@ cortex version --json
 `--json` is intended for installers and upgrade checks:
 
 ```json
-{"name":"cortex","version":"1.0.0","bytecode_format":1}
+{"name":"cortex","version":"1.0.0","bytecode_format":3}
 ```
 
 ## `cortex new NAME [--framework NAME] [--template NAME]`

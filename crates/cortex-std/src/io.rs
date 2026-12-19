@@ -1,4 +1,4 @@
-use cortex_vm::{Object, RuntimeError, Value, Vm};
+use cortex_vm::{DictValue, Object, RuntimeError, Value, Vm};
 
 use crate::collections::check_items;
 use crate::text::normalize_text;
@@ -372,4 +372,306 @@ pub fn terminal_size(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError
         ),
     ];
     Ok(vm.alloc_object_value(Object::Dict(entries.into())))
+}
+
+pub fn flush(_vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    Ok(Value::Null)
+}
+
+/// `save_floats(path, values)` writes a binary f64 checkpoint.
+pub fn save_floats(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "save_floats")?;
+    let values = crate::collections::list_arg(vm, args, 1, "save_floats")?;
+    let mut bytes = Vec::with_capacity(12 + values.len() * 8);
+    bytes.extend_from_slice(b"CXF1");
+    bytes.extend_from_slice(&(values.len() as u64).to_le_bytes());
+    for value in values {
+        let number = match value {
+            Value::Int(value) => value as f64,
+            Value::Float(value) => value,
+            _ => return Err(type_error(vm, "save_floats expects a list of numbers")),
+        };
+        bytes.extend_from_slice(&number.to_le_bytes());
+    }
+    let temporary = format!("{path}.tmp.{}", std::process::id());
+    vm.host()
+        .write_bytes(&temporary, &bytes)
+        .map_err(|error| host_error(vm, "save_floats", &error))?;
+    vm.host()
+        .rename(&temporary, &path)
+        .map_err(|error| host_error(vm, "save_floats", &error))?;
+    Ok(Value::Null)
+}
+
+/// `load_floats(path)` reads a binary f64 checkpoint written by `save_floats`.
+pub fn load_floats(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "load_floats")?;
+    let bytes = vm
+        .host()
+        .read_bytes(&path)
+        .map_err(|error| host_error(vm, "load_floats", &error))?;
+    if bytes.len() < 12 || &bytes[..4] != b"CXF1" {
+        return Err(vm.runtime_error(
+            "CTX311",
+            "load_floats: not a Cortex float checkpoint",
+            "load_floats: ملف نقاط حفظ غير صالح",
+        ));
+    }
+    let mut length = [0u8; 8];
+    length.copy_from_slice(&bytes[4..12]);
+    let count = u64::from_le_bytes(length) as usize;
+    if bytes.len() != 12 + count * 8 {
+        return Err(vm.runtime_error(
+            "CTX311",
+            "load_floats: checkpoint length does not match its header",
+            "load_floats: طول الملف لا يطابق الترويسة",
+        ));
+    }
+    let values = bytes[12..]
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|chunk| Value::Float(f64::from_le_bytes(*chunk)))
+        .collect();
+    Ok(vm.alloc_object_value(Object::List(values)))
+}
+
+/// `save_state(path, dict)` writes a binary checkpoint keyed by string names.
+pub fn save_state(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "save_state")?;
+    let Some(Value::Obj(id)) = args.get(1).copied() else {
+        return Err(type_error(vm, "save_state expects a dict of number lists"));
+    };
+    let Object::Dict(dict) = vm.heap_get(id).clone() else {
+        return Err(type_error(vm, "save_state expects a dict of number lists"));
+    };
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"CXS1");
+    bytes.extend_from_slice(&(dict.len() as u32).to_le_bytes());
+    for (key, value) in dict.iter() {
+        let Value::Obj(key_id) = key else {
+            return Err(type_error(vm, "save_state keys must be strings"));
+        };
+        let Object::Str(name) = vm.heap_get(*key_id) else {
+            return Err(type_error(vm, "save_state keys must be strings"));
+        };
+        bytes.extend_from_slice(&(name.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(name.as_bytes());
+        let Value::Obj(list_id) = value else {
+            return Err(type_error(vm, "save_state values must be lists of numbers"));
+        };
+        let Object::List(items) = vm.heap_get(*list_id).clone() else {
+            return Err(type_error(vm, "save_state values must be lists of numbers"));
+        };
+        bytes.extend_from_slice(&(items.len() as u64).to_le_bytes());
+        for item in items {
+            let number = match item {
+                Value::Int(value) => value as f64,
+                Value::Float(value) => value,
+                _ => return Err(type_error(vm, "save_state values must be lists of numbers")),
+            };
+            bytes.extend_from_slice(&number.to_le_bytes());
+        }
+    }
+    let temporary = format!("{path}.tmp.{}", std::process::id());
+    vm.host()
+        .write_bytes(&temporary, &bytes)
+        .map_err(|error| host_error(vm, "save_state", &error))?;
+    vm.host()
+        .rename(&temporary, &path)
+        .map_err(|error| host_error(vm, "save_state", &error))?;
+    Ok(Value::Null)
+}
+
+/// `load_state(path)` reads a keyed binary checkpoint written by `save_state`.
+pub fn load_state(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "load_state")?;
+    let bytes = vm
+        .host()
+        .read_bytes(&path)
+        .map_err(|error| host_error(vm, "load_state", &error))?;
+    if bytes.len() < 8 || &bytes[..4] != b"CXS1" {
+        return Err(vm.runtime_error(
+            "CTX311",
+            "load_state: not a Cortex state checkpoint",
+            "load_state: ملف نقاط حفظ غير صالح",
+        ));
+    }
+    let mut cursor = 8;
+    let mut count_bytes = [0u8; 4];
+    count_bytes.copy_from_slice(&bytes[4..8]);
+    let count = u32::from_le_bytes(count_bytes) as usize;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        if cursor + 4 > bytes.len() {
+            return Err(type_error(vm, "load_state: truncated key"));
+        }
+        let mut length = [0u8; 4];
+        length.copy_from_slice(&bytes[cursor..cursor + 4]);
+        cursor += 4;
+        let key_len = u32::from_le_bytes(length) as usize;
+        if cursor + key_len + 8 > bytes.len() {
+            return Err(type_error(vm, "load_state: truncated entry"));
+        }
+        let key = String::from_utf8_lossy(&bytes[cursor..cursor + key_len]).into_owned();
+        cursor += key_len;
+        let mut length = [0u8; 8];
+        length.copy_from_slice(&bytes[cursor..cursor + 8]);
+        cursor += 8;
+        let value_len = u64::from_le_bytes(length) as usize;
+        if cursor + value_len * 8 > bytes.len() {
+            return Err(type_error(vm, "load_state: truncated values"));
+        }
+        let mut values = Vec::with_capacity(value_len);
+        for _ in 0..value_len {
+            let mut number = [0u8; 8];
+            number.copy_from_slice(&bytes[cursor..cursor + 8]);
+            cursor += 8;
+            values.push(Value::Float(f64::from_le_bytes(number)));
+        }
+        let key = vm.alloc_string(key);
+        let values = vm.alloc_object_value(Object::List(values));
+        entries.push((key, values));
+    }
+    Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
+}
+
+static LOG_LEVEL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+static LOG_FILE: std::sync::OnceLock<std::sync::Mutex<Option<String>>> = std::sync::OnceLock::new();
+
+fn log_file() -> &'static std::sync::Mutex<Option<String>> {
+    LOG_FILE.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+fn level_value(vm: &Vm, value: &Value, name: &str) -> Result<u8, RuntimeError> {
+    match value {
+        Value::Int(level) => Ok((*level).clamp(0, 3) as u8),
+        Value::Obj(id) => match vm.heap_get(*id) {
+            Object::Str(text) => match text.to_ascii_lowercase().as_str() {
+                "debug" => Ok(0),
+                "info" => Ok(1),
+                "warn" | "warning" => Ok(2),
+                "error" => Ok(3),
+                _ => Err(type_error(
+                    vm,
+                    &format!("{name} expects debug, info, warn or error"),
+                )),
+            },
+            _ => Err(type_error(vm, &format!("{name} expects a level name"))),
+        },
+        _ => Err(type_error(vm, &format!("{name} expects a level name"))),
+    }
+}
+
+pub fn log_set_level(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = args
+        .first()
+        .ok_or_else(|| type_error(vm, "log_set_level expects a level"))?;
+    let level = level_value(vm, value, "log_set_level")?;
+    LOG_LEVEL.store(level, std::sync::atomic::Ordering::Relaxed);
+    Ok(Value::Null)
+}
+
+pub fn log_to_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "log_to_file")?;
+    *log_file().lock().expect("log file lock") = Some(path);
+    Ok(Value::Null)
+}
+
+fn emit_log(vm: &Vm, level: u8, message: &str) {
+    if level < LOG_LEVEL.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let label = ["DEBUG", "INFO", "WARN", "ERROR"][level as usize];
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0);
+    let stamp = chrono::DateTime::from_timestamp(seconds, 0)
+        .map(|time| time.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .unwrap_or_else(|| seconds.to_string());
+    let line = format!("{stamp} {label} {message}");
+    let path = log_file().lock().expect("log file lock").clone();
+    if let Some(path) = path {
+        use std::io::Write;
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = writeln!(file, "{line}");
+        }
+    } else {
+        eprintln!("{line}");
+    }
+    let _ = vm;
+}
+
+fn log_at(vm: &mut Vm, args: &[Value], level: u8, name: &str) -> Result<Value, RuntimeError> {
+    let message = text_arg(vm, args, 0, name)?;
+    emit_log(vm, level, &message);
+    Ok(Value::Null)
+}
+
+pub fn log_debug(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    log_at(vm, args, 0, "log_debug")
+}
+
+pub fn log_info(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    log_at(vm, args, 1, "log_info")
+}
+
+pub fn log_warn(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    log_at(vm, args, 2, "log_warn")
+}
+
+pub fn log_error(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    log_at(vm, args, 3, "log_error")
+}
+
+pub fn cwd(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    let path =
+        std::env::current_dir().map_err(|error| host_error(vm, "cwd", &error.to_string()))?;
+    Ok(vm.alloc_string(path.display().to_string()))
+}
+
+pub fn chdir(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = text_arg(vm, args, 0, "chdir")?;
+    std::env::set_current_dir(&path)
+        .map_err(|error| host_error(vm, "chdir", &error.to_string()))?;
+    Ok(Value::Null)
+}
+
+/// `run_process(program, args)` runs a program without a shell and returns its result.
+pub fn run_process(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let program = text_arg(vm, args, 0, "run_process")?;
+    let argv = crate::collections::list_arg(vm, args, 1, "run_process")?;
+    let mut command = std::process::Command::new(&program);
+    for value in argv {
+        let Value::Obj(id) = value else {
+            return Err(type_error(vm, "run_process arguments must be strings"));
+        };
+        let Object::Str(text) = vm.heap_get(id) else {
+            return Err(type_error(vm, "run_process arguments must be strings"));
+        };
+        command.arg(text);
+    }
+    let output = command
+        .output()
+        .map_err(|error| host_error(vm, "run_process", &error.to_string()))?;
+    let status = output.status.code().unwrap_or(-1);
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let entries = vec![
+        ("status", Value::Int(i64::from(status))),
+        ("stdout", vm.alloc_string(stdout)),
+        ("stderr", vm.alloc_string(stderr)),
+    ];
+    let entries = entries
+        .into_iter()
+        .map(|(key, value)| (vm.alloc_string(key.to_string()), value))
+        .collect();
+    Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
 }

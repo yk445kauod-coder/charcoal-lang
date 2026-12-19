@@ -252,14 +252,27 @@ fn step(
         | Op::Gt
         | Op::Ge
         | Op::In
-        | Op::NotIn => {
+        | Op::NotIn
+        | Op::BitAnd
+        | Op::BitOr
+        | Op::BitXor
+        | Op::Shl
+        | Op::Shr => {
             if state.stack < 2 {
                 return fail("stack underflow");
             }
             state.stack -= 1;
             successors.push((fallthrough, state.clone()));
         }
-        Op::Neg | Op::Not | Op::Await | Op::Iterate | Op::CheckInt => {
+        Op::CallMethod(_, argc) => {
+            let needed = argc as usize + 1;
+            if state.stack < needed {
+                return fail("stack underflow");
+            }
+            state.stack -= argc as usize;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::Neg | Op::Not | Op::BitNot | Op::Await | Op::Iterate | Op::CheckInt => {
             if state.stack == 0 {
                 return fail("stack underflow");
             }

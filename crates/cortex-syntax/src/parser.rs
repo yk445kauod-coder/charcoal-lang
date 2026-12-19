@@ -85,6 +85,17 @@ impl Parser {
     }
 
     fn parse_statement(&mut self) -> Option<Stmt> {
+        if self.eat_op(Op::At) {
+            let start = self.previous_span().start;
+            let decorator = self.parse_expression();
+            self.skip_newlines();
+            let target = self.parse_statement()?;
+            return Some(Stmt::Decorated {
+                decorator,
+                target: Box::new(target),
+                span: self.span_from(start),
+            });
+        }
         if self.eat_kw(Keyword::Show) {
             let start = self.previous_span().start;
             let value = self.parse_expression();
@@ -179,7 +190,7 @@ impl Parser {
             let start = self.peek().span.start;
             self.advance();
             let reserved = match self.peek().kind.clone() {
-                TokenKind::Keyword(keyword) => {
+                TokenKind::Keyword(keyword) if !Self::is_soft_keyword(keyword) => {
                     let span = self.peek().span;
                     self.advance();
                     self.diagnostics.push(Diagnostic::error(
@@ -216,6 +227,34 @@ impl Parser {
                     "هدف إسناد غير صالح",
                     span,
                 ));
+            }
+            let mut targets = vec![target.clone()];
+            while self.eat_op(Op::Comma) {
+                targets.push(self.parse_expression());
+            }
+            if targets.len() > 1 {
+                for target in &targets {
+                    if !matches!(
+                        target,
+                        Expr::Ident(_) | Expr::Index { .. } | Expr::Member { .. }
+                    ) {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CTX002",
+                            "invalid assignment target",
+                            "هدف إسناد غير صالح",
+                            self.previous_span(),
+                        ));
+                    }
+                }
+                if !self.eat_kw(Keyword::To) && !self.eat_kw(Keyword::Be) {
+                    self.expect_op(Op::Assign, "expected 'to' or '='");
+                }
+                let value = self.parse_expression();
+                return Some(Stmt::Unpack {
+                    targets,
+                    value,
+                    span: self.span_from(start),
+                });
             }
             if let Some(op) = self.eat_compound_assign() {
                 let right = self.parse_expression();
@@ -317,6 +356,35 @@ impl Parser {
                 "هدف إسناد غير صالح",
                 span,
             ));
+        }
+        if self.eat_op(Op::Comma) {
+            let mut targets = vec![expr];
+            loop {
+                targets.push(self.parse_expression());
+                if !self.eat_op(Op::Comma) {
+                    break;
+                }
+            }
+            for target in &targets {
+                if !matches!(
+                    target,
+                    Expr::Ident(_) | Expr::Index { .. } | Expr::Member { .. }
+                ) {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CTX002",
+                        "invalid assignment target",
+                        "هدف إسناد غير صالح",
+                        self.previous_span(),
+                    ));
+                }
+            }
+            self.expect_op(Op::Assign, "expected '='");
+            let value = self.parse_expression();
+            return Some(Stmt::Unpack {
+                targets,
+                value,
+                span: self.span_from(start),
+            });
         }
         if self.eat_op(Op::Assign) {
             if matches!(
@@ -560,11 +628,27 @@ impl Parser {
             }
         };
         let mut params = Vec::new();
+        let mut defaults = Vec::new();
         if self.eat_op(Op::LParen) {
             self.skip_layout();
             if !self.check_op(Op::RParen) {
-                while let Some(param) = self.expect_ident("expected parameter") {
+                loop {
+                    let variadic = self.eat_op(Op::Star);
+                    let Some(param) = self.expect_ident("expected parameter") else {
+                        break;
+                    };
+                    if variadic {
+                        params.push(format!("*{param}"));
+                        defaults.push(None);
+                        self.skip_layout();
+                        break;
+                    }
                     params.push(param);
+                    defaults.push(if self.eat_op(Op::Assign) {
+                        Some(self.parse_expression())
+                    } else {
+                        None
+                    });
                     self.skip_layout();
                     if !self.eat_op(Op::Comma) {
                         break;
@@ -578,20 +662,35 @@ impl Parser {
             self.skip_layout();
             self.expect_op(Op::RParen, "expected ')' after parameters");
         } else {
-            while matches!(
-                self.peek().kind,
-                TokenKind::Ident(_) | TokenKind::Keyword(Keyword::Input)
-            ) {
+            while matches!(self.peek().kind, TokenKind::Ident(_))
+                || matches!(self.peek().kind, TokenKind::Keyword(keyword) if Self::is_soft_keyword(keyword) || keyword == Keyword::Input)
+                || self.check_op(Op::Star)
+            {
+                let variadic = self.eat_op(Op::Star);
                 let param = match self.peek().kind.clone() {
                     TokenKind::Ident(_) => self.expect_ident("expected parameter"),
                     TokenKind::Keyword(Keyword::Input) => {
                         self.advance();
                         Some("input".to_string())
                     }
+                    TokenKind::Keyword(keyword) => {
+                        self.advance();
+                        Some(keyword.as_str().to_string())
+                    }
                     _ => None,
                 };
                 if let Some(param) = param {
+                    if variadic {
+                        params.push(format!("*{param}"));
+                        defaults.push(None);
+                        break;
+                    }
                     params.push(param);
+                    defaults.push(if self.eat_op(Op::Assign) {
+                        Some(self.parse_expression())
+                    } else {
+                        None
+                    });
                 }
             }
         }
@@ -609,6 +708,7 @@ impl Parser {
         Stmt::Func {
             name,
             params,
+            defaults,
             body,
             is_async,
             span: self.span_from(start),
@@ -741,6 +841,7 @@ impl Parser {
     }
 
     fn parse_expression(&mut self) -> Expr {
+        let start = self.peek().span.start;
         if self.depth >= MAX_EXPR_DEPTH {
             let span = self.peek().span;
             self.diagnostics.push(Diagnostic::error(
@@ -755,9 +856,41 @@ impl Parser {
             return Expr::Null;
         }
         self.depth += 1;
-        let expr = self.parse_logic();
+        let mut expr = self.parse_logic();
+        if self.eat_kw(Keyword::If) {
+            let condition = self.parse_logic();
+            self.expect_kw(Keyword::Else, "expected 'else'");
+            let otherwise = self.parse_expression();
+            let span = self.span_from(start);
+            expr = self.conditional_expr(expr, condition, otherwise, span);
+        }
         self.depth -= 1;
         expr
+    }
+
+    fn conditional_expr(
+        &mut self,
+        then: Expr,
+        condition: Expr,
+        otherwise: Expr,
+        span: Span,
+    ) -> Expr {
+        let branch = |value: Expr| Expr::Lambda {
+            params: Vec::new(),
+            defaults: Vec::new(),
+            body: Block {
+                statements: vec![Stmt::Return {
+                    value: Some(value),
+                    span,
+                }],
+            },
+            span,
+        };
+        Expr::Call {
+            callee: Box::new(Expr::Ident("_conditional".to_string())),
+            args: vec![condition, branch(then), branch(otherwise)],
+            span,
+        }
     }
 
     fn parse_logic(&mut self) -> Expr {
@@ -797,12 +930,12 @@ impl Parser {
 
     fn parse_comparison(&mut self) -> Expr {
         let start = self.peek().span.start;
-        let first = self.parse_sum();
+        let first = self.parse_bit_or();
         let mut operands = vec![first];
         let mut ops = Vec::new();
         while let Some(op) = self.parse_comparison_op() {
             ops.push(op);
-            operands.push(self.parse_sum());
+            operands.push(self.parse_bit_or());
         }
         if ops.len() > 1 {
             Expr::Chain {
@@ -908,6 +1041,72 @@ impl Parser {
         Some(BinaryOp::Eq)
     }
 
+    fn parse_bit_or(&mut self) -> Expr {
+        let start = self.peek().span.start;
+        let mut left = self.parse_bit_xor();
+        while self.eat_op(Op::Pipe) {
+            let right = self.parse_bit_xor();
+            left = Expr::Binary {
+                op: BinaryOp::BitOr,
+                left: Box::new(left),
+                right: Box::new(right),
+                span: self.span_from(start),
+            };
+        }
+        left
+    }
+
+    fn parse_bit_xor(&mut self) -> Expr {
+        let start = self.peek().span.start;
+        let mut left = self.parse_bit_and();
+        while self.eat_op(Op::Caret) {
+            let right = self.parse_bit_and();
+            left = Expr::Binary {
+                op: BinaryOp::BitXor,
+                left: Box::new(left),
+                right: Box::new(right),
+                span: self.span_from(start),
+            };
+        }
+        left
+    }
+
+    fn parse_bit_and(&mut self) -> Expr {
+        let start = self.peek().span.start;
+        let mut left = self.parse_shift();
+        while self.eat_op(Op::Amp) {
+            let right = self.parse_shift();
+            left = Expr::Binary {
+                op: BinaryOp::BitAnd,
+                left: Box::new(left),
+                right: Box::new(right),
+                span: self.span_from(start),
+            };
+        }
+        left
+    }
+
+    fn parse_shift(&mut self) -> Expr {
+        let start = self.peek().span.start;
+        let mut left = self.parse_sum();
+        loop {
+            let op = match self.peek().kind {
+                TokenKind::Op(Op::Shl) => BinaryOp::Shl,
+                TokenKind::Op(Op::Shr) => BinaryOp::Shr,
+                _ => break,
+            };
+            self.advance();
+            let right = self.parse_sum();
+            left = Expr::Binary {
+                op,
+                left: Box::new(left),
+                right: Box::new(right),
+                span: self.span_from(start),
+            };
+        }
+        left
+    }
+
     fn parse_sum(&mut self) -> Expr {
         let start = self.peek().span.start;
         let mut left = self.parse_product();
@@ -989,6 +1188,14 @@ impl Parser {
                 span: self.span_from(start),
             };
         }
+        if self.eat_op(Op::Tilde) {
+            let operand = self.parse_unary();
+            return Expr::Unary {
+                op: UnaryOp::BitNot,
+                operand: Box::new(operand),
+                span: self.span_from(start),
+            };
+        }
         self.parse_power()
     }
 
@@ -1016,11 +1223,35 @@ impl Parser {
                     Some(name) => name,
                     None => break,
                 };
-                expr = Expr::Member {
-                    object: Box::new(expr),
-                    name,
-                    span: self.span_from(start),
-                };
+                if self.check_op(Op::LParen) {
+                    self.advance();
+                    let mut args = Vec::new();
+                    self.skip_layout();
+                    if !self.check_op(Op::RParen) {
+                        loop {
+                            args.push(self.parse_expression());
+                            self.skip_layout();
+                            if !self.eat_op(Op::Comma) || self.check_op(Op::RParen) {
+                                break;
+                            }
+                            self.skip_layout();
+                        }
+                    }
+                    self.skip_layout();
+                    self.expect_op(Op::RParen, "expected ')'");
+                    expr = Expr::MethodCall {
+                        object: Box::new(expr),
+                        name,
+                        args,
+                        span: self.span_from(start),
+                    };
+                } else {
+                    expr = Expr::Member {
+                        object: Box::new(expr),
+                        name,
+                        span: self.span_from(start),
+                    };
+                }
             } else if self.check_op(Op::LBracket) && self.bracket_is_adjacent() {
                 self.advance();
                 let first = if self.check_op(Op::Colon) {
@@ -1107,6 +1338,8 @@ impl Parser {
                 | TokenKind::Str(_)
                 | TokenKind::FStr(_)
                 | TokenKind::Ident(_)
+                | TokenKind::Keyword(Keyword::Each)
+                | TokenKind::Keyword(Keyword::Times)
                 | TokenKind::Keyword(Keyword::True)
                 | TokenKind::Keyword(Keyword::False)
                 | TokenKind::Keyword(Keyword::Null)
@@ -1161,13 +1394,18 @@ impl Parser {
                 result
             }
             TokenKind::Ident(name) => Expr::Ident(name),
+            TokenKind::Keyword(keyword) if Self::is_soft_keyword(keyword) => {
+                Expr::Ident(keyword.as_str().to_string())
+            }
             TokenKind::Keyword(Keyword::True) => Expr::Bool(true),
             TokenKind::Keyword(Keyword::False) => Expr::Bool(false),
             TokenKind::Keyword(Keyword::Null) => Expr::Null,
             TokenKind::Keyword(Keyword::Input) => Expr::Ident("input".to_string()),
+            TokenKind::Keyword(Keyword::Set) => Expr::Ident("set".to_string()),
             TokenKind::Keyword(Keyword::Repeat) => Expr::Ident("repeat".to_string()),
             TokenKind::Keyword(Keyword::Lambda) => {
                 let mut params = Vec::new();
+                let mut defaults = Vec::new();
                 self.skip_layout();
                 let parenthesized = self.eat_op(Op::LParen);
                 loop {
@@ -1175,10 +1413,21 @@ impl Parser {
                     if parenthesized && self.check_op(Op::RParen) {
                         break;
                     }
+                    let variadic = self.eat_op(Op::Star);
                     match self.peek().kind.clone() {
                         TokenKind::Ident(name) => {
                             self.advance();
+                            if variadic {
+                                params.push(format!("*{name}"));
+                                defaults.push(None);
+                                break;
+                            }
                             params.push(name);
+                            defaults.push(if self.eat_op(Op::Assign) {
+                                Some(self.parse_expression())
+                            } else {
+                                None
+                            });
                         }
                         _ => break,
                     }
@@ -1197,6 +1446,7 @@ impl Parser {
                 let span = self.span_from(token.span.start);
                 Expr::Lambda {
                     params,
+                    defaults,
                     body: Block {
                         statements: vec![Stmt::Return {
                             value: Some(value),
@@ -1245,12 +1495,23 @@ impl Parser {
         let mut items = Vec::new();
         self.skip_layout();
         if !self.check_op(Op::RBracket) {
-            loop {
-                items.push(self.parse_expression());
+            let first = self.parse_expression();
+            if self.eat_kw(Keyword::For) {
+                let (name, iterable, condition) = self.parse_comprehension_clause();
                 self.skip_layout();
-                if !self.eat_op(Op::Comma) || self.check_op(Op::RBracket) {
-                    break;
-                }
+                self.expect_op(Op::RBracket, "expected ']'");
+                return self.comprehension_call(
+                    "_list_comp",
+                    iterable,
+                    vec![first],
+                    condition,
+                    name,
+                );
+            }
+            items.push(first);
+            self.skip_layout();
+            while self.eat_op(Op::Comma) && !self.check_op(Op::RBracket) {
+                items.push(self.parse_expression());
                 self.skip_layout();
             }
         }
@@ -1259,25 +1520,148 @@ impl Parser {
         Expr::List(items)
     }
 
+    fn parse_comprehension_clause(&mut self) -> (String, Expr, Option<Expr>) {
+        let name = match self.peek().kind.clone() {
+            TokenKind::Ident(name) => {
+                self.advance();
+                name
+            }
+            _ => {
+                self.diagnostics.push(Diagnostic::error(
+                    "CTX002",
+                    "expected a loop variable after 'for'",
+                    "متوقع متغير حلقة بعد 'for'",
+                    self.peek().span,
+                ));
+                "_".to_string()
+            }
+        };
+        self.expect_kw(
+            Keyword::In,
+            "expected 'in' after the comprehension variable",
+        );
+        let iterable = self.parse_logic();
+        let condition = if self.eat_kw(Keyword::If) {
+            Some(self.parse_logic())
+        } else {
+            None
+        };
+        (name, iterable, condition)
+    }
+
+    fn comprehension_call(
+        &mut self,
+        native: &str,
+        iterable: Expr,
+        values: Vec<Expr>,
+        condition: Option<Expr>,
+        name: String,
+    ) -> Expr {
+        let span = self.previous_span();
+        let mut args = vec![iterable];
+        for value in values {
+            args.push(self.lambda_with_param(&name, value, span));
+        }
+        if let Some(condition) = condition {
+            args.push(self.lambda_with_param(&name, condition, span));
+        }
+        Expr::Call {
+            callee: Box::new(Expr::Ident(native.to_string())),
+            args,
+            span,
+        }
+    }
+
+    fn lambda_with_param(&mut self, param: &str, value: Expr, span: Span) -> Expr {
+        Expr::Lambda {
+            params: vec![param.to_string()],
+            defaults: vec![None],
+            body: Block {
+                statements: vec![Stmt::Return {
+                    value: Some(value),
+                    span,
+                }],
+            },
+            span,
+        }
+    }
+
     fn parse_dict(&mut self) -> Expr {
-        let mut entries = Vec::new();
+        let start = self.previous_span().start;
         self.skip_layout();
-        if !self.check_op(Op::RBrace) {
-            loop {
+        if self.check_op(Op::RBrace) {
+            self.advance();
+            return Expr::Dict(Vec::new());
+        }
+        let first = self.parse_expression();
+        if self.eat_kw(Keyword::For) {
+            let (name, iterable, condition) = self.parse_comprehension_clause();
+            self.skip_layout();
+            self.expect_op(Op::RBrace, "expected '}'");
+            let list =
+                self.comprehension_call("_list_comp", iterable, vec![first], condition, name);
+            return Expr::Call {
+                callee: Box::new(Expr::Ident("set".to_string())),
+                args: vec![list],
+                span: self.span_from(start),
+            };
+        }
+        if self.eat_op(Op::Colon) {
+            let value = self.parse_expression();
+            if self.eat_kw(Keyword::For) {
+                let (name, iterable, condition) = self.parse_comprehension_clause();
+                self.skip_layout();
+                self.expect_op(Op::RBrace, "expected '}'");
+                return self.comprehension_call(
+                    "_dict_comp",
+                    iterable,
+                    vec![first, value],
+                    condition,
+                    name,
+                );
+            }
+            let mut entries = vec![(first, value)];
+            self.skip_layout();
+            while self.eat_op(Op::Comma) && !self.check_op(Op::RBrace) {
                 let key = self.parse_expression();
                 self.expect_op(Op::Colon, "expected ':'");
                 let value = self.parse_expression();
                 entries.push((key, value));
                 self.skip_layout();
-                if !self.eat_op(Op::Comma) || self.check_op(Op::RBrace) {
-                    break;
-                }
-                self.skip_layout();
             }
+            self.skip_layout();
+            self.expect_op(Op::RBrace, "expected '}'");
+            return Expr::Dict(entries);
         }
+        let mut items = vec![first];
         self.skip_layout();
+        while self.eat_op(Op::Comma) && !self.check_op(Op::RBrace) {
+            items.push(self.parse_expression());
+            self.skip_layout();
+        }
         self.expect_op(Op::RBrace, "expected '}'");
-        Expr::Dict(entries)
+        Expr::Call {
+            callee: Box::new(Expr::Ident("set".to_string())),
+            args: vec![Expr::List(items)],
+            span: self.span_from(start),
+        }
+    }
+
+    fn is_soft_keyword(keyword: Keyword) -> bool {
+        matches!(
+            keyword,
+            Keyword::At
+                | Keyword::Greater
+                | Keyword::More
+                | Keyword::Less
+                | Keyword::Than
+                | Keyword::Least
+                | Keyword::Most
+                | Keyword::Equal
+                | Keyword::Equals
+                | Keyword::Each
+                | Keyword::Times
+        )
     }
 
     fn is_negative_argument_start(&self) -> bool {
@@ -1436,9 +1820,11 @@ impl Parser {
     }
 
     fn expect_function_name(&mut self) -> Option<String> {
-        if matches!(self.peek().kind, TokenKind::Keyword(Keyword::At)) {
+        if let TokenKind::Keyword(keyword) = self.peek().kind
+            && Self::is_soft_keyword(keyword)
+        {
             self.advance();
-            return Some("at".to_string());
+            return Some(keyword.as_str().to_string());
         }
         self.expect_ident("expected function name")
     }
@@ -1448,6 +1834,10 @@ impl Parser {
             TokenKind::Ident(name) => {
                 self.advance();
                 Some(name)
+            }
+            TokenKind::Keyword(keyword) if Self::is_soft_keyword(keyword) => {
+                self.advance();
+                Some(keyword.as_str().to_string())
             }
             TokenKind::Keyword(keyword) => {
                 let span = self.peek().span;

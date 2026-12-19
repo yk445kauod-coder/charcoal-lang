@@ -62,6 +62,10 @@ enum RawToken {
     Slash,
     #[token("%")]
     Percent,
+    #[token("<<")]
+    Shl,
+    #[token(">>")]
+    Shr,
     #[token("<")]
     Lt,
     #[token(">")]
@@ -90,6 +94,12 @@ enum RawToken {
     Pipe,
     #[token("&")]
     Amp,
+    #[token("^")]
+    Caret,
+    #[token("~")]
+    Tilde,
+    #[token("@")]
+    At,
     #[token("!")]
     Bang,
     #[token(";")]
@@ -376,6 +386,8 @@ impl Lexer<'_> {
             RawToken::Star => TokenKind::Op(Op::Star),
             RawToken::Slash => TokenKind::Op(Op::Slash),
             RawToken::Percent => TokenKind::Op(Op::Percent),
+            RawToken::Shl => TokenKind::Op(Op::Shl),
+            RawToken::Shr => TokenKind::Op(Op::Shr),
             RawToken::Lt => TokenKind::Op(Op::Lt),
             RawToken::Gt => TokenKind::Op(Op::Gt),
             RawToken::Assign => TokenKind::Op(Op::Assign),
@@ -390,6 +402,9 @@ impl Lexer<'_> {
             RawToken::RBrace => TokenKind::Op(Op::RBrace),
             RawToken::Pipe => TokenKind::Op(Op::Pipe),
             RawToken::Amp => TokenKind::Op(Op::Amp),
+            RawToken::Caret => TokenKind::Op(Op::Caret),
+            RawToken::Tilde => TokenKind::Op(Op::Tilde),
+            RawToken::At => TokenKind::Op(Op::At),
             RawToken::Bang => TokenKind::Op(Op::Bang),
             RawToken::Semicolon => TokenKind::Op(Op::Semicolon),
         };

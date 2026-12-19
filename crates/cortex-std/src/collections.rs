@@ -293,6 +293,97 @@ pub fn sort_desc(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     ))
 }
 
+fn iterable_items(
+    vm: &mut Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+) -> Result<Vec<Value>, RuntimeError> {
+    let Some(value) = args.get(index).copied() else {
+        return Err(vm.runtime_error(
+            "CTX302",
+            format!("{name} expects an iterable"),
+            format!("{name} تتوقع قيمة قابلة للتكرار"),
+        ));
+    };
+    let iterable = vm.iterate(value)?;
+    let Value::Obj(id) = iterable else {
+        return Err(type_error(
+            vm,
+            "comprehension expects a list, string or dictionary",
+        ));
+    };
+    let Object::List(items) = vm.heap_get(id) else {
+        return Err(type_error(
+            vm,
+            "comprehension expects a list, string or dictionary",
+        ));
+    };
+    Ok(items.clone())
+}
+
+pub fn list_comprehension(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = iterable_items(vm, args, 0, "_list_comp")?;
+    let map = callable_by_name(
+        vm,
+        args.get(1).copied().unwrap_or(Value::Null),
+        "_list_comp",
+    )?;
+    let predicate = match args.get(2).copied() {
+        Some(value) => Some(callable_by_name(vm, value, "_list_comp")?),
+        None => None,
+    };
+    let mut output = Vec::new();
+    for item in items {
+        if let Some(predicate) = predicate {
+            let keep = vm.call_value(predicate, vec![item])?;
+            if !vm.is_truthy(keep) {
+                continue;
+            }
+        }
+        output.push(vm.call_value(map, vec![item])?);
+    }
+    Ok(list_value(vm, output))
+}
+
+pub fn dict_comprehension(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = iterable_items(vm, args, 0, "_dict_comp")?;
+    let key_fn = callable_by_name(
+        vm,
+        args.get(1).copied().unwrap_or(Value::Null),
+        "_dict_comp",
+    )?;
+    let value_fn = callable_by_name(
+        vm,
+        args.get(2).copied().unwrap_or(Value::Null),
+        "_dict_comp",
+    )?;
+    let predicate = match args.get(3).copied() {
+        Some(value) => Some(callable_by_name(vm, value, "_dict_comp")?),
+        None => None,
+    };
+    let mut entries: Vec<(Value, Value)> = Vec::new();
+    for item in items {
+        if let Some(predicate) = predicate {
+            let keep = vm.call_value(predicate, vec![item])?;
+            if !vm.is_truthy(keep) {
+                continue;
+            }
+        }
+        let key = vm.call_value(key_fn, vec![item])?;
+        let value = vm.call_value(value_fn, vec![item])?;
+        if let Some(slot) = entries
+            .iter_mut()
+            .find(|(candidate, _)| vm.values_equal(*candidate, key))
+        {
+            slot.1 = value;
+        } else {
+            entries.push((key, value));
+        }
+    }
+    Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
+}
+
 pub fn map(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let items = list_arg(vm, args, 0, "map")?;
     let function = callable_by_name(vm, args.get(1).copied().unwrap_or(Value::Null), "map")?;
@@ -594,7 +685,8 @@ pub fn contains(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                 Some(needle) => Ok(Value::Bool(text.contains(&needle))),
                 None => Err(type_error(vm, "contains on a string expects a string")),
             },
-            _ => Err(type_error(vm, "contains expects a list or string")),
+            Object::Set(set) => Ok(Value::Bool(set_contains(vm, &set, needle))),
+            _ => Err(type_error(vm, "contains expects a list, set or string")),
         },
         _ => Err(type_error(vm, "contains expects a list or string")),
     }
@@ -697,6 +789,9 @@ pub fn keys(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 pub fn values(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    if set_value(vm, args.first()).is_some() {
+        return set_to_list(vm, args);
+    }
     let entries = dict_arg(vm, args, 0, "values")?;
     Ok(list_value(
         vm,
@@ -794,6 +889,18 @@ fn next_seeded(state: &mut u64) -> u64 {
 }
 
 pub fn set_union(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    if let (Some(left), Some(right)) = (set_value(vm, args.first()), set_value(vm, args.get(1))) {
+        let mut result = left;
+        for (key, _) in right.iter() {
+            result.insert(
+                *key,
+                Value::Bool(true),
+                |key| vm.hash_key(key),
+                |a, b| vm.keys_equal(a, b),
+            );
+        }
+        return Ok(vm.alloc_object_value(Object::Set(result)));
+    }
     let mut items = list_arg(vm, args, 0, "set_union")?;
     items.extend(list_arg(vm, args, 1, "set_union")?);
     Ok(list_value(vm, unique_items(vm, items)))
@@ -822,6 +929,15 @@ fn set_contains(vm: &Vm, set: &DictValue, item: Value) -> bool {
 }
 
 pub fn set_intersect(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    if let (Some(left), Some(right)) = (set_value(vm, args.first()), set_value(vm, args.get(1))) {
+        let mut result = DictValue::new(Vec::new());
+        for (key, _) in left.iter() {
+            if set_contains(vm, &right, *key) {
+                result.push_with_hash(*key, Value::Bool(true), vm.hash_key(*key));
+            }
+        }
+        return Ok(vm.alloc_object_value(Object::Set(result)));
+    }
     let left = list_arg(vm, args, 0, "set_intersect")?;
     let right = list_arg(vm, args, 1, "set_intersect")?;
     let right = scratch_set(vm, &right);
@@ -833,6 +949,15 @@ pub fn set_intersect(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
 }
 
 pub fn set_diff(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    if let (Some(left), Some(right)) = (set_value(vm, args.first()), set_value(vm, args.get(1))) {
+        let mut result = DictValue::new(Vec::new());
+        for (key, _) in left.iter() {
+            if !set_contains(vm, &right, *key) {
+                result.push_with_hash(*key, Value::Bool(true), vm.hash_key(*key));
+            }
+        }
+        return Ok(vm.alloc_object_value(Object::Set(result)));
+    }
     let left = list_arg(vm, args, 0, "set_diff")?;
     let right = list_arg(vm, args, 1, "set_diff")?;
     let right = scratch_set(vm, &right);
@@ -841,6 +966,85 @@ pub fn set_diff(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         .filter(|item| !set_contains(vm, &right, *item))
         .collect();
     Ok(list_value(vm, unique_items(vm, items)))
+}
+
+fn set_value(vm: &Vm, value: Option<&Value>) -> Option<DictValue> {
+    let Some(Value::Obj(id)) = value else {
+        return None;
+    };
+    match vm.heap_get(*id) {
+        Object::Set(set) => Some(set.clone()),
+        _ => None,
+    }
+}
+
+fn set_id(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<ObjId, RuntimeError> {
+    let Some(Value::Obj(id)) = args.get(index) else {
+        return Err(type_error(vm, &format!("{name} expects a set")));
+    };
+    if matches!(vm.heap_get(*id), Object::Set(_)) {
+        Ok(*id)
+    } else {
+        Err(type_error(vm, &format!("{name} expects a set")))
+    }
+}
+
+pub fn set_new(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mut set = DictValue::new(Vec::new());
+    if let Some(value) = args.first().copied() {
+        let Value::Obj(items) = vm.iterate(value)? else {
+            return Err(type_error(vm, "set expects an iterable"));
+        };
+        let items = match vm.heap_get(items) {
+            Object::List(items) => items.clone(),
+            _ => Vec::new(),
+        };
+        for item in items {
+            set.insert(
+                item,
+                Value::Bool(true),
+                |key| vm.hash_key(key),
+                |a, b| vm.keys_equal(a, b),
+            );
+        }
+    }
+    Ok(vm.alloc_object_value(Object::Set(set)))
+}
+
+pub fn set_add(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = set_id(vm, args, 0, "add")?;
+    let item = *args
+        .get(1)
+        .ok_or_else(|| vm.runtime_error("CTX302", "add expects two arguments", "متوقع وسيطان"))?;
+    let mut set = set_value(vm, args.first()).ok_or_else(|| type_error(vm, "add expects a set"))?;
+    set.insert(
+        item,
+        Value::Bool(true),
+        |key| vm.hash_key(key),
+        |a, b| vm.keys_equal(a, b),
+    );
+    *vm.heap_get_mut(id) = Object::Set(set);
+    Ok(args[0])
+}
+
+pub fn set_remove(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = set_id(vm, args, 0, "remove")?;
+    let item = *args.get(1).ok_or_else(|| {
+        vm.runtime_error("CTX302", "remove expects two arguments", "متوقع وسيطان")
+    })?;
+    let mut set =
+        set_value(vm, args.first()).ok_or_else(|| type_error(vm, "remove expects a set"))?;
+    let position = set.find_index(item, |key| vm.hash_key(key), |a, b| vm.keys_equal(a, b));
+    if let Some(position) = position {
+        set.remove_at(position);
+    }
+    *vm.heap_get_mut(id) = Object::Set(set);
+    Ok(Value::Bool(position.is_some()))
+}
+
+pub fn set_to_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let set = set_value(vm, args.first()).ok_or_else(|| type_error(vm, "values expects a set"))?;
+    Ok(list_value(vm, set.iter().map(|(key, _)| *key).collect()))
 }
 
 pub fn zip(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -1015,4 +1219,255 @@ pub fn repeat_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         ));
     }
     Ok(list_value(vm, vec![value; count as usize]))
+}
+
+/// `copy(value)` clones lists and dictionaries one level deep.
+pub fn copy(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = *args.first().unwrap_or(&Value::Null);
+    match value {
+        Value::Obj(id) => match vm.heap_get(id).clone() {
+            Object::List(items) => Ok(list_value(vm, items)),
+            Object::Dict(dict) => Ok(
+                vm.alloc_object_value(Object::Dict(DictValue::new(dict.iter().copied().collect())))
+            ),
+            _ => Ok(value),
+        },
+        _ => Ok(value),
+    }
+}
+
+/// `deepcopy(value)` recursively clones lists and dictionaries.
+pub fn deepcopy(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    deep_copy(vm, *args.first().unwrap_or(&Value::Null))
+}
+
+fn deep_copy(vm: &mut Vm, value: Value) -> Result<Value, RuntimeError> {
+    let Value::Obj(id) = value else {
+        return Ok(value);
+    };
+    match vm.heap_get(id).clone() {
+        Object::List(items) => {
+            let copied = items
+                .into_iter()
+                .map(|item| deep_copy(vm, item))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(list_value(vm, copied))
+        }
+        Object::Dict(dict) => {
+            let mut entries = Vec::with_capacity(dict.len());
+            for (key, item) in dict.iter() {
+                entries.push((deep_copy(vm, *key)?, deep_copy(vm, *item)?));
+            }
+            Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
+        }
+        _ => Ok(value),
+    }
+}
+
+/// `top_k_key(list, count, key_fn)` returns the highest keys in descending order.
+pub fn top_k_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "top_k_key")?;
+    let count = int_arg(vm, args, 1, "top_k_key")?;
+    let key_value = args.get(2).copied().unwrap_or(Value::Null);
+    let key_fn = callable_by_name(vm, key_value, "top_k_key")?;
+    if count <= 0 {
+        return Ok(list_value(vm, Vec::new()));
+    }
+    let mut keyed = Vec::with_capacity(items.len());
+    for item in items {
+        let key = vm.call_value(key_fn, vec![item])?;
+        keyed.push((key, item));
+    }
+    keyed.sort_by(|(left, _), (right, _)| compare_values(vm, *right, *left));
+    keyed.truncate(count as usize);
+    Ok(list_value(
+        vm,
+        keyed.into_iter().map(|(_, item)| item).collect(),
+    ))
+}
+
+/// `without_key(dict, key)` returns a copy with `key` removed.
+pub fn without_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let id = dict_id(vm, args, 0, "without_key")?;
+    let key = *args.get(1).ok_or_else(|| {
+        vm.runtime_error(
+            "CTX302",
+            "without_key expects two arguments",
+            "متوقع وسيطان",
+        )
+    })?;
+    let Object::Dict(dict) = vm.heap_get(id).clone() else {
+        return Err(type_error(vm, "without_key expects a dict"));
+    };
+    let entries = dict
+        .iter()
+        .filter(|(candidate, _)| !vm.keys_equal(*candidate, key))
+        .map(|(candidate, value)| (*candidate, *value))
+        .collect();
+    Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
+}
+
+/// `batch(items, size)` splits a list into consecutive chunks.
+pub fn batch(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "batch")?;
+    let size = int_arg(vm, args, 1, "batch")?;
+    if size <= 0 {
+        return Err(type_error(vm, "batch size must be positive"));
+    }
+    check_items(vm, items.len(), "batch")?;
+    let batches = items
+        .chunks(size as usize)
+        .map(|chunk| list_value(vm, chunk.to_vec()))
+        .collect();
+    Ok(list_value(vm, batches))
+}
+
+/// `split_dataset(items, train_ratio)` returns `[train, test]`.
+pub fn split_dataset(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "split_dataset")?;
+    let ratio = match args.get(1) {
+        Some(Value::Int(value)) => *value as f64,
+        Some(Value::Float(value)) => *value,
+        _ => return Err(type_error(vm, "split_dataset expects a numeric ratio")),
+    };
+    if !(0.0..=1.0).contains(&ratio) {
+        return Err(type_error(
+            vm,
+            "split_dataset ratio must be between 0 and 1",
+        ));
+    }
+    let split = ((items.len() as f64) * ratio).round() as usize;
+    let train = list_value(vm, items[..split].to_vec());
+    let test = list_value(vm, items[split..].to_vec());
+    Ok(list_value(vm, vec![train, test]))
+}
+
+/// `count_by(items, key_fn)` counts items by the key function.
+pub fn count_by(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "count_by")?;
+    let key_fn = callable_by_name(vm, args.get(1).copied().unwrap_or(Value::Null), "count_by")?;
+    let mut counts = DictValue::new(Vec::new());
+    for item in items {
+        let key = vm.call_value(key_fn, vec![item])?;
+        let current = counts
+            .find_index(key, |k| vm.hash_key(k), |a, b| vm.keys_equal(a, b))
+            .map(|position| counts[position].1)
+            .unwrap_or(Value::Int(0));
+        let next = match current {
+            Value::Int(value) => Value::Int(value + 1),
+            _ => Value::Int(1),
+        };
+        counts.insert(key, next, |k| vm.hash_key(k), |a, b| vm.keys_equal(a, b));
+    }
+    Ok(vm.alloc_object_value(Object::Dict(counts)))
+}
+
+/// `group_by(items, key_fn)` groups items into lists by the key function.
+pub fn group_by(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "group_by")?;
+    let key_fn = callable_by_name(vm, args.get(1).copied().unwrap_or(Value::Null), "group_by")?;
+    let mut groups = DictValue::new(Vec::new());
+    for item in items {
+        let key = vm.call_value(key_fn, vec![item])?;
+        let position = groups.find_index(key, |k| vm.hash_key(k), |a, b| vm.keys_equal(a, b));
+        match position {
+            Some(position) => {
+                let Value::Obj(bucket_id) = groups[position].1 else {
+                    continue;
+                };
+                let Object::List(mut bucket) = vm.heap_get(bucket_id).clone() else {
+                    continue;
+                };
+                bucket.push(item);
+                let bucket = list_value(vm, bucket);
+                groups.set_value(position, bucket);
+            }
+            None => {
+                let bucket = list_value(vm, vec![item]);
+                groups.insert(key, bucket, |k| vm.hash_key(k), |a, b| vm.keys_equal(a, b));
+            }
+        }
+    }
+    Ok(vm.alloc_object_value(Object::Dict(groups)))
+}
+
+/// `chain(list_of_lists)` concatenates one level.
+pub fn chain(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let lists = list_arg(vm, args, 0, "chain")?;
+    let mut output = Vec::new();
+    for list in lists {
+        let Value::Obj(id) = list else {
+            return Err(type_error(vm, "chain expects a list of lists"));
+        };
+        let Object::List(items) = vm.heap_get(id).clone() else {
+            return Err(type_error(vm, "chain expects a list of lists"));
+        };
+        output.extend(items);
+    }
+    check_items(vm, output.len(), "chain")?;
+    Ok(list_value(vm, output))
+}
+
+/// `product(a, b)` returns the Cartesian product as a list of pairs.
+pub fn product(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = list_arg(vm, args, 0, "product")?;
+    let right = list_arg(vm, args, 1, "product")?;
+    check_items(vm, left.len().saturating_mul(right.len()), "product")?;
+    let mut output = Vec::with_capacity(left.len() * right.len());
+    for a in left {
+        for b in &right {
+            output.push(list_value(vm, vec![a, *b]));
+        }
+    }
+    Ok(list_value(vm, output))
+}
+
+/// `combinations(items, k)` returns every k-element combination.
+pub fn combinations(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let items = list_arg(vm, args, 0, "combinations")?;
+    let k = int_arg(vm, args, 1, "combinations")?;
+    if k < 0 {
+        return Err(type_error(vm, "combinations k must be non-negative"));
+    }
+    let k = k as usize;
+    if k > items.len() {
+        return Ok(list_value(vm, Vec::new()));
+    }
+    let mut output = Vec::new();
+    let mut indices: Vec<usize> = (0..k).collect();
+    loop {
+        output.push(list_value(
+            vm,
+            indices.iter().map(|index| items[*index]).collect(),
+        ));
+        let Some(position) = (0..k).rev().find(|i| indices[*i] != i + items.len() - k) else {
+            break;
+        };
+        indices[position] += 1;
+        for next in position + 1..k {
+            indices[next] = indices[next - 1] + 1;
+        }
+    }
+    check_items(vm, output.len(), "combinations")?;
+    Ok(list_value(vm, output))
+}
+
+/// `zip_longest(a, b, fill)` pads the shorter list with `fill`.
+pub fn zip_longest(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = list_arg(vm, args, 0, "zip_longest")?;
+    let right = list_arg(vm, args, 1, "zip_longest")?;
+    let fill = args.get(2).copied().unwrap_or(Value::Null);
+    let length = left.len().max(right.len());
+    check_items(vm, length, "zip_longest")?;
+    let mut output = Vec::with_capacity(length);
+    for index in 0..length {
+        output.push(list_value(
+            vm,
+            vec![
+                left.get(index).copied().unwrap_or(fill),
+                right.get(index).copied().unwrap_or(fill),
+            ],
+        ));
+    }
+    Ok(list_value(vm, output))
 }

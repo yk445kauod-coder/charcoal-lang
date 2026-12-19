@@ -151,10 +151,15 @@ pub enum Op {
     RBrace,
     Pipe,
     Amp,
+    Caret,
+    Shl,
+    Shr,
+    Tilde,
     Bang,
     AndAnd,
     OrOr,
     Semicolon,
+    At,
 }
 
 #[derive(Clone, Debug, PartialEq)]

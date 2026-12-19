@@ -8,6 +8,8 @@ fn sample() -> Module {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            variadic: false,
+            defaults: Vec::new(),
             locals: 0,
             constants: vec![Constant::Int(1)],
             code: vec![Op::Const(0), Op::Return],
@@ -83,6 +85,8 @@ fn arbitrary_opcode_streams_never_panic_the_verifier() {
             functions: vec![FunctionProto {
                 name: "main".into(),
                 arity: 0,
+                variadic: false,
+                defaults: Vec::new(),
                 locals: 4,
                 constants: vec![Constant::Int(0), Constant::Str("p".into())],
                 code: code.clone(),

@@ -21,7 +21,7 @@ pub fn mark(roots: &[Value], slots: &[Option<Object>]) -> Vec<bool> {
                     push_value(item, &mut stack);
                 }
             }
-            Object::Dict(entries) => {
+            Object::Dict(entries) | Object::Set(entries) => {
                 for (key, value) in entries {
                     push_value(key, &mut stack);
                     push_value(value, &mut stack);

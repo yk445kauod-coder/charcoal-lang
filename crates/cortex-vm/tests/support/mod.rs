@@ -50,7 +50,7 @@ fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Some(Value::Obj(id)) => match vm.heap_get(id) {
             Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
             Object::List(items) => Ok(Value::Int(items.len() as i64)),
-            Object::Dict(entries) => Ok(Value::Int(entries.len() as i64)),
+            Object::Dict(entries) | Object::Set(entries) => Ok(Value::Int(entries.len() as i64)),
             _ => Err(vm.runtime_error("CTX302", "len expects a collection", "")),
         },
         _ => Err(vm.runtime_error("CTX302", "len expects a collection", "")),

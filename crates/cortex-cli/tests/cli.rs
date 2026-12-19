@@ -86,7 +86,7 @@ fn version_reports_cli_and_bytecode_format() {
     cmd.args(["version", "--json"]);
     cmd.assert()
         .success()
-        .stdout(predicate::str::contains("\"bytecode_format\":1"));
+        .stdout(predicate::str::contains("\"bytecode_format\":3"));
 }
 
 #[test]
@@ -3542,7 +3542,6 @@ fn every_native_survives_hostile_arguments_without_panicking() {
 #[test]
 fn foreign_syntax_errors_name_the_cortex_alternative() {
     let cases = [
-        ("show 2 ^ 3\n", "use '**'"),
         ("show (a > 0) ? 1 : 0\n", "if/else"),
         ("show null ?? 1\n", "'??' is not supported"),
         ("show 1 === 1\n", "use '=='"),

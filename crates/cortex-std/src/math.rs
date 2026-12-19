@@ -5,7 +5,7 @@ use cortex_vm::{RuntimeError, Value, Vm};
 
 use crate::type_error;
 
-static RANDOM_STATE: AtomicU64 = AtomicU64::new(0x9e3779b97f4a7c15);
+static RANDOM_STATE: AtomicU64 = AtomicU64::new(0);
 
 fn number(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<f64, RuntimeError> {
     match args.get(index) {
@@ -188,11 +188,26 @@ pub fn e(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
 pub(crate) fn next_random() -> u64 {
     let mut state = RANDOM_STATE.load(Ordering::Relaxed);
     if state == 0 {
-        state = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos() as u64)
-            .unwrap_or(0x2545f4914f6cdd1d)
-            | 1;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut bytes = [0u8; 8];
+            state = if getrandom::fill(&mut bytes).is_ok() {
+                u64::from_ne_bytes(bytes)
+            } else {
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|duration| duration.as_nanos() as u64)
+                    .unwrap_or(0x2545f4914f6cdd1d)
+            } | 1;
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            state = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_nanos() as u64)
+                .unwrap_or(0x2545f4914f6cdd1d)
+                | 1;
+        }
     }
     state ^= state << 13;
     state ^= state >> 7;
@@ -736,4 +751,317 @@ pub fn matmul_f64(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         }
     }
     Ok(f64_list_value(vm, result))
+}
+
+pub fn seed(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = integer(vm, args, 0, "seed")?;
+    RANDOM_STATE.store((value as u64) | 1, Ordering::Relaxed);
+    Ok(Value::Null)
+}
+
+/// `transpose(matrix, rows, columns)` for a flat row-major matrix.
+pub fn transpose(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = f64_list(vm, args, 0, "transpose")?;
+    let rows = integer(vm, args, 1, "transpose")?;
+    let columns = integer(vm, args, 2, "transpose")?;
+    if rows < 0 || columns < 0 || values.len() != (rows as usize) * (columns as usize) {
+        return Err(type_error(
+            vm,
+            "transpose shape does not match the list length",
+        ));
+    }
+    let (rows, columns) = (rows as usize, columns as usize);
+    let mut output = vec![0.0; values.len()];
+    for row in 0..rows {
+        for column in 0..columns {
+            output[column * rows + row] = values[row * columns + column];
+        }
+    }
+    Ok(f64_list_value(vm, output))
+}
+
+fn matrix_rows(
+    vm: &Vm,
+    values: &[f64],
+    rows: i64,
+    columns: i64,
+    name: &str,
+) -> Result<(usize, usize), RuntimeError> {
+    if rows < 0 || columns < 0 || values.len() != (rows as usize) * (columns as usize) {
+        return Err(type_error(
+            vm,
+            &format!("{name} shape does not match the list length"),
+        ));
+    }
+    Ok((rows as usize, columns as usize))
+}
+
+/// `logsumexp(values, rows, columns)` computed per row without overflow.
+pub fn logsumexp(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = f64_list(vm, args, 0, "logsumexp")?;
+    let rows = integer(vm, args, 1, "logsumexp")?;
+    let columns = integer(vm, args, 2, "logsumexp")?;
+    let (rows, columns) = matrix_rows(vm, &values, rows, columns, "logsumexp")?;
+    let mut output = Vec::with_capacity(rows);
+    for row in 0..rows {
+        let slice = &values[row * columns..(row + 1) * columns];
+        let max = slice.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let sum = slice.iter().map(|value| (value - max).exp()).sum::<f64>();
+        output.push(max + sum.ln());
+    }
+    Ok(f64_list_value(vm, output))
+}
+
+/// `log_softmax(values, rows, columns)` computed per row.
+pub fn log_softmax(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let values = f64_list(vm, args, 0, "log_softmax")?;
+    let rows = integer(vm, args, 1, "log_softmax")?;
+    let columns = integer(vm, args, 2, "log_softmax")?;
+    let (rows, columns) = matrix_rows(vm, &values, rows, columns, "log_softmax")?;
+    let mut output = Vec::with_capacity(values.len());
+    for row in 0..rows {
+        let slice = &values[row * columns..(row + 1) * columns];
+        let max = slice.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let sum = slice.iter().map(|value| (value - max).exp()).sum::<f64>();
+        let log_sum = max + sum.ln();
+        output.extend(slice.iter().map(|value| value - log_sum));
+    }
+    Ok(f64_list_value(vm, output))
+}
+
+/// `cross_entropy(logits, targets, rows, columns)` returns mean loss.
+pub fn cross_entropy(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let logits = f64_list(vm, args, 0, "cross_entropy")?;
+    let targets = f64_list(vm, args, 1, "cross_entropy")?;
+    let rows = integer(vm, args, 2, "cross_entropy")?;
+    let columns = integer(vm, args, 3, "cross_entropy")?;
+    let (rows, columns) = matrix_rows(vm, &logits, rows, columns, "cross_entropy")?;
+    if targets.len() != rows {
+        return Err(type_error(vm, "cross_entropy expects one target per row"));
+    }
+    let mut loss = 0.0;
+    for row in 0..rows {
+        let target = targets[row].round();
+        if target < 0.0 || target >= columns as f64 {
+            return Err(type_error(vm, "cross_entropy target is out of range"));
+        }
+        let slice = &logits[row * columns..(row + 1) * columns];
+        let max = slice.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let sum = slice.iter().map(|value| (value - max).exp()).sum::<f64>();
+        loss -= slice[target as usize] - (max + sum.ln());
+    }
+    Ok(Value::Float(loss / rows as f64))
+}
+
+fn elementwise_loss(
+    vm: &mut Vm,
+    args: &[Value],
+    name: &str,
+    f: impl Fn(f64, f64) -> f64,
+) -> Result<Value, RuntimeError> {
+    let left = f64_list(vm, args, 0, name)?;
+    let right = f64_list(vm, args, 1, name)?;
+    same_length(vm, &left, &right, name)?;
+    if left.is_empty() {
+        return Err(type_error(vm, &format!("{name} expects a non-empty list")));
+    }
+    let total = left.iter().zip(&right).map(|(a, b)| f(*a, *b)).sum::<f64>();
+    Ok(Value::Float(total / left.len() as f64))
+}
+
+pub fn mse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    elementwise_loss(vm, args, "mse", |a, b| (a - b) * (a - b))
+}
+
+pub fn mae(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    elementwise_loss(vm, args, "mae", |a, b| (a - b).abs())
+}
+
+pub fn binary_cross_entropy(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    elementwise_loss(vm, args, "binary_cross_entropy", |p, y| {
+        let p = p.clamp(1e-12, 1.0 - 1e-12);
+        -(y * p.ln() + (1.0 - y) * (1.0 - p).ln())
+    })
+}
+
+pub fn sgd_update(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let params = f64_list(vm, args, 0, "sgd_update")?;
+    let grads = f64_list(vm, args, 1, "sgd_update")?;
+    same_length(vm, &params, &grads, "sgd_update")?;
+    let lr = number(vm, args, 2, "sgd_update")?;
+    Ok(f64_list_value(
+        vm,
+        params.iter().zip(&grads).map(|(p, g)| p - lr * g).collect(),
+    ))
+}
+
+pub fn sgd_momentum_update(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let params = f64_list(vm, args, 0, "sgd_momentum_update")?;
+    let grads = f64_list(vm, args, 1, "sgd_momentum_update")?;
+    let velocity = f64_list(vm, args, 2, "sgd_momentum_update")?;
+    same_length(vm, &params, &grads, "sgd_momentum_update")?;
+    same_length(vm, &params, &velocity, "sgd_momentum_update")?;
+    let lr = number(vm, args, 3, "sgd_momentum_update")?;
+    let momentum = number(vm, args, 4, "sgd_momentum_update")?;
+    let mut next_params = Vec::with_capacity(params.len());
+    let mut next_velocity = Vec::with_capacity(params.len());
+    for ((p, g), v) in params.iter().zip(&grads).zip(&velocity) {
+        let v = momentum * v - lr * g;
+        next_velocity.push(v);
+        next_params.push(p + v);
+    }
+    let params_value = f64_list_value(vm, next_params);
+    let velocity_value = f64_list_value(vm, next_velocity);
+    Ok(vm.alloc_object_value(cortex_vm::Object::List(vec![params_value, velocity_value])))
+}
+
+pub fn adam_update(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let params = f64_list(vm, args, 0, "adam_update")?;
+    let grads = f64_list(vm, args, 1, "adam_update")?;
+    let first = f64_list(vm, args, 2, "adam_update")?;
+    let second = f64_list(vm, args, 3, "adam_update")?;
+    same_length(vm, &params, &grads, "adam_update")?;
+    same_length(vm, &params, &first, "adam_update")?;
+    same_length(vm, &params, &second, "adam_update")?;
+    let step = integer(vm, args, 4, "adam_update")?;
+    if step <= 0 {
+        return Err(type_error(vm, "adam_update step must be positive"));
+    }
+    let lr = number(vm, args, 5, "adam_update")?;
+    let beta1: f64 = 0.9;
+    let beta2: f64 = 0.999;
+    let epsilon = 1e-8;
+    let correction1 = 1.0 - beta1.powi(step as i32);
+    let correction2 = 1.0 - beta2.powi(step as i32);
+    let mut next_params = Vec::with_capacity(params.len());
+    let mut next_first = Vec::with_capacity(params.len());
+    let mut next_second = Vec::with_capacity(params.len());
+    for (((p, g), m), v) in params.iter().zip(&grads).zip(&first).zip(&second) {
+        let m = beta1 * m + (1.0 - beta1) * g;
+        let v = beta2 * v + (1.0 - beta2) * g * g;
+        let m_hat = m / correction1;
+        let v_hat = v / correction2;
+        next_params.push(p - lr * m_hat / (v_hat.sqrt() + epsilon));
+        next_first.push(m);
+        next_second.push(v);
+    }
+    let params_value = f64_list_value(vm, next_params);
+    let first_value = f64_list_value(vm, next_first);
+    let second_value = f64_list_value(vm, next_second);
+    Ok(vm.alloc_object_value(cortex_vm::Object::List(vec![
+        params_value,
+        first_value,
+        second_value,
+    ])))
+}
+
+pub fn lr_step(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let base = number(vm, args, 0, "lr_step")?;
+    let step = integer(vm, args, 1, "lr_step")?;
+    let gamma = number(vm, args, 2, "lr_step")?;
+    let every = integer(vm, args, 3, "lr_step")?;
+    if every <= 0 {
+        return Err(type_error(vm, "lr_step every must be positive"));
+    }
+    Ok(Value::Float(base * gamma.powi((step / every) as i32)))
+}
+
+pub fn lr_cosine(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let base = number(vm, args, 0, "lr_cosine")?;
+    let step = integer(vm, args, 1, "lr_cosine")?;
+    let total = integer(vm, args, 2, "lr_cosine")?;
+    let minimum = number(vm, args, 3, "lr_cosine")?;
+    if total <= 0 {
+        return Err(type_error(vm, "lr_cosine total must be positive"));
+    }
+    let progress = (step.max(0) as f64 / total as f64).min(1.0);
+    Ok(Value::Float(
+        minimum + 0.5 * (base - minimum) * (1.0 + (std::f64::consts::PI * progress).cos()),
+    ))
+}
+
+pub fn clip_grad_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let grads = f64_list(vm, args, 0, "clip_grad_norm")?;
+    let max_norm = number(vm, args, 1, "clip_grad_norm")?;
+    if max_norm <= 0.0 {
+        return Err(type_error(vm, "clip_grad_norm max_norm must be positive"));
+    }
+    let norm = grads.iter().map(|g| g * g).sum::<f64>().sqrt();
+    let scale = if norm > max_norm {
+        max_norm / norm
+    } else {
+        1.0
+    };
+    Ok(f64_list_value(
+        vm,
+        grads.into_iter().map(|g| g * scale).collect(),
+    ))
+}
+
+fn uniform() -> f64 {
+    (next_random() >> 11) as f64 / (1u64 << 53) as f64
+}
+
+pub fn normal_random(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let mean = number(vm, args, 0, "normal_random")?;
+    let std = number(vm, args, 1, "normal_random")?;
+    if std < 0.0 {
+        return Err(type_error(vm, "normal_random std must be non-negative"));
+    }
+    let u1 = uniform().max(f64::MIN_POSITIVE);
+    let u2 = uniform();
+    let z = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
+    Ok(Value::Float(mean + std * z))
+}
+
+fn matrix_random(
+    vm: &mut Vm,
+    args: &[Value],
+    name: &str,
+    bound: impl Fn(f64) -> f64,
+) -> Result<Value, RuntimeError> {
+    let rows = integer(vm, args, 0, name)?;
+    let columns = integer(vm, args, 1, name)?;
+    if rows < 0 || columns < 0 || rows.saturating_mul(columns) > 1_000_000 {
+        return Err(type_error(
+            vm,
+            &format!("{name} dimensions must be between 0 and 1000000 items"),
+        ));
+    }
+    let limit = bound(rows.max(1) as f64);
+    let values = (0..rows * columns)
+        .map(|_| limit * (2.0 * uniform() - 1.0))
+        .collect();
+    Ok(f64_list_value(vm, values))
+}
+
+/// `xavier_uniform(fan_in, fan_out)` returns a flat row-major matrix.
+pub fn xavier_uniform(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    matrix_random(vm, args, "xavier_uniform", |fan| (6.0 / fan).sqrt())
+}
+
+/// `kaiming_uniform(fan_in, fan_out)` returns a flat row-major matrix.
+pub fn kaiming_uniform(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    matrix_random(vm, args, "kaiming_uniform", |fan| (6.0 / fan).sqrt())
+}
+
+/// `rand_matrix(rows, columns, low, high)` returns uniform random values.
+pub fn rand_matrix(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let rows = integer(vm, args, 0, "rand_matrix")?;
+    let columns = integer(vm, args, 1, "rand_matrix")?;
+    let low = number(vm, args, 2, "rand_matrix")?;
+    let high = number(vm, args, 3, "rand_matrix")?;
+    if rows < 0 || columns < 0 || rows.saturating_mul(columns) > 1_000_000 {
+        return Err(type_error(
+            vm,
+            "rand_matrix dimensions must be between 0 and 1000000 items",
+        ));
+    }
+    if high < low {
+        return Err(type_error(vm, "rand_matrix expects low <= high"));
+    }
+    let values = (0..rows * columns)
+        .map(|_| low + (high - low) * uniform())
+        .collect();
+    Ok(f64_list_value(vm, values))
 }

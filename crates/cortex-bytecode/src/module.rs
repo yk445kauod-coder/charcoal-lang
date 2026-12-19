@@ -3,7 +3,7 @@ use cortex_syntax::{Diagnostic, Severity, Span};
 use crate::op::{Constant, Op};
 
 pub const MAGIC: &[u8; 8] = b"CORTEX\0\0";
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 3;
 
 /// The line table packs a line and a 1-based column into one `u32` so the
 /// on-disk bytecode format stays compatible with older artifacts. Older tables
@@ -26,6 +26,8 @@ pub fn unpack_location(location: u32) -> (u32, u32) {
 pub struct FunctionProto {
     pub name: String,
     pub arity: u8,
+    pub variadic: bool,
+    pub defaults: Vec<Option<Constant>>,
     pub locals: u16,
     pub constants: Vec<Constant>,
     pub code: Vec<Op>,
@@ -53,6 +55,17 @@ pub fn serialize(module: &Module) -> Vec<u8> {
     for function in &module.functions {
         put_str(&mut out, &function.name);
         out.push(function.arity);
+        out.push(u8::from(function.variadic));
+        put_u16(&mut out, function.defaults.len() as u16);
+        for default in &function.defaults {
+            match default {
+                Some(value) => {
+                    out.push(1);
+                    put_constant(&mut out, value);
+                }
+                None => out.push(0),
+            }
+        }
         put_u16(&mut out, function.locals);
         put_u32(&mut out, function.constants.len() as u32);
         for constant in &function.constants {
@@ -128,6 +141,19 @@ pub fn deserialize(bytes: &[u8]) -> Result<Module, Vec<Diagnostic>> {
 fn read_function(reader: &mut Reader<'_>) -> Option<FunctionProto> {
     let name = reader.string()?;
     let arity = reader.u8()?;
+    let variadic = reader.u8()? != 0;
+    let default_count = reader.u16()? as usize;
+    if default_count > arity as usize {
+        return None;
+    }
+    let mut defaults = Vec::with_capacity(default_count);
+    for _ in 0..default_count {
+        defaults.push(match reader.u8()? {
+            0 => None,
+            1 => Some(read_constant(reader)?),
+            _ => return None,
+        });
+    }
     let locals = reader.u16()?;
     let constant_count = reader.u32()? as usize;
     if constant_count > reader.remaining() {
@@ -156,6 +182,8 @@ fn read_function(reader: &mut Reader<'_>) -> Option<FunctionProto> {
     Some(FunctionProto {
         name,
         arity,
+        variadic,
+        defaults,
         locals,
         constants,
         code,
@@ -331,6 +359,17 @@ fn put_op(out: &mut Vec<u8>, op: Op) {
         }
         Op::In => out.push(52),
         Op::NotIn => out.push(53),
+        Op::CallMethod(name, argc) => {
+            out.push(60);
+            put_u32(out, name);
+            out.push(argc);
+        }
+        Op::BitNot => out.push(54),
+        Op::BitAnd => out.push(55),
+        Op::BitOr => out.push(56),
+        Op::BitXor => out.push(57),
+        Op::Shl => out.push(58),
+        Op::Shr => out.push(59),
     }
 }
 
@@ -390,6 +429,13 @@ fn read_op(reader: &mut Reader<'_>) -> Option<Op> {
         51 => Op::GetCell(reader.u16()?),
         52 => Op::In,
         53 => Op::NotIn,
+        54 => Op::BitNot,
+        55 => Op::BitAnd,
+        56 => Op::BitOr,
+        57 => Op::BitXor,
+        58 => Op::Shl,
+        59 => Op::Shr,
+        60 => Op::CallMethod(reader.u32()?, reader.u8()?),
         _ => return None,
     })
 }

@@ -1,4 +1,5 @@
-use chrono::{Datelike, Timelike};
+use crate::type_error;
+use chrono::{Datelike, TimeZone, Timelike};
 use chrono_tz::{OffsetComponents, Tz};
 use cortex_vm::{DictValue, Object, RuntimeError, Value, Vm};
 
@@ -119,4 +120,71 @@ pub fn format_time(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let format = string_arg(vm, args, 2, "format_time")?;
     let text = local.format(&format).to_string();
     Ok(vm.alloc_string(text))
+}
+
+/// `parse_time(text[, zone])` parses RFC 3339 or `YYYY-MM-DD[ HH:MM:SS]`.
+pub fn parse_time(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = string_arg(vm, args, 0, "parse_time")?;
+    if let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(&text) {
+        return Ok(Value::Int(parsed.timestamp()));
+    }
+    let zone = if args.len() > 1 {
+        string_arg(vm, args, 1, "parse_time")?
+            .parse::<Tz>()
+            .map_err(|_| type_error(vm, "parse_time does not know that timezone"))?
+    } else {
+        "UTC".parse::<Tz>().expect("UTC is a valid zone")
+    };
+    for format in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"] {
+        if let Ok(naive) = chrono::NaiveDateTime::parse_from_str(&text, format)
+            && let Some(local) = zone.from_local_datetime(&naive).single()
+        {
+            return Ok(Value::Int(local.timestamp()));
+        }
+        if let Ok(date) = chrono::NaiveDate::parse_from_str(&text, format) {
+            let naive = date.and_hms_opt(0, 0, 0).expect("midnight is valid");
+            if let Some(local) = zone.from_local_datetime(&naive).single() {
+                return Ok(Value::Int(local.timestamp()));
+            }
+        }
+    }
+    Err(type_error(
+        vm,
+        "parse_time expects RFC 3339 or YYYY-MM-DD[ HH:MM:SS]",
+    ))
+}
+
+pub fn time_add(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let epoch = match args.first() {
+        Some(Value::Int(value)) => *value,
+        _ => return Err(type_error(vm, "time_add expects an integer epoch")),
+    };
+    let seconds = match args.get(1) {
+        Some(Value::Int(value)) => *value,
+        _ => return Err(type_error(vm, "time_add expects integer seconds")),
+    };
+    Ok(Value::Int(epoch.saturating_add(seconds)))
+}
+
+pub fn time_diff(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let left = match args.first() {
+        Some(Value::Int(value)) => *value,
+        _ => return Err(type_error(vm, "time_diff expects integer epochs")),
+    };
+    let right = match args.get(1) {
+        Some(Value::Int(value)) => *value,
+        _ => return Err(type_error(vm, "time_diff expects integer epochs")),
+    };
+    Ok(Value::Int(left.saturating_sub(right)))
+}
+
+pub fn format_epoch(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let epoch = match args.first() {
+        Some(Value::Int(value)) => *value,
+        _ => return Err(type_error(vm, "format_epoch expects an integer epoch")),
+    };
+    let format = string_arg(vm, args, 1, "format_epoch")?;
+    let time = chrono::DateTime::from_timestamp(epoch, 0)
+        .ok_or_else(|| type_error(vm, "format_epoch epoch is out of range"))?;
+    Ok(vm.alloc_string(time.format(&format).to_string()))
 }

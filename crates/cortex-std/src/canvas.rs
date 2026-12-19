@@ -634,6 +634,13 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// `canvas_save(path)` writes the current surface to an image file.
+pub fn save(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let path = crate::text_arg(vm, args, 0, "canvas_save")?;
+    let ok = graphics(vm, "canvas_save")?.save(&path).is_ok();
+    Ok(Value::Bool(ok))
+}
+
 #[cfg(test)]
 mod color_tests {
     use super::parse_color_text;

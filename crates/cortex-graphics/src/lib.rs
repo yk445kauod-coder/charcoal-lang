@@ -477,6 +477,15 @@ impl Graphics {
             .map_err(|error| error.to_string())
     }
 
+    /// Writes the current surface to `path` as an image.
+    pub fn save(&self, path: &str) -> Result<(), String> {
+        let img = image::RgbaImage::from_raw(self.width(), self.height(), self.pixels())
+            .ok_or("canvas surface is invalid")?;
+        image::DynamicImage::ImageRgba8(img)
+            .save(path)
+            .map_err(|error| error.to_string())
+    }
+
     pub fn image_get(&self, id: usize, x: u32, y: u32) -> Option<Rgba8> {
         let img = self.images.get(id)?;
         if x >= img.width() || y >= img.height() {

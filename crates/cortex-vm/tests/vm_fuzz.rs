@@ -59,6 +59,8 @@ fn verified_random_programs_do_not_panic_the_vm() {
             functions: vec![FunctionProto {
                 name: "main".into(),
                 arity: 0,
+                variadic: false,
+                defaults: Vec::new(),
                 locals: 6,
                 constants: vec![
                     Constant::Int(1),

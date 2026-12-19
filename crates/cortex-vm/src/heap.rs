@@ -114,7 +114,7 @@ pub fn object_size(object: &Object) -> usize {
         + match object {
             Object::Str(text) => text.len(),
             Object::List(items) => items.capacity() * std::mem::size_of::<Value>(),
-            Object::Dict(entries) => entries.heap_bytes(),
+            Object::Dict(entries) | Object::Set(entries) => entries.heap_bytes(),
             Object::Closure(closure) => closure.captures.capacity() * std::mem::size_of::<Value>(),
             Object::Class(class) => {
                 class.name.len() + class.methods.capacity() * std::mem::size_of::<(String, Value)>()

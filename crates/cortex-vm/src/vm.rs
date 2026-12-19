@@ -726,6 +726,7 @@ impl Vm {
                 }
                 Object::List(_) => "list",
                 Object::Dict(_) => "dict",
+                Object::Set(_) => "set",
                 Object::Function(_) => "function",
                 Object::Closure(_) => "function",
                 Object::Cell(_) => "cell",
@@ -1444,28 +1445,7 @@ impl Vm {
         args: Vec<Value>,
         captures: Vec<Value>,
     ) -> Result<(), RuntimeError> {
-        let (arity, locals_count) = {
-            let proto = &self.module.functions[proto as usize];
-            (proto.arity, proto.locals)
-        };
-        if args.len() != arity as usize {
-            return Err(self.error(
-                "CTX302",
-                "wrong number of arguments",
-                "عدد الوسائط غير صحيح",
-            ));
-        }
-        let mut locals = vec![Value::Null; locals_count as usize];
-        let offset = if let Some(receiver) = receiver {
-            locals[0] = receiver;
-            1
-        } else {
-            0
-        };
-        for (index, value) in args.into_iter().enumerate() {
-            locals[offset + index] = value;
-        }
-        let capture_start = offset + arity as usize;
+        let (mut locals, capture_start) = self.bind_arguments(proto, receiver, args)?;
         for (index, capture) in captures.into_iter().enumerate() {
             if let Some(slot) = locals.get_mut(capture_start + index) {
                 *slot = capture;
@@ -1668,7 +1648,12 @@ impl Vm {
             | Op::Gt
             | Op::Ge
             | Op::In
-            | Op::NotIn => self.binary(op)?,
+            | Op::NotIn
+            | Op::BitAnd
+            | Op::BitOr
+            | Op::BitXor
+            | Op::Shl
+            | Op::Shr => self.binary(op)?,
             Op::Neg => {
                 let value = self.pop()?;
                 self.stack.push(self.neg(value)?);
@@ -1676,6 +1661,13 @@ impl Vm {
             Op::Not => {
                 let value = self.pop()?;
                 self.stack.push(Value::Bool(!self.truthy(value)));
+            }
+            Op::BitNot => {
+                let value = self.pop()?;
+                match value {
+                    Value::Int(value) => self.stack.push(Value::Int(!value)),
+                    _ => return Err(self.type_error("~ expects an integer")),
+                }
             }
             Op::TryBegin(target) => {
                 let frame_index = self.frames.len() - 1;
@@ -1840,6 +1832,20 @@ impl Vm {
                 let callee = self.pop()?;
                 self.invoke(callee, args)?;
             }
+            Op::CallMethod(name, argc) => {
+                let count = argc as usize;
+                if self.stack.len() < count + 1 {
+                    return Err(self.error(
+                        "CTX302",
+                        "not enough values for method call",
+                        "قيم غير كافية لاستدعاء الطريقة",
+                    ));
+                }
+                let args = self.stack.split_off(self.stack.len() - count);
+                let receiver = self.pop()?;
+                let name = self.prop_name(function, name)?;
+                self.call_method(receiver, &name, args)?;
+            }
             Op::Return => {
                 let value = self.pop()?;
                 let frame_index = self.frames.len() - 1;
@@ -2001,6 +2007,79 @@ impl Vm {
         }
     }
 
+    fn bind_arguments(
+        &mut self,
+        proto: u32,
+        receiver: Option<Value>,
+        mut args: Vec<Value>,
+    ) -> Result<(Vec<Value>, usize), RuntimeError> {
+        let (arity, locals_count, variadic, defaults) = {
+            let function = &self.module.functions[proto as usize];
+            (
+                function.arity as usize,
+                function.locals,
+                function.variadic,
+                function.defaults.clone(),
+            )
+        };
+        let fixed = if variadic { arity - 1 } else { arity };
+        let required = defaults
+            .iter()
+            .take(fixed)
+            .rposition(Option::is_none)
+            .map_or(0, |index| index + 1);
+        if args.len() < required || (!variadic && args.len() > arity) {
+            return Err(self.error(
+                "CTX302",
+                "wrong number of arguments",
+                "عدد الوسائط غير صحيح",
+            ));
+        }
+        let rest = if variadic && args.len() > fixed {
+            args.split_off(fixed)
+        } else {
+            Vec::new()
+        };
+        let mut locals = vec![Value::Null; locals_count as usize];
+        let offset = if let Some(receiver) = receiver {
+            locals[0] = receiver;
+            1
+        } else {
+            0
+        };
+        for index in 0..fixed {
+            let value = match args.get(index).copied() {
+                Some(value) => value,
+                None => match defaults.get(index).and_then(|value| value.clone()) {
+                    Some(constant) => self.constant_to_value(constant),
+                    None => {
+                        return Err(self.error(
+                            "CTX302",
+                            "wrong number of arguments",
+                            "عدد الوسائط غير صحيح",
+                        ));
+                    }
+                },
+            };
+            locals[offset + index] = value;
+        }
+        if variadic {
+            let list = Value::Obj(self.alloc(Object::List(rest)));
+            locals[offset + fixed] = list;
+        }
+        Ok((locals, offset + arity))
+    }
+
+    fn constant_to_value(&mut self, constant: Constant) -> Value {
+        match constant {
+            Constant::Int(value) => Value::Int(value),
+            Constant::Float(value) => Value::Float(value),
+            Constant::Str(value) => Value::Obj(self.alloc(Object::Str(value))),
+            Constant::Bool(value) => Value::Bool(value),
+            Constant::Null => Value::Null,
+        }
+    }
+
     fn call_proto(
         &mut self,
         proto: u32,
@@ -2022,28 +2101,7 @@ impl Vm {
                 ),
             ));
         }
-        let (arity, locals_count) = {
-            let proto = &self.module.functions[proto as usize];
-            (proto.arity, proto.locals)
-        };
-        if args.len() != arity as usize {
-            return Err(self.error(
-                "CTX302",
-                "wrong number of arguments",
-                "عدد الوسائط غير صحيح",
-            ));
-        }
-        let mut locals = vec![Value::Null; locals_count as usize];
-        let offset = if let Some(receiver) = receiver {
-            locals[0] = receiver;
-            1
-        } else {
-            0
-        };
-        for (index, value) in args.into_iter().enumerate() {
-            locals[offset + index] = value;
-        }
-        let capture_start = offset + arity as usize;
+        let (mut locals, capture_start) = self.bind_arguments(proto, receiver, args)?;
         for (index, capture) in captures.into_iter().enumerate() {
             if let Some(slot) = locals.get_mut(capture_start + index) {
                 *slot = capture;
@@ -2180,6 +2238,31 @@ impl Vm {
         None
     }
 
+    fn call_method(
+        &mut self,
+        receiver: Value,
+        name: &str,
+        args: Vec<Value>,
+    ) -> Result<(), RuntimeError> {
+        if let Value::Obj(id) = receiver
+            && matches!(self.heap.get(id), Object::Class(_) | Object::Instance(_))
+        {
+            let callee = self.get_prop(receiver, name)?;
+            return self.invoke(callee, args);
+        }
+        if self.natives.contains_key(name) {
+            let mut all = Vec::with_capacity(args.len() + 1);
+            all.push(receiver);
+            all.extend(args);
+            return self.invoke_native(name, all);
+        }
+        Err(self.error(
+            "CTX302",
+            format!("value has no method '{name}'"),
+            format!("القيمة لا تملك طريقة '{name}'"),
+        ))
+    }
+
     fn invoke_native(&mut self, name: &str, args: Vec<Value>) -> Result<(), RuntimeError> {
         let Some(native) = self.natives.get(name).copied() else {
             return Err(self.error(
@@ -2220,7 +2303,7 @@ impl Vm {
         Ok(())
     }
 
-    fn iterate(&mut self, value: Value) -> Result<Value, RuntimeError> {
+    pub fn iterate(&mut self, value: Value) -> Result<Value, RuntimeError> {
         let Value::Obj(id) = value else {
             return Err(self.type_error("for loop expects a list, string or dictionary"));
         };
@@ -2247,7 +2330,9 @@ impl Vm {
         }
         let values: Vec<Value> = match self.heap.get(id) {
             Object::List(items) => items.clone(),
-            Object::Dict(entries) => entries.iter().map(|(key, _)| *key).collect(),
+            Object::Dict(entries) | Object::Set(entries) => {
+                entries.iter().map(|(key, _)| *key).collect()
+            }
             _ => {
                 return Err(self.type_error("for loop expects a list, string or dictionary"));
             }
@@ -2310,6 +2395,10 @@ impl Vm {
     fn binary(&mut self, op: Op) -> Result<(), RuntimeError> {
         let right = self.pop()?;
         let left = self.pop()?;
+        if let Some(value) = self.try_operator(op, left, right)? {
+            self.stack.push(value);
+            return Ok(());
+        }
         let value = match op {
             Op::Add => self.add(left, right)?,
             Op::Sub => self.sub(left, right)?,
@@ -2318,6 +2407,9 @@ impl Vm {
             Op::FloorDiv => self.floor_div(left, right)?,
             Op::Mod => self.modulo(left, right)?,
             Op::Pow => self.pow(left, right)?,
+            Op::BitAnd | Op::BitOr | Op::BitXor | Op::Shl | Op::Shr => {
+                self.bitwise(op, left, right)?
+            }
             Op::Eq => Value::Bool(self.values_equal(left, right)),
             Op::Ne => Value::Bool(!self.values_equal(left, right)),
             Op::Lt | Op::Le | Op::Gt | Op::Ge => self.compare(op, left, right)?,
@@ -2327,6 +2419,83 @@ impl Vm {
         };
         self.stack.push(value);
         Ok(())
+    }
+
+    fn try_operator(
+        &mut self,
+        op: Op,
+        left: Value,
+        right: Value,
+    ) -> Result<Option<Value>, RuntimeError> {
+        let Some(name) = operator_method(op) else {
+            return Ok(None);
+        };
+        if let Some(value) = self.call_operator_method(left, name, right)? {
+            return Ok(Some(value));
+        }
+        if op == Op::Ne
+            && let Some(value) = self.call_operator_method(left, "__eq__", right)?
+        {
+            return Ok(Some(Value::Bool(!self.is_truthy(value))));
+        }
+        if let Some(reflected) = operator_reflected(op)
+            && let Some(value) = self.call_operator_method(right, reflected, left)?
+        {
+            return Ok(Some(value));
+        }
+        Ok(None)
+    }
+
+    fn call_operator_method(
+        &mut self,
+        receiver: Value,
+        name: &str,
+        argument: Value,
+    ) -> Result<Option<Value>, RuntimeError> {
+        let Value::Obj(id) = receiver else {
+            return Ok(None);
+        };
+        let Object::Instance(instance) = self.heap.get(id) else {
+            return Ok(None);
+        };
+        let class = instance.class;
+        let Some(method) = self.lookup_method(class, name) else {
+            return Ok(None);
+        };
+        let bound = self.alloc(Object::BoundMethod(BoundMethodValue {
+            receiver: id,
+            method,
+        }));
+        self.call_value(Value::Obj(bound), vec![argument]).map(Some)
+    }
+
+    fn bitwise(&mut self, op: Op, left: Value, right: Value) -> Result<Value, RuntimeError> {
+        let (Value::Int(left), Value::Int(right)) = (left, right) else {
+            return Err(self.type_error("bitwise operators expect integers"));
+        };
+        match op {
+            Op::BitAnd => Ok(Value::Int(left & right)),
+            Op::BitOr => Ok(Value::Int(left | right)),
+            Op::BitXor => Ok(Value::Int(left ^ right)),
+            Op::Shl | Op::Shr => {
+                if !(0..64).contains(&right) {
+                    return Err(self.error(
+                        "CTX302",
+                        "shift amount must be between 0 and 63",
+                        "مقدار الإزاحة يجب أن يكون بين 0 و63",
+                    ));
+                }
+                let shift = right as u32;
+                if op == Op::Shl {
+                    left.checked_shl(shift)
+                        .map(Value::Int)
+                        .ok_or_else(|| self.error("CTX302", "shift overflow", "تجاوز في الإزاحة"))
+                } else {
+                    Ok(Value::Int(left >> shift))
+                }
+            }
+            _ => unreachable!("bitwise op"),
+        }
     }
 
     fn add(&mut self, left: Value, right: Value) -> Result<Value, RuntimeError> {
@@ -2599,7 +2768,9 @@ impl Vm {
                     },
                     _ => Err(self.type_error("in on a string expects a string on the left")),
                 },
-                Object::Dict(dict) => Ok(self.dict_find(dict, needle).is_some()),
+                Object::Dict(dict) | Object::Set(dict) => {
+                    Ok(self.dict_find(dict, needle).is_some())
+                }
                 _ => Err(self.type_error("in expects a list, dict or string on the right")),
             },
             _ => Err(self.type_error("in expects a list, dict or string on the right")),
@@ -2719,7 +2890,7 @@ impl Vm {
                     3u8.hash(&mut hasher);
                     text.hash(&mut hasher);
                 }
-                Object::List(_) | Object::Dict(_) => return None,
+                Object::List(_) | Object::Dict(_) | Object::Set(_) => return None,
                 _ => {
                     4u8.hash(&mut hasher);
                     id.hash(&mut hasher);
@@ -2759,7 +2930,7 @@ impl Vm {
                                 .zip(b.iter())
                                 .all(|(a, b)| self.values_equal_seen(*a, *b, seen))
                     }
-                    (Object::Dict(a), Object::Dict(b)) => {
+                    (Object::Dict(a) | Object::Set(a), Object::Dict(b) | Object::Set(b)) => {
                         a.len() == b.len()
                             && a.iter().all(|(key, value)| {
                                 b.iter()
@@ -2852,7 +3023,9 @@ impl Vm {
             return match object {
                 Value::Obj(id) => match self.heap.get(id) {
                     Object::List(items) => Ok(Value::Int(items.len() as i64)),
-                    Object::Dict(entries) => Ok(Value::Int(entries.len() as i64)),
+                    Object::Dict(entries) | Object::Set(entries) => {
+                        Ok(Value::Int(entries.len() as i64))
+                    }
                     Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
                     _ => Err(self.type_error("value has no length")),
                 },
@@ -2957,7 +3130,7 @@ impl Vm {
             Value::Obj(id) => match self.heap.get(id) {
                 Object::Str(value) => !value.is_empty(),
                 Object::List(items) => !items.is_empty(),
-                Object::Dict(entries) => !entries.is_empty(),
+                Object::Dict(entries) | Object::Set(entries) => !entries.is_empty(),
                 Object::Function(_) => true,
                 Object::Closure(_) => true,
                 Object::Cell(_) => true,
@@ -3010,6 +3183,13 @@ impl Vm {
                                 self.format_value_nested(*value, depth + 1, true)
                             )
                         })
+                        .collect();
+                    format!("{{{}}}", inner.join(", "))
+                }
+                Object::Set(entries) => {
+                    let inner: Vec<String> = entries
+                        .iter()
+                        .map(|(key, _)| self.format_value_nested(*key, depth + 1, true))
                         .collect();
                     format!("{{{}}}", inner.join(", "))
                 }
@@ -3213,11 +3393,56 @@ fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Value::Obj(id) => match vm.heap.get(*id) {
             Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
             Object::List(items) => Ok(Value::Int(items.len() as i64)),
-            Object::Dict(entries) => Ok(Value::Int(entries.len() as i64)),
+            Object::Dict(entries) | Object::Set(entries) => Ok(Value::Int(entries.len() as i64)),
             _ => Err(vm.type_error("len expects a string, list or dict")),
         },
         _ => Err(vm.type_error("len expects a string, list or dict")),
     }
+}
+
+fn operator_method(op: Op) -> Option<&'static str> {
+    Some(match op {
+        Op::Add => "__add__",
+        Op::Sub => "__sub__",
+        Op::Mul => "__mul__",
+        Op::Div => "__div__",
+        Op::FloorDiv => "__floordiv__",
+        Op::Mod => "__mod__",
+        Op::Pow => "__pow__",
+        Op::BitAnd => "__and__",
+        Op::BitOr => "__or__",
+        Op::BitXor => "__xor__",
+        Op::Shl => "__lshift__",
+        Op::Shr => "__rshift__",
+        Op::Eq | Op::Ne => "__eq__",
+        Op::Lt => "__lt__",
+        Op::Le => "__le__",
+        Op::Gt => "__gt__",
+        Op::Ge => "__ge__",
+        _ => return None,
+    })
+}
+
+fn operator_reflected(op: Op) -> Option<&'static str> {
+    Some(match op {
+        Op::Add => "__radd__",
+        Op::Sub => "__rsub__",
+        Op::Mul => "__rmul__",
+        Op::Div => "__rdiv__",
+        Op::FloorDiv => "__rfloordiv__",
+        Op::Mod => "__rmod__",
+        Op::Pow => "__rpow__",
+        Op::BitAnd => "__rand__",
+        Op::BitOr => "__ror__",
+        Op::BitXor => "__rxor__",
+        Op::Shl => "__rlshift__",
+        Op::Shr => "__rrshift__",
+        Op::Lt => "__gt__",
+        Op::Le => "__ge__",
+        Op::Gt => "__lt__",
+        Op::Ge => "__le__",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

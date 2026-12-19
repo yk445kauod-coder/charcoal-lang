@@ -811,6 +811,10 @@ impl Lexer<'_> {
             (Op::EqEq, 2)
         } else if rest.starts_with("!=") {
             (Op::NotEq, 2)
+        } else if rest.starts_with("<<") {
+            (Op::Shl, 2)
+        } else if rest.starts_with(">>") {
+            (Op::Shr, 2)
         } else if rest.starts_with("<=") {
             (Op::Le, 2)
         } else if rest.starts_with(">=") {
@@ -841,8 +845,11 @@ impl Lexer<'_> {
                 '}' => Op::RBrace,
                 '|' => Op::Pipe,
                 '&' => Op::Amp,
+                '^' => Op::Caret,
+                '~' => Op::Tilde,
                 '!' => Op::Bang,
                 ';' => Op::Semicolon,
+                '@' => Op::At,
                 other => {
                     let hint = match other {
                         '-' if rest.starts_with("--") => {
@@ -851,7 +858,6 @@ impl Lexer<'_> {
                         '+' if rest.starts_with("++") => {
                             " ('++' is not an operator; use 'x = x + 1')"
                         }
-                        '^' => " ('^' is not exponentiation; use '**')",
                         '?' => " ('?' has no ternary form; use if/else, and '??' is not supported)",
                         _ => "",
                     };
@@ -1153,7 +1159,6 @@ mod tests {
             ("show 1 === 1", "use '=='"),
             ("show 1 /* note */", "use '#'"),
             ("set f to (x) -> x", "declare a named function"),
-            ("show 2 ^ 3", "use '**'"),
             ("show a ? 1 : 0", "no ternary"),
         ] {
             let output = lex(source, 0);

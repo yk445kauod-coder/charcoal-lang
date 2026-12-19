@@ -23,6 +23,7 @@ pub enum Object {
     Str(String),
     List(Vec<Value>),
     Dict(DictValue),
+    Set(DictValue),
     Function(FunctionValue),
     Closure(ClosureValue),
     Cell(Value),

@@ -17,6 +17,16 @@ pub enum Stmt {
         value: Expr,
         span: Span,
     },
+    Unpack {
+        targets: Vec<Expr>,
+        value: Expr,
+        span: Span,
+    },
+    Decorated {
+        decorator: Expr,
+        target: Box<Stmt>,
+        span: Span,
+    },
     Show {
         value: Expr,
         span: Span,
@@ -45,6 +55,7 @@ pub enum Stmt {
     Func {
         name: String,
         params: Vec<String>,
+        defaults: Vec<Option<Expr>>,
         body: Block,
         is_async: bool,
         span: Span,
@@ -124,6 +135,7 @@ pub enum Expr {
     },
     Lambda {
         params: Vec<String>,
+        defaults: Vec<Option<Expr>>,
         body: Block,
         span: Span,
     },
@@ -143,6 +155,12 @@ pub enum Expr {
         args: Vec<Expr>,
         span: Span,
     },
+    MethodCall {
+        object: Box<Expr>,
+        name: String,
+        args: Vec<Expr>,
+        span: Span,
+    },
     Member {
         object: Box<Expr>,
         name: String,
@@ -159,6 +177,7 @@ pub enum Expr {
 pub enum UnaryOp {
     Neg,
     Not,
+    BitNot,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,4 +199,9 @@ pub enum BinaryOp {
     Or,
     In,
     NotIn,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
 }

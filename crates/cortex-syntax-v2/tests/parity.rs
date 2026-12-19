@@ -219,3 +219,40 @@ fn typed_tree_exposes_statements_blocks_and_leaf_kinds() {
     assert!(file_kinds.contains(&SyntaxKind::Keyword));
     assert!(file_kinds.contains(&SyntaxKind::Ident));
 }
+
+#[test]
+fn new_syntax_matches_legacy() {
+    for source in [
+        "func total first *rest {\n  return first\n}\n",
+        "func add(a, b=2, *rest) {\n  return a + b\n}\n",
+        "@wrap\nfunc f x {\n  return x\n}\n",
+        "set a, b to [1, 2]\n",
+        "a, b = [1, 2]\n",
+        "set s to {1, 2, 2}\n",
+        "set s to {x for x in [1, 2]}\n",
+        "set d to {x: x * 2 for x in [1, 2]}\n",
+        "set xs to [x * 2 for x in [1, 2] if x > 1]\n",
+        "show 1 if true else 2\n",
+        "show 6 & 3 | 1 ^ 2\n",
+        "show 1 << 4\n",
+        "show ~0\n",
+        "show \"abc\".upper()\n",
+        "show [1, 2].push(3)\n",
+        "set f to lambda a b=3: a + b\n",
+    ] {
+        let lexed = cortex_syntax::lex(source, 0);
+        let legacy = cortex_syntax::parse(lexed.tokens, 0);
+        assert!(
+            legacy.diagnostics.is_empty(),
+            "legacy rejected {source:?}: {:?}",
+            legacy.diagnostics
+        );
+        let v2 = cortex_syntax_v2::parse(source, 0);
+        assert_eq!(legacy.program, v2.ast, "AST differs for {source:?}");
+        assert!(
+            v2.diagnostics.is_empty(),
+            "v2 diagnostics for {source:?}: {:?}",
+            v2.diagnostics
+        );
+    }
+}

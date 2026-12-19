@@ -56,36 +56,7 @@ pub fn compile_repl_incremental(
     let main = compiler.compile_main_repl();
     let mut functions = base.functions.clone();
     functions[base.main] = main;
-    for statement in &program.statements {
-        match statement {
-            Stmt::Func {
-                name,
-                params,
-                body,
-                is_async,
-                span,
-            } => {
-                functions.push(compiler.compile_function(name, params, body, *is_async, *span));
-            }
-            Stmt::Class { name, body, .. } => {
-                for statement in &body.statements {
-                    if let Stmt::Func {
-                        name: method,
-                        params,
-                        body,
-                        is_async,
-                        span,
-                    } = statement
-                    {
-                        functions.push(
-                            compiler.compile_method(name, method, params, body, *is_async, *span),
-                        );
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
+    compiler.compile_definitions(&program.statements, &mut functions);
     functions.extend(compiler.nested_protos);
     let module = Module {
         name: name.to_string(),
@@ -117,36 +88,7 @@ fn compile_inner(
     } else {
         compiler.compile_main()
     }];
-    for statement in &program.statements {
-        match statement {
-            Stmt::Func {
-                name,
-                params,
-                body,
-                is_async,
-                span,
-            } => {
-                functions.push(compiler.compile_function(name, params, body, *is_async, *span));
-            }
-            Stmt::Class { name, body, .. } => {
-                for statement in &body.statements {
-                    if let Stmt::Func {
-                        name: method,
-                        params,
-                        body,
-                        is_async,
-                        span,
-                    } = statement
-                    {
-                        functions.push(
-                            compiler.compile_method(name, method, params, body, *is_async, *span),
-                        );
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
+    compiler.compile_definitions(&program.statements, &mut functions);
     functions.extend(compiler.nested_protos);
     let module = Module {
         name: name.to_string(),
@@ -183,6 +125,11 @@ struct ClosureContext<'a> {
     enclosing: &'a HashSet<String>,
 }
 
+struct Signature<'a> {
+    params: &'a [String],
+    defaults: &'a [Option<Expr>],
+}
+
 impl<'a> Compiler<'a> {
     fn new(program: &'a Program, source: Option<&str>) -> Self {
         let line_starts = source.map(|text| {
@@ -199,46 +146,13 @@ impl<'a> Compiler<'a> {
         let mut diagnostics = Vec::new();
         let mut next = 1usize;
         for statement in &program.statements {
-            match statement {
-                Stmt::Func { name, span, .. } => {
-                    if let std::collections::hash_map::Entry::Vacant(entry) =
-                        function_indices.entry(name.clone())
-                    {
-                        entry.insert(next);
-                        next += 1;
-                    } else {
-                        diagnostics.push(Diagnostic::error(
-                            "CTX204",
-                            format!("duplicate function '{name}'"),
-                            "دالة مكررة",
-                            *span,
-                        ));
-                    }
-                }
-                Stmt::Class { name, body, .. } => {
-                    for statement in &body.statements {
-                        if let Stmt::Func {
-                            name: method, span, ..
-                        } = statement
-                        {
-                            if let std::collections::hash_map::Entry::Vacant(entry) =
-                                method_indices.entry((name.clone(), method.clone()))
-                            {
-                                entry.insert(next);
-                                next += 1;
-                            } else {
-                                diagnostics.push(Diagnostic::error(
-                                    "CTX204",
-                                    format!("duplicate method '{name}.{method}'"),
-                                    "دالة مكررة",
-                                    *span,
-                                ));
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
+            Self::register_definition(
+                statement,
+                &mut function_indices,
+                &mut method_indices,
+                &mut next,
+                &mut diagnostics,
+            );
         }
         Self {
             program,
@@ -297,6 +211,21 @@ impl<'a> Compiler<'a> {
                         }
                     }
                 }
+                Stmt::Decorated { target, .. } => match target.as_ref() {
+                    Stmt::Func { name, .. } => {
+                        function_indices.insert(name.clone(), next);
+                        next += 1;
+                    }
+                    Stmt::Class { name, body, .. } => {
+                        for statement in &body.statements {
+                            if let Stmt::Func { name: method, .. } = statement {
+                                method_indices.insert((name.clone(), method.clone()), next);
+                                next += 1;
+                            }
+                        }
+                    }
+                    _ => {}
+                },
                 _ => {}
             }
         }
@@ -361,6 +290,111 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    fn register_definition(
+        statement: &Stmt,
+        function_indices: &mut HashMap<String, usize>,
+        method_indices: &mut HashMap<(String, String), usize>,
+        next: &mut usize,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        match statement {
+            Stmt::Func { name, span, .. } => {
+                if let std::collections::hash_map::Entry::Vacant(entry) =
+                    function_indices.entry(name.clone())
+                {
+                    entry.insert(*next);
+                    *next += 1;
+                } else {
+                    diagnostics.push(Diagnostic::error(
+                        "CTX204",
+                        format!("duplicate function '{name}'"),
+                        "دالة مكررة",
+                        *span,
+                    ));
+                }
+            }
+            Stmt::Class { name, body, .. } => {
+                for statement in &body.statements {
+                    if let Stmt::Func {
+                        name: method, span, ..
+                    } = statement
+                    {
+                        if let std::collections::hash_map::Entry::Vacant(entry) =
+                            method_indices.entry((name.clone(), method.clone()))
+                        {
+                            entry.insert(*next);
+                            *next += 1;
+                        } else {
+                            diagnostics.push(Diagnostic::error(
+                                "CTX204",
+                                format!("duplicate method '{name}.{method}'"),
+                                "دالة مكررة",
+                                *span,
+                            ));
+                        }
+                    }
+                }
+            }
+            Stmt::Decorated { target, .. } => Self::register_definition(
+                target,
+                function_indices,
+                method_indices,
+                next,
+                diagnostics,
+            ),
+            _ => {}
+        }
+    }
+
+    fn compile_definitions(&mut self, statements: &[Stmt], functions: &mut Vec<FunctionProto>) {
+        for statement in statements {
+            match statement {
+                Stmt::Func {
+                    name,
+                    params,
+                    defaults,
+                    body,
+                    is_async,
+                    span,
+                } => {
+                    functions.push(self.compile_function(
+                        name,
+                        Signature { params, defaults },
+                        body,
+                        *is_async,
+                        *span,
+                    ));
+                }
+                Stmt::Class { name, body, .. } => {
+                    for statement in &body.statements {
+                        if let Stmt::Func {
+                            name: method,
+                            params,
+                            defaults,
+                            body,
+                            is_async,
+                            span,
+                        } = statement
+                        {
+                            functions.push(self.compile_method(
+                                name,
+                                method,
+                                Signature { params, defaults },
+                                body,
+                                *is_async,
+                                *span,
+                            ));
+                        }
+                    }
+                }
+                Stmt::Decorated { target, .. } => {
+                    self.compile_definitions(std::slice::from_ref(target), functions);
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn ensure_global(&mut self, name: &str) -> u32 {
         if let Some(index) = self.global_indices.get(name) {
             return *index;
@@ -369,6 +403,72 @@ impl<'a> Compiler<'a> {
         self.globals.push(name.to_string());
         self.global_indices.insert(name.to_string(), index);
         index
+    }
+
+    fn emit_unpack_value(&mut self, ctx: &mut FnCtx, top: bool, index: u32, position: usize) {
+        if top {
+            ctx.emit(Op::GetGlobal(index));
+        } else {
+            ctx.emit(Op::GetLocal(index as u16));
+        }
+        let position = ctx.constant(Constant::Int(position as i64));
+        ctx.emit(Op::Const(position));
+        ctx.emit(Op::Index);
+    }
+
+    fn assign_target(&mut self, target: &Expr, ctx: &mut FnCtx, top: bool) {
+        match target {
+            Expr::Ident(name) => {
+                if top || (self.global_indices.contains_key(name) && !ctx.params.contains(name)) {
+                    let index = self.ensure_global(name);
+                    ctx.emit(Op::SetGlobal(index));
+                } else {
+                    let local = ctx.ensure_local(name);
+                    ctx.emit(Op::SetLocal(local));
+                }
+            }
+            Expr::Index { object, index, .. } => {
+                self.expr(object, ctx);
+                self.expr(index, ctx);
+                ctx.emit(Op::SetIndex);
+            }
+            Expr::Member { object, name, .. } => {
+                self.expr(object, ctx);
+                let index = ctx.constant(Constant::Str(name.clone()));
+                ctx.emit(Op::SetProp(index));
+            }
+            _ => {
+                ctx.emit(Op::Pop);
+            }
+        }
+    }
+
+    fn compile_defaults(
+        &mut self,
+        defaults: &[Option<Expr>],
+        arity: usize,
+        span: Span,
+    ) -> Vec<Option<Constant>> {
+        let mut out = Vec::with_capacity(arity);
+        for index in 0..arity {
+            let default = defaults.get(index).and_then(Option::as_ref);
+            out.push(match default {
+                Some(expr) => match constant_expr(expr) {
+                    Some(value) => Some(value),
+                    None => {
+                        self.diagnostics.push(Diagnostic::error(
+                            "CTX204",
+                            "default parameter values must be literal constants",
+                            "القيم الافتراضية للمعاملات يجب أن تكون ثوابت حرفية",
+                            span,
+                        ));
+                        None
+                    }
+                },
+                None => None,
+            });
+        }
+        out
     }
 
     fn compile_main(&mut self) -> FunctionProto {
@@ -403,12 +503,18 @@ impl<'a> Compiler<'a> {
     fn compile_function(
         &mut self,
         name: &str,
-        params: &[String],
+        signature: Signature<'_>,
         body: &Block,
         is_async: bool,
         span: Span,
     ) -> FunctionProto {
+        let Signature { params, defaults } = signature;
+        let (params, variadic) = normalize_params(params);
+        let defaults = self.compile_defaults(defaults, params.len(), span);
+        let params = params.as_slice();
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
+        ctx.variadic = variadic;
+        ctx.defaults = defaults;
         for param in params {
             ctx.declare_local(param);
         }
@@ -439,12 +545,18 @@ impl<'a> Compiler<'a> {
         &mut self,
         class_name: &str,
         name: &str,
-        params: &[String],
+        signature: Signature<'_>,
         body: &Block,
         is_async: bool,
         span: Span,
     ) -> FunctionProto {
+        let Signature { params, defaults } = signature;
+        let (params, variadic) = normalize_params(params);
+        let defaults = self.compile_defaults(defaults, params.len(), span);
+        let params = params.as_slice();
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
+        ctx.variadic = variadic;
+        ctx.defaults = defaults;
         ctx.declare_local("me");
         for param in params {
             if param == "me" {
@@ -512,13 +624,19 @@ impl<'a> Compiler<'a> {
     fn compile_nested_function(
         &mut self,
         name: &str,
-        params: &[String],
+        signature: Signature<'_>,
         body: &Block,
         is_async: bool,
         span: Span,
         context: ClosureContext<'_>,
     ) -> u32 {
+        let Signature { params, defaults } = signature;
+        let (params, variadic) = normalize_params(params);
+        let defaults = self.compile_defaults(defaults, params.len(), span);
+        let params = params.as_slice();
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
+        ctx.variadic = variadic;
+        ctx.defaults = defaults;
         for param in params {
             ctx.declare_local(param);
         }
@@ -559,12 +677,13 @@ impl<'a> Compiler<'a> {
     fn compile_closure_statement(
         &mut self,
         name: &str,
-        params: &[String],
+        signature: Signature<'_>,
         body: &Block,
         is_async: bool,
         span: Span,
         ctx: &mut FnCtx,
     ) {
+        let Signature { params, defaults } = signature;
         let captures = closure_captures(params, body, &ctx.all_locals);
         for capture in &captures {
             match ctx.local(capture) {
@@ -582,7 +701,7 @@ impl<'a> Compiler<'a> {
         }
         let proto = self.compile_nested_function(
             name,
-            params,
+            Signature { params, defaults },
             body,
             is_async,
             span,
@@ -637,6 +756,65 @@ impl<'a> Compiler<'a> {
                     ctx.emit(Op::Pop);
                 }
             },
+            Stmt::Unpack { targets, value, .. } => {
+                self.expr(value, ctx);
+                let temp = format!("__unpack_{}", self.next_hidden);
+                self.next_hidden += 1;
+                let temp_index = if top {
+                    self.ensure_global(&temp)
+                } else {
+                    ctx.ensure_local(&temp) as u32
+                };
+                if top {
+                    ctx.emit(Op::SetGlobal(temp_index));
+                } else {
+                    ctx.emit(Op::SetLocal(temp_index as u16));
+                }
+                for (position, target) in targets.iter().enumerate() {
+                    match target {
+                        Expr::Ident(_) => {
+                            self.emit_unpack_value(ctx, top, temp_index, position);
+                            self.assign_target(target, ctx, top);
+                        }
+                        Expr::Index { object, index, .. } => {
+                            self.expr(object, ctx);
+                            self.expr(index, ctx);
+                            self.emit_unpack_value(ctx, top, temp_index, position);
+                            ctx.emit(Op::SetIndex);
+                        }
+                        Expr::Member { object, name, .. } => {
+                            self.expr(object, ctx);
+                            self.emit_unpack_value(ctx, top, temp_index, position);
+                            let index = ctx.constant(Constant::Str(name.clone()));
+                            ctx.emit(Op::SetProp(index));
+                        }
+                        _ => {
+                            self.emit_unpack_value(ctx, top, temp_index, position);
+                            ctx.emit(Op::Pop);
+                        }
+                    }
+                }
+            }
+            Stmt::Decorated {
+                decorator, target, ..
+            } => {
+                self.statement(target, ctx, top);
+                let name = decorated_name(target);
+                if let Some(name) = name {
+                    self.expr(decorator, ctx);
+                    if top {
+                        let global = self.ensure_global(name);
+                        ctx.emit(Op::GetGlobal(global));
+                        ctx.emit(Op::Call(1));
+                        ctx.emit(Op::SetGlobal(global));
+                    } else {
+                        let local = ctx.ensure_local(name);
+                        ctx.emit(Op::GetLocal(local));
+                        ctx.emit(Op::Call(1));
+                        ctx.emit(Op::SetLocal(local));
+                    }
+                }
+            }
             Stmt::Input { name, .. } => {
                 ctx.emit(Op::Input);
                 if top {
@@ -650,6 +828,7 @@ impl<'a> Compiler<'a> {
             Stmt::Func {
                 name,
                 params,
+                defaults,
                 body,
                 is_async,
                 span,
@@ -679,7 +858,14 @@ impl<'a> Compiler<'a> {
                         *span,
                     ));
                 } else {
-                    self.compile_closure_statement(name, params, body, *is_async, *span, ctx);
+                    self.compile_closure_statement(
+                        name,
+                        Signature { params, defaults },
+                        body,
+                        *is_async,
+                        *span,
+                        ctx,
+                    );
                 }
             }
             Stmt::Class {
@@ -688,9 +874,11 @@ impl<'a> Compiler<'a> {
                 body,
                 span,
             } => {
-                let declared_at_top = self.program.statements.iter().any(|statement| {
-                    matches!(statement, Stmt::Class { name: declared, .. } if declared == name)
-                });
+                let declared_at_top = self
+                    .program
+                    .statements
+                    .iter()
+                    .any(|statement| declares_class(statement, name));
                 if !top || !declared_at_top {
                     self.diagnostics.push(Diagnostic::error(
                         "CTX204",
@@ -1099,7 +1287,12 @@ impl<'a> Compiler<'a> {
                 }
                 ctx.emit(Op::MakeDict(entries.len() as u16));
             }
-            Expr::Lambda { params, body, span } => {
+            Expr::Lambda {
+                params,
+                defaults,
+                body,
+                span,
+            } => {
                 if self.nested_depth >= 64 {
                     self.diagnostics.push(Diagnostic::error(
                         "CTX204",
@@ -1125,7 +1318,7 @@ impl<'a> Compiler<'a> {
                     }
                     let proto = self.compile_nested_function(
                         "<lambda>",
-                        params,
+                        Signature { params, defaults },
                         body,
                         false,
                         *span,
@@ -1156,6 +1349,7 @@ impl<'a> Compiler<'a> {
                 ctx.emit(match op {
                     UnaryOp::Neg => Op::Neg,
                     UnaryOp::Not => Op::Not,
+                    UnaryOp::BitNot => Op::BitNot,
                 });
             }
             Expr::Binary {
@@ -1257,6 +1451,20 @@ impl<'a> Compiler<'a> {
                 }
                 ctx.emit(Op::Call(args.len().min(255) as u8));
             }
+            Expr::MethodCall {
+                object,
+                name,
+                args,
+                span,
+            } => {
+                self.expr(object, ctx);
+                for arg in args {
+                    self.expr(arg, ctx);
+                }
+                self.set_span(ctx, *span);
+                let index = ctx.constant(Constant::Str(name.clone()));
+                ctx.emit(Op::CallMethod(index, args.len().min(255) as u8));
+            }
             Expr::Member { object, name, span } => {
                 self.expr(object, ctx);
                 self.set_span(ctx, *span);
@@ -1294,6 +1502,11 @@ fn binary_op(op: BinaryOp) -> Op {
         BinaryOp::Ge => Op::Ge,
         BinaryOp::In => Op::In,
         BinaryOp::NotIn => Op::NotIn,
+        BinaryOp::BitAnd => Op::BitAnd,
+        BinaryOp::BitOr => Op::BitOr,
+        BinaryOp::BitXor => Op::BitXor,
+        BinaryOp::Shl => Op::Shl,
+        BinaryOp::Shr => Op::Shr,
         BinaryOp::And | BinaryOp::Or => unreachable!("short-circuit handled above"),
     }
 }
@@ -1306,8 +1519,25 @@ fn expr_span(expr: &Expr) -> Option<Span> {
         | Expr::Binary { span, .. }
         | Expr::Chain { span, .. }
         | Expr::Call { span, .. }
+        | Expr::MethodCall { span, .. }
         | Expr::Member { span, .. }
         | Expr::Index { span, .. } => Some(*span),
+        _ => None,
+    }
+}
+
+fn declares_class(statement: &Stmt, name: &str) -> bool {
+    match statement {
+        Stmt::Class { name: declared, .. } => declared == name,
+        Stmt::Decorated { target, .. } => declares_class(target, name),
+        _ => false,
+    }
+}
+
+fn decorated_name(statement: &Stmt) -> Option<&str> {
+    match statement {
+        Stmt::Func { name, .. } | Stmt::Class { name, .. } => Some(name),
+        Stmt::Decorated { target, .. } => decorated_name(target),
         _ => None,
     }
 }
@@ -1315,6 +1545,8 @@ fn expr_span(expr: &Expr) -> Option<Span> {
 fn statement_span(statement: &Stmt) -> Span {
     match statement {
         Stmt::Assign { span, .. }
+        | Stmt::Unpack { span, .. }
+        | Stmt::Decorated { span, .. }
         | Stmt::Show { span, .. }
         | Stmt::If { span, .. }
         | Stmt::Repeat { span, .. }
@@ -1344,6 +1576,8 @@ struct LoopCtx {
 struct FnCtx {
     name: String,
     arity: u8,
+    variadic: bool,
+    defaults: Vec<Option<Constant>>,
     locals: HashMap<String, u16>,
     constants: Vec<Constant>,
     code: Vec<Op>,
@@ -1359,6 +1593,8 @@ impl FnCtx {
         Self {
             name: name.to_string(),
             arity,
+            variadic: false,
+            defaults: Vec::new(),
             locals: HashMap::new(),
             constants: Vec::new(),
             code: Vec::new(),
@@ -1424,12 +1660,43 @@ impl FnCtx {
         FunctionProto {
             name: self.name,
             arity: self.arity,
+            variadic: self.variadic,
+            defaults: self.defaults,
             locals: self.locals.len() as u16,
             constants: self.constants,
             code: self.code,
             lines: self.lines,
         }
     }
+}
+
+fn constant_expr(expr: &Expr) -> Option<Constant> {
+    match expr {
+        Expr::Int(value) => Some(Constant::Int(*value)),
+        Expr::Float(value) => Some(Constant::Float(*value)),
+        Expr::Str(value) => Some(Constant::Str(value.clone())),
+        Expr::Bool(value) => Some(Constant::Bool(*value)),
+        Expr::Null => Some(Constant::Null),
+        Expr::Unary {
+            op: UnaryOp::Neg,
+            operand,
+            ..
+        } => match constant_expr(operand)? {
+            Constant::Int(value) => value.checked_neg().map(Constant::Int),
+            Constant::Float(value) => Some(Constant::Float(-value)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn normalize_params(params: &[String]) -> (Vec<String>, bool) {
+    let variadic = params.last().is_some_and(|param| param.starts_with('*'));
+    let names = params
+        .iter()
+        .map(|param| param.strip_prefix('*').unwrap_or(param).to_string())
+        .collect();
+    (names, variadic)
 }
 
 fn collect_all_locals(params: &[String], body: &Block) -> HashSet<String> {
@@ -1514,6 +1781,18 @@ fn collect_used_block(statements: &[Stmt], names: &mut HashSet<String>) {
                     collect_used_expr(target, names);
                 }
                 collect_used_expr(value, names);
+            }
+            Stmt::Unpack { targets, value, .. } => {
+                for target in targets {
+                    collect_used_expr(target, names);
+                }
+                collect_used_expr(value, names);
+            }
+            Stmt::Decorated {
+                decorator, target, ..
+            } => {
+                collect_used_expr(decorator, names);
+                collect_used_block(std::slice::from_ref(target.as_ref()), names);
             }
             Stmt::If {
                 branches,
@@ -1620,6 +1899,12 @@ fn collect_used_expr(expr: &Expr, names: &mut HashSet<String>) {
             }
         }
         Expr::Member { object, .. } => collect_used_expr(object, names),
+        Expr::MethodCall { object, args, .. } => {
+            collect_used_expr(object, names);
+            for arg in args {
+                collect_used_expr(arg, names);
+            }
+        }
         Expr::Index { object, index, .. } => {
             collect_used_expr(object, names);
             collect_used_expr(index, names);
@@ -1629,13 +1914,16 @@ fn collect_used_expr(expr: &Expr, names: &mut HashSet<String>) {
 }
 
 fn closure_captures(params: &[String], body: &Block, enclosing: &HashSet<String>) -> Vec<String> {
-    let params: HashSet<&String> = params.iter().collect();
+    let params: HashSet<&str> = params
+        .iter()
+        .map(|param| param.strip_prefix('*').unwrap_or(param))
+        .collect();
     let mut candidates = collect_used_names(body);
     candidates.extend(collect_all_locals(&[], body));
     candidates.extend(nested_func_captures(body, enclosing));
     let mut captures: Vec<String> = candidates
         .into_iter()
-        .filter(|name| !params.contains(name) && enclosing.contains(name))
+        .filter(|name| !params.contains(name.as_str()) && enclosing.contains(name))
         .collect();
     captures.sort();
     captures
@@ -1709,6 +1997,18 @@ fn collect_captured_block(
             Stmt::Assign { target, value, .. } => {
                 collect_captured_expr(target, all_locals, captured);
                 collect_captured_expr(value, all_locals, captured);
+            }
+            Stmt::Unpack { targets, value, .. } => {
+                for target in targets {
+                    collect_captured_expr(target, all_locals, captured);
+                }
+                collect_captured_expr(value, all_locals, captured);
+            }
+            Stmt::Decorated {
+                decorator, target, ..
+            } => {
+                collect_captured_expr(decorator, all_locals, captured);
+                collect_captured_block(std::slice::from_ref(target.as_ref()), all_locals, captured);
             }
             Stmt::Show { value, .. } | Stmt::Throw { value, .. } => {
                 collect_captured_expr(value, all_locals, captured);
@@ -1824,6 +2124,12 @@ fn collect_captured_expr(
             }
         }
         Expr::Member { object, .. } => collect_captured_expr(object, all_locals, captured),
+        Expr::MethodCall { object, args, .. } => {
+            collect_captured_expr(object, all_locals, captured);
+            for arg in args {
+                collect_captured_expr(arg, all_locals, captured);
+            }
+        }
         Expr::Index { object, index, .. } => {
             collect_captured_expr(object, all_locals, captured);
             collect_captured_expr(index, all_locals, captured);

@@ -6,6 +6,50 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+### Added
+
+- Default parameter values (`func greet name greeting="Hello"`), variadic
+  parameters (`func log *parts`), and tuple unpacking (`set a, b to [1, 2]`
+  or `a, b = [1, 2]`).
+- Decorators: `@name` applies a function to the following function or class.
+- Method-call syntax `obj.method(args)`.
+- Bitwise operators `&`, `|`, `^`, `~`, `<<` and `>>`.
+- Operator overloading through `__add__`, `__sub__`, `__mul__`, `__div__`,
+  `__floordiv__`, `__mod__`, `__pow__`, `__eq__`, `__lt__`, `__le__`,
+  `__gt__`, `__ge__` and their reflected `__r...__` forms.
+- Sets: `{1, 2, 3}` literals, set comprehensions, O(1) membership, and
+  insertion-order-preserving `add`, `remove`, `contains`, `union`,
+  `intersect`, `difference` and `to_list`.
+- List, dictionary and set comprehensions, plus conditional expressions
+  `value if condition else other`.
+- Collection helpers: `top_k_key`, `copy`, `deepcopy`, `without_key`, `batch`,
+  `split_dataset`, `count_by`, `group_by`, `chain`, `product`, `combinations`
+  and `zip_longest`.
+- Training helpers: `transpose`, `logsumexp`, `log_softmax`, `cross_entropy`,
+  `mse`, `mae`, `binary_cross_entropy`, `sgd_update`,
+  `sgd_momentum_update`, `adam_update`, `lr_step`, `lr_cosine`,
+  `clip_grad_norm`, `seed`, `normal_random`, `xavier_uniform`,
+  `kaiming_uniform` and `rand_matrix`.
+- Checkpoint and process helpers: `save_floats`, `load_floats`, `save_state`,
+  `load_state`, `flush`, `log_debug/info/warn/error`, `log_set_level`,
+  `log_to_file`, `cwd`, `chdir`, `run_process`, `parse_args` and
+  `canvas_save`.
+- Time helpers `parse_time`, `format_epoch`, `time_add` and `time_diff`.
+- `layer_norm` and `rms_norm` accept the documented optional epsilon.
+
+### Changed
+
+- Bytecode format is now 3. Function prototypes store `variadic` and `defaults`,
+  so the runtime rejects older modules instead of guessing.
+
+### Fixed
+
+- Wall-clock timeouts raise `CTX313`, distinct from arithmetic `CTX301`.
+- The IDE `/api/health` endpoint enforces the trust check and no longer leaks
+  the absolute project root.
+- `cortex code --png` keeps Arabic identifiers in source order instead of
+  reversing the trailing segment of a line.
+
 ## [4.2.6] - 2026-12-18
 
 ### Added

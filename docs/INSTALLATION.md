@@ -157,7 +157,7 @@ cargo build --release -p cortex-cli --bins
 cortex version
 ```
 
-The project is pre-1.0: bytecode format 1 is stable within the current line,
+The project is pre-1.0: bytecode format 3 is stable within the current line,
 but `.cortexc` files are not guaranteed across minor releases. Rebuild them after
 an upgrade with `cortex build --emit bytecode`. Re-run
 `bash scripts/m1a-acceptance.sh` after changing toolchains or dependencies.

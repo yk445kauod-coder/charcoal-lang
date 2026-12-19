@@ -10,7 +10,7 @@ own constant pool, code array, and line table.
 
 ```
 magic      8 bytes   "CORTEX\x00\x00\x00\x01"
-version    u16       currently 1
+version    u16       currently 3
 name_len   u32       UTF-8 byte length
 name       bytes
 globals    u32 count, then each string as u32 length + UTF-8 bytes
@@ -19,9 +19,10 @@ main       u32       index into functions
 checksum   32 bytes  BLAKE3 of everything above
 ```
 
-A prototype is `name`, `arity` (u8), `locals` (u16), `constants` (u32 count),
-`code` (u32 count), and `lines` (u32 count). Constants are tagged: 0 int (i64),
-1 float (f64 bits), 2 string, 3 bool, 4 null.
+A prototype is `name`, `arity` (u8), `variadic` (u8), `defaults` (u16 count,
+each a 0 byte or a 1 byte followed by a constant), `locals` (u16), `constants`
+(u32 count), `code` (u32 count), and `lines` (u32 count). Constants are tagged:
+0 int (i64), 1 float (f64 bits), 2 string, 3 bool, 4 null.
 
 The verifier runs before execution and after deserialization. It rejects stack
 underflow, stack leftovers at `Return`, jumps outside the code, local indexes at

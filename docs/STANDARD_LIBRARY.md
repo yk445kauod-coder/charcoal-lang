@@ -17,7 +17,8 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `float(value)` | Convert a number or numeric string to a float |
 | `bool(value)` | Convert to a boolean |
 | `type(value)` | Runtime type name |
-| `print(value)` | Write a value without a trailing newline |
+| `print(value)` | Write a value without a trailing newline; `flush()` forces buffered output out |
+| `log_debug/info/warn/error(text)`, `log_set_level(level)`, `log_to_file(path)` | Timestamped stderr or file logging with a level filter |
 | `assert(condition)` | Raise `CTX306` when the condition is false |
 | `assert_eq(left, right)` | Raise `CTX306` when the values differ (`assert_eq failed: left != right`) |
 | `read_line()` | Read one line from stdin; `null` at end of input |
@@ -43,11 +44,18 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `pi`, `e` | Constants |
 | `hypot`, `deg`, `rad` | Distance and angle conversion |
 | `clamp_num`, `lerp` | Clamp and linear interpolation |
-| `random`, `random_int` | Floating and integer randomness |
+| `random`, `random_int`, `seed(n)` | Floating and integer randomness; `seed(n)` makes a run reproducible |
+| `normal_random(mean, std)`, `rand_matrix(rows, cols, low, high)` | Seeded normal and uniform matrix initialisers |
+| `xavier_uniform(fan_in, fan_out)`, `kaiming_uniform(fan_in, fan_out)` | Standard layer initialisers returning flat row-major lists |
 | `gcd`, `lcm` | Integer arithmetic; `i64::MIN` is rejected |
 | `is_prime`, `factorial`, `fib` | Number helpers |
 | `matmul(a, b, rows, inner, columns)` | Flat row-major matrix multiply backed by the CPU/GPU kernel layer; the kernel accumulates in float32 |
 | `matmul_f64(a, b, rows, inner, columns)` | Same multiply with float64 accumulation when full precision matters |
+| `transpose(matrix, rows, columns)` | Flat row-major transpose |
+| `logsumexp(values, rows, columns)`, `log_softmax(values, rows, columns)` | Overflow-safe row-wise normalisers |
+| `cross_entropy(logits, targets, rows, columns)`, `mse(a, b)`, `mae(a, b)`, `binary_cross_entropy(a, b)` | Loss functions returning a mean |
+| `sgd_update(params, grads, lr)`, `sgd_momentum_update(params, grads, velocity, lr, momentum)`, `adam_update(params, grads, m, v, step, lr)` | Optimizer steps; momentum/Adam return `[params, state...]` |
+| `lr_step(base, step, gamma, every)`, `lr_cosine(base, step, total, min_lr)`, `clip_grad_norm(grads, max_norm)` | Learning-rate schedules and gradient clipping |
 | `softmax(values, rows, columns)` | Numerically stable row-wise softmax |
 | `layer_norm(values, weight, bias, rows, columns[, epsilon])` | Row-wise layer normalisation |
 | `rms_norm(values, weight, rows, columns[, epsilon])` | Row-wise RMS normalisation |
@@ -108,7 +116,13 @@ GFLOP/s and 19 ms on the reference CPU kernel at 4.2.5).
 | `sort_key(list, fn)` | Stable sort by `fn(element)` (a function value or its name); keys are all numbers or all strings |
 | `sort_locale(list, "ar"[, ignore_case])` | Collation order: Arabic alphabet, hamza forms next to alef; `"en"`/other tags use a simple Unicode order |
 | `shuffle(list)`, `shuffle_seed(list, seed)` | Uniform permutation as a new list; the seeded form is reproducible |
-| `top_k(list, count, comparator)` | Highest `count` items by comparator |
+| `top_k(list, count, comparator)` | Highest `count` items by comparator; a comparator that sorts descending returns the largest |
+| `top_k_key(list, count, fn)` | Highest `count` items by `fn(element)`, the same key convention as `sort_key` |
+| `copy(value)`, `deepcopy(value)` | One-level and recursive clones of lists and dictionaries |
+| `without_key(dict, key)` | Return a copy of `dict` with `key` removed (`remove_key` mutates and returns a bool) |
+| `batch(items, size)`, `split_dataset(items, train_ratio)` | Minibatch chunks and a `[train, test]` split |
+| `count_by(items, fn)`, `group_by(items, fn)` | Counts and grouped lists keyed by `fn(element)` |
+| `chain(lists)`, `product(a, b)`, `combinations(items, k)`, `zip_longest(a, b, fill)` | itertools-style combinators |
 | `items(dict)` | List of `[key, value]` pairs in insertion order |
 | `contains(list, value)` | Membership test; O(n) on lists. Use a dict keyed by the value for O(1) membership |
 | `index_of(list, value)` | Index or `-1` |
@@ -159,6 +173,7 @@ Dictionaries keep insertion order and use a hash index above 16 entries, so
 | `now_ms` | Milliseconds since the Unix epoch |
 | `now_s` | Seconds since the Unix epoch |
 | `local_time(zone, epoch_s)` | Converts an epoch to a dict with `year`, `month`, `day`, `hour`, `minute`, `second`, `weekday` (Sunday = 0), `offset_minutes`, `abbreviation` and `dst` |
+| `parse_time(text[, zone])`, `format_epoch(epoch, fmt)`, `time_add(epoch, s)`, `time_diff(a, b)` | Parse RFC 3339 or `YYYY-MM-DD[ HH:MM:SS]`, format UTC, and do epoch arithmetic |
 | `format_time(zone, epoch_s, format)` | Formats an epoch in `zone` with a `strftime`-style pattern such as `%Y-%m-%d %H:%M` |
 
 Zones come from the bundled IANA timezone database, so daylight-saving rules
@@ -185,6 +200,7 @@ The canvas is a real 2D surface: shapes are anti-aliased, text is shaped
 | `canvas_text`, `canvas_text_width`, `canvas_text_height` | Shaped text |
 | `canvas_push`, `canvas_pop`, `canvas_translate`, `canvas_scale`, `canvas_rotate` | Transforms |
 | `canvas_path_begin`, `canvas_move_to`, `canvas_line_to`, `canvas_quad_to`, `canvas_cubic_to`, `canvas_path_close`, `canvas_fill`, `canvas_stroke` | Paths |
+| `canvas_save(path)` | Write the current surface to an image file |
 | `canvas_image_load`, `canvas_image_from_base64`, `canvas_image_draw`, `canvas_image_draw_scaled`, `canvas_image_width`, `canvas_image_height`, `canvas_image_save`, `canvas_image_get`, `canvas_image_set`, `canvas_image_resize`, `canvas_image_grayscale`, `canvas_image_blur`, `canvas_image_crop` | Images |
 | `canvas_present`, `canvas_window_open`, `canvas_key_down`, `canvas_key_pressed`, `canvas_mouse_x`, `canvas_mouse_y`, `canvas_mouse_down`, `canvas_mouse_wheel` | Window and input |
 
@@ -198,6 +214,8 @@ See [Canvas and graphics](CANVAS.md).
 | `write_file(path, text)` | null | Creates or overwrites; `CTX311` |
 | `read_bytes(path)` | list | Raw bytes as integers in `0..=255`; `CTX311`, 64 MiB cap |
 | `write_bytes(path, bytes)` | null | Writes integers in `0..=255`; `CTX302` otherwise |
+| `save_floats(path, values)`, `load_floats(path)` | null / list | Binary f64 checkpoint round-trip |
+| `save_state(path, dict)`, `load_state(path)` | null / dict | Keyed binary checkpoint of string → number-list state |
 | `append_file(path, text)` | null | Creates or appends; `CTX311` |
 | `file_exists(path)` | bool | Existing file or directory |
 | `read_dir(path)` | list | Sorted entry names, dotfiles included; `CTX311` |
@@ -206,6 +224,9 @@ See [Canvas and graphics](CANVAS.md).
 | `args()` | list | Program arguments after the source file |
 | `argv0()` | string or null | Invocation path (argv[0]) |
 | `process_name()` | string or null | Basename of argv[0] without `.exe`; symlink aliases like `cowthink` are visible |
+| `cwd()`, `chdir(path)` | string / null | Read or change the working directory |
+| `run_process(program, args)` | dict | Runs a program without a shell; returns `status`, `stdout` and `stderr` |
+| `parse_args(argv, spec)` | dict | Parses `--name value`, `--name=value` and `-n value`; spec defaults choose the type and unknown flags are `CTX302` |
 | `sleep(seconds)` | null | Blocks natively; no-op in the browser |
 
 See [Host I/O](HOST_IO.md).

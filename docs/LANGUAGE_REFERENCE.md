@@ -40,15 +40,23 @@ From lowest to highest precedence:
 2. `and`, `&&`
 3. `not`, `!`
 4. `==`, `!=`, `<`, `<=`, `>`, `>=` and natural-language comparisons
-5. `+`, `-`
-6. `*`, `/`, `//`, `%`
-7. unary `-`
-8. `**` (right-associative)
-9. calls, indexing and member access
+5. `|`
+6. `^`
+7. `&`
+8. `<<`, `>>`
+9. `+`, `-`
+10. `*`, `/`, `//`, `%`
+11. unary `-`, `~`
+12. `**` (right-associative)
+13. calls, indexing and member access
 
 - `/` always returns a float; `//` is floor division.
+- `&`, `|`, `^`, `<<`, `>>` and `~` operate on 64-bit integers; shift counts
+  must be in `0..=63`.
 - Comparison chains evaluate each operand once and short-circuit.
 - `not a == b` means `not (a == b)`.
+- `value if condition else other` is an expression and evaluates only the
+  chosen branch.
 - `*` repeats text when one operand is text and the other is an integer
   (`"ab" * 3`); the count is capped at 1,000,000 and the result at 64 MiB.
 - Lists and dictionaries compare structurally with a cycle guard. Classes,
@@ -65,9 +73,8 @@ From lowest to highest precedence:
 | Habit from C/JS/Python/Rust | Cortex form | Diagnostic |
 | --- | --- | --- |
 | `x += 1`, `a[i] -= 2` | Supported as shorthand for `set x to x + 1` / `a[i] = a[i] - 2` | — |
-| `2 ^ 3` | `2 ** 3` | `CTX001` hint: `^` is not exponentiation |
-| `bit ^ mask` | `bit_xor(bit, mask)` | `CTX001` hint points at `bit_xor` |
-| `a ? b : c` | `if a { b } else { c }` | `CTX001` hint: no ternary |
+| `2 ^ 3` | `2 ** 3` | `^` is bitwise XOR; use `**` for exponentiation |
+| `a ? b : c` | `b if a else c` (an expression) or an `if` statement | — |
 | `x ?? fallback` | `if x == null { fallback } else { x }` | `CTX001` hint: `??` is not supported |
 | `x in list` | Supported for lists, strings and dictionary keys; `x not in list` also works | — |
 | `a[1:3]` | Supported for lists and strings, including `a[:3]`, `a[3:]` and negative bounds | — |
@@ -75,6 +82,34 @@ From lowest to highest precedence:
 | `(x) -> x` | `lambda x: x`, or a named `func` | — |
 | `/* note */` | `# note` | `CTX001` hint: block comments are unsupported |
 | `// note` | `# note`; `//` is floor division, so `1 // note` parses as a division | `CTX003` undefined name — check for a `//` comment |
+
+## Reserved words
+
+These words cannot be used as variable, parameter, function or class names.
+Binding one is rejected with `CTX002` and a message naming the word.
+
+| Group | Words |
+| --- | --- |
+| Statements | `set`, `let`, `show`, `if`, `elif`, `else`, `then`, `repeat`, `while`, `for`, `in`, `return`, `break`, `continue`, `pass`, `test` |
+| Declarations | `func`, `function`, `method`, `class`, `inherit`, `property`, `lambda`, `use` |
+| Values | `true`, `false`, `null`, `and`, `or`, `not` |
+| Comparison aliases | `is` |
+| Quantifiers and ranges | `to`, `from`, `be`, `loop` |
+| Async and errors | `async`, `await`, `try`, `catch`, `throw` |
+| Pattern matching | `match` |
+
+Comparison aliases and quantifiers such as `greater`, `more`, `less`, `than`,
+`at`, `least`, `most`, `equal`, `equals`, `each` and `times` (also written
+`time`) are contextual. They still work in comparisons such as
+`x is greater than y`, and they are also valid names:
+
+```cortex
+set at to 5
+set time to 3
+func less x {
+  return x - 1
+}
+```
 
 ## Statements
 
@@ -84,6 +119,8 @@ name = "value"
 x += 1        # same as: x = x + 1
 a[i] -= 2     # same as: a[i] = a[i] - 2
 d["k"] *= 3   # same as: d["k"] = d["k"] * 3
+set a, b to [1, 2]   # tuple unpacking: a = 1, b = 2
+a, b = [3, 4]        # the same, without `set`
 show name
 input name
 pass
@@ -149,6 +186,24 @@ Patterns are integer, float, string, `true`, `false` and `null` literals.
 Negative numbers are allowed. Without a matching arm and without `else`,
 the statement does nothing.
 
+## Comprehensions
+
+A list comprehension builds a list from one iterable, optionally filtered:
+
+```cortex
+set doubled to [x * 2 for x in [1, 2, 3]]
+set evens to [x for x in range(10) if x % 2 == 0]
+```
+
+A dictionary comprehension builds a dictionary:
+
+```cortex
+set squares to {x: x * x for x in [1, 2, 3]}
+```
+
+One `for` clause and one optional `if` clause are supported. The iterable may
+be a list, string or dictionary, matching `for` loops.
+
 ## Functions
 
 ```cortex
@@ -179,6 +234,127 @@ func make_adder n {
 
 show make_adder(5)(3)
 ```
+
+## Method calls
+
+`value.name(args)` calls a class method or a builtin whose first parameter is
+the receiver:
+
+```cortex
+show "abc".upper()
+set xs to [1]
+xs.push(2)
+show str(xs)
+```
+
+`text.len`, `list.len` and `dict.len` are properties. For builtins the receiver
+is passed as the first argument, so `xs.push(2)` is `push(xs, 2)`. Class methods
+still receive `me` normally.
+
+## Sets
+
+A brace literal without colons is a set. Sets keep insertion order, deduplicate
+on construction, and use a hash index for `in`, `add` and `remove`:
+
+```cortex
+set s to {1, 2, 2, 3}
+s.add(4)
+show str(2 in s)
+show str(s)
+```
+
+Set comprehensions use the same syntax as list comprehensions:
+`{x * 2 for x in [1, 2, 3]}`. `set(iterable)` builds a set from any iterable.
+Other operations are `contains`, `remove`, `union`, `intersect`, `difference`,
+`values`/`to_list`, `len` and `.len`. `{}` stays an empty dictionary.
+
+## Operator overloading
+
+Classes can define operators as methods named after the operator:
+
+| Operator | Method | Reflected |
+| --- | --- | --- |
+| `+` | `__add__` | `__radd__` |
+| `-` | `__sub__` | `__rsub__` |
+| `*` | `__mul__` | `__rmul__` |
+| `/` | `__div__` | `__rdiv__` |
+| `//` | `__floordiv__` | `__rfloordiv__` |
+| `%` | `__mod__` | `__rmod__` |
+| `**` | `__pow__` | `__rpow__` |
+| `==`, `!=` | `__eq__` | |
+| `<`, `<=`, `>`, `>=` | `__lt__`, `__le__`, `__gt__`, `__ge__` | mirrored |
+
+```cortex
+class V {
+  func init x {
+    me.x = x
+  }
+  func __add__ other {
+    return V(me.x + other.x)
+  }
+}
+show str((V(1) + V(2)).x)
+```
+
+`!=` uses `__eq__` and negates its result. Reflected methods run when the
+right operand is the instance and the left operand is not.
+
+## Default parameters
+
+Trailing parameters may declare a literal default with `=`:
+
+```cortex
+func greet name greeting="Hello" {
+  return greeting + " " + name
+}
+
+show greet("Ali")
+show greet("Ali", "Hi")
+```
+
+Defaults work for functions, methods, constructors and lambdas. A call may omit
+any suffix of the defaulted parameters. Defaults must be literal constants
+(numbers, strings, booleans or null); complex expressions are rejected with
+`CTX204`. Use parentheses when a variadic parameter follows a default:
+`func mix(a, b=2, *rest)`.
+
+## Variadic parameters
+
+A final parameter written `*name` collects every extra argument into a list:
+
+```cortex
+func total first *rest {
+  set sum to first
+  for x in rest {
+    sum = sum + x
+  }
+  return sum
+}
+
+show str(total(1, 2, 3, 4))
+```
+
+A function may also declare only `*name` to accept any number of arguments.
+The list is empty when no extra arguments are passed.
+
+## Decorators
+
+A line starting with `@` applies a function to the declaration that follows:
+
+```cortex
+func add_one f {
+  return lambda x: f(x) + 1
+}
+
+@add_one
+func double x {
+  return x * 2
+}
+```
+
+The decorator receives the function or class value and its return value replaces
+the name. Several decorators may be stacked; the one closest to the declaration
+runs first.
 
 ## Classes
 

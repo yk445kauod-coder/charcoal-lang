@@ -44,6 +44,8 @@ fn malformed_module_is_rejected_before_vm_execution() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 1,
+            variadic: false,
+            defaults: Vec::new(),
             locals: 0,
             constants: vec![],
             code: vec![Op::Null, Op::Return],
@@ -553,4 +555,549 @@ fn norms_accept_the_optional_epsilon_argument() {
     assert_eq!(lines.len(), 4, "{}", result.output);
     assert_eq!(lines[0], lines[1]);
     assert_eq!(lines[2], lines[3]);
+}
+
+#[test]
+fn copy_is_shallow_and_deepcopy_is_independent() {
+    let result = run_source(
+        r#"set flat to [1, 2]
+set shallow to copy(flat)
+shallow[0] = 9
+show str(flat[0])
+set nested to [{"x": 1}]
+set deep to deepcopy(nested)
+deep[0]["x"] = 2
+show str(nested[0]["x"])
+show str(deep[0]["x"])
+"#,
+        "copy",
+    )
+    .unwrap();
+    assert_eq!(result.output, "1\n1\n2\n");
+}
+
+#[test]
+fn transpose_swaps_rows_and_columns() {
+    let result = run_source(
+        "show transpose([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 2, 3)\n",
+        "transpose",
+    )
+    .unwrap();
+    assert_eq!(result.output, "[1.0, 4.0, 2.0, 5.0, 3.0, 6.0]\n");
+}
+
+#[test]
+fn top_k_key_uses_the_key_function() {
+    let result = run_source(
+        r#"set rows to [{"v": 1}, {"v": 9}, {"v": 5}]
+show str(top_k_key(rows, 1, lambda a: a["v"])[0]["v"])
+"#,
+        "top-k-key",
+    )
+    .unwrap();
+    assert_eq!(result.output, "9\n");
+}
+
+#[test]
+fn seed_makes_random_reproducible_and_runs_differ_without_it() {
+    let result = run_source(
+        "seed(42)\nset first to random()\nseed(42)\nshow str(first == random())\n",
+        "seed",
+    )
+    .unwrap();
+    assert_eq!(result.output, "true\n");
+    let first = run_source("show str(random())\n", "random-a").unwrap();
+    let second = run_source("show str(random())\n", "random-b").unwrap();
+    assert_ne!(first.output, second.output);
+}
+
+#[test]
+fn flush_returns_null() {
+    let result = run_source("show str(flush())\n", "flush").unwrap();
+    assert_eq!(result.output, "null\n");
+}
+
+#[test]
+fn canvas_save_writes_the_surface_to_disk() {
+    let path = std::env::temp_dir().join(format!("cortex-canvas-{}.png", std::process::id()));
+    let path_text = path.display().to_string();
+    let source = format!(
+        "canvas_new(8, 8)\ncanvas_clear(255, 0, 0, 255)\nshow str(canvas_save(\"{path_text}\"))\n"
+    );
+    let result = run_source(&source, "canvas-save").unwrap();
+    assert_eq!(result.output, "true\n");
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(bytes.len() > 8);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn without_key_returns_a_copy_instead_of_mutating() {
+    let result = run_source(
+        r#"set d to {"a": 1, "b": 2}
+set e to without_key(d, "a")
+show str(has_key(d, "a"))
+show str(has_key(e, "a"))
+show str(e["b"])
+"#,
+        "without-key",
+    )
+    .unwrap();
+    assert_eq!(result.output, "true\nfalse\n2\n");
+}
+
+#[test]
+fn ml_losses_optimizers_and_schedules() {
+    let result = run_source(
+        r#"show str(to_fixed(logsumexp([0.0, 0.0], 1, 2)[0], 6))
+show str(to_fixed(cross_entropy([0.0, 0.0], [0.0], 1, 2), 6))
+show str(to_fixed(mse([1.0, 2.0], [1.0, 4.0]), 6))
+show str(sgd_update([1.0, 2.0], [0.5, 0.5], 0.1))
+show str(to_fixed(lr_step(1.0, 3, 0.5, 2), 6))
+show str(to_fixed(lr_cosine(1.0, 0, 10, 0.0), 6))
+show str(to_fixed(clip_grad_norm([3.0, 4.0], 1.0)[0], 6))
+show str(to_fixed(clip_grad_norm([3.0, 4.0], 1.0)[1], 6))
+show str(len(adam_update([1.0], [0.1], [0.0], [0.0], 1, 0.001)))
+"#,
+        "ml-helpers",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "0.693147\n0.693147\n2.000000\n[0.95, 1.95]\n0.500000\n1.000000\n0.600000\n0.800000\n3\n"
+    );
+}
+
+#[test]
+fn dataloader_and_itertools_helpers() {
+    let result = run_source(
+        r#"show str(batch([1, 2, 3], 2))
+show str(split_dataset([1, 2, 3, 4], 0.5))
+show str(count_by([{"k": "a"}, {"k": "a"}, {"k": "b"}], lambda r: r["k"]))
+show str(group_by([{"k": "a"}, {"k": "b"}], lambda r: r["k"]))
+show str(chain([[1, 2], [3, 4]]))
+show str(product([1, 2], [3, 4]))
+show str(combinations([1, 2, 3], 2))
+show str(zip_longest([1], [2, 3], 0))
+"#,
+        "dataloader",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "[[1, 2], [3]]\n[[1, 2], [3, 4]]\n{\"a\": 2, \"b\": 1}\n{\"a\": [{\"k\": \"a\"}], \"b\": [{\"k\": \"b\"}]}\n[1, 2, 3, 4]\n[[1, 3], [1, 4], [2, 3], [2, 4]]\n[[1, 2], [1, 3], [2, 3]]\n[[1, 2], [0, 3]]\n"
+    );
+}
+
+#[test]
+fn float_checkpoints_round_trip() {
+    let path = std::env::temp_dir().join(format!("cortex-floats-{}.bin", std::process::id()));
+    let path_text = path.display().to_string();
+    let source = format!(
+        "save_floats(\"{path_text}\", [1.5, -2.25, 0.0])\nshow str(load_floats(\"{path_text}\"))\n"
+    );
+    let result = run_source(&source, "checkpoint").unwrap();
+    assert_eq!(result.output, "[1.5, -2.25, 0.0]\n");
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn seeded_initialisers_are_reproducible() {
+    let result = run_source(
+        r#"seed(11)
+set a to xavier_uniform(2, 3)
+seed(11)
+set b to xavier_uniform(2, 3)
+show str(a == b)
+show str(len(kaiming_uniform(2, 3)))
+show str(len(rand_matrix(2, 2, -1.0, 1.0)))
+show str(abs(normal_random(0.0, 1.0)) >= 0.0)
+"#,
+        "initialisers",
+    )
+    .unwrap();
+    assert_eq!(result.output, "true\n6\n4\ntrue\n");
+}
+
+#[test]
+fn keyed_state_checkpoints_round_trip() {
+    let path = std::env::temp_dir().join(format!("cortex-state-{}.bin", std::process::id()));
+    let path_text = path.display().to_string();
+    let source = format!(
+        "save_state(\"{path_text}\", {{\"w\": [1.0, 2.5], \"b\": [0.5]}})\nset s to load_state(\"{path_text}\")\nshow str(s[\"w\"])\nshow str(s[\"b\"])\n"
+    );
+    let result = run_source(&source, "state-checkpoint").unwrap();
+    assert_eq!(result.output, "[1.0, 2.5]\n[0.5]\n");
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn datetime_parse_and_format_round_trip() {
+    let result = run_source(
+        r#"set t to parse_time("2026-09-30T12:00:00Z")
+show format_epoch(t, "%Y-%m-%dT%H:%M:%SZ")
+show str(time_diff(time_add(t, 86400), t))
+show str(parse_time("2026-09-30 12:00:00", "Africa/Cairo") < t)
+"#,
+        "datetime",
+    )
+    .unwrap();
+    assert_eq!(result.output, "2026-09-30T12:00:00Z\n86400\ntrue\n");
+}
+
+#[test]
+fn parse_args_handles_long_short_and_boolean_flags() {
+    let result = run_source(
+        r#"set p to parse_args(["--n", "3", "--verbose", "file.cortex"], {"n": 0, "verbose": false, "name": "x"})
+show str(p["n"])
+show str(p["verbose"])
+show str(p["positional"])
+show str(p["help"])
+set q to parse_args(["--no-verbose", "-n", "5"], {"n": 0, "verbose": false})
+show str(q["verbose"])
+show str(q["n"])
+"#,
+        "parse-args",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "3\ntrue\n[\"file.cortex\"]\nfalse\nfalse\n5\n"
+    );
+}
+
+#[test]
+fn process_and_logging_helpers_work() {
+    let log = std::env::temp_dir().join(format!("cortex-log-{}.txt", std::process::id()));
+    let log_text = log.display().to_string();
+    let source = format!(
+        r#"log_to_file("{log_text}")
+log_info("hello")
+set r to run_process("/bin/echo", ["hi"])
+show str(r["status"])
+show trim(r["stdout"])
+show str(len(cwd()) > 0)
+"#
+    );
+    let result = run_source(&source, "process-log").unwrap();
+    assert_eq!(result.output, "0\nhi\ntrue\n");
+    let contents = std::fs::read_to_string(&log).unwrap();
+    assert!(contents.contains("INFO hello"), "{contents}");
+    let _ = std::fs::remove_file(log);
+}
+
+#[test]
+fn bitwise_operators_follow_c_precedence() {
+    let result = run_source(
+        "show str(6 & 3)\nshow str(6 | 3)\nshow str(6 ^ 3)\nshow str(1 << 4)\nshow str(-8 >> 1)\nshow str(~0)\nshow str(1 | 2 ^ 3 & 1 << 1)\n",
+        "bitwise",
+    )
+    .unwrap();
+    assert_eq!(result.output, "2\n7\n5\n16\n-4\n-1\n1\n");
+}
+
+#[test]
+fn conditional_expressions_choose_one_branch() {
+    let result = run_source(
+        r#"show str(1 if true else 2)
+show str(1 if false else 2)
+set x to 5
+show "big" if x > 3 else "small"
+show str((1 if false else 2) if true else 3)
+set hits to 0
+func bump n {
+  set hits to hits + 1
+  return n
+}
+show str(bump(1) if true else bump(2))
+show str(hits)
+"#,
+        "conditional-expression",
+    )
+    .unwrap();
+    assert_eq!(result.output, "1\n2\nbig\n2\n1\n1\n");
+}
+
+#[test]
+fn method_syntax_binds_the_receiver_to_builtins_and_classes() {
+    let result = run_source(
+        r#"show "abc".upper()
+set xs to [1]
+xs.push(2)
+show str(xs)
+show str([3, 1, 2].len())
+class Counter {
+  func init start {
+    me.value = start
+  }
+  func bump by {
+    me.value = me.value + by
+    return me.value
+  }
+}
+set counter to Counter(10)
+show str(counter.bump(5))
+show str(counter.bump(1))
+"#,
+        "method-syntax",
+    )
+    .unwrap();
+    assert_eq!(result.output, "ABC\n[1, 2]\n3\n15\n16\n");
+}
+
+#[test]
+fn tuple_unpacking_assigns_each_target_once() {
+    let result = run_source(
+        r#"set a, b to [1, 2]
+show str(a) + ":" + str(b)
+a, b = [3, 4]
+show str(a) + ":" + str(b)
+func pair {
+  return [5, 6]
+}
+set x, y to pair()
+show str(x) + ":" + str(y)
+set xs to [0, 0]
+set xs[0], xs[1] to [7, 8]
+show str(xs)
+func local {
+  set p, q to [9, 10]
+  return str(p + q)
+}
+show local()
+"#,
+        "tuple-unpacking",
+    )
+    .unwrap();
+    assert_eq!(result.output, "1:2\n3:4\n5:6\n[7, 8]\n19\n");
+}
+
+#[test]
+fn comprehensions_build_lists_and_dicts() {
+    let result = run_source(
+        r#"set doubled to [x * 2 for x in [1, 2, 3]]
+show str(doubled)
+set evens to [x for x in range(6) if x % 2 == 0]
+show str(evens)
+set table to {x: x * x for x in [1, 2, 3]}
+show str(table[3])
+set letters to [c for c in "abc"]
+show str(letters)
+set filtered to {x: x for x in [1, 2, 3, 4] if x > 2}
+show str(filtered)
+"#,
+        "comprehensions",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "[2, 4, 6]\n[0, 2, 4]\n9\n[\"a\", \"b\", \"c\"]\n{3: 3, 4: 4}\n"
+    );
+}
+
+#[test]
+fn soft_keywords_can_be_used_as_identifiers() {
+    let result = run_source(
+        r#"set at to 5
+set less to 2
+set time to 3
+set each to 4
+set more to at + less + time + each
+show str(more)
+func at x {
+  return x * 2
+}
+show str(at(3))
+class Box {
+  func init at {
+    me.at = at
+  }
+  func less {
+    return me.at - 1
+  }
+}
+set b to Box(9)
+show str(b.less())
+"#,
+        "soft-keywords",
+    )
+    .unwrap();
+    assert_eq!(result.output, "14\n6\n8\n");
+}
+
+#[test]
+fn decorators_wrap_functions_and_classes() {
+    let result = run_source(
+        r#"func add_one f {
+  return lambda x: f(x) + 1
+}
+@add_one
+func double x {
+  return x * 2
+}
+show str(double(3))
+func keep c {
+  return c
+}
+@keep
+class Box {
+  func init n {
+    me.n = n
+  }
+  func get {
+    return me.n
+  }
+}
+show str(Box(5).get())
+"#,
+        "decorators",
+    )
+    .unwrap();
+    assert_eq!(result.output, "7\n5\n");
+}
+
+#[test]
+fn variadic_parameters_collect_extra_arguments() {
+    let result = run_source(
+        r#"func total first *rest {
+  set sum to first
+  for x in rest {
+    sum = sum + x
+  }
+  return sum
+}
+show str(total(1, 2, 3, 4))
+func all *parts {
+  return parts
+}
+show str(all(5, 6))
+set f to total
+show str(f(10, 20))
+class Adder {
+  func init base {
+    me.base = base
+  }
+  func add *rest {
+    set sum to me.base
+    for x in rest {
+      sum = sum + x
+    }
+    return sum
+  }
+}
+show str(Adder(100).add(1, 2, 3))
+"#,
+        "variadic",
+    )
+    .unwrap();
+    assert_eq!(result.output, "10\n[5, 6]\n30\n106\n");
+}
+
+#[test]
+fn operator_overloading_dispatches_to_dunder_methods() {
+    let result = run_source(
+        r#"class V {
+  func init x {
+    me.x = x
+  }
+  func __add__ other {
+    return V(me.x + other.x)
+  }
+  func __eq__ other {
+    return me.x == other.x
+  }
+  func __lt__ other {
+    return me.x < other.x
+  }
+  func __radd__ other {
+    return V(other + me.x)
+  }
+}
+set a to V(1)
+set b to V(2)
+show str((a + b).x)
+show str(a == b)
+show str(a < b)
+show str(b > a)
+show str((1 + a).x)
+"#,
+        "operators",
+    )
+    .unwrap();
+    assert_eq!(result.output, "3\nfalse\ntrue\ntrue\n2\n");
+}
+
+#[test]
+fn sets_are_hash_backed_and_preserve_insertion_order() {
+    let result = run_source(
+        r#"set s to {1, 2, 2, 3}
+show str(s)
+show str(2 in s)
+s.add(4)
+show str(s)
+show str(s.contains(4))
+show str(s.remove(1))
+show str(s)
+show str(s.len)
+show str(len(s))
+show str(set_union({1, 2}, {2, 3}))
+show str(set_intersect({1, 2, 3}, {2, 3, 4}))
+show str(set_diff({1, 2, 3}, {2}))
+show str({x * 2 for x in [1, 2, 3]})
+show str(set([3, 1, 3, 2]))
+show str(values({7, 8}))
+show str(type(s))
+"#,
+        "sets",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "{1, 2, 3}\ntrue\n{1, 2, 3, 4}\ntrue\ntrue\n{2, 3, 4}\n3\n3\n{1, 2, 3}\n{2, 3}\n{1, 3}\n{2, 4, 6}\n{3, 1, 2}\n[7, 8]\nset\n"
+    );
+}
+
+#[test]
+fn default_parameter_values_fill_missing_arguments() {
+    let result = run_source(
+        r#"func greet name greeting="Hello" {
+  return greeting + " " + name
+}
+show greet("Ali")
+show greet("Ali", "Hi")
+func add a b=10 {
+  return a + b
+}
+show str(add(5))
+show str(add(5, 2))
+func mix(a, b=2, *rest) {
+  set sum to a + b
+  for x in rest {
+    sum = sum + x
+  }
+  return sum
+}
+show str(mix(1))
+show str(mix(1, 3, 4, 5))
+class C {
+  func init x=1 {
+    me.x = x
+  }
+  func plus n=5 {
+    return me.x + n
+  }
+}
+show str(C().plus())
+show str(C(10).plus(2))
+set f to lambda a b=3: a + b
+show str(f(1))
+show str(f(1, 2))
+"#,
+        "defaults",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "Hello Ali\nHi Ali\n15\n7\n3\n13\n6\n12\n4\n3\n"
+    );
 }
