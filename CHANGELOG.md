@@ -44,6 +44,26 @@ Versioning: breaking changes require a major release.
 
 ### Fixed
 
+- Very long flat expression chains now raise `CTX002` instead of
+  overflowing the native stack, and the AST is dropped iteratively.
+- `cortex fmt` and `cortex lint --fix` parse before writing, so syntax errors
+  are reported and invalid files are left untouched; `fmt --indent` no longer
+  strips indentation from colon blocks.
+- Unterminated f-string interpolations report `CTX002` at the opening brace,
+  and diagnostics inside interpolations point inside the string.
+- Non-UTF-8 source files report a structured `CTX001` diagnostic instead of an
+  unstructured I/O error.
+- `-9223372036854775808` parses as `i64::MIN`, and malformed exponents such as
+  `1e` report `CTX001` instead of silently splitting into `1` and `e`.
+- Negative `repeat_text`/`repeat_list` counts report the valid range.
+- `cortex test` treats `exit(0)` as a pass and reports non-zero exits clearly.
+- Undefined one-character names no longer suggest unrelated identifiers.
+- `for ... from ... to ...` uses an inclusive range that reports `CTX314` at
+  the `i64::MAX` boundary instead of `CTX301`.
+- `csv_stringify` quotes empty fields so they round-trip, and rejects rows with
+  no fields instead of silently dropping them.
+- `html_unescape` decodes decimal and hex numeric references, `&apos;` and
+  `&nbsp;` in a single pass, so `&amp;lt;` is not double-decoded.
 - Wall-clock timeouts raise `CTX313`, distinct from arithmetic `CTX301`.
 - The IDE `/api/health` endpoint enforces the trust check and no longer leaks
   the absolute project root.

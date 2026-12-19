@@ -90,3 +90,19 @@ fn undefined_name_suggests_a_close_known_name() {
             .any(|diagnostic| diagnostic.message_en.contains("did you mean 'count'?"))
     );
 }
+
+#[test]
+fn one_character_undefined_name_gets_no_suggestion() {
+    let known: std::collections::HashSet<String> = ["e".to_string()].into_iter().collect();
+    let out = cortex_semantic::resolve_with_known(&parse_src("show x\n"), &known);
+    let diagnostic = out
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code == "CTX003")
+        .expect("undefined name");
+    assert!(
+        !diagnostic.message_en.contains("did you mean"),
+        "unexpected suggestion: {}",
+        diagnostic.message_en
+    );
+}

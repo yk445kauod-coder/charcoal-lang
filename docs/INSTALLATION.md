@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main
   | bash -s -- --add-to-path
 ```
 
-To pin a release, add `--version 4.0.0` before `--add-to-path`.
+To pin a release, add `--version 4.2.6` before `--add-to-path`.
 
 `--add-to-path` appends the install's `bin` directory to `~/.zshrc`,
 `~/.bashrc`, `~/.bash_profile` or `~/.profile`, depending on your shell. Omit it
@@ -90,7 +90,7 @@ API and `gh release download`.
 
 ```bash
 git clone https://github.com/yk445kauod-coder/charcoal-lang.git
-cd cortex-lang
+cd charcoal-lang
 cargo build --release -p cortex-cli --bins
 ```
 

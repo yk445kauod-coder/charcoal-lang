@@ -3786,6 +3786,50 @@ fn run_tests(
                 passed += 1;
             }
             Ok(Err((RunFailureOrProjectError::Run(failure), root))) => {
+                if let Some(exit) = failure
+                    .diagnostics
+                    .iter()
+                    .find(|diagnostic| diagnostic.diagnostic.code == cortex_vm::EXIT_CODE)
+                {
+                    let code = exit
+                        .diagnostic
+                        .message_en
+                        .trim()
+                        .parse::<i32>()
+                        .unwrap_or(1);
+                    if !json {
+                        print!("{}", failure.output);
+                        println!(
+                            "test {relative} ... {}{}",
+                            if code == 0 { "ok" } else { "FAILED" },
+                            if timing {
+                                format!(
+                                    " ({:.1} ms)",
+                                    test_started.elapsed().as_secs_f64() * 1000.0
+                                )
+                            } else {
+                                String::new()
+                            }
+                        );
+                        if code != 0 {
+                            eprintln!("cortex: test called exit({code})");
+                        }
+                    }
+                    results.push((
+                        relative,
+                        code == 0,
+                        test_started.elapsed().as_secs_f64() * 1000.0,
+                    ));
+                    if code == 0 {
+                        passed += 1;
+                    } else {
+                        failed += 1;
+                        if fail_fast {
+                            break;
+                        }
+                    }
+                    continue;
+                }
                 if !json {
                     print!("{}", failure.output);
                     println!(
@@ -3856,6 +3900,45 @@ fn run_tests(
                     passed += 1;
                 }
                 Err(failure) => {
+                    let exit = failure
+                        .diagnostics
+                        .iter()
+                        .find(|diagnostic| diagnostic.code == cortex_vm::EXIT_CODE)
+                        .and_then(|diagnostic| diagnostic.message_en.trim().parse::<i32>().ok());
+                    if let Some(code) = exit {
+                        if !json {
+                            print!("{}", failure.output);
+                            println!(
+                                "test {relative} ... {}{}",
+                                if code == 0 { "ok" } else { "FAILED" },
+                                if timing {
+                                    format!(
+                                        " ({:.1} ms)",
+                                        test_started.elapsed().as_secs_f64() * 1000.0
+                                    )
+                                } else {
+                                    String::new()
+                                }
+                            );
+                            if code != 0 {
+                                eprintln!("cortex: test called exit({code})");
+                            }
+                        }
+                        results.push((
+                            relative,
+                            code == 0,
+                            test_started.elapsed().as_secs_f64() * 1000.0,
+                        ));
+                        if code == 0 {
+                            passed += 1;
+                        } else {
+                            failed += 1;
+                            if fail_fast {
+                                break;
+                            }
+                        }
+                        continue;
+                    }
                     if !json {
                         print!("{}", failure.output);
                         println!(

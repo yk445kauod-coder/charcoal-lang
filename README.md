@@ -66,7 +66,7 @@ its own grammar, bytecode format and standard library.
 | Tools | `cortex` CLI, TUI/REPL, `cortex-ide`, LSP, DAP, formatter, linter, package manager, plugin hooks |
 | Targets | Linux, macOS and Windows binaries; `.cortexc`; WASM; static web; Android APK scaffold |
 | Editors | Desktop IDE (Monaco), VS Code extension, LSP and DAP |
-| Tests | 378 workspace tests, 53 conformance cases, parser and VM fuzz targets |
+| Tests | 650+ workspace tests, 86 conformance cases, parser and VM fuzz targets |
 
 ## Try it
 
@@ -95,14 +95,14 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
 
 The installers verify the archive SHA-256 **and** its Ed25519 signature against
 the pinned public key in `scripts/cortex-signing.pub`. Pass
-`--version 4.0.0` (or `-Version 4.0.0`) to pin a release. Prebuilt archives are
+`--version 4.2.6` (or `-Version 4.2.6`) to pin a release. Prebuilt archives are
 on the [releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/latest).
 
 ### Build from source
 
 ```bash
 git clone https://github.com/yk445kauod-coder/charcoal-lang
-cd cortex-lang
+cd charcoal-lang
 cargo build --release -p cortex-cli --bin cortex
 ./target/release/cortex --version
 ```
@@ -337,7 +337,7 @@ See [`CHANGELOG.md`](CHANGELOG.md).
 
 The workspace passes `cargo fmt --all --check`,
 `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace` (569 tests), `scripts/m1a-acceptance.sh`,
+`cargo test --workspace` (650+ tests), `scripts/m1a-acceptance.sh`,
 `scripts/bench-for.sh` and the web-fetch e2e suite. Parser and VM fuzz targets
 have each completed 1,000,000 runs without a crash.
 
@@ -527,7 +527,7 @@ Build a redistributable IDE package:
 
 ```bash
 ./scripts/package-ide.sh
-# dist/cortex-4.0.0.tar.gz
+# dist/cortex-4.2.6.tar.gz
 ```
 
 The archive contains `bin/cortex`, `bin/cortex-ide`, `bin/cortex-lsp`

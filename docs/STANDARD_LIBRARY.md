@@ -33,7 +33,8 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | --- | --- |
 | `abs`, `sign` | Absolute value and sign |
 | `min`, `max` | Two-argument minimum and maximum |
-| `range(end)`, `range(start, end)` | Integer range list |
+| `range(end)`, `range(start, end)` | Integer range list (end exclusive) |
+| `range_inclusive(start, end)` | Integer range list including `end`; used by `for ... from ... to ...` |
 | `range_step(start, end, step)` | Range with a step |
 | `sqrt`, `cbrt` | Square and cube roots |
 | `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` | Trigonometry |
@@ -160,10 +161,10 @@ Dictionaries keep insertion order and use a hash index above 16 entries, so
 | `hex_encode`, `hex_decode` | Hexadecimal |
 | `base64_encode`, `base64_decode` | Base64 |
 | `url_encode`, `url_decode` | URL escaping |
-| `html_escape`, `html_unescape` | HTML entities |
+| `html_escape`, `html_unescape` | HTML entities, including decimal and hex numeric references and `&apos;` |
 | `json_escape`, `json_unescape` | JSON string escaping |
 | `json_parse`, `json_stringify` | JSON values |
-| `csv_parse(text[, header])`, `csv_stringify(rows[, header])` | RFC 4180 CSV; `header` switches to dicts keyed by the first row |
+| `csv_parse(text[, header])`, `csv_stringify(rows[, header])` | RFC 4180 CSV; `header` switches to dicts keyed by the first row; empty fields are quoted so they round-trip, and rows with no fields are rejected |
 | `json_string(text)` | In the `json` package (`use json`): quoted JSON string |
 
 ## Time

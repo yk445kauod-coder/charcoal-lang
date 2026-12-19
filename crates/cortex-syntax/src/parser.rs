@@ -191,15 +191,9 @@ impl Parser {
                 let first = self.parse_expression();
                 self.expect_kw(Keyword::To, "expected 'to'");
                 let last = self.parse_expression();
-                let end = Expr::Binary {
-                    op: BinaryOp::Add,
-                    left: Box::new(last),
-                    right: Box::new(Expr::Int(1)),
-                    span: self.span_from(start),
-                };
                 Expr::Call {
-                    callee: Box::new(Expr::Ident("range".to_string())),
-                    args: vec![first, end],
+                    callee: Box::new(Expr::Ident("range_inclusive".to_string())),
+                    args: vec![first, last],
                     span: self.span_from(start),
                 }
             } else {

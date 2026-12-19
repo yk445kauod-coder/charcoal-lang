@@ -165,13 +165,55 @@ pub fn html_escape(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn html_unescape(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "html_unescape")?;
-    let result = text
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'");
-    Ok(vm.alloc_string(result))
+    Ok(vm.alloc_string(decode_html_entities(&text)))
+}
+
+fn decode_html_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(index) = rest.find('&') {
+        out.push_str(&rest[..index]);
+        let after = &rest[index + 1..];
+        let decoded = after
+            .find(';')
+            .and_then(|end| decode_entity(&after[..end]).map(|ch| (ch, end)));
+        match decoded {
+            Some((ch, end)) => {
+                out.push(ch);
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn decode_entity(entity: &str) -> Option<char> {
+    match entity {
+        "amp" => return Some('&'),
+        "lt" => return Some('<'),
+        "gt" => return Some('>'),
+        "quot" => return Some('"'),
+        "apos" => return Some('\''),
+        "nbsp" => return Some('\u{00a0}'),
+        _ => {}
+    }
+    let code = if let Some(hex) = entity
+        .strip_prefix("#x")
+        .or_else(|| entity.strip_prefix("#X"))
+    {
+        u32::from_str_radix(hex, 16).ok()?
+    } else {
+        entity.strip_prefix('#')?.parse::<u32>().ok()?
+    };
+    if code == 0 || code > 0x10FFFF {
+        return None;
+    }
+    char::from_u32(code)
 }
 
 pub fn json_escape(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

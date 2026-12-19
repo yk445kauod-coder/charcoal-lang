@@ -358,6 +358,7 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("difference", 2, 2, collections::set_diff),
     ("to_list", 1, 1, collections::set_to_list),
     ("range", 1, 2, native_range),
+    ("range_inclusive", 2, 2, native_range_inclusive),
     ("_list_comp", 2, 3, collections::list_comprehension),
     ("_dict_comp", 3, 4, collections::dict_comprehension),
     ("parse_time", 1, 2, time::parse_time),
@@ -668,6 +669,26 @@ fn native_range(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         ));
     }
     let items = (start..end).map(Value::Int).collect();
+    Ok(vm.alloc_object_value(Object::List(items)))
+}
+
+fn native_range_inclusive(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let (start, end) = match args {
+        [Value::Int(start), Value::Int(end)] => (*start, *end),
+        _ => return Err(type_error(vm, "range_inclusive expects two integers")),
+    };
+    if end < start {
+        return Ok(vm.alloc_object_value(Object::List(Vec::new())));
+    }
+    let count = end.saturating_sub(start).saturating_add(1);
+    if count > 1_000_000 {
+        return Err(vm.runtime_error(
+            "CTX314",
+            "range exceeds the 1000000 item limit",
+            "النطاق يتجاوز حد 1000000 عنصر",
+        ));
+    }
+    let items = (start..=end).map(Value::Int).collect();
     Ok(vm.alloc_object_value(Object::List(items)))
 }
 

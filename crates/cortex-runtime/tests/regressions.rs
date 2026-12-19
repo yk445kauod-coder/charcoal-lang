@@ -1114,3 +1114,42 @@ fn repeat_negative_count_reports_the_valid_range() {
         );
     }
 }
+
+#[test]
+fn html_unescape_decodes_numeric_and_named_entities() {
+    let result = run_source(
+        "show html_unescape(\"&#65;&#x41;&apos;&nbsp;&amp;lt;\")\n",
+        "html-entities",
+    )
+    .unwrap();
+    assert_eq!(result.output, "AA'\u{00a0}&lt;\n");
+}
+
+#[test]
+fn csv_empty_fields_round_trip_and_empty_rows_are_rejected() {
+    let result = run_source(
+        "show csv_parse(csv_stringify([[\"\"]])) == [[\"\"]]\n\
+         show csv_parse(csv_stringify([[\"a\"], [\"\"]])) == [[\"a\"], [\"\"]]\n",
+        "csv-empty",
+    )
+    .unwrap();
+    assert_eq!(result.output, "true\ntrue\n");
+    let errors = run_source("show csv_stringify([[]])\n", "csv-empty-row").unwrap_err();
+    assert_eq!(errors[0].code, "CTX302");
+}
+
+#[test]
+fn inclusive_for_range_handles_the_i64_maximum() {
+    let result = run_source(
+        "set out to []\nfor i from 1 to 3 { push(out, i) }\nshow out\n",
+        "for-inclusive",
+    )
+    .unwrap();
+    assert_eq!(result.output, "[1, 2, 3]\n");
+    let errors = run_source(
+        "for i from 0 to 9223372036854775807 { break }\n",
+        "for-limit",
+    )
+    .unwrap_err();
+    assert_eq!(errors[0].code, "CTX314");
+}

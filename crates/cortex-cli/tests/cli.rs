@@ -3700,3 +3700,30 @@ fn invalid_utf8_source_is_a_structured_diagnostic() {
         .stderr(predicate::str::contains("CTX001"))
         .stderr(predicate::str::contains("UTF-8"));
 }
+
+#[test]
+fn test_command_treats_exit_zero_as_a_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("tests")).unwrap();
+    std::fs::write(dir.path().join("tests/exit0.cortex"), "exit(0)\n").unwrap();
+    let mut test = Command::cargo_bin("cortex").unwrap();
+    test.current_dir(dir.path())
+        .args(["test", "--filter", "exit0"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("test tests/exit0.cortex ... ok"));
+}
+
+#[test]
+fn test_command_reports_nonzero_exit_clearly() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("tests")).unwrap();
+    std::fs::write(dir.path().join("tests/exit2.cortex"), "exit(2)\n").unwrap();
+    let mut test = Command::cargo_bin("cortex").unwrap();
+    test.current_dir(dir.path())
+        .args(["test", "--filter", "exit2"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("FAILED"))
+        .stderr(predicate::str::contains("test called exit(2)"));
+}

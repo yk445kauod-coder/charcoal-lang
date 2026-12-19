@@ -128,6 +128,9 @@ pub fn parse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 fn escape_field(field: &str) -> String {
+    if field.is_empty() {
+        return "\"\"".to_string();
+    }
     if field.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", field.replace('"', "\"\""))
     } else {
@@ -251,6 +254,12 @@ pub fn stringify(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     } else {
         for row in rows {
             let fields = row_fields(vm, row, "csv_stringify")?;
+            if fields.is_empty() {
+                return Err(type_error(
+                    vm,
+                    "csv_stringify cannot represent a row with no fields",
+                ));
+            }
             lines.push(
                 fields
                     .iter()
@@ -292,5 +301,7 @@ mod tests {
         assert_eq!(escape_field("plain"), "plain");
         assert_eq!(escape_field("a,b"), "\"a,b\"");
         assert_eq!(escape_field("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(escape_field(""), "\"\"");
+        assert_eq!(parse_rows(&escape_field("")), vec![vec![String::new()]]);
     }
 }

@@ -565,7 +565,11 @@ fn edit_distance(left: &str, right: &str) -> usize {
 }
 
 fn closest_name<'a>(name: &str, known: &'a HashSet<String>) -> Option<&'a str> {
-    let limit = (name.chars().count() / 3).clamp(2, 3);
+    let length = name.chars().count();
+    if length < 2 {
+        return None;
+    }
+    let limit = (length / 3).clamp(2, 3).min(length - 1);
     known
         .iter()
         .map(|candidate| (edit_distance(name, candidate), candidate))
