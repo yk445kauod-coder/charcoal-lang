@@ -359,14 +359,7 @@ impl EditorView {
         if chunk.is_empty() {
             return;
         }
-        let rtl = chunk
-            .chars()
-            .any(|ch| matches!(ch as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF));
-        let spans = if rtl {
-            Vec::new()
-        } else {
-            highlighter.line_spans(buffer, line)
-        };
+        let spans = highlighter.line_spans(buffer, line);
         if spans.is_empty() {
             frame.ops.push(DrawOp::Text {
                 x: self.gutter_width as i32,

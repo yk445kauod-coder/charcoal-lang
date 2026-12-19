@@ -142,11 +142,7 @@ pub async fn authorize(
     next: Next,
 ) -> Response {
     let path = request.uri().path();
-    if !path.starts_with("/api/")
-        || path == "/api/token"
-        || path == "/api/health"
-        || request.method() == Method::OPTIONS
-    {
+    if !path.starts_with("/api/") || path == "/api/token" || request.method() == Method::OPTIONS {
         return next.run(request).await;
     }
     if !request_trusted(request.headers()) {
@@ -155,6 +151,9 @@ pub async fn authorize(
             Json(json!({ "error": "cross-origin request rejected" })),
         )
             .into_response();
+    }
+    if path == "/api/health" {
+        return next.run(request).await;
     }
     let provided = request
         .headers()

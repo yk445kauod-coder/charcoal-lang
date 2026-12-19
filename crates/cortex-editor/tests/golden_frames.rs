@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use cortex_editor::view::{DiagnosticMark, Severity};
+use cortex_editor::view::{DiagnosticMark, DrawOp, Severity};
 use cortex_editor::{Buffer, Cursor, CursorSet, EditorView, Highlighter, Theme};
 use image::RgbaImage;
 
@@ -115,4 +115,29 @@ fn golden_frames_match() {
         let expected = image::open(&path).expect("open golden").to_rgba8();
         assert_close(name, &actual, &expected);
     }
+}
+
+#[test]
+fn arabic_identifier_keeps_logical_column_order() {
+    let (buffer, cursors, view) = scenario("rtl");
+    let mut highlighter = Highlighter::new();
+    let frame = view.frame(&buffer, &cursors, &mut highlighter, Theme::default());
+    let texts: Vec<(i32, String)> = frame
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            DrawOp::Text { x, y, text, .. } if *y == 25 => Some((*x, text.clone())),
+            _ => None,
+        })
+        .collect();
+    let x_of = |needle: &str| {
+        texts
+            .iter()
+            .find(|(_, text)| text == needle)
+            .map(|(x, _)| *x)
+            .unwrap_or_else(|| panic!("missing {needle:?} in {texts:?}"))
+    };
+    assert!(x_of("let") < x_of("س"));
+    assert!(x_of("س") < x_of("="));
+    assert!(x_of("=") < x_of("3"));
 }

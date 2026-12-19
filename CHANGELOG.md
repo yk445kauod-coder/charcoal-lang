@@ -74,6 +74,12 @@ Versioning: breaking changes require a major release.
   end-to-end IDE smoke test can start.
 - `cargo-deny` ignores the unmaintained `chrono` and `chrono-tz` advisories
   until a maintained replacement is available.
+- `layer_norm` and `rms_norm` accept the documented optional `epsilon`
+  argument instead of rejecting it with `CTX302`.
+- The editor draws Arabic identifiers at their logical column, so
+  `let س = 3` no longer renders as `let 3 = س`.
+- `/api/health` is token-free but still rejects cross-origin callers, so it
+  cannot leak the absolute project root to another site.
 
 ## [4.2.5] - 2026-12-18
 

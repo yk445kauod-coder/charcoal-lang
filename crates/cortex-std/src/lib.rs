@@ -165,8 +165,6 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("sqrt", 1, math::sqrt),
     ("matmul", 5, math::matmul),
     ("softmax", 3, math::softmax),
-    ("layer_norm", 5, math::layer_norm),
-    ("rms_norm", 4, math::rms_norm),
     ("cbrt", 1, math::cbrt),
     ("sin", 1, math::sin),
     ("cos", 1, math::cos),
@@ -331,6 +329,8 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("web_fetch", 2, 3, web::fetch),
     ("web_post", 3, 4, web::post),
     ("web_request", 6, 7, web::request),
+    ("layer_norm", 5, 6, math::layer_norm),
+    ("rms_norm", 4, 5, math::rms_norm),
 ];
 
 impl Stdlib {

@@ -538,3 +538,19 @@ show str(top_k(rows, 1, lambda a b: a["v"] - b["v"])[0]["v"])
     .unwrap();
     assert_eq!(result.output, "9\n9\n");
 }
+
+#[test]
+fn norms_accept_the_optional_epsilon_argument() {
+    let result = run_source(
+        "show layer_norm([1.0, 2.0], [1.0, 1.0], [0.0, 0.0], 1, 2)\n\
+         show layer_norm([1.0, 2.0], [1.0, 1.0], [0.0, 0.0], 1, 2, 0.00001)\n\
+         show rms_norm([1.0, 2.0], [1.0, 1.0], 1, 2)\n\
+         show rms_norm([1.0, 2.0], [1.0, 1.0], 1, 2, 0.00001)\n",
+        "norm-epsilon",
+    )
+    .unwrap();
+    let lines: Vec<&str> = result.output.lines().collect();
+    assert_eq!(lines.len(), 4, "{}", result.output);
+    assert_eq!(lines[0], lines[1]);
+    assert_eq!(lines[2], lines[3]);
+}
