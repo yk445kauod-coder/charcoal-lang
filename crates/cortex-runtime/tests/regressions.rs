@@ -1101,3 +1101,16 @@ show str(f(1, 2))
         "Hello Ali\nHi Ali\n15\n7\n3\n13\n6\n12\n4\n3\n"
     );
 }
+
+#[test]
+fn repeat_negative_count_reports_the_valid_range() {
+    for source in ["repeat_text(\"ab\", -1)\n", "repeat_list([1], -1)\n"] {
+        let errors = run_source(source, "repeat-negative").unwrap_err();
+        assert_eq!(errors[0].code, "CTX314");
+        assert!(
+            errors[0].message_en.contains("between 0 and 1000000"),
+            "unexpected message: {}",
+            errors[0].message_en
+        );
+    }
+}

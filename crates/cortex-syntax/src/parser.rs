@@ -1,4 +1,7 @@
-use crate::ast::{BinaryOp, Block, Expr, MatchPattern, Program, Stmt, UnaryOp};
+use crate::ast::{
+    BinaryOp, Block, Expr, MatchPattern, Program, Stmt, UnaryOp, drop_expr_iterative,
+    drop_stmt_iterative, expr_depth, stmt_depth,
+};
 use crate::diagnostic::Diagnostic;
 use crate::lexer::lex;
 use crate::source::{SourceId, Span};
@@ -45,10 +48,22 @@ pub fn parse_expression_fragment(source: &str, source_id: SourceId) -> (Expr, Ve
         depth: 0,
     };
     let expr = parser.parse_expression();
+    if expr_depth(&expr) > MAX_STMT_DEPTH {
+        let span = parser.previous_span();
+        drop_expr_iterative(expr);
+        parser.diagnostics.push(Diagnostic::error(
+            "CTX002",
+            "expression chain is too long",
+            "سلسلة التعبير طويلة جدًا",
+            span,
+        ));
+        return (Expr::Null, parser.diagnostics);
+    }
     (expr, parser.diagnostics)
 }
 
 const MAX_EXPR_DEPTH: usize = 64;
+const MAX_STMT_DEPTH: usize = 20_000;
 
 struct Parser {
     tokens: Vec<Token>,
@@ -85,6 +100,22 @@ impl Parser {
     }
 
     fn parse_statement(&mut self) -> Option<Stmt> {
+        let stmt = self.parse_statement_inner()?;
+        if stmt_depth(&stmt) > MAX_STMT_DEPTH {
+            let span = self.previous_span();
+            drop_stmt_iterative(stmt);
+            self.diagnostics.push(Diagnostic::error(
+                "CTX002",
+                "expression chain is too long",
+                "سلسلة التعبير طويلة جدًا",
+                span,
+            ));
+            return Some(Stmt::Pass { span });
+        }
+        Some(stmt)
+    }
+
+    fn parse_statement_inner(&mut self) -> Option<Stmt> {
         if self.eat_op(Op::At) {
             let start = self.previous_span().start;
             let decorator = self.parse_expression();
@@ -545,6 +576,7 @@ impl Parser {
         let pattern = match self.peek().kind.clone() {
             TokenKind::Int(value) if !negative => MatchPattern::Int(value),
             TokenKind::Int(value) => MatchPattern::Int(-value),
+            TokenKind::MinMagnitude if negative => MatchPattern::Int(i64::MIN),
             TokenKind::Float(value) if !negative => MatchPattern::Float(value),
             TokenKind::Float(value) => MatchPattern::Float(-value),
             TokenKind::Str(value) if !negative => MatchPattern::Str(value),
@@ -1181,6 +1213,10 @@ impl Parser {
             };
         }
         if self.eat_op(Op::Minus) {
+            if self.peek().kind == TokenKind::MinMagnitude {
+                self.advance();
+                return Expr::Int(i64::MIN);
+            }
             let operand = self.parse_unary();
             return Expr::Unary {
                 op: UnaryOp::Neg,
@@ -1334,6 +1370,7 @@ impl Parser {
         matches!(
             self.peek().kind,
             TokenKind::Int(_)
+                | TokenKind::MinMagnitude
                 | TokenKind::Float(_)
                 | TokenKind::Str(_)
                 | TokenKind::FStr(_)
@@ -1366,6 +1403,15 @@ impl Parser {
         self.advance();
         match token.kind {
             TokenKind::Int(value) => Expr::Int(value),
+            TokenKind::MinMagnitude => {
+                self.diagnostics.push(Diagnostic::error(
+                    "CTX001",
+                    "integer literal is out of range",
+                    "العدد الصحيح خارج النطاق",
+                    token.span,
+                ));
+                Expr::Int(0)
+            }
             TokenKind::Float(value) => Expr::Float(value),
             TokenKind::Str(value) => Expr::Str(value),
             TokenKind::FStr(parts) => {
@@ -1373,9 +1419,14 @@ impl Parser {
                 for part in parts {
                     let piece = match part {
                         FStrPart::Literal(text) => Expr::Str(text),
-                        FStrPart::Expr(source) => {
-                            let (expr, diagnostics) =
+                        FStrPart::Expr(source, offset) => {
+                            let (expr, mut diagnostics) =
                                 parse_expression_fragment(&source, token.span.source);
+                            for diagnostic in &mut diagnostics {
+                                diagnostic.span.start += offset;
+                                diagnostic.span.end += offset;
+                                diagnostic.line = None;
+                            }
                             self.diagnostics.extend(diagnostics);
                             Expr::Call {
                                 callee: Box::new(Expr::Ident("str".to_string())),

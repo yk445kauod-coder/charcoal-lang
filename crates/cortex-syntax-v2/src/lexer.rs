@@ -15,7 +15,7 @@ enum RawToken {
     #[regex(r"[_\p{L}][_\p{L}\p{N}]*")]
     Ident,
     #[regex(
-        r"0[xX][0-9A-Za-z_]*|0[bB][0-9A-Za-z_]*|0[oO][0-9A-Za-z_]*|[0-9][0-9_]*(\.[0-9][0-9_]*)?([eE][+-]?[0-9][0-9_]*)?"
+        r"0[xX][0-9A-Za-z_]*|0[bB][0-9A-Za-z_]*|0[oO][0-9A-Za-z_]*|[0-9][0-9_]*(\.[0-9][0-9_]*)?([eE][+-]?[0-9_]*)?"
     )]
     Number,
     #[regex(r#""([^"\\\n]|\\.)*""#)]
@@ -364,7 +364,23 @@ impl Lexer<'_> {
                 .unwrap_or_else(|| TokenKind::Ident(text.to_string())),
             RawToken::Number => self.number_kind(text, start, end),
             RawToken::Str => TokenKind::Str(decode_string(text)),
-            RawToken::FStr => TokenKind::FStr(parse_fstring_parts(&text[2..text.len() - 1])),
+            RawToken::FStr => {
+                let base = start as u32 + 2;
+                let (parts, unclosed) = parse_fstring_parts(&text[2..text.len() - 1], base);
+                if let Some(offset) = unclosed {
+                    self.diagnostics.push(Diagnostic::error(
+                        "CTX002",
+                        "unterminated interpolation in f-string",
+                        "تعبير غير مغلق داخل النص المنسق",
+                        Span {
+                            source: self.source_id,
+                            start: offset,
+                            end: offset + 1,
+                        },
+                    ));
+                }
+                TokenKind::FStr(parts)
+            }
             RawToken::Comment | RawToken::Space | RawToken::Other => return,
             RawToken::Power => TokenKind::Op(Op::Power),
             RawToken::FloorDiv => TokenKind::Op(Op::FloorDiv),
@@ -457,12 +473,13 @@ impl Lexer<'_> {
                 Ok(value) => TokenKind::Float(value),
                 Err(_) => {
                     self.bad_number(start, end);
-                    TokenKind::Float(0.0)
+                    TokenKind::Int(0)
                 }
             }
         } else {
             match cleaned.parse::<i64>() {
                 Ok(value) => TokenKind::Int(value),
+                Err(_) if cleaned == "9223372036854775808" => TokenKind::MinMagnitude,
                 Err(_) => {
                     self.bad_number(start, end);
                     TokenKind::Int(0)

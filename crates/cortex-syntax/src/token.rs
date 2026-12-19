@@ -165,12 +165,14 @@ pub enum Op {
 #[derive(Clone, Debug, PartialEq)]
 pub enum FStrPart {
     Literal(String),
-    Expr(String),
+    Expr(String, u32),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TokenKind {
     Int(i64),
+    /// The magnitude 2^63, which is only valid directly under unary minus.
+    MinMagnitude,
     Float(f64),
     Str(String),
     FStr(Vec<FStrPart>),

@@ -72,8 +72,18 @@ fn collapse_spacing(line: &str) -> String {
 }
 
 /// Re-indents by brace depth, leaving strings and comments untouched.
+///
+/// Indentation blocks (`if ...:` / `else:`) have no braces to count, so a file
+/// that uses them is returned unchanged rather than flattened to column zero.
 pub fn reindent_source(source: &str, width: usize) -> String {
     let normalized = source.replace("\r\n", "\n");
+    if has_indentation_block(&normalized) {
+        let mut unchanged = normalized;
+        if !unchanged.is_empty() && !unchanged.ends_with('\n') {
+            unchanged.push('\n');
+        }
+        return unchanged;
+    }
     let mut output = String::with_capacity(normalized.len() + 16);
     let mut depth: usize = 0;
     let mut in_string = false;
@@ -119,6 +129,33 @@ pub fn reindent_source(source: &str, width: usize) -> String {
     output
 }
 
+fn has_indentation_block(source: &str) -> bool {
+    source.lines().any(|line| {
+        let mut in_string = false;
+        let mut escaped = false;
+        let mut last_code = None;
+        for ch in line.chars() {
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == '"' {
+                    in_string = false;
+                }
+                continue;
+            }
+            match ch {
+                '"' => in_string = true,
+                '#' => break,
+                _ if !ch.is_whitespace() => last_code = Some(ch),
+                _ => {}
+            }
+        }
+        last_code == Some(':')
+    })
+}
+
 #[cfg(test)]
 mod reindent_tests {
     use super::reindent_source;
@@ -136,5 +173,17 @@ mod reindent_tests {
     fn ignores_braces_in_strings_and_comments() {
         let source = "show \"{\"\n# }\nshow \"}\"\n";
         assert_eq!(reindent_source(source, 2), "show \"{\"\n# }\nshow \"}\"\n");
+    }
+
+    #[test]
+    fn preserves_indentation_blocks() {
+        let source = "func f n:\n  if n is greater than 0:\n    show \"pos\"\n  else:\n    show \"neg\"\nf(1)\n";
+        assert_eq!(reindent_source(source, 2), source);
+    }
+
+    #[test]
+    fn preserves_files_that_mix_braces_and_indentation_blocks() {
+        let source = "func f {\nshow 1\n}\nif true:\n  show 2\n";
+        assert_eq!(reindent_source(source, 4), source);
     }
 }

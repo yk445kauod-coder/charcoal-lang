@@ -371,8 +371,9 @@ impl Lexer<'_> {
         let close = content_start + close;
         let end = close + 3;
         let raw = &self.source[content_start..close];
+        let kind = self.fstring_kind(raw, content_start as u32);
         self.tokens.push(Token::new(
-            TokenKind::FStr(parse_fstring_parts(raw)),
+            kind,
             Span {
                 source: self.source_id,
                 start: start as u32,
@@ -380,6 +381,23 @@ impl Lexer<'_> {
             },
         ));
         end
+    }
+
+    fn fstring_kind(&mut self, raw: &str, base: u32) -> TokenKind {
+        let (parts, unclosed) = parse_fstring_parts(raw, base);
+        if let Some(offset) = unclosed {
+            self.diagnostics.push(Diagnostic::error(
+                "CTX002",
+                "unterminated interpolation in f-string",
+                "تعبير غير مغلق داخل النص المنسق",
+                Span {
+                    source: self.source_id,
+                    start: offset,
+                    end: offset + 1,
+                },
+            ));
+        }
+        TokenKind::FStr(parts)
     }
 
     fn fstring_token(&mut self, start: usize, line_end: usize) -> usize {
@@ -398,8 +416,9 @@ impl Lexer<'_> {
             if ch == '"' {
                 let raw = &self.source[content_start..cursor];
                 cursor += 1;
+                let kind = self.fstring_kind(raw, content_start as u32);
                 self.tokens.push(Token::new(
-                    TokenKind::FStr(parse_fstring_parts(raw)),
+                    kind,
                     Span {
                         source: self.source_id,
                         start: start as u32,
@@ -421,7 +440,9 @@ impl Lexer<'_> {
             },
         ));
         self.tokens.push(Token::new(
-            TokenKind::FStr(parse_fstring_parts(&self.source[content_start..line_end])),
+            TokenKind::FStr(
+                parse_fstring_parts(&self.source[content_start..line_end], content_start as u32).0,
+            ),
             Span {
                 source: self.source_id,
                 start: start as u32,
@@ -660,6 +681,7 @@ impl Lexer<'_> {
                 }
             }
         }
+        let mut invalid_exponent = false;
         if cursor < line_end {
             let ch = self.source[cursor..].chars().next().unwrap();
             if ch == 'e' || ch == 'E' {
@@ -696,10 +718,16 @@ impl Lexer<'_> {
                             break;
                         }
                     }
+                } else {
+                    self.bad_number(start, probe);
+                    cursor = probe;
+                    invalid_exponent = true;
                 }
             }
         }
-        let kind = if is_float {
+        let kind = if invalid_exponent {
+            TokenKind::Int(0)
+        } else if is_float {
             match text.parse::<f64>() {
                 Ok(value) => TokenKind::Float(value),
                 Err(_) => {
@@ -710,6 +738,7 @@ impl Lexer<'_> {
         } else {
             match text.parse::<i64>() {
                 Ok(value) => TokenKind::Int(value),
+                Err(_) if text == "9223372036854775808" => TokenKind::MinMagnitude,
                 Err(_) => {
                     self.bad_number(start, cursor);
                     TokenKind::Int(0)
@@ -980,17 +1009,18 @@ fn keyword(text: &str) -> Option<Keyword> {
     })
 }
 
-pub fn parse_fstring_parts(raw: &str) -> Vec<FStrPart> {
+pub fn parse_fstring_parts(raw: &str, base: u32) -> (Vec<FStrPart>, Option<u32>) {
     let mut parts = Vec::new();
     let mut literal = String::new();
-    let mut chars = raw.chars().peekable();
-    while let Some(ch) = chars.next() {
+    let mut unclosed = None;
+    let mut chars = raw.char_indices().peekable();
+    while let Some((index, ch)) = chars.next() {
         match ch {
-            '{' if chars.peek() == Some(&'{') => {
+            '{' if chars.peek().map(|(_, next)| *next) == Some('{') => {
                 chars.next();
                 literal.push('{');
             }
-            '}' if chars.peek() == Some(&'}') => {
+            '}' if chars.peek().map(|(_, next)| *next) == Some('}') => {
                 chars.next();
                 literal.push('}');
             }
@@ -999,10 +1029,12 @@ pub fn parse_fstring_parts(raw: &str) -> Vec<FStrPart> {
                     parts.push(FStrPart::Literal(decode_fstring_literal(&literal)));
                     literal.clear();
                 }
+                let expr_start = index + 1;
                 let mut expr = String::new();
                 let mut depth = 1;
                 let mut quote = None;
-                for inner in chars.by_ref() {
+                let mut closed = false;
+                for (_, inner) in chars.by_ref() {
                     if let Some(active) = quote {
                         expr.push(inner);
                         if inner == active {
@@ -1022,6 +1054,7 @@ pub fn parse_fstring_parts(raw: &str) -> Vec<FStrPart> {
                         '}' => {
                             depth -= 1;
                             if depth == 0 {
+                                closed = true;
                                 break;
                             }
                             expr.push(inner);
@@ -1029,7 +1062,10 @@ pub fn parse_fstring_parts(raw: &str) -> Vec<FStrPart> {
                         _ => expr.push(inner),
                     }
                 }
-                parts.push(FStrPart::Expr(expr));
+                if !closed {
+                    unclosed = Some(base + index as u32);
+                }
+                parts.push(FStrPart::Expr(expr, base + expr_start as u32));
             }
             _ => literal.push(ch),
         }
@@ -1037,7 +1073,7 @@ pub fn parse_fstring_parts(raw: &str) -> Vec<FStrPart> {
     if !literal.is_empty() {
         parts.push(FStrPart::Literal(decode_fstring_literal(&literal)));
     }
-    parts
+    (parts, unclosed)
 }
 
 fn decode_fstring_literal(raw: &str) -> String {

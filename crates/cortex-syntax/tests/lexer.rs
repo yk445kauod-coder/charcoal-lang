@@ -81,13 +81,20 @@ fn lexes_float_exponents() {
 }
 
 #[test]
-fn exponent_without_digits_is_not_consumed() {
+fn exponent_without_digits_is_an_invalid_number() {
     let out = lex("1e\n", 0);
-    assert!(out.tokens.iter().any(|t| t.kind == TokenKind::Int(1)));
     assert!(
-        out.tokens
+        out.diagnostics
             .iter()
-            .any(|t| matches!(&t.kind, TokenKind::Ident(name) if name == "e"))
+            .any(|diagnostic| diagnostic.code == "CTX001"
+                && diagnostic.message_en.contains("invalid number")),
+        "{:?}",
+        out.diagnostics
+    );
+    assert!(
+        !out.tokens
+            .iter()
+            .any(|token| matches!(&token.kind, TokenKind::Ident(name) if name == "e"))
     );
 }
 

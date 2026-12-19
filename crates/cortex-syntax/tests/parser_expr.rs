@@ -66,3 +66,118 @@ fn parses_multiline_calls_and_parentheses() {
     );
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
 }
+
+#[test]
+fn long_flat_chains_are_rejected_without_overflow() {
+    let source = format!("show {}\n", "1+".repeat(60_000) + "1");
+    let lexed = cortex_syntax::lex(&source, 0);
+    let parsed = cortex_syntax::parse(lexed.tokens, 0);
+    assert!(
+        parsed
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message_en.contains("chain is too long")),
+        "expected a chain-length diagnostic, got {:?}",
+        parsed.diagnostics
+    );
+}
+
+#[test]
+fn moderate_flat_chains_still_parse() {
+    let source = format!("show {}\n", "1+".repeat(1_000) + "1");
+    let lexed = cortex_syntax::lex(&source, 0);
+    let parsed = cortex_syntax::parse(lexed.tokens, 0);
+    assert!(
+        parsed.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        parsed.diagnostics
+    );
+}
+
+#[test]
+fn fstring_unclosed_interpolation_points_at_the_brace() {
+    let source = "show f\"{name\"\n";
+    let lexed = cortex_syntax::lex(source, 0);
+    let diagnostic = lexed
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.message_en.contains("unterminated interpolation"))
+        .expect("expected an unterminated interpolation diagnostic");
+    assert_eq!(diagnostic.code, "CTX002");
+    assert_eq!(
+        diagnostic.span.start as usize,
+        source.find('{').expect("opening brace")
+    );
+}
+
+#[test]
+fn fstring_expression_errors_point_inside_the_string() {
+    let source = "show f\"{}\"\n";
+    let lexed = cortex_syntax::lex(source, 0);
+    let parsed = cortex_syntax::parse(lexed.tokens, 0);
+    let diagnostic = parsed
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code == "CTX002")
+        .expect("expected a parse diagnostic");
+    assert_eq!(
+        diagnostic.span.start as usize,
+        source.find('{').expect("opening brace") + 1
+    );
+}
+
+#[test]
+fn minimum_i64_literal_parses_under_unary_minus() {
+    let parsed = cortex_syntax::parse(
+        cortex_syntax::lex("show -9223372036854775808\n", 0).tokens,
+        0,
+    );
+    assert!(
+        parsed.diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        parsed.diagnostics
+    );
+    match &parsed.program.statements[0] {
+        cortex_syntax::Stmt::Show { value, .. } => {
+            assert_eq!(value, &cortex_syntax::Expr::Int(i64::MIN));
+        }
+        other => panic!("expected show, got {other:?}"),
+    }
+}
+
+#[test]
+fn out_of_range_integer_literal_is_an_error() {
+    let parsed = cortex_syntax::parse(
+        cortex_syntax::lex("show 9223372036854775808\n", 0).tokens,
+        0,
+    );
+    assert!(
+        parsed
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "CTX001"
+                && diagnostic.message_en.contains("out of range")),
+        "expected an out-of-range diagnostic, got {:?}",
+        parsed.diagnostics
+    );
+}
+
+#[test]
+fn malformed_exponent_is_an_invalid_number() {
+    let lexed = cortex_syntax::lex("show 1e\n", 0);
+    assert!(
+        lexed
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "CTX001"
+                && diagnostic.message_en.contains("invalid number")),
+        "expected an invalid-number diagnostic, got {:?}",
+        lexed.diagnostics
+    );
+    assert!(
+        !lexed.tokens.iter().any(
+            |token| matches!(&token.kind, cortex_syntax::token::TokenKind::Ident(name) if name == "e")
+        ),
+        "the exponent marker must not become an identifier"
+    );
+}

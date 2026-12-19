@@ -3658,3 +3658,45 @@ fn run_resolves_use_from_the_project_root_for_nested_files() {
         .args(["run", "tests/gpt_test.cortex"]);
     cmd.assert().success().stdout("5\n");
 }
+
+#[test]
+fn fmt_and_lint_fix_reject_invalid_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("bad.cortex");
+    let invalid = "show \"unterminated\n";
+    std::fs::write(&file, invalid).unwrap();
+
+    let mut check = Command::cargo_bin("cortex").unwrap();
+    check.args(["fmt", "--check", file.to_str().unwrap()]);
+    check
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("CTX001"));
+
+    let mut format = Command::cargo_bin("cortex").unwrap();
+    format.args(["fmt", file.to_str().unwrap()]);
+    format
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("CTX001"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), invalid);
+
+    let mut lint = Command::cargo_bin("cortex").unwrap();
+    lint.args(["lint", "--fix", file.to_str().unwrap()]);
+    lint.assert().code(1);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), invalid);
+}
+
+#[test]
+fn invalid_utf8_source_is_a_structured_diagnostic() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("garbage.cortex");
+    std::fs::write(&file, [0xff, 0xfe, 0x00, 0x80]).unwrap();
+    let mut check = Command::cargo_bin("cortex").unwrap();
+    check.args(["check", file.to_str().unwrap()]);
+    check
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("CTX001"))
+        .stderr(predicate::str::contains("UTF-8"));
+}

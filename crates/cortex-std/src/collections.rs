@@ -1214,8 +1214,8 @@ pub fn repeat_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     if !(0..=1_000_000).contains(&count) {
         return Err(vm.runtime_error(
             "CTX314",
-            "repeat_list count exceeds the 1000000 item limit",
-            "عدد تكرار repeat_list يتجاوز حد 1000000 عنصر",
+            "repeat_list count must be between 0 and 1000000",
+            "يجب أن يكون عدد تكرار repeat_list بين 0 و1000000",
         ));
     }
     Ok(list_value(vm, vec![value; count as usize]))

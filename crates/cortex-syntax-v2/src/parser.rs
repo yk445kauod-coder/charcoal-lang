@@ -581,6 +581,7 @@ impl Parser<'_> {
         let pattern = match self.peek().kind.clone() {
             TokenKind::Int(value) if !negative => MatchPattern::Int(value),
             TokenKind::Int(value) => MatchPattern::Int(-value),
+            TokenKind::MinMagnitude if negative => MatchPattern::Int(i64::MIN),
             TokenKind::Float(value) if !negative => MatchPattern::Float(value),
             TokenKind::Float(value) => MatchPattern::Float(-value),
             TokenKind::Str(value) if !negative => MatchPattern::Str(value),
@@ -1217,6 +1218,10 @@ impl Parser<'_> {
             };
         }
         if self.eat_op(Op::Minus) {
+            if self.peek().kind == TokenKind::MinMagnitude {
+                self.advance();
+                return Expr::Int(i64::MIN);
+            }
             let operand = self.parse_unary();
             return Expr::Unary {
                 op: UnaryOp::Neg,
@@ -1370,6 +1375,7 @@ impl Parser<'_> {
         matches!(
             self.peek().kind,
             TokenKind::Int(_)
+                | TokenKind::MinMagnitude
                 | TokenKind::Float(_)
                 | TokenKind::Str(_)
                 | TokenKind::FStr(_)
@@ -1404,6 +1410,15 @@ impl Parser<'_> {
         self.advance();
         match token.kind {
             TokenKind::Int(value) => Expr::Int(value),
+            TokenKind::MinMagnitude => {
+                self.diagnostics.push(Diagnostic::error(
+                    "CTX001",
+                    "integer literal is out of range",
+                    "العدد الصحيح خارج النطاق",
+                    token.span,
+                ));
+                Expr::Int(0)
+            }
             TokenKind::Float(value) => Expr::Float(value),
             TokenKind::Str(value) => Expr::Str(value),
             TokenKind::FStr(parts) => {
@@ -1411,9 +1426,14 @@ impl Parser<'_> {
                 for part in parts {
                     let piece = match part {
                         FStrPart::Literal(text) => Expr::Str(text),
-                        FStrPart::Expr(source) => {
-                            let (expr, diagnostics) =
+                        FStrPart::Expr(source, offset) => {
+                            let (expr, mut diagnostics) =
                                 parse_expression_fragment(&source, token.span.source);
+                            for diagnostic in &mut diagnostics {
+                                diagnostic.span.start += offset;
+                                diagnostic.span.end += offset;
+                                diagnostic.line = None;
+                            }
                             self.diagnostics.extend(diagnostics);
                             Expr::Call {
                                 callee: Box::new(Expr::Ident("str".to_string())),
@@ -1910,7 +1930,7 @@ fn gap_kind(text: &str) -> SyntaxKind {
 
 fn leaf_kind(kind: &TokenKind) -> SyntaxKind {
     match kind {
-        TokenKind::Int(_) => SyntaxKind::Int,
+        TokenKind::Int(_) | TokenKind::MinMagnitude => SyntaxKind::Int,
         TokenKind::Float(_) => SyntaxKind::Float,
         TokenKind::Str(_) | TokenKind::FStr(_) => SyntaxKind::Str,
         TokenKind::Ident(_) => SyntaxKind::Ident,

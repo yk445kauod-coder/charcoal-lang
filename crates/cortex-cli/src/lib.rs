@@ -1098,10 +1098,27 @@ fn project_entry(root: &Path) -> Result<PathBuf, i32> {
 }
 
 fn read_source(path: &Path) -> Result<String, i32> {
-    match fs::read_to_string(path) {
-        Ok(source) => Ok(source),
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
         Err(error) => {
             eprintln!("cortex: {}: {error}", path.display());
+            return Err(1);
+        }
+    };
+    match String::from_utf8(bytes) {
+        Ok(source) => Ok(source),
+        Err(_) => {
+            let diagnostic = Diagnostic::error(
+                "CTX001",
+                "source is not valid UTF-8",
+                "الملف المصدر ليس بترميز UTF-8 صالح",
+                cortex_syntax::Span {
+                    source: 0,
+                    start: 0,
+                    end: 0,
+                },
+            );
+            report(&[diagnostic], None, &path.display().to_string(), false);
             Err(1)
         }
     }
@@ -4092,6 +4109,14 @@ fn collect_source_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::
     Ok(())
 }
 
+fn syntax_diagnostics(source: &str) -> Vec<Diagnostic> {
+    let lexed = cortex_syntax::lex(source, 0);
+    let mut diagnostics = lexed.diagnostics;
+    let parsed = cortex_syntax::parse(lexed.tokens, 0);
+    diagnostics.extend(parsed.diagnostics);
+    diagnostics
+}
+
 fn format_command(path: Option<PathBuf>, check: bool, indent: Option<usize>) -> i32 {
     let files = match source_files(path) {
         Ok(files) => files,
@@ -4102,11 +4127,18 @@ fn format_command(path: Option<PathBuf>, check: bool, indent: Option<usize>) -> 
         return 0;
     }
     let mut changed = 0;
+    let mut failed = false;
     for file in files {
         let source = match read_source(&file) {
             Ok(source) => source,
             Err(code) => return code,
         };
+        let syntax = syntax_diagnostics(&source);
+        if !syntax.is_empty() {
+            report(&syntax, Some(&source), &file.display().to_string(), false);
+            failed = true;
+            continue;
+        }
         let formatted = match indent {
             Some(width) => cortex_syntax::reindent_source(&format::format_source(&source), width),
             None => format::format_source(&source),
@@ -4123,6 +4155,9 @@ fn format_command(path: Option<PathBuf>, check: bool, indent: Option<usize>) -> 
         } else {
             println!("formatted {}", file.display());
         }
+    }
+    if failed {
+        return 1;
     }
     if check && changed > 0 {
         eprintln!("{changed} file(s) need formatting");
@@ -4143,7 +4178,7 @@ fn lint_command(path: Option<PathBuf>, json: bool, fix: bool) -> i32 {
             Ok(source) => source,
             Err(code) => return code,
         };
-        if fix {
+        if fix && syntax_diagnostics(&source).is_empty() {
             let formatted = format::format_source(&source);
             if formatted != source {
                 if let Err(error) = fs::write(&file, &formatted) {

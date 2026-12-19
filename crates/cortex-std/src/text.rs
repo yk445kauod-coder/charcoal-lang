@@ -212,8 +212,8 @@ pub fn repeat_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     if !(0..=1_000_000).contains(&count) {
         return Err(vm.runtime_error(
             "CTX314",
-            "repeat_text count exceeds the 1000000 item limit",
-            "عدد تكرار repeat_text يتجاوز حد 1000000 عنصر",
+            "repeat_text count must be between 0 and 1000000",
+            "يجب أن يكون عدد تكرار repeat_text بين 0 و1000000",
         ));
     }
     let total = text

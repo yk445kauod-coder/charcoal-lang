@@ -66,6 +66,7 @@ impl Highlighter {
                     cortex_syntax::token::TokenKind::Str(_)
                     | cortex_syntax::token::TokenKind::FStr(_) => TokenClass::String,
                     cortex_syntax::token::TokenKind::Int(_)
+                    | cortex_syntax::token::TokenKind::MinMagnitude
                     | cortex_syntax::token::TokenKind::Float(_) => TokenClass::Number,
                     cortex_syntax::token::TokenKind::Ident(_) => TokenClass::Ident,
                     cortex_syntax::token::TokenKind::Op(_) => TokenClass::Operator,
