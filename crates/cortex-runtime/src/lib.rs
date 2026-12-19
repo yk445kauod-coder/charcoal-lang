@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use cortex_semantic::resolve_with_known;
+use cortex_semantic::resolve_with_known_source;
 use cortex_std::Stdlib;
 use cortex_syntax::ast::Program;
 use cortex_syntax::lexer::lex;
@@ -221,7 +221,7 @@ pub fn compile_source(
     name: &str,
 ) -> Result<cortex_bytecode::Module, Vec<Diagnostic>> {
     let program = parse_source(source)?;
-    let resolved = resolve_with_known(&program, &known_natives());
+    let resolved = resolve_with_known_source(&program, &known_natives(), Some(source));
     if !resolved.diagnostics.is_empty() {
         return Err(resolved.diagnostics);
     }
@@ -326,7 +326,7 @@ pub fn compile_source_repl(
     name: &str,
 ) -> Result<cortex_bytecode::Module, Vec<Diagnostic>> {
     let program = parse_source(source)?;
-    let resolved = resolve_with_known(&program, &known_natives());
+    let resolved = resolve_with_known_source(&program, &known_natives(), Some(source));
     if !resolved.diagnostics.is_empty() {
         return Err(resolved.diagnostics);
     }
@@ -396,7 +396,7 @@ impl ReplSession {
         let mut known = known_natives();
         known.extend(self.module.globals.iter().cloned());
         known.extend(self.function_indices.keys().cloned());
-        let resolved = resolve_with_known(&program, &known);
+        let resolved = resolve_with_known_source(&program, &known, Some(source));
         if !resolved.diagnostics.is_empty() {
             return Err(RunFailure {
                 output: String::new(),
@@ -539,7 +539,7 @@ pub fn check_source(source: &str, _name: &str) -> CheckResult {
     let mut diagnostics = lexed.diagnostics;
     let parsed = parse(lexed.tokens, 0);
     diagnostics.extend(parsed.diagnostics);
-    let resolved = resolve_with_known(&parsed.program, &known_natives());
+    let resolved = resolve_with_known_source(&parsed.program, &known_natives(), Some(source));
     diagnostics.extend(resolved.diagnostics);
     CheckResult { diagnostics }
 }

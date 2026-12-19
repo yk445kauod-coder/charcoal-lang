@@ -88,7 +88,7 @@ impl Lexer<'_> {
             }
             let continued_from_previous = self.continuation;
             self.continuation = false;
-            if self.brace_depth == 0 && self.paren_depth == 0 && !continued_from_previous {
+            if self.paren_depth == 0 && !continued_from_previous {
                 self.apply_indent(width, line_start);
             }
             let mut cursor = line_start + content_start;
@@ -180,7 +180,7 @@ impl Lexer<'_> {
                     },
                 ));
             }
-            if width != *self.indents.last().unwrap() {
+            if width != *self.indents.last().unwrap() && self.brace_depth == 0 {
                 self.diagnostics.push(Diagnostic::error(
                     "CTX001",
                     "unindent does not match any outer level",

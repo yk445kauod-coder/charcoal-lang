@@ -112,6 +112,7 @@ pub enum MatchPattern {
     Str(String),
     Bool(bool),
     Null,
+    Value(Box<Expr>),
 }
 
 #[derive(Clone, Debug, PartialEq)]

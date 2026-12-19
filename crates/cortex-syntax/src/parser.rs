@@ -577,6 +577,14 @@ impl Parser {
             TokenKind::Keyword(Keyword::True) if !negative => MatchPattern::Bool(true),
             TokenKind::Keyword(Keyword::False) if !negative => MatchPattern::Bool(false),
             TokenKind::Keyword(Keyword::Null) if !negative => MatchPattern::Null,
+            TokenKind::Op(Op::LBracket) if !negative => {
+                self.advance();
+                MatchPattern::Value(Box::new(self.parse_list()))
+            }
+            TokenKind::Op(Op::LBrace) if !negative => {
+                self.advance();
+                MatchPattern::Value(Box::new(self.parse_dict()))
+            }
             _ => {
                 let span = self.peek().span;
                 self.diagnostics.push(Diagnostic::error(
@@ -588,7 +596,9 @@ impl Parser {
                 return None;
             }
         };
-        self.advance();
+        if !matches!(pattern, MatchPattern::Value(_)) {
+            self.advance();
+        }
         Some(pattern)
     }
 

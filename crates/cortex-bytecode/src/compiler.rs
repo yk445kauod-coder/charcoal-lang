@@ -1016,15 +1016,21 @@ impl<'a> Compiler<'a> {
         let mut end_jumps = Vec::new();
         for (pattern, body) in arms {
             ctx.emit(Op::GetLocal(value));
-            let constant = match pattern {
-                MatchPattern::Int(value) => Constant::Int(*value),
-                MatchPattern::Float(value) => Constant::Float(*value),
-                MatchPattern::Str(value) => Constant::Str(value.clone()),
-                MatchPattern::Bool(value) => Constant::Bool(*value),
-                MatchPattern::Null => Constant::Null,
-            };
-            let index = ctx.constant(constant);
-            ctx.emit(Op::Const(index));
+            match pattern {
+                MatchPattern::Value(expr) => self.expr(expr, ctx),
+                scalar => {
+                    let constant = match scalar {
+                        MatchPattern::Int(value) => Constant::Int(*value),
+                        MatchPattern::Float(value) => Constant::Float(*value),
+                        MatchPattern::Str(value) => Constant::Str(value.clone()),
+                        MatchPattern::Bool(value) => Constant::Bool(*value),
+                        MatchPattern::Null => Constant::Null,
+                        MatchPattern::Value(_) => unreachable!(),
+                    };
+                    let index = ctx.constant(constant);
+                    ctx.emit(Op::Const(index));
+                }
+            }
             ctx.emit(Op::Eq);
             let next = ctx.emit_placeholder(Op::JumpIfFalse(0));
             for statement in &body.statements {

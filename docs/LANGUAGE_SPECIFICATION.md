@@ -17,7 +17,8 @@ Normative keywords are **MUST**, **MUST NOT**, **SHOULD** and **MAY**.
 - Lines end with `\n` or `\r\n`. A lone `\r` is not a line terminator.
 - Indentation uses spaces or tabs. Mixing tabs and spaces in one indentation
   prefix is `CTX001`.
-- A file may use indentation blocks, brace blocks, or both.
+- A file may use indentation blocks, brace blocks, or both, and the two forms
+  may nest in either direction.
 
 ## 2. Lexical grammar
 
@@ -198,9 +199,9 @@ Consequences of the current implementation:
 - `match VALUE { PATTERN: BLOCK ... else: BLOCK }` evaluates `VALUE` once,
   compares it with literal patterns using normal equality, and runs the first
   matching block. `else` and `_` are the default arm. Without a match and
-  without a default, the statement has no effect. Patterns are literals and do
-  not bind names. Indentation arms (`match VALUE:` + indented arms) are also
-  accepted.
+  without a default, the statement has no effect. Patterns are scalar, list or
+  dictionary literals, compared structurally, and do not bind names.
+  Indentation arms (`match VALUE:` + indented arms) are also accepted.
 
 ## 7. Variables and scope
 

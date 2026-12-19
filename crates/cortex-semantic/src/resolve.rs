@@ -16,6 +16,7 @@ pub fn resolve(program: &Program) -> ResolveOutput {
         function_depth: 0,
         loop_depth: 0,
         known: HashSet::new(),
+        source: None,
     };
     resolver.collect_block(&program.statements);
     resolver.block(&program.statements);
@@ -27,6 +28,16 @@ pub fn resolve(program: &Program) -> ResolveOutput {
 /// Resolves a program and reports names that are neither defined in the program
 /// nor in `known` (the runtime's native function names).
 pub fn resolve_with_known(program: &Program, known: &HashSet<String>) -> ResolveOutput {
+    resolve_with_known_source(program, known, None)
+}
+
+/// Resolves a program while using `source` to point diagnostics at the exact
+/// identifier instead of the enclosing expression.
+pub fn resolve_with_known_source(
+    program: &Program,
+    known: &HashSet<String>,
+    source: Option<&str>,
+) -> ResolveOutput {
     let mut resolver = Resolver {
         diagnostics: Vec::new(),
         function_names: HashSet::new(),
@@ -34,6 +45,7 @@ pub fn resolve_with_known(program: &Program, known: &HashSet<String>) -> Resolve
         function_depth: 0,
         loop_depth: 0,
         known: known.clone(),
+        source,
     };
     resolver.known.insert("me".to_string());
     resolver.collect_block(&program.statements);
@@ -44,16 +56,17 @@ pub fn resolve_with_known(program: &Program, known: &HashSet<String>) -> Resolve
     }
 }
 
-struct Resolver {
+struct Resolver<'a> {
     diagnostics: Vec<Diagnostic>,
     function_names: HashSet<String>,
     class_names: HashSet<String>,
     function_depth: usize,
     loop_depth: usize,
     known: HashSet<String>,
+    source: Option<&'a str>,
 }
 
-impl Resolver {
+impl Resolver<'_> {
     fn block(&mut self, statements: &[Stmt]) {
         for statement in statements {
             self.statement(statement);
@@ -463,7 +476,8 @@ impl Resolver {
                         }
                         None => format!("undefined name '{name}'"),
                     };
-                    self.error("CTX003", message, "اسم غير معرّف", fallback);
+                    let span = self.narrow_ident_span(fallback, name);
+                    self.error("CTX003", message, "اسم غير معرّف", span);
                 }
             }
             Expr::List(items) => {
@@ -534,6 +548,37 @@ impl Resolver {
         }
     }
 
+    fn narrow_ident_span(&self, span: Span, name: &str) -> Span {
+        let Some(source) = self.source else {
+            return span;
+        };
+        let start = (span.start as usize).min(source.len());
+        let end = (span.end as usize).max(start).min(source.len());
+        let Some(text) = source.get(start..end) else {
+            return span;
+        };
+        for (offset, _) in text.match_indices(name) {
+            let absolute = start + offset;
+            let before_ok = source[..absolute]
+                .chars()
+                .next_back()
+                .is_none_or(|ch| !is_identifier_char(ch));
+            let after = absolute + name.len();
+            let after_ok = source[after..]
+                .chars()
+                .next()
+                .is_none_or(|ch| !is_identifier_char(ch));
+            if before_ok && after_ok {
+                return Span {
+                    source: span.source,
+                    start: absolute as u32,
+                    end: after as u32,
+                };
+            }
+        }
+        span
+    }
+
     fn error(
         &mut self,
         code: &'static str,
@@ -562,6 +607,10 @@ fn edit_distance(left: &str, right: &str) -> usize {
         previous = current;
     }
     previous[right.len()]
+}
+
+fn is_identifier_char(ch: char) -> bool {
+    ch == '_' || ch.is_alphanumeric()
 }
 
 fn closest_name<'a>(name: &str, known: &'a HashSet<String>) -> Option<&'a str> {

@@ -49,14 +49,11 @@ fn mixed_tabs_and_spaces_report_chc001() {
 }
 
 #[test]
-fn braces_suppress_indent_tokens() {
+fn braces_track_indentation() {
     let out = lex("if true {\n  show 1\n}\n", 0);
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    assert!(
-        !out.tokens
-            .iter()
-            .any(|t| matches!(t.kind, TokenKind::Indent | TokenKind::Dedent))
-    );
+    assert!(out.tokens.iter().any(|t| t.kind == TokenKind::Indent));
+    assert!(out.tokens.iter().any(|t| t.kind == TokenKind::Dedent));
 }
 
 #[test]

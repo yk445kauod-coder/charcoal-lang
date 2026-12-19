@@ -81,6 +81,11 @@ Versioning: breaking changes require a major release.
   panicking inside `chrono`.
 - Method lookup walks the whole base chain (cycle-safe) instead of stopping
   after 101 ancestors.
+- Indentation blocks nest inside brace blocks, and `class` declarations inside
+  functions or brace blocks report `CTX204` instead of an indentation error.
+- `match` accepts list and dictionary literal patterns, compared structurally.
+- `CTX003` underlines only the undefined identifier instead of the enclosing
+  expression or statement.
 - `html_unescape` decodes decimal and hex numeric references, `&apos;` and
   `&nbsp;` in a single pass, so `&amp;lt;` is not double-decoded.
 - Wall-clock timeouts raise `CTX313`, distinct from arithmetic `CTX301`.

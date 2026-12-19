@@ -38,3 +38,24 @@ fn invalid_comparisons_name_both_operands() {
     assert!(message.contains("list"));
     assert!(message.contains("[1] < [2]"));
 }
+
+#[test]
+fn undefined_name_span_covers_only_the_identifier() {
+    let cases = [
+        ("show 1 + nope\n", 9, 13),
+        ("foo(1)\n", 0, 3),
+        ("show \"a\"\nshow \"b\"\nshow undefined_name\n", 23, 37),
+    ];
+    for (source, start, end) in cases {
+        let err = run_source(source, "t").unwrap_err();
+        let diagnostic = err
+            .iter()
+            .find(|diagnostic| diagnostic.code == "CTX003")
+            .expect("undefined name");
+        assert_eq!(
+            (diagnostic.span.start, diagnostic.span.end),
+            (start, end),
+            "{source:?}"
+        );
+    }
+}

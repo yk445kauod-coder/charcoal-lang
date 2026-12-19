@@ -1,4 +1,4 @@
-use cortex_syntax::ast::Stmt;
+use cortex_syntax::ast::{Expr, MatchPattern, Stmt};
 use cortex_syntax::lexer::lex;
 use cortex_syntax::parser::parse;
 
@@ -58,6 +58,24 @@ fn parses_braces_inside_an_indented_block() {
         panic!("expected inner if");
     };
     assert!(else_body.is_some());
+}
+
+#[test]
+fn parses_an_indented_block_inside_a_brace_block() {
+    let src = "if true {\n  if true:\n    show 1\n}\nfor i in [1] {\n  if i == 1:\n    show i\n}\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert_eq!(out.program.statements.len(), 2);
+    let Stmt::If { branches, .. } = &out.program.statements[0] else {
+        panic!("expected outer if");
+    };
+    let Stmt::If {
+        branches: inner, ..
+    } = &branches[0].1.statements[0]
+    else {
+        panic!("expected inner if");
+    };
+    assert_eq!(inner[0].1.statements.len(), 1);
 }
 
 #[test]
@@ -201,6 +219,19 @@ fn parses_negative_and_literal_match_patterns() {
         panic!("expected match");
     };
     assert_eq!(arms.len(), 4);
+}
+
+#[test]
+fn parses_list_and_dict_match_patterns() {
+    let src = "match x {\n  [1, 2]: show \"list\"\n  {\"a\": 1}: show \"dict\"\n  else: show \"other\"\n}\n";
+    let out = parse(lex(src, 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let Stmt::Match { arms, .. } = &out.program.statements[0] else {
+        panic!("expected match");
+    };
+    assert_eq!(arms.len(), 2);
+    assert!(matches!(&arms[0].0, MatchPattern::Value(expr) if matches!(**expr, Expr::List(_))));
+    assert!(matches!(&arms[1].0, MatchPattern::Value(expr) if matches!(**expr, Expr::Dict(_))));
 }
 
 #[test]

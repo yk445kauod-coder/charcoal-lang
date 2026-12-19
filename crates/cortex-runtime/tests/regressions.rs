@@ -36,6 +36,19 @@ fn classes_inside_top_level_blocks_are_rejected() {
 }
 
 #[test]
+fn classes_inside_functions_and_brace_blocks_are_rejected() {
+    let cases = [
+        "func make {\n  class A:\n    func f:\n      return 1\n  return A()\n}\n",
+        "if true { class A: func f: return 1 }\n",
+    ];
+    for source in cases {
+        let diagnostics = compile_source(source, "nested").unwrap_err();
+        assert_eq!(diagnostics[0].code, "CTX204", "{source:?}");
+        assert!(diagnostics[0].message_en.contains("top level"));
+    }
+}
+
+#[test]
 fn malformed_module_is_rejected_before_vm_execution() {
     let module = Module {
         name: "bad".into(),
@@ -1180,4 +1193,11 @@ fn long_inheritance_chains_still_find_base_methods() {
     source.push_str("show C149().f()\n");
     let result = run_source(&source, "deep-inheritance").unwrap();
     assert_eq!(result.output, "7\n");
+}
+
+#[test]
+fn match_supports_list_and_dict_literal_patterns() {
+    let source = "match [1, 2] {\n  [1, 2]: show \"L\"\n  [2, 1]: show \"X\"\n  else: show \"E\"\n}\nmatch {\"a\": 1} {\n  {\"a\": 1}: show \"D\"\n  else: show \"E\"\n}\n";
+    let result = run_source(source, "match-literals").unwrap();
+    assert_eq!(result.output, "L\nD\n");
 }
