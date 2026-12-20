@@ -130,6 +130,6 @@ pub fn object_size(object: &Object) -> usize {
             | Object::Decimal(_) => 0,
             Object::Native(native) => native
                 .downcast_ref::<crate::Tensor>()
-                .map_or(0, |tensor| tensor.data().len() * std::mem::size_of::<f64>()),
+                .map_or(0, crate::Tensor::heap_bytes),
         }
 }

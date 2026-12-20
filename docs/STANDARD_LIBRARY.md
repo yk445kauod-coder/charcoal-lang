@@ -424,6 +424,9 @@ show x[[1, 0]]                  # 3.0
 | `tensor_sum(value[, axis])` | Sum every element, or reduce one axis |
 | `tensor_astype(value, dtype)` | Convert the stored element type |
 | `tensor_get(value, indices)` | One scalar or a sub-tensor; same as `value[indices]` |
+| `tensor_requires_grad(value)` | Whether an autograd graph is attached |
+| `tensor_detach(value)` | Copy without the autograd graph |
+| `tensor_grad(loss, target)` | `d(loss)/d(target)` by reverse-mode autodiff |
 
 Operators `+ - * / // % **` broadcast a tensor against a number or another
 tensor with NumPy rules. `@` is matrix multiplication for 1D and 2D tensors.
@@ -432,6 +435,20 @@ tensor with NumPy rules. `@` is matrix multiplication for 1D and 2D tensors.
 for a 1D tensor), and `type(t)` is `"tensor"`. Shape mismatches raise `CTX302`;
 out-of-range tensor indexes raise `CTX304`. Tensors are immutable: build a new
 tensor instead of assigning into one.
+
+Pass `true` as the fourth argument to `tensor(...)` to make a differentiable
+leaf. Every arithmetic, matmul, `relu`, `sum`, reshape, transpose, slice and
+astype operation then records a graph. `tensor_grad(loss, leaf)` returns the
+gradient; calling it with tensors that were not built with `requires_grad`
+raises `CTX302`.
+
+```cortex
+set x to tensor([[1, 2, 3]], null, null, true)
+set w to tensor([1, 0, -1, 2, 1, 0], [3, 2], null, true)
+set loss to tensor_sum(x @ w)
+show tensor_to_list(tensor_grad(loss, w))   # [[1, 1], [2, 2], [3, 3]]
+show tensor_to_list(tensor_grad(loss, x))   # [[1, 1, 1]]
+```
 
 ## AI runtime (optional `ai` feature)
 

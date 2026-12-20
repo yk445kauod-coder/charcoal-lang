@@ -142,7 +142,37 @@ pub fn tensor(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     {
         result = result.with_dtype(dtype_arg(vm, *value)?);
     }
+    if let Some(value) = args.get(3)
+        && vm.is_truthy(*value)
+    {
+        result = result.as_leaf();
+    }
     Ok(alloc(vm, result))
+}
+
+/// `tensor_requires_grad(value)` reports whether a graph is attached.
+pub fn requires_grad(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_requires_grad")?;
+    Ok(Value::Bool(tensor.requires_grad()))
+}
+
+/// `tensor_detach(value)` drops the autograd graph.
+pub fn detach(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_detach")?;
+    Ok(alloc(vm, tensor.detach()))
+}
+
+/// `tensor_grad(loss, target)` returns d(loss)/d(target).
+pub fn grad(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let loss = tensor_arg(vm, args, 0, "tensor_grad")?;
+    let target = tensor_arg(vm, args, 1, "tensor_grad")?;
+    let gradient = loss.grad(&target).ok_or_else(|| {
+        tensor_error(
+            vm,
+            "tensor_grad found no path; build both tensors with requires_grad=true",
+        )
+    })?;
+    Ok(alloc(vm, gradient))
 }
 
 /// `tensor_shape(value)` returns the dimensions as a list of integers.

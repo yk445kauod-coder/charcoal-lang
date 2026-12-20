@@ -1,6 +1,9 @@
-//! Dense n-dimensional tensors with broadcasting and matrix multiplication.
+//! Dense n-dimensional tensors with broadcasting, matrix multiplication and a
+//! small reverse-mode autograd graph.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DType {
@@ -28,15 +31,57 @@ impl DType {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
+enum NodeOp {
+    Leaf,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Pow,
+    MatMul,
+    Relu,
+    Sum(Option<usize>),
+    Reshape,
+    Transpose,
+    Permute(Vec<usize>),
+    Slice { axis: usize, start: usize },
+    Astype,
+}
+
+#[derive(Clone, Debug)]
+struct Node {
+    op: NodeOp,
+    parents: Vec<Tensor>,
+}
+
+#[derive(Clone)]
 pub struct Tensor {
     data: Vec<f64>,
     shape: Vec<usize>,
     dtype: DType,
+    node: Option<Rc<Node>>,
 }
 
 const MAX_DIMS: usize = 8;
 const MAX_ELEMENTS: usize = 64 * 1024 * 1024;
+
+impl PartialEq for Tensor {
+    fn eq(&self, other: &Self) -> bool {
+        self.data == other.data && self.shape == other.shape && self.dtype == other.dtype
+    }
+}
+
+impl fmt::Debug for Tensor {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Tensor")
+            .field("data", &self.data)
+            .field("shape", &self.shape)
+            .field("dtype", &self.dtype)
+            .finish()
+    }
+}
 
 impl Tensor {
     pub fn new(data: Vec<f64>, shape: Vec<usize>, dtype: DType) -> Result<Self, String> {
@@ -58,7 +103,12 @@ impl Tensor {
                 data.len()
             ));
         }
-        Ok(Self { data, shape, dtype })
+        Ok(Self {
+            data,
+            shape,
+            dtype,
+            node: None,
+        })
     }
 
     pub fn scalar(value: f64) -> Self {
@@ -66,6 +116,7 @@ impl Tensor {
             data: vec![value],
             shape: Vec::new(),
             dtype: DType::F64,
+            node: None,
         }
     }
 
@@ -93,23 +144,81 @@ impl Tensor {
         self.shape.is_empty()
     }
 
-    pub fn with_dtype(mut self, dtype: DType) -> Self {
-        if dtype != self.dtype {
-            self.data = self
-                .data
-                .into_iter()
-                .map(|value| match dtype {
-                    DType::F32 => f64::from(value as f32),
-                    DType::F64 => value,
-                    DType::I64 => value.trunc(),
-                })
-                .collect();
-            self.dtype = dtype;
+    pub fn requires_grad(&self) -> bool {
+        self.node.is_some()
+    }
+
+    /// Approximate heap usage, including the attached graph.
+    pub fn heap_bytes(&self) -> usize {
+        let mut seen = HashSet::new();
+        self.heap_bytes_seen(&mut seen)
+    }
+
+    fn heap_bytes_seen(&self, seen: &mut HashSet<*const Node>) -> usize {
+        let mut total = self.data.len() * std::mem::size_of::<f64>();
+        if let Some(node) = &self.node {
+            if !seen.insert(Rc::as_ptr(node)) {
+                return total;
+            }
+            for parent in &node.parents {
+                total += parent.heap_bytes_seen(seen);
+            }
+        }
+        total
+    }
+
+    /// Marks this tensor as a differentiable leaf.
+    pub fn as_leaf(mut self) -> Self {
+        if self.node.is_none() {
+            self.node = Some(Rc::new(Node {
+                op: NodeOp::Leaf,
+                parents: Vec::new(),
+            }));
         }
         self
     }
 
+    /// Drops the autograd graph while keeping the values.
+    pub fn detach(&self) -> Self {
+        Self {
+            data: self.data.clone(),
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+            node: None,
+        }
+    }
+
+    fn record(self, op: NodeOp, parents: Vec<Tensor>) -> Self {
+        if parents.iter().any(|parent| parent.node.is_some()) {
+            Self {
+                node: Some(Rc::new(Node { op, parents })),
+                ..self
+            }
+        } else {
+            self
+        }
+    }
+
+    pub fn with_dtype(mut self, dtype: DType) -> Self {
+        if dtype == self.dtype {
+            return self;
+        }
+        let parent = self.detach();
+        self.data = self
+            .data
+            .into_iter()
+            .map(|value| cast(value, dtype))
+            .collect();
+        self.dtype = dtype;
+        self.record(NodeOp::Astype, vec![parent])
+    }
+
     pub fn reshape(&self, dims: &[isize]) -> Result<Self, String> {
+        let result = self.reshape_raw(dims)?;
+        Ok(result.record(NodeOp::Reshape, vec![self.clone()]))
+    }
+
+    fn reshape_raw(&self, dims: &[isize]) -> Result<Self, String> {
         if dims.len() > MAX_DIMS {
             return Err(format!("tensor rank {} exceeds {MAX_DIMS}", dims.len()));
         }
@@ -153,23 +262,33 @@ impl Tensor {
     }
 
     pub fn transpose(&self) -> Self {
+        let result = self.transpose_raw();
+        result.record(NodeOp::Transpose, vec![self.clone()])
+    }
+
+    fn transpose_raw(&self) -> Self {
         let mut shape = self.shape.clone();
         shape.reverse();
         let mut data = Vec::with_capacity(self.data.len());
         for linear in 0..self.numel() {
-            let source = unravel(linear, &self.shape);
-            let mut reversed = source;
-            reversed.reverse();
-            data.push(self.data[ravel(&reversed, &shape)]);
+            let mut source = unravel(linear, &shape);
+            source.reverse();
+            data.push(self.data[ravel(&source, &self.shape)]);
         }
         Self {
             data,
             shape,
             dtype: self.dtype,
+            node: None,
         }
     }
 
     pub fn permute(&self, axes: &[usize]) -> Result<Self, String> {
+        let result = self.permute_raw(axes)?;
+        Ok(result.record(NodeOp::Permute(axes.to_vec()), vec![self.clone()]))
+    }
+
+    fn permute_raw(&self, axes: &[usize]) -> Result<Self, String> {
         if axes.len() != self.ndim() || axes.iter().any(|axis| *axis >= self.ndim()) {
             return Err(format!(
                 "tensor_transpose axes must permute {:?}",
@@ -196,6 +315,19 @@ impl Tensor {
     }
 
     pub fn broadcast_binary(&self, other: &Self, op: &str) -> Result<Self, String> {
+        let result = self.broadcast_binary_raw(other, op)?;
+        let node = match op {
+            "add" => NodeOp::Add,
+            "sub" => NodeOp::Sub,
+            "mul" => NodeOp::Mul,
+            "div" => NodeOp::Div,
+            "pow" => NodeOp::Pow,
+            _ => return Ok(result),
+        };
+        Ok(result.record(node, vec![self.clone(), other.clone()]))
+    }
+
+    fn broadcast_binary_raw(&self, other: &Self, op: &str) -> Result<Self, String> {
         let shape = broadcast_shape(&self.shape, &other.shape)?;
         let left = broadcast_strides(&self.shape, &shape);
         let right = broadcast_strides(&other.shape, &shape);
@@ -219,6 +351,11 @@ impl Tensor {
     }
 
     pub fn matmul(&self, other: &Self) -> Result<Self, String> {
+        let result = self.matmul_raw(other)?;
+        Ok(result.record(NodeOp::MatMul, vec![self.clone(), other.clone()]))
+    }
+
+    fn matmul_raw(&self, other: &Self) -> Result<Self, String> {
         let (left, right) = (self.ndim(), other.ndim());
         match (left, right) {
             (2, 2) => {
@@ -301,14 +438,21 @@ impl Tensor {
     }
 
     pub fn relu(&self) -> Self {
-        Self {
+        let result = Self {
             data: self.data.iter().map(|value| value.max(0.0)).collect(),
             shape: self.shape.clone(),
             dtype: self.dtype,
-        }
+            node: None,
+        };
+        result.record(NodeOp::Relu, vec![self.clone()])
     }
 
     pub fn sum(&self, axis: Option<usize>) -> Result<Self, String> {
+        let result = self.sum_raw(axis)?;
+        Ok(result.record(NodeOp::Sum(axis), vec![self.clone()]))
+    }
+
+    fn sum_raw(&self, axis: Option<usize>) -> Result<Self, String> {
         let Some(axis) = axis else {
             return Self::new(vec![self.data.iter().sum()], Vec::new(), self.dtype);
         };
@@ -330,6 +474,16 @@ impl Tensor {
     }
 
     pub fn slice_axis(&self, axis: usize, start: isize, end: isize) -> Result<Self, String> {
+        let (result, start) = self.slice_axis_raw(axis, start, end)?;
+        Ok(result.record(NodeOp::Slice { axis, start }, vec![self.clone()]))
+    }
+
+    fn slice_axis_raw(
+        &self,
+        axis: usize,
+        start: isize,
+        end: isize,
+    ) -> Result<(Self, usize), String> {
         if axis >= self.ndim() {
             return Err(format!(
                 "slice axis {axis} is out of range for {:?}",
@@ -351,7 +505,7 @@ impl Tensor {
             index[axis] += start;
             data.push(self.data[ravel(&index, &self.shape)]);
         }
-        Self::new(data, shape, self.dtype)
+        Ok((Self::new(data, shape, self.dtype)?, start))
     }
 
     pub fn get(&self, indices: &[isize]) -> Result<Tensor, String> {
@@ -390,17 +544,289 @@ impl Tensor {
             None
         }
     }
+
+    /// Reverse-mode gradient of `self` with respect to `target`.
+    pub fn grad(&self, target: &Tensor) -> Option<Tensor> {
+        let root = self.node.as_ref()?;
+        let target_node = target.node.as_ref()?;
+        let target_ptr = Rc::as_ptr(target_node);
+        let mut order = Vec::new();
+        let mut seen = HashSet::new();
+        collect_nodes(root, &mut seen, &mut order);
+
+        let mut grads: HashMap<*const Node, Tensor> = HashMap::new();
+        grads.insert(Rc::as_ptr(root), Tensor::ones_like(self));
+        for node in order.iter().rev() {
+            let pointer = Rc::as_ptr(node);
+            let Some(grad) = grads.get(&pointer).cloned() else {
+                continue;
+            };
+            let parent_grads = node.backward(&grad);
+            for (parent, parent_grad) in node.parents.iter().zip(parent_grads) {
+                let Some(parent_node) = &parent.node else {
+                    continue;
+                };
+                let entry = grads
+                    .entry(Rc::as_ptr(parent_node))
+                    .or_insert_with(|| Tensor::zeros_like(parent));
+                if let Ok(sum) = entry.broadcast_binary_raw(&parent_grad, "add") {
+                    *entry = sum;
+                }
+            }
+        }
+        grads.remove(&target_ptr)
+    }
+
+    fn zeros_like(&self) -> Self {
+        Self {
+            data: vec![0.0; self.numel()],
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+            node: None,
+        }
+    }
+
+    fn ones_like(&self) -> Self {
+        Self {
+            data: vec![1.0; self.numel()],
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+            node: None,
+        }
+    }
+
+    fn map_values(&self, map: impl Fn(f64) -> f64) -> Self {
+        Self {
+            data: self.data.iter().map(|value| map(*value)).collect(),
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+            node: None,
+        }
+    }
 }
 
-impl fmt::Display for Tensor {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "tensor(shape={:?}, dtype={}, data={:?})",
-            self.shape,
-            self.dtype.name(),
-            self.data
-        )
+fn collect_nodes(node: &Rc<Node>, seen: &mut HashSet<*const Node>, order: &mut Vec<Rc<Node>>) {
+    let mut stack = vec![(node.clone(), false)];
+    while let Some((node, expanded)) = stack.pop() {
+        if expanded {
+            order.push(node);
+            continue;
+        }
+        if !seen.insert(Rc::as_ptr(&node)) {
+            continue;
+        }
+        stack.push((node.clone(), true));
+        for parent in node.parents.iter().rev() {
+            if let Some(parent) = &parent.node {
+                stack.push((parent.clone(), false));
+            }
+        }
+    }
+}
+
+impl Node {
+    fn backward(&self, grad: &Tensor) -> Vec<Tensor> {
+        match &self.op {
+            NodeOp::Leaf => Vec::new(),
+            NodeOp::Add | NodeOp::Sub => {
+                let left = reduce_to_shape(grad, self.parents[0].shape());
+                let mut right = reduce_to_shape(grad, self.parents[1].shape());
+                if matches!(self.op, NodeOp::Sub) {
+                    right = right.map_values(|value| -value);
+                }
+                vec![left, right]
+            }
+            NodeOp::Mul => {
+                let left = grad
+                    .broadcast_binary_raw(&self.parents[1], "mul")
+                    .map(|value| reduce_to_shape(&value, self.parents[0].shape()));
+                let right = grad
+                    .broadcast_binary_raw(&self.parents[0], "mul")
+                    .map(|value| reduce_to_shape(&value, self.parents[1].shape()));
+                vec![
+                    left.unwrap_or_else(|_| grad.clone()),
+                    right.unwrap_or_else(|_| grad.clone()),
+                ]
+            }
+            NodeOp::Div => {
+                let left = grad
+                    .broadcast_binary_raw(&self.parents[1], "div")
+                    .map(|value| reduce_to_shape(&value, self.parents[0].shape()));
+                let right = grad
+                    .broadcast_binary_raw(&self.parents[0], "mul")
+                    .and_then(|value| value.broadcast_binary_raw(&self.parents[1], "mul"))
+                    .and_then(|value| value.broadcast_binary_raw(&self.parents[1], "div"))
+                    .map(|value| {
+                        reduce_to_shape(&value.map_values(|value| -value), self.parents[1].shape())
+                    });
+                vec![
+                    left.unwrap_or_else(|_| grad.clone()),
+                    right.unwrap_or_else(|_| grad.clone()),
+                ]
+            }
+            NodeOp::Pow => {
+                let base = &self.parents[0];
+                let exponent = &self.parents[1];
+                let exponent_minus_one = exponent.map_values(|value| value - 1.0);
+                let left = grad
+                    .broadcast_binary_raw(exponent, "mul")
+                    .and_then(|value| {
+                        value.broadcast_binary_raw(
+                            &base.broadcast_binary_raw(&exponent_minus_one, "pow")?,
+                            "mul",
+                        )
+                    })
+                    .map(|value| reduce_to_shape(&value, base.shape()));
+                let ln_base = base.map_values(|value| if value > 0.0 { value.ln() } else { 0.0 });
+                let right = grad
+                    .broadcast_binary_raw(
+                        &base
+                            .broadcast_binary_raw(exponent, "pow")
+                            .unwrap_or_else(|_| base.clone()),
+                        "mul",
+                    )
+                    .and_then(|value| value.broadcast_binary_raw(&ln_base, "mul"))
+                    .map(|value| reduce_to_shape(&value, exponent.shape()));
+                vec![
+                    left.unwrap_or_else(|_| grad.clone()),
+                    right.unwrap_or_else(|_| grad.clone()),
+                ]
+            }
+            NodeOp::MatMul => {
+                let (left, right) = matmul_backward(grad, &self.parents[0], &self.parents[1]);
+                vec![left, right]
+            }
+            NodeOp::Relu => {
+                let mask = self.parents[0].map_values(|value| if value > 0.0 { 1.0 } else { 0.0 });
+                vec![
+                    grad.broadcast_binary_raw(&mask, "mul")
+                        .unwrap_or_else(|_| grad.clone()),
+                ]
+            }
+            NodeOp::Sum(axis) => vec![expand_sum(grad, self.parents[0].shape(), *axis)],
+            NodeOp::Reshape => vec![
+                grad.reshape_raw(
+                    &self.parents[0]
+                        .shape()
+                        .iter()
+                        .map(|dim| *dim as isize)
+                        .collect::<Vec<_>>(),
+                )
+                .unwrap_or_else(|_| grad.clone()),
+            ],
+            NodeOp::Transpose => vec![grad.transpose_raw()],
+            NodeOp::Permute(axes) => {
+                let mut inverse = vec![0; axes.len()];
+                for (position, axis) in axes.iter().enumerate() {
+                    inverse[*axis] = position;
+                }
+                vec![grad.permute_raw(&inverse).unwrap_or_else(|_| grad.clone())]
+            }
+            NodeOp::Slice { axis, start } => {
+                let parent = &self.parents[0];
+                let mut data = vec![0.0; parent.numel()];
+                for (linear, value) in grad.data.iter().enumerate() {
+                    let mut index = unravel(linear, grad.shape());
+                    index[*axis] += start;
+                    data[ravel(&index, parent.shape())] += value;
+                }
+                vec![
+                    Tensor::new(data, parent.shape().to_vec(), parent.dtype())
+                        .unwrap_or_else(|_| grad.clone()),
+                ]
+            }
+            NodeOp::Astype => vec![grad.clone()],
+        }
+    }
+}
+
+fn matmul_backward(grad: &Tensor, left: &Tensor, right: &Tensor) -> (Tensor, Tensor) {
+    match (left.ndim(), right.ndim()) {
+        (2, 2) => (
+            grad.matmul_raw(&right.transpose_raw())
+                .unwrap_or_else(|_| grad.clone()),
+            left.transpose_raw()
+                .matmul_raw(grad)
+                .unwrap_or_else(|_| grad.clone()),
+        ),
+        (1, 2) => (
+            grad.matmul_raw(&right.transpose_raw())
+                .unwrap_or_else(|_| grad.clone()),
+            outer(left, grad),
+        ),
+        (2, 1) => (
+            outer(grad, right),
+            left.transpose_raw()
+                .matmul_raw(grad)
+                .unwrap_or_else(|_| grad.clone()),
+        ),
+        _ => (
+            grad.broadcast_binary_raw(right, "mul")
+                .unwrap_or_else(|_| grad.clone()),
+            grad.broadcast_binary_raw(left, "mul")
+                .unwrap_or_else(|_| grad.clone()),
+        ),
+    }
+}
+
+fn outer(left: &Tensor, right: &Tensor) -> Tensor {
+    let mut data = Vec::with_capacity(left.numel() * right.numel());
+    for left in left.data() {
+        for right in right.data() {
+            data.push(left * right);
+        }
+    }
+    Tensor::new(
+        data,
+        vec![left.numel(), right.numel()],
+        promote(left.dtype(), right.dtype()),
+    )
+    .unwrap_or_else(|_| left.clone())
+}
+
+fn reduce_to_shape(grad: &Tensor, shape: &[usize]) -> Tensor {
+    if grad.shape() == shape {
+        return grad.clone();
+    }
+    let mut data = vec![0.0; shape.iter().product::<usize>().max(1)];
+    let rank = grad.ndim();
+    for (linear, value) in grad.data().iter().enumerate() {
+        let index = unravel(linear, grad.shape());
+        let mut target = vec![0usize; shape.len()];
+        for position in 0..shape.len() {
+            let source = rank - shape.len() + position;
+            target[position] = if shape[position] == 1 {
+                0
+            } else {
+                index[source]
+            };
+        }
+        data[ravel(&target, shape)] += value;
+    }
+    Tensor::new(data, shape.to_vec(), grad.dtype()).unwrap_or_else(|_| grad.clone())
+}
+
+fn expand_sum(grad: &Tensor, shape: &[usize], axis: Option<usize>) -> Tensor {
+    let count = shape.iter().product::<usize>().max(1);
+    let Some(axis) = axis else {
+        let value = grad.scalar_value().unwrap_or(0.0);
+        return Tensor::new(vec![value; count], shape.to_vec(), grad.dtype())
+            .unwrap_or_else(|_| grad.clone());
+    };
+    let mut data = Vec::with_capacity(count);
+    for linear in 0..count {
+        let mut index = unravel(linear, shape);
+        index.remove(axis);
+        data.push(grad.data()[ravel(&index, grad.shape())]);
+    }
+    Tensor::new(data, shape.to_vec(), grad.dtype()).unwrap_or_else(|_| grad.clone())
+}
+
+fn cast(value: f64, dtype: DType) -> f64 {
+    match dtype {
+        DType::F32 => f64::from(value as f32),
+        DType::F64 => value,
+        DType::I64 => value.trunc(),
     }
 }
 
@@ -472,6 +898,18 @@ fn ravel(index: &[usize], shape: &[usize]) -> usize {
     linear
 }
 
+impl fmt::Display for Tensor {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "tensor(shape={:?}, dtype={}, data={:?})",
+            self.shape,
+            self.dtype.name(),
+            self.data
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{DType, Tensor};
@@ -500,5 +938,38 @@ mod tests {
         assert_eq!(row.data(), &[4.0, 5.0, 6.0]);
         assert_eq!(tensor.get(&[0, 2]).unwrap().scalar_value(), Some(3.0));
         assert!(tensor.get(&[2]).is_err());
+    }
+
+    #[test]
+    fn autograd_matches_hand_derivatives() {
+        let x = Tensor::new(vec![1.0, 2.0, 3.0], vec![1, 3], DType::F64)
+            .unwrap()
+            .as_leaf();
+        let w = Tensor::new(vec![1.0, 0.0, -1.0, 2.0, 1.0, 0.0], vec![3, 2], DType::F64)
+            .unwrap()
+            .as_leaf();
+        let loss = x.matmul(&w).unwrap().sum(None).unwrap();
+        let grad = loss.grad(&w).unwrap();
+        assert_eq!(grad.data(), &[1.0, 1.0, 2.0, 2.0, 3.0, 3.0]);
+        let grad_x = loss.grad(&x).unwrap();
+        assert_eq!(grad_x.data(), &[1.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn autograd_broadcast_and_relu() {
+        let x = Tensor::new(vec![-1.0, 2.0], vec![1, 2], DType::F64)
+            .unwrap()
+            .as_leaf();
+        let b = Tensor::new(vec![1.0, 1.0], vec![2], DType::F64)
+            .unwrap()
+            .as_leaf();
+        let loss = x
+            .broadcast_binary(&b, "add")
+            .unwrap()
+            .relu()
+            .sum(None)
+            .unwrap();
+        assert_eq!(loss.grad(&b).unwrap().data(), &[0.0, 1.0]);
+        assert_eq!(loss.grad(&x).unwrap().data(), &[0.0, 1.0]);
     }
 }

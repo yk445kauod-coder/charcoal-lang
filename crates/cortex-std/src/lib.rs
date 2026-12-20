@@ -412,7 +412,7 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("web_request", 6, 7, web::request),
     ("layer_norm", 5, 6, math::layer_norm),
     ("rms_norm", 4, 5, math::rms_norm),
-    ("tensor", 1, 3, tensor::tensor),
+    ("tensor", 1, 4, tensor::tensor),
     ("tensor_shape", 1, 1, tensor::shape),
     ("tensor_ndim", 1, 1, tensor::ndim),
     ("tensor_dtype", 1, 1, tensor::dtype),
@@ -424,6 +424,9 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("tensor_sum", 1, 2, tensor::sum),
     ("tensor_astype", 2, 2, tensor::astype),
     ("tensor_get", 2, 2, tensor::get),
+    ("tensor_requires_grad", 1, 1, tensor::requires_grad),
+    ("tensor_detach", 1, 1, tensor::detach),
+    ("tensor_grad", 2, 2, tensor::grad),
 ];
 
 const NATIVE_PARAMS: &[(&str, &[&str])] = &[
@@ -479,7 +482,7 @@ const NATIVE_PARAMS: &[(&str, &[&str])] = &[
     ("tcp_send", &["socket", "text"]),
     ("tcp_recv", &["socket", "max_bytes"]),
     ("tcp_close", &["socket"]),
-    ("tensor", &["value", "shape", "dtype"]),
+    ("tensor", &["value", "shape", "dtype", "requires_grad"]),
     ("tensor_shape", &["value"]),
     ("tensor_ndim", &["value"]),
     ("tensor_dtype", &["value"]),
@@ -491,6 +494,9 @@ const NATIVE_PARAMS: &[(&str, &[&str])] = &[
     ("tensor_sum", &["value", "axis"]),
     ("tensor_astype", &["value", "dtype"]),
     ("tensor_get", &["value", "indices"]),
+    ("tensor_requires_grad", &["value"]),
+    ("tensor_detach", &["value"]),
+    ("tensor_grad", &["loss", "target"]),
     ("serialize", &["value"]),
     ("deserialize", &["text"]),
     ("round", &["number", "digits"]),

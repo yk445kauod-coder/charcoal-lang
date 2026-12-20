@@ -78,3 +78,37 @@ try {
         .success()
         .stdout(predicate::eq("CTX302\nCTX302\nCTX302\nCTX302\n"));
 }
+
+#[test]
+fn autograd_returns_gradients_for_tensor_graphs() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("grad.cortex");
+    std::fs::write(
+        &file,
+        r#"set x to tensor([[1, 2, 3]], null, null, true)
+set w to tensor([1, 0, -1, 2, 1, 0], [3, 2], null, true)
+set loss to tensor_sum(x @ w)
+show tensor_requires_grad(loss)
+show tensor_requires_grad(x)
+show tensor_to_list(tensor_grad(loss, w))
+show tensor_to_list(tensor_grad(loss, x))
+set y to tensor([[-1, 2]], null, null, true)
+set b to tensor([1, 1], null, null, true)
+set l2 to tensor_sum(tensor_relu(y + b))
+show tensor_to_list(tensor_grad(l2, b))
+show tensor_to_list(tensor_grad(l2, y))
+show tensor_requires_grad(tensor_detach(loss))
+try {
+  tensor_grad(tensor([1, 2]), tensor([1, 2]))
+} catch e {
+  show error_code(e)
+}
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert().success().stdout(predicate::eq(
+        "true\ntrue\n[[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]\n[[1.0, 1.0, 1.0]]\n[0.0, 1.0]\n[[0.0, 1.0]]\nfalse\nCTX302\n",
+    ));
+}
