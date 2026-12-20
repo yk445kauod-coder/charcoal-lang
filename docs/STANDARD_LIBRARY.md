@@ -339,6 +339,25 @@ show tcp_recv(socket)
 tcp_close(socket)
 ```
 
+## Serialization
+
+`serialize(value)` returns a type-tagged JSON string, and `deserialize(text)`
+rebuilds the value. The format is an implementation detail; do not edit it by
+hand.
+
+```cortex
+copy = deserialize(serialize({"a": [1, 2], 3: "x"}))
+show copy["a"][1]
+show copy[3]
+```
+
+The round trip preserves nulls, booleans, integers, floats (including NaN and
+infinities), strings, lists, dictionaries with non-string keys, sets, class
+instances and shared or cyclic references. Deserializing an instance looks up
+its class by name in the current program, so the class must be defined.
+Functions, closures, classes, methods, futures and native values cannot be
+serialized. Inputs are capped at 64 MiB and nesting at 512 levels.
+
 ## AI runtime (optional `ai` feature)
 
 `cortex-std` exposes these natives when built with the `ai` feature, which the

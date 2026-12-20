@@ -14,6 +14,7 @@ mod http;
 mod io;
 mod math;
 mod net;
+mod serial;
 mod text;
 mod time;
 mod web;
@@ -390,6 +391,8 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("tcp_send", 2, 2, net::send),
     ("tcp_recv", 1, 2, net::recv),
     ("tcp_close", 1, 1, net::close),
+    ("serialize", 1, 1, serial::serialize),
+    ("deserialize", 1, 1, serial::deserialize),
     ("csv_parse", 1, 2, csv::parse),
     ("csv_stringify", 1, 2, csv::stringify),
     ("sort_locale", 2, 3, collections::sort_locale),

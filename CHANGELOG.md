@@ -18,6 +18,8 @@ Versioning: breaking changes require a major release.
   calls from Cortex programs.
 - TCP client natives: `tcp_connect(host, port)`, `tcp_send(socket, text)`,
   `tcp_recv(socket[, max_bytes])` and `tcp_close(socket)`.
+- `serialize(value)` and `deserialize(text)` for type-tagged round trips of
+  lists, dictionaries, sets, class instances, non-finite floats and cycles.
 - Bitwise operators `&`, `|`, `^`, `~`, `<<` and `>>`.
 - Operator overloading through `__add__`, `__sub__`, `__mul__`, `__div__`,
   `__floordiv__`, `__mod__`, `__pow__`, `__eq__`, `__lt__`, `__le__`,
