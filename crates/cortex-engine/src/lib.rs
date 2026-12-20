@@ -173,6 +173,34 @@ impl Project {
         }
     }
 
+    pub fn run_source_function_with(
+        &self,
+        source: &str,
+        name: &str,
+        function: &str,
+        options: RunOptions,
+    ) -> Result<RunResult, RunFailureOrProjectError> {
+        let expanded = self
+            .expand_source(source, name)
+            .map_err(RunFailureOrProjectError::Project)?;
+        match cortex_runtime::run_source_stdin_function_with(
+            &expanded.source,
+            name,
+            function,
+            options,
+        ) {
+            Ok(result) => Ok(result),
+            Err(failure) => Err(RunFailureOrProjectError::Run(ProjectRunFailure {
+                output: failure.output,
+                diagnostics: failure
+                    .diagnostics
+                    .iter()
+                    .map(|diagnostic| locate(&expanded, diagnostic))
+                    .collect(),
+            })),
+        }
+    }
+
     pub fn run_source_with_host(
         &self,
         source: &str,

@@ -256,6 +256,34 @@ pub fn run_source_stdin_with(
     run_module_stdin_with_source(module, Some(source), options)
 }
 
+/// Compiles and runs `main`, then calls a named top-level function in the same
+/// VM. Used by the test runner for `test "name" { ... }` blocks.
+pub fn run_source_stdin_function_with(
+    source: &str,
+    name: &str,
+    function: &str,
+    options: RunOptions,
+) -> Result<RunResult, RunFailure> {
+    let module = compile_source(source, name).map_err(|diagnostics| RunFailure {
+        output: String::new(),
+        diagnostics,
+    })?;
+    let host = StdinHost {
+        args: options.args.clone(),
+        stream: options.stream_output,
+        ..StdinHost::default()
+    };
+    let capture = host.out.clone();
+    run_module_with_host_options(
+        module,
+        Some(source),
+        Box::new(host),
+        capture,
+        options,
+        Some(function),
+    )
+}
+
 pub fn run_module_stdin(module: cortex_bytecode::Module) -> Result<RunResult, RunFailure> {
     run_module_stdin_with(module, RunOptions::default())
 }
@@ -278,7 +306,7 @@ fn run_module_stdin_with_source(
         ..StdinHost::default()
     };
     let capture = host.out.clone();
-    run_module_with_host_options(module, source, Box::new(host), capture, options)
+    run_module_with_host_options(module, source, Box::new(host), capture, options, None)
 }
 
 pub fn run_source_with_host(
@@ -300,7 +328,7 @@ pub fn run_module_with_host(
     options: RunOptions,
 ) -> Result<RunResult, RunFailure> {
     let capture = Rc::new(RefCell::new(String::new()));
-    run_module_with_host_options(module, None, host, capture, options)
+    run_module_with_host_options(module, None, host, capture, options, None)
 }
 
 pub fn run_source_capture(source: &str, name: &str) -> Result<RunResult, RunFailure> {
@@ -506,6 +534,7 @@ fn run_module_with_source(
         Box::new(host),
         capture,
         RunOptions::default(),
+        None,
     )
 }
 
@@ -515,6 +544,7 @@ fn run_module_with_host_options(
     host: Box<dyn Host>,
     capture: Rc<RefCell<String>>,
     options: RunOptions,
+    function: Option<&str>,
 ) -> Result<RunResult, RunFailure> {
     let mut vm = new_vm(module, host);
     vm.set_memory_limit(options.max_heap_bytes);
@@ -523,7 +553,10 @@ fn run_module_with_host_options(
         options.timeout.map(|timeout| Instant::now() + timeout),
         options.timeout_hard,
     );
-    let result = vm.run();
+    let result = match (vm.run(), function) {
+        (Ok(_), Some(function)) => vm.call_named(function, &[]),
+        (result, _) => result,
+    };
     vm.run_exit_hooks();
     match result {
         Ok(value) => Ok(RunResult {

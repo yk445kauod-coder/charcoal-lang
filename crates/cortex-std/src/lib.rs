@@ -303,6 +303,7 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("json_stringify", 1, encoding::json_stringify),
     ("now_ms", 0, time::now_ms),
     ("now_s", 0, time::now_s),
+    ("fake_now", 1, time::fake_now),
     ("local_time", 2, time::local_time),
     ("format_time", 3, time::format_time),
     ("time_add", 2, time::time_add),

@@ -20,12 +20,24 @@ fn now_millis() -> i64 {
     0
 }
 
-pub fn now_ms(_vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
-    Ok(Value::Int(now_millis()))
+pub fn now_ms(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(vm.fake_now().unwrap_or_else(now_millis)))
 }
 
-pub fn now_s(_vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
-    Ok(Value::Int(now_millis() / 1000))
+pub fn now_s(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    Ok(Value::Int(vm.fake_now().unwrap_or_else(now_millis) / 1000))
+}
+
+/// `fake_now(millis)` overrides the clock and returns the previous override
+/// (`null` when the system clock was active). `fake_now(null)` restores it.
+pub fn fake_now(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let previous = vm.fake_now();
+    match args.first() {
+        None | Some(Value::Null) => vm.set_fake_now(None),
+        Some(Value::Int(value)) => vm.set_fake_now(Some(*value)),
+        Some(_) => return Err(type_error(vm, "fake_now expects milliseconds or null")),
+    }
+    Ok(previous.map(Value::Int).unwrap_or(Value::Null))
 }
 
 fn string_arg(

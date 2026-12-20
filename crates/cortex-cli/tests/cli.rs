@@ -3894,3 +3894,55 @@ fn sigint_runs_at_exit_cleanup() {
     let status = child.wait().unwrap();
     assert_eq!(status.code(), Some(130));
 }
+
+#[test]
+fn test_blocks_run_individually_and_filter_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("tests")).unwrap();
+    std::fs::write(
+        dir.path().join("cortex.toml"),
+        "name = \"math\"\nversion = \"0.1.0\"\nentry = \"main.cortex\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("main.cortex"), "").unwrap();
+    std::fs::write(
+        dir.path().join("tests/math_test.cortex"),
+        r#"func helper x { return x + 1 }
+test "adds one" {
+  assert_eq(helper(1), 2)
+}
+test "fails on purpose" {
+  assert_eq(helper(1), 3)
+}
+"#,
+    )
+    .unwrap();
+
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["test", dir.path().to_str().unwrap()])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains(
+            "test tests/math_test.cortex::adds one ... ok",
+        ))
+        .stdout(predicate::str::contains(
+            "test tests/math_test.cortex::fails on purpose ... FAILED",
+        ))
+        .stderr(predicate::str::contains("CTX306"));
+
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["test", "--filter", "adds one", dir.path().to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 passed"))
+        .stdout(predicate::str::contains("fails on purpose").not());
+
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["test", "--list", dir.path().to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("tests/math_test.cortex::adds one"))
+        .stdout(predicate::str::contains(
+            "tests/math_test.cortex::fails on purpose",
+        ));
+}

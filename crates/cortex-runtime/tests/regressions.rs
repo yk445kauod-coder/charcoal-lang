@@ -1521,3 +1521,16 @@ show str(decimal("7") % 2)
     let error = run_source("show str(decimal(\"abc\"))\n", "decimal-error").unwrap_err();
     assert_eq!(error[0].code, "CTX302");
 }
+
+#[test]
+fn fake_now_overrides_and_restores_the_clock() {
+    let result = run_source(
+        "show str(now_s())\nprevious = fake_now(1700000000000)\nshow str(now_s())\nshow str(fake_now(previous) == 1700000000000)\nshow str(now_s() > 1700000000)\n",
+        "fake-now",
+    )
+    .unwrap();
+    let lines: Vec<&str> = result.output.lines().collect();
+    assert_eq!(lines[1], "1700000000");
+    assert_eq!(lines[2], "true");
+    assert_eq!(lines[3], "true");
+}

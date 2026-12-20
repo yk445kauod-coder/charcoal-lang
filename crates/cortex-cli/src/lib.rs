@@ -3650,6 +3650,82 @@ fn watch_snapshot(root: &Path) -> Vec<(PathBuf, std::time::SystemTime, u64)> {
         .collect()
 }
 
+struct TestBlock {
+    name: String,
+    function: String,
+}
+
+/// Rewrites top-level `test "name" { ... }` blocks into ordinary functions.
+/// Only the header line changes, so line numbers and the body stay intact.
+fn extract_test_blocks(source: &str) -> (String, Vec<TestBlock>) {
+    let mut output = String::with_capacity(source.len());
+    let mut blocks = Vec::new();
+    for segment in source.split_inclusive('\n') {
+        let (line, ending) = match segment.strip_suffix('\n') {
+            Some(line) => (
+                line.strip_suffix('\r').unwrap_or(line),
+                if line.ends_with('\r') { "\r\n" } else { "\n" },
+            ),
+            None => (segment, ""),
+        };
+        if let Some((name, header)) = parse_test_header(line) {
+            let function = format!("__cortex_test_{}", blocks.len());
+            output.push_str("func ");
+            output.push_str(&function);
+            output.push(' ');
+            output.push_str(&line[header..]);
+            output.push_str(ending);
+            blocks.push(TestBlock { name, function });
+        } else {
+            output.push_str(segment);
+        }
+    }
+    (output, blocks)
+}
+
+fn parse_test_header(line: &str) -> Option<(String, usize)> {
+    let rest = line.strip_prefix("test")?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let mut chars = rest.char_indices();
+    let (_, quote) = chars.next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    let mut name = String::new();
+    let mut escaped = false;
+    let mut close = None;
+    for (index, ch) in chars {
+        if escaped {
+            name.push(match ch {
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                other => other,
+            });
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == quote {
+            close = Some(index);
+            break;
+        } else {
+            name.push(ch);
+        }
+    }
+    let close = close?;
+    let after = &rest[close + quote.len_utf8()..];
+    let after = after.trim_start();
+    let header = rest.len() - after.len();
+    if !after.starts_with(['{', ':']) {
+        return None;
+    }
+    let offset = line.len() - rest.len();
+    Some((name, offset + header))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_tests(
     path: Option<PathBuf>,
@@ -3695,29 +3771,45 @@ fn run_tests(
         .iter()
         .filter(|file| {
             filter.is_none_or(|filter| {
-                file.strip_prefix(&root)
+                let relative = file
+                    .strip_prefix(&root)
                     .unwrap_or(file)
                     .display()
-                    .to_string()
-                    .contains(filter)
+                    .to_string();
+                relative.contains(filter)
+                    || read_source(file).is_ok_and(|source| {
+                        extract_test_blocks(&source)
+                            .1
+                            .iter()
+                            .any(|block| block.name.contains(filter))
+                    })
             })
         })
         .collect();
     if list {
+        let mut tests = Vec::new();
+        for file in &selected {
+            let relative = file
+                .strip_prefix(&root)
+                .unwrap_or(file)
+                .display()
+                .to_string();
+            let blocks = read_source(file)
+                .map(|source| extract_test_blocks(&source).1)
+                .unwrap_or_default();
+            if blocks.is_empty() {
+                tests.push(relative);
+            } else {
+                for block in blocks {
+                    tests.push(format!("{relative}::{}", block.name));
+                }
+            }
+        }
         if json {
-            let tests: Vec<_> = selected
-                .iter()
-                .map(|file| {
-                    file.strip_prefix(&root)
-                        .unwrap_or(file)
-                        .display()
-                        .to_string()
-                })
-                .collect();
             println!("{}", serde_json::json!({ "tests": tests }));
         } else {
-            for file in &selected {
-                println!("{}", file.strip_prefix(&root).unwrap_or(file).display());
+            for test in tests {
+                println!("{test}");
             }
         }
         return 0;
@@ -3739,7 +3831,7 @@ fn run_tests(
     let mut passed = 0;
     let mut failed = 0;
     let mut results = Vec::new();
-    for file in selected {
+    'files: for file in selected {
         let test_started = Instant::now();
         let relative = file
             .strip_prefix(&root)
@@ -3777,6 +3869,148 @@ fn run_tests(
             timeout_hard: timeout.is_some(),
             ..RunOptions::default()
         };
+        let (rewritten, blocks) = extract_test_blocks(&source);
+        if !blocks.is_empty() {
+            let mut matched = false;
+            for block in &blocks {
+                let test_name = format!("{relative}::{}", block.name);
+                if filter.is_some_and(|filter| {
+                    !relative.contains(filter)
+                        && !block.name.contains(filter)
+                        && !test_name.contains(filter)
+                }) {
+                    continue;
+                }
+                matched = true;
+                let test_started = Instant::now();
+                let run = Project::open(file).map(|project| {
+                    let label = project.relative(file).display().to_string();
+                    project
+                        .run_source_function_with(
+                            &rewritten,
+                            &label,
+                            &block.function,
+                            options.clone(),
+                        )
+                        .map_err(|error| (error, project.root().to_path_buf()))
+                });
+                match run {
+                    Ok(Ok(result)) => {
+                        if !json && !result.output.is_empty() {
+                            print!("{}", result.output);
+                        }
+                        if !json {
+                            println!(
+                                "test {test_name} ... ok{}",
+                                if timing {
+                                    format!(
+                                        " ({:.1} ms)",
+                                        test_started.elapsed().as_secs_f64() * 1000.0
+                                    )
+                                } else {
+                                    String::new()
+                                }
+                            );
+                        }
+                        results.push((
+                            test_name,
+                            true,
+                            test_started.elapsed().as_secs_f64() * 1000.0,
+                        ));
+                        passed += 1;
+                    }
+                    Ok(Err((RunFailureOrProjectError::Run(failure), root))) => {
+                        let exit = failure.diagnostics.iter().find_map(|diagnostic| {
+                            (diagnostic.diagnostic.code == cortex_vm::EXIT_CODE)
+                                .then(|| {
+                                    diagnostic.diagnostic.message_en.trim().parse::<i32>().ok()
+                                })
+                                .flatten()
+                        });
+                        if let Some(code) = exit {
+                            if !json {
+                                print!("{}", failure.output);
+                                println!(
+                                    "test {test_name} ... {}{}",
+                                    if code == 0 { "ok" } else { "FAILED" },
+                                    if timing {
+                                        format!(
+                                            " ({:.1} ms)",
+                                            test_started.elapsed().as_secs_f64() * 1000.0
+                                        )
+                                    } else {
+                                        String::new()
+                                    }
+                                );
+                            }
+                            results.push((
+                                test_name,
+                                code == 0,
+                                test_started.elapsed().as_secs_f64() * 1000.0,
+                            ));
+                            if code == 0 {
+                                passed += 1;
+                            } else {
+                                failed += 1;
+                                if fail_fast {
+                                    break 'files;
+                                }
+                            }
+                            continue;
+                        }
+                        if !json {
+                            print!("{}", failure.output);
+                            println!(
+                                "test {test_name} ... FAILED{}",
+                                if timing {
+                                    format!(
+                                        " ({:.1} ms)",
+                                        test_started.elapsed().as_secs_f64() * 1000.0
+                                    )
+                                } else {
+                                    String::new()
+                                }
+                            );
+                            diagnostics::print_located(&failure.diagnostics, &root);
+                        }
+                        results.push((
+                            test_name,
+                            false,
+                            test_started.elapsed().as_secs_f64() * 1000.0,
+                        ));
+                        failed += 1;
+                        if fail_fast {
+                            break 'files;
+                        }
+                    }
+                    Ok(Err((RunFailureOrProjectError::Project(error), _))) => {
+                        if !json {
+                            println!("test {test_name} ... FAILED");
+                            eprintln!("cortex: {error}");
+                        }
+                        results.push((test_name, false, 0.0));
+                        failed += 1;
+                        if fail_fast {
+                            break 'files;
+                        }
+                    }
+                    Err(error) => {
+                        if !json {
+                            println!("test {test_name} ... FAILED");
+                            eprintln!("cortex: {error}");
+                        }
+                        results.push((test_name, false, 0.0));
+                        failed += 1;
+                        if fail_fast {
+                            break 'files;
+                        }
+                    }
+                }
+            }
+            if matched {
+                continue;
+            }
+        }
         let run = Project::open(file).map(|project| {
             let label = project.relative(file).display().to_string();
             project

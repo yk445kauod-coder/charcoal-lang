@@ -390,6 +390,7 @@ pub struct Vm {
     deadline_hard: bool,
     max_call_depth: usize,
     exit_hooks: Vec<Value>,
+    fake_now: Option<i64>,
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
@@ -470,6 +471,7 @@ impl Vm {
             deadline_hard: false,
             max_call_depth: MAX_CALL_DEPTH,
             exit_hooks: Vec::new(),
+            fake_now: None,
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm
@@ -938,6 +940,16 @@ impl Vm {
         self.active_future = None;
         self.active_task = None;
         self.active_cancelled = false;
+    }
+
+    /// Overrides `now_ms`/`now_s` for deterministic tests. `None` restores the
+    /// system clock.
+    pub fn set_fake_now(&mut self, millis: Option<i64>) {
+        self.fake_now = millis;
+    }
+
+    pub fn fake_now(&self) -> Option<i64> {
+        self.fake_now
     }
 
     /// Registers a callback to run once after the program finishes, whether it

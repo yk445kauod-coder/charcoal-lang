@@ -203,9 +203,22 @@ cortex new api --framework web
 
 ## `cortex test [PATH] [--filter TEXT] [--json] [--fail-fast] [--list] [--timing] [--allow-empty] [--test-timeout SECS] [--watch]`
 
-Runs every `.cortex` file under `tests/` as an independent program. Symlinked
-test files are skipped. Each file is reported as `ok` or `FAILED`; the command
-returns `1` if any test fails. `--filter` keeps paths containing `TEXT` and
+Runs every `.cortex` file under `tests/` as an independent program. A file may
+instead declare named blocks:
+
+```cortex
+test "adds one" {
+  assert_eq(1 + 1, 2)
+}
+```
+
+Each block runs in its own VM after the file's top-level setup, so state does
+not leak between tests. Blocks are reported as `tests/file.cortex::name`,
+`--filter` matches either the path or the block name, and `--list` prints every
+block. `fake_now(millis)` makes `now_ms`/`now_s` deterministic inside a test;
+`fake_now(null)` restores the system clock. Symlinked test files are skipped.
+Each file is reported as `ok` or `FAILED`; the command returns `1` if any test
+fails. `--filter` keeps paths containing `TEXT` and
 fails when nothing matches, `--fail-fast` stops at the first failure, and
 `--list` prints discovered tests without running them. `--timing` adds the
 duration of each test and a slowest-first summary. An empty run fails unless
