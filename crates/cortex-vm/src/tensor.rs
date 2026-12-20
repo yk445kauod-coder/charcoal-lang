@@ -1500,7 +1500,7 @@ impl fmt::Display for Tensor {
 
 #[cfg(test)]
 mod tests {
-    use super::{DType, Tensor};
+    use super::{DType, Tensor, no_grad_active, set_no_grad};
 
     #[test]
     fn broadcasting_and_matmul_work() {
@@ -1579,5 +1579,195 @@ mod tests {
             .unwrap();
         assert_eq!(loss.grad(&b).unwrap().data(), &[0.0, 1.0]);
         assert_eq!(loss.grad(&x).unwrap().data(), &[0.0, 1.0]);
+    }
+
+    #[test]
+    fn dtype_names_parse_and_cast() {
+        for (alias, dtype) in [
+            ("bf16", DType::BF16),
+            ("bfloat16", DType::BF16),
+            ("F32", DType::F32),
+            ("float32", DType::F32),
+            ("f64", DType::F64),
+            ("float", DType::F64),
+            ("int", DType::I64),
+            ("int64", DType::I64),
+        ] {
+            assert_eq!(DType::parse(alias), Some(dtype), "alias {alias}");
+        }
+        assert_eq!(DType::parse("complex128"), None);
+        assert_eq!(DType::BF16.name(), "bf16");
+        assert_eq!(DType::F32.name(), "f32");
+        assert_eq!(DType::F64.name(), "f64");
+        assert_eq!(DType::I64.name(), "i64");
+
+        let floats = Tensor::new(vec![1.9, -2.7], vec![2], DType::F64).unwrap();
+        let ints = floats.clone().with_dtype(DType::I64);
+        assert_eq!(ints.dtype(), DType::I64);
+        assert_eq!(ints.data(), &[1.0, -2.0]);
+        let same = ints.clone().with_dtype(DType::I64);
+        assert_eq!(same.data(), ints.data());
+        let narrow = floats.with_dtype(DType::F32);
+        assert_eq!(narrow.dtype(), DType::F32);
+        assert!((narrow.data()[0] - 1.9).abs() < 1e-6);
+    }
+
+    #[test]
+    fn reshape_rejects_impossible_shapes() {
+        let tensor = Tensor::new((0..6).map(f64::from).collect(), vec![2, 3], DType::F64).unwrap();
+        assert!(tensor.reshape(&[1, 1, 1, 1, 1, 1, 1, 1, 1]).is_err());
+        assert!(tensor.reshape(&[-1, -1]).is_err());
+        assert!(tensor.reshape(&[-2, 3]).is_err());
+        assert!(tensor.reshape(&[4, -1]).is_err());
+        assert!(tensor.reshape(&[2, 2]).is_err());
+        assert!(tensor.reshape(&[isize::MAX, isize::MAX]).is_err());
+        assert_eq!(tensor.reshape(&[-1]).unwrap().shape(), &[6]);
+    }
+
+    #[test]
+    fn permute_reorders_axes_and_validates_them() {
+        let tensor =
+            Tensor::new((0..24).map(f64::from).collect(), vec![2, 3, 4], DType::F64).unwrap();
+        let permuted = tensor.permute(&[2, 0, 1]).unwrap();
+        assert_eq!(permuted.shape(), &[4, 2, 3]);
+        assert_eq!(permuted.get(&[0, 0, 0]).unwrap().scalar_value(), Some(0.0));
+        assert_eq!(permuted.get(&[1, 0, 0]).unwrap().scalar_value(), Some(1.0));
+        assert_eq!(permuted.get(&[0, 1, 0]).unwrap().scalar_value(), Some(12.0));
+        assert_eq!(permuted.get(&[0, 0, 1]).unwrap().scalar_value(), Some(4.0));
+        assert!(tensor.permute(&[0, 1]).is_err());
+        assert!(tensor.permute(&[0, 1, 3]).is_err());
+        assert!(tensor.permute(&[0, 0, 1]).is_err());
+    }
+
+    #[test]
+    fn broadcast_rejects_bad_shapes_and_unknown_ops() {
+        let matrix = Tensor::new(vec![1.0; 6], vec![2, 3], DType::F64).unwrap();
+        let column = Tensor::new(vec![1.0; 2], vec![2], DType::F64).unwrap();
+        assert!(matrix.broadcast_binary(&column, "add").is_err());
+        assert!(matrix.broadcast_binary(&matrix, "matrix_power").is_err());
+        let modulo = matrix.broadcast_binary(&matrix, "mod").unwrap();
+        assert_eq!(modulo.data(), &[0.0; 6]);
+    }
+
+    #[test]
+    fn matmul_handles_vector_shapes_and_mismatches() {
+        let row = Tensor::new(vec![1.0, 2.0, 3.0], vec![3], DType::F64).unwrap();
+        let column = Tensor::new(vec![1.0, 1.0, 1.0], vec![3], DType::F64).unwrap();
+        assert_eq!(row.matmul(&column).unwrap().scalar_value(), Some(6.0));
+
+        let matrix =
+            Tensor::new(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], vec![2, 3], DType::F64).unwrap();
+        let tall = Tensor::new(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], vec![3, 2], DType::F64).unwrap();
+        assert_eq!(row.matmul(&tall).unwrap().data(), &[22.0, 28.0]);
+        assert!(row.matmul(&matrix).is_err());
+        assert_eq!(matrix.matmul(&column).unwrap().data(), &[6.0, 15.0]);
+
+        assert!(
+            row.matmul(&Tensor::new(vec![1.0, 2.0], vec![2], DType::F64).unwrap())
+                .is_err()
+        );
+        assert!(matrix.matmul(&matrix).is_err());
+        let cube = Tensor::new(vec![0.0; 8], vec![2, 2, 2], DType::F64).unwrap();
+        assert!(cube.matmul(&cube).is_err());
+    }
+
+    #[test]
+    fn reductions_and_slices_validate_axes() {
+        let tensor = Tensor::new((0..6).map(f64::from).collect(), vec![2, 3], DType::F64).unwrap();
+        assert!(tensor.sum(Some(2)).is_err());
+        assert!(tensor.slice_axis(2, 0, 1).is_err());
+        let sliced = tensor.slice_axis(1, 1, 3).unwrap();
+        assert_eq!(sliced.shape(), &[2, 2]);
+        assert_eq!(sliced.data(), &[1.0, 2.0, 4.0, 5.0]);
+        assert_eq!(tensor.slice_axis(0, 1, 1).unwrap().shape(), &[0, 3]);
+        assert_eq!(
+            tensor.slice_axis(0, -1, 2).unwrap().data(),
+            &[3.0, 4.0, 5.0]
+        );
+    }
+
+    #[test]
+    fn pooling_and_convolution_validate_geometry() {
+        let image =
+            Tensor::new((0..16).map(f64::from).collect(), vec![4, 4, 1], DType::F64).unwrap();
+        let pooled = image.max_pool2d(2, 2, 0).unwrap();
+        assert_eq!(pooled.shape(), &[2, 2, 1]);
+        assert_eq!(pooled.data(), &[5.0, 7.0, 13.0, 15.0]);
+        let average = image.avg_pool2d(2, 2, 0).unwrap();
+        assert_eq!(average.data(), &[2.5, 4.5, 10.5, 12.5]);
+        assert!(image.max_pool2d(0, 1, 0).is_err());
+        assert!(image.avg_pool2d(2, 0, 0).is_err());
+        assert!(image.max_pool2d(2, 2, 5000).is_err());
+        assert!(image.avg_pool2d(8, 2, 0).is_err());
+        let flat = Tensor::new(vec![0.0; 4], vec![4], DType::F64).unwrap();
+        assert!(flat.max_pool2d(2, 2, 0).is_err());
+
+        let input = Tensor::new(vec![0.0; 9], vec![3, 3, 1], DType::F64).unwrap();
+        let weight = Tensor::new(vec![1.0; 4], vec![2, 2, 1, 1], DType::F64).unwrap();
+        assert_eq!(
+            input.conv2d(&weight, None, 1, 0).unwrap().shape(),
+            &[2, 2, 1]
+        );
+        assert!(input.conv2d(&weight, None, 0, 0).is_err());
+        let bias = Tensor::new(vec![1.0, 2.0], vec![2], DType::F64).unwrap();
+        assert!(input.conv2d(&weight, Some(&bias), 1, 0).is_err());
+        let wrong_channels = Tensor::new(vec![1.0; 8], vec![2, 2, 2, 1], DType::F64).unwrap();
+        assert!(input.conv2d(&wrong_channels, None, 1, 0).is_err());
+        let not_square = Tensor::new(vec![1.0; 6], vec![2, 3, 1, 1], DType::F64).unwrap();
+        assert!(input.conv2d(&not_square, None, 1, 0).is_err());
+    }
+
+    #[test]
+    fn gather_and_softmax_validate_arguments() {
+        let table = Tensor::new((0..6).map(f64::from).collect(), vec![3, 2], DType::F64).unwrap();
+        assert!(table.gather_rows(&[3]).is_err());
+        assert!(Tensor::scalar(1.0).gather_rows(&[0]).is_err());
+        assert_eq!(
+            table.gather_rows(&[2, 0]).unwrap().data(),
+            &[4.0, 5.0, 0.0, 1.0]
+        );
+        assert!(table.softmax(2).is_err());
+        assert_eq!(table.softmax(0).unwrap().shape(), &[3, 2]);
+        let column = table.softmax(0).unwrap();
+        assert!((column.data()[0] + column.data()[2] + column.data()[4] - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn indexing_rejects_too_many_axes() {
+        let matrix = Tensor::new(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2], DType::F64).unwrap();
+        assert!(matrix.get(&[0, 0, 0]).is_err());
+        assert_eq!(matrix.get(&[-1, -1]).unwrap().scalar_value(), Some(4.0));
+        assert_eq!(matrix.numel(), 4);
+        assert_eq!(matrix.ndim(), 2);
+        assert!(matrix.heap_bytes() > 0);
+        assert!(!matrix.requires_grad());
+        assert!(matrix.is_scalar() == false);
+        assert!(Tensor::scalar(2.0).is_scalar());
+    }
+
+    #[test]
+    fn tensor_new_rejects_bad_buffers() {
+        assert!(Tensor::new(vec![1.0, 2.0], vec![3], DType::F64).is_err());
+        assert!(Tensor::new(vec![1.0; 9], vec![1, 1, 1, 1, 1, 1, 1, 1, 1], DType::F64).is_err());
+        assert!(Tensor::new(vec![1.0], vec![usize::MAX, 2], DType::F64).is_err());
+    }
+
+    #[test]
+    fn no_grad_suppresses_graph_recording() {
+        assert!(!no_grad_active());
+        let previous = set_no_grad(true);
+        assert!(no_grad_active());
+        let leaf = Tensor::new(vec![1.0, 2.0], vec![2], DType::F64)
+            .unwrap()
+            .as_leaf();
+        let sum = leaf
+            .broadcast_binary(&leaf, "add")
+            .unwrap()
+            .sum(None)
+            .unwrap();
+        assert!(!sum.requires_grad());
+        assert!(sum.grad(&leaf).is_none());
+        set_no_grad(previous);
+        assert!(!no_grad_active());
     }
 }
