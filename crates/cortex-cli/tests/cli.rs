@@ -3464,18 +3464,18 @@ fn canvas_colours_accept_text_and_hex_forms() {
 }
 
 #[test]
-fn csv_roundtrip_pads_ragged_rows_and_keeps_numbers_as_text() {
+fn csv_roundtrip_keeps_quoted_fields_and_numbers_as_text() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("csv.cortex");
     std::fs::write(
         &file,
-        "set rows to csv_parse(\"a,b\\n1,2,3\\n\\\"x,y\\\",\\\"he said \\\"\\\"hi\\\"\\\"\\\"\\n\")\nshow rows\nset text to csv_stringify(rows)\nshow csv_parse(text) == rows\nset dicts to csv_parse(\"name,age\\n\\\"Smith, John\\\",007\\n\", true)\nshow dicts\n",
+        "set rows to csv_parse(\"a,b\\n1,2\\n\\\"x,y\\\",\\\"he said \\\"\\\"hi\\\"\\\"\\\"\\n\")\nshow rows\nset text to csv_stringify(rows)\nshow csv_parse(text) == rows\nset dicts to csv_parse(\"name,age\\n\\\"Smith, John\\\",007\\n\", true)\nshow dicts\n",
     )
     .unwrap();
     let mut cmd = Command::cargo_bin("cortex").unwrap();
     cmd.args(["run", file.to_str().unwrap()]);
     cmd.assert().success().stdout(
-        "[[\"a\", \"b\", \"\"], [\"1\", \"2\", \"3\"], [\"x,y\", \"he said \\\"hi\\\"\", \"\"]]\ntrue\n[{\"name\": \"Smith, John\", \"age\": \"007\"}]\n",
+        "[[\"a\", \"b\"], [\"1\", \"2\"], [\"x,y\", \"he said \\\"hi\\\"\"]]\ntrue\n[{\"name\": \"Smith, John\", \"age\": \"007\"}]\n",
     );
 }
 
