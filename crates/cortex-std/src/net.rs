@@ -66,31 +66,32 @@ pub fn connect(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                 "تعذر فتح اتصال TCP",
             )
         })?;
-    let stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT).map_err(|error| {
+    let timeout = crate::clamp_timeout(vm, CONNECT_TIMEOUT);
+    let stream = TcpStream::connect_timeout(&address, timeout).map_err(|error| {
+        if vm.deadline_expired() {
+            vm.timeout_error()
+        } else {
+            vm.runtime_error(
+                "CTX302",
+                format!("tcp_connect could not connect to {host}:{port}: {error}"),
+                "تعذر فتح اتصال TCP",
+            )
+        }
+    })?;
+    stream.set_read_timeout(Some(timeout)).map_err(|error| {
         vm.runtime_error(
             "CTX302",
-            format!("tcp_connect could not connect to {host}:{port}: {error}"),
+            format!("tcp_connect could not set the read timeout: {error}"),
             "تعذر فتح اتصال TCP",
         )
     })?;
-    stream
-        .set_read_timeout(Some(CONNECT_TIMEOUT))
-        .map_err(|error| {
-            vm.runtime_error(
-                "CTX302",
-                format!("tcp_connect could not set the read timeout: {error}"),
-                "تعذر فتح اتصال TCP",
-            )
-        })?;
-    stream
-        .set_write_timeout(Some(CONNECT_TIMEOUT))
-        .map_err(|error| {
-            vm.runtime_error(
-                "CTX302",
-                format!("tcp_connect could not set the write timeout: {error}"),
-                "تعذر فتح اتصال TCP",
-            )
-        })?;
+    stream.set_write_timeout(Some(timeout)).map_err(|error| {
+        vm.runtime_error(
+            "CTX302",
+            format!("tcp_connect could not set the write timeout: {error}"),
+            "تعذر فتح اتصال TCP",
+        )
+    })?;
     Ok(vm.alloc_object_value(Object::Native(NativeValue::new("tcp", stream))))
 }
 
@@ -106,12 +107,17 @@ pub fn send(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                 "فشل إرسال TCP",
             )
         })?;
+    let _ = stream.set_write_timeout(Some(crate::clamp_timeout(vm, CONNECT_TIMEOUT)));
     stream.write_all(text.as_bytes()).map_err(|error| {
-        vm.runtime_error(
-            "CTX302",
-            format!("tcp_send failed: {error}"),
-            "فشل إرسال TCP",
-        )
+        if vm.deadline_expired() {
+            vm.timeout_error()
+        } else {
+            vm.runtime_error(
+                "CTX302",
+                format!("tcp_send failed: {error}"),
+                "فشل إرسال TCP",
+            )
+        }
     })?;
     Ok(Value::Int(text.len() as i64))
 }
@@ -141,13 +147,18 @@ pub fn recv(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                 "فشل استقبال TCP",
             )
         })?;
+    let _ = stream.set_read_timeout(Some(crate::clamp_timeout(vm, CONNECT_TIMEOUT)));
     let mut buffer = vec![0u8; limit];
     let count = stream.read(&mut buffer).map_err(|error| {
-        vm.runtime_error(
-            "CTX302",
-            format!("tcp_recv failed: {error}"),
-            "فشل استقبال TCP",
-        )
+        if vm.deadline_expired() {
+            vm.timeout_error()
+        } else {
+            vm.runtime_error(
+                "CTX302",
+                format!("tcp_recv failed: {error}"),
+                "فشل استقبال TCP",
+            )
+        }
     })?;
     Ok(string(
         vm,

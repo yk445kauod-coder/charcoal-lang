@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use cortex_vm::{DictValue, Object, RuntimeError, Value, Vm};
 
 use crate::collections::check_items;
@@ -816,7 +818,40 @@ pub fn chdir(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 /// `run_process(program, args)` runs a program without a shell and returns its result.
+const MAX_PROCESS_OUTPUT: usize = 16 * 1024 * 1024;
+
+fn read_capped(mut reader: impl std::io::Read) -> (Vec<u8>, bool) {
+    let mut output = Vec::new();
+    let mut truncated = false;
+    let mut buffer = [0u8; 8192];
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => {
+                let room = MAX_PROCESS_OUTPUT - output.len();
+                output.extend_from_slice(&buffer[..count.min(room)]);
+                if count > room {
+                    truncated = true;
+                    let _ = std::io::copy(&mut reader, &mut std::io::sink());
+                    break;
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+    (output, truncated)
+}
+
 pub fn run_process(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    if cortex_vm::sandbox::root().is_some() {
+        return Err(vm.runtime_error(
+            "CTX311",
+            "run_process is disabled by --sandbox",
+            "run_process معطّل داخل العزل",
+        ));
+    }
+    crate::check_deadline(vm)?;
     let program = text_arg(vm, args, 0, "run_process")?;
     let argv = crate::collections::list_arg(vm, args, 1, "run_process")?;
     let mut command = std::process::Command::new(&program);
@@ -829,12 +864,52 @@ pub fn run_process(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         };
         command.arg(text);
     }
-    let output = command
-        .output()
+    command.stdout(std::process::Stdio::piped());
+    command.stderr(std::process::Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command
+        .spawn()
         .map_err(|error| host_error(vm, "run_process", &error.to_string()))?;
-    let status = output.status.code().unwrap_or(-1);
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let stdout_reader = child.stdout.take().expect("stdout is piped");
+    let stderr_reader = child.stderr.take().expect("stderr is piped");
+    let stdout_thread = std::thread::spawn(move || read_capped(stdout_reader));
+    let stderr_thread = std::thread::spawn(move || read_capped(stderr_reader));
+    let deadline = vm.deadline_remaining().map(|left| Instant::now() + left);
+    let status = loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|error| host_error(vm, "run_process", &error.to_string()))?
+        {
+            break status;
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            #[cfg(unix)]
+            {
+                let _ = std::process::Command::new("kill")
+                    .args(["-KILL", &format!("-{}", child.id())])
+                    .status();
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(vm.timeout_error());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    let (stdout, stdout_truncated) = stdout_thread.join().unwrap_or_default();
+    let (stderr, stderr_truncated) = stderr_thread.join().unwrap_or_default();
+    let status = status.code().unwrap_or(-1);
+    let mut stdout = String::from_utf8_lossy(&stdout).into_owned();
+    let mut stderr = String::from_utf8_lossy(&stderr).into_owned();
+    if stdout_truncated {
+        stdout.push_str("\n[run_process: stdout truncated at 16 MiB]");
+    }
+    if stderr_truncated {
+        stderr.push_str("\n[run_process: stderr truncated at 16 MiB]");
+    }
     let entries = vec![
         ("status", Value::Int(i64::from(status))),
         ("stdout", vm.alloc_string(stdout)),

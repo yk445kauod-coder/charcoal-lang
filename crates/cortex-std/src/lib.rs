@@ -520,6 +520,21 @@ impl Stdlib {
     }
 }
 
+/// Clamps a host blocking timeout to the VM's remaining wall-clock budget.
+pub(crate) fn clamp_timeout(vm: &Vm, default: std::time::Duration) -> std::time::Duration {
+    vm.deadline_remaining()
+        .map_or(default, |remaining| remaining.min(default))
+        .max(std::time::Duration::from_millis(1))
+}
+
+pub(crate) fn check_deadline(vm: &Vm) -> Result<(), RuntimeError> {
+    if vm.deadline_expired() {
+        Err(vm.timeout_error())
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) const MAX_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
 /// Maps Arabic-Indic (U+0660..U+0669) and Extended Arabic-Indic (U+06F0..U+06F9)

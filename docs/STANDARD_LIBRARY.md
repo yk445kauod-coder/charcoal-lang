@@ -252,7 +252,7 @@ See [Canvas and graphics](CANVAS.md).
 | `argv0()` | string or null | Invocation path (argv[0]) |
 | `process_name()` | string or null | Basename of argv[0] without `.exe`; symlink aliases like `cowthink` are visible |
 | `cwd()`, `chdir(path)` | string / null | Read or change the working directory |
-| `run_process(program, args)` | dict | Runs a program without a shell; returns `status`, `stdout` and `stderr` |
+| `run_process(program, args)` | dict | Runs a program without a shell; returns `status`, `stdout` and `stderr` (capped at 16 MiB each); disabled under `--sandbox`, and killed at the `--timeout` deadline |
 | `parse_args(argv, spec)` | dict | Parses `--name value`, `--name=value` and `-n value`; spec defaults choose the type and unknown flags are `CTX302` |
 | `sleep(seconds)` | null | Blocks natively; no-op in the browser |
 

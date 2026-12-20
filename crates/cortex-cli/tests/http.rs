@@ -442,3 +442,35 @@ http_listen("127.0.0.1:{port}", handle, {{"on_tick": tick, "on_tick_ms": 20}}, 1
     }
     panic!("server kept running after max_requests=1");
 }
+
+#[test]
+fn timeout_interrupts_a_slow_http_request() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            std::thread::sleep(Duration::from_secs(5));
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+        }
+    });
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("slow.cortex");
+    std::fs::write(
+        &script,
+        format!("show http_get(\"http://127.0.0.1:{port}/\")\n"),
+    )
+    .unwrap();
+    let started = Instant::now();
+    let output = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", "--timeout", "1", script.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("CTX313"), "{stderr}");
+    assert!(
+        started.elapsed() < Duration::from_secs(4),
+        "http_get ignored --timeout: {:?}",
+        started.elapsed()
+    );
+}

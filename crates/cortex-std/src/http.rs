@@ -462,8 +462,9 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             }
             Err(_) => continue,
         };
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+        let timeout = crate::clamp_timeout(vm, Duration::from_secs(30));
+        let _ = stream.set_read_timeout(Some(timeout));
+        let _ = stream.set_write_timeout(Some(timeout));
         let request = match read_request(&mut stream) {
             Ok(ReadOutcome::Request(request)) => request,
             Ok(ReadOutcome::Closed) => continue,
@@ -680,11 +681,22 @@ fn is_reserved_request_header(name: &str) -> bool {
     ) || name.starts_with("proxy-")
 }
 
+#[cfg(test)]
 fn client_request(
     method: &str,
     url: &str,
     headers: &[(String, String)],
     body: &str,
+) -> Result<ClientResponse, String> {
+    client_request_with_timeout(method, url, headers, body, CLIENT_TIMEOUT)
+}
+
+fn client_request_with_timeout(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &str,
+    timeout: Duration,
 ) -> Result<ClientResponse, String> {
     if !is_http_token(method) {
         return Err(format!("invalid HTTP method '{method}'"));
@@ -724,13 +736,13 @@ fn client_request(
         .map_err(|error| format!("could not resolve {}: {error}", parsed.host))?
         .next()
         .ok_or_else(|| format!("could not resolve {}", parsed.host))?;
-    let mut stream = TcpStream::connect_timeout(&address, CLIENT_TIMEOUT)
+    let mut stream = TcpStream::connect_timeout(&address, timeout)
         .map_err(|error| format!("could not connect to {}: {error}", parsed.host_header))?;
     stream
-        .set_read_timeout(Some(CLIENT_TIMEOUT))
+        .set_read_timeout(Some(timeout))
         .map_err(|error| format!("could not set the read timeout: {error}"))?;
     stream
-        .set_write_timeout(Some(CLIENT_TIMEOUT))
+        .set_write_timeout(Some(timeout))
         .map_err(|error| format!("could not set the write timeout: {error}"))?;
     stream
         .write_all(request.as_bytes())
@@ -923,8 +935,20 @@ fn client_error(vm: &Vm, name: &str, message: impl Into<String>) -> RuntimeError
 /// `http_get(url)` returns the response body for a 2xx response.
 pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let url = text_arg(vm, args, 0, "http_get")?;
-    let response = client_request("GET", &url, &[], "")
-        .map_err(|error| client_error(vm, "http_get", error))?;
+    let response = client_request_with_timeout(
+        "GET",
+        &url,
+        &[],
+        "",
+        crate::clamp_timeout(vm, CLIENT_TIMEOUT),
+    )
+    .map_err(|error| {
+        if vm.deadline_expired() {
+            vm.timeout_error()
+        } else {
+            client_error(vm, "http_get", error)
+        }
+    })?;
     if !(200..300).contains(&response.status) {
         return Err(client_error(
             vm,
@@ -949,8 +973,20 @@ pub fn post(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Some(_) => text_arg(vm, args, 2, "http_post")?,
     };
     let headers = vec![("Content-Type".to_string(), content_type)];
-    let response = client_request("POST", &url, &headers, &body)
-        .map_err(|error| client_error(vm, "http_post", error))?;
+    let response = client_request_with_timeout(
+        "POST",
+        &url,
+        &headers,
+        &body,
+        crate::clamp_timeout(vm, CLIENT_TIMEOUT),
+    )
+    .map_err(|error| {
+        if vm.deadline_expired() {
+            vm.timeout_error()
+        } else {
+            client_error(vm, "http_post", error)
+        }
+    })?;
     if !(200..300).contains(&response.status) {
         return Err(client_error(
             vm,
@@ -993,8 +1029,20 @@ pub fn request(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Some(Value::Null) | None => String::new(),
         Some(_) => text_arg(vm, args, 3, "http_request")?,
     };
-    let response = client_request(&method, &url, &headers, &body)
-        .map_err(|error| client_error(vm, "http_request", error))?;
+    let response = client_request_with_timeout(
+        &method,
+        &url,
+        &headers,
+        &body,
+        crate::clamp_timeout(vm, CLIENT_TIMEOUT),
+    )
+    .map_err(|error| {
+        if vm.deadline_expired() {
+            vm.timeout_error()
+        } else {
+            client_error(vm, "http_request", error)
+        }
+    })?;
     let header_entries = response
         .headers
         .iter()

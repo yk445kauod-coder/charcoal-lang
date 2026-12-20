@@ -3985,3 +3985,53 @@ fn raw_mode_rejects_a_non_tty_stdin_and_read_key_polls() {
         .success()
         .stdout("null\n");
 }
+
+#[test]
+fn sandbox_disables_run_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let sandbox = dir.path().join("sandbox");
+    std::fs::create_dir_all(&sandbox).unwrap();
+    let outside = dir.path().join("outside.txt");
+    let script = sandbox.join("escape.cortex");
+    std::fs::write(
+        &script,
+        format!(
+            "show run_process(\"sh\", [\"-c\", \"echo pwn > {}\"])\n",
+            outside.display()
+        ),
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args([
+        "run",
+        "--sandbox",
+        "--sandbox-root",
+        sandbox.to_str().unwrap(),
+        script.to_str().unwrap(),
+    ])
+    .assert()
+    .failure()
+    .stderr(predicate::str::contains("CTX311"));
+    assert!(
+        !outside.exists(),
+        "sandboxed run_process wrote outside the root"
+    );
+}
+
+#[test]
+fn timeout_kills_a_blocking_run_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("sleep.cortex");
+    std::fs::write(&script, "show run_process(\"sleep\", [\"5\"])\n").unwrap();
+    let started = std::time::Instant::now();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", "--timeout", "1", script.to_str().unwrap()])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("CTX313"));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(4),
+        "run_process ignored --timeout: {:?}",
+        started.elapsed()
+    );
+}

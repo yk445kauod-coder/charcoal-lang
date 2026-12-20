@@ -41,8 +41,9 @@ when the file is opened.
 process's permissions by default. `cortex run --sandbox` (or
 `CORTEX_SANDBOX_ROOT=DIR`) confines them to the project directory: absolute
 paths and `..` escapes are rejected, and symlinks that resolve outside the root
-raise `CTX311`. The IDE's child-process runner uses the sandbox. This is
-opt-in; a plain `cortex run` is not jailed.
+raise `CTX311`. `run_process` is disabled under the sandbox (`CTX311`) because
+a child process would otherwise escape the jail. The IDE's child-process runner
+uses the sandbox. This is opt-in; a plain `cortex run` is not jailed.
 
 ## Bytecode
 

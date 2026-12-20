@@ -25,9 +25,11 @@ Runs a `.cortex` source file or a compiled `.cortexc` module.
 - `--heap BYTES` sets the heap limit (default 67108864); `kb`/`mb`/`gb` suffixes are accepted, so `--heap 512mb` works.
 - `--timeout SECS` sets the wall-clock limit (default 30 seconds). `--timeout 0`
   or `--no-timeout` disables it. The limit raises `CTX313` and a non-zero exit
-  status. It is checked around every host call, so `sleep` is clamped to the
-  remaining budget instead of running past the deadline. The `CTX313` message
-  names the active limit and suggests `--timeout SECS` or `--no-timeout`.
+  status. It is checked around every host call: `sleep` is clamped to the
+  remaining budget, `run_process` is killed at the deadline, and HTTP/TCP
+  connect, read and write timeouts are clamped to the remaining budget. The
+  `CTX313` message names the active limit and suggests `--timeout SECS` or
+  `--no-timeout`.
 - The 30 s default applies to batch programs. `http_listen` servers and
   `cortex run --window` clear the default and run until stopped; an explicit
   `--timeout` still stops them at the deadline.
@@ -36,8 +38,10 @@ Runs a `.cortex` source file or a compiled `.cortexc` module.
   limit from inside a program.
 - `--sandbox` confines file access (`read_file`, `write_file`, `append_file`,
   `file_exists`, `read_dir`, `stat`) to the project directory; absolute paths
-  and `..` escapes are rejected. It does not restrict `env()` or network-capable
-  hosts; use an OS container or VM for untrusted code.
+  and `..` escapes are rejected. `run_process` is disabled with `CTX311`
+  because a child process would bypass the jail. The sandbox does not restrict
+  `env()` or network-capable hosts; use an OS container or VM for untrusted
+  code.
 - `--sandbox-root DIR` sets an explicit sandbox root (implies `--sandbox`).
 - `--stats` prints wall-clock time to stderr after a successful run.
 - Program output streams to stdout as it is produced unless `--json` or
