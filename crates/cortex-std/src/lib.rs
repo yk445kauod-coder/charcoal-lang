@@ -10,6 +10,7 @@ mod collections;
 mod crypto;
 mod csv;
 mod encoding;
+mod html;
 mod http;
 mod io;
 mod math;
@@ -397,6 +398,10 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("canvas_fill", 1, 4, canvas::fill),
     ("canvas_stroke", 2, 5, canvas::stroke),
     ("canvas_image_set", 4, 7, canvas::image_set),
+    ("html_select", 2, 2, html::select),
+    ("html_select_text", 2, 2, html::select_text),
+    ("html_select_attr", 3, 3, html::select_attr),
+    ("html_text", 1, 1, html::text),
     ("http_listen", 2, 4, http::listen),
     ("http_get", 1, 1, http::get),
     ("http_post", 2, 3, http::post),

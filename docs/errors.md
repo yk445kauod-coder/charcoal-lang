@@ -47,6 +47,7 @@ Arabic message. `cortex run` prints the code as `error[CTXnnn]`.
 | `CTX313` | Execution exceeded the wall-clock timeout. | Raise `--timeout SECS`, set `CORTEX_TIMEOUT_SECS`, or disable it with `--no-timeout`. |
 | `CTX314` | Live heap object limit exceeded. | Release references, avoid unbounded caches, or raise the object limit. |
 | `CTX315` | Template parse, render, loader, or size-limit failure. | Fix the template syntax, keep includes below the template root, and respect the 4 MiB/16 MiB limits. |
+| `CTX316` | HTML parse, CSS selector, or size-limit failure. | Fix the selector, keep input below 16 MiB, and run HTML parsing on a non-wasm target. |
 | `CTX399` | A native function panicked; the VM caught it and reports the operation. | Treat it as a Cortex bug and report the program with the failing native name. |
 
 ## Lint and formatting codes

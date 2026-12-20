@@ -182,6 +182,18 @@ Dictionaries keep insertion order and use a hash index above 16 entries, so
 | `csv_parse(text[, header])`, `csv_stringify(rows[, header])` | RFC 4180 CSV; `header` switches to dicts keyed by the first row; empty fields are quoted so they round-trip. Without a header, ragged rows are padded to the widest row. With a header, short rows are padded and wider rows raise `CTX302` |
 | `json_string(text)` | In the `json` package (`use json`): quoted JSON string |
 
+## HTML
+
+`scraper` parses HTML5 and supports CSS selectors. Input is limited to 16 MiB.
+Selector syntax errors and parser failures raise `CTX316`.
+
+| Function | Description |
+| --- | --- |
+| `html_select(html, selector)` | Returns `[{tag, attrs, text, html}]` for every match |
+| `html_select_text(html, selector)` | Returns the text of each match |
+| `html_select_attr(html, selector, attribute)` | Returns each match's attribute, or `null` when absent |
+| `html_text(html)` | Returns body text with whitespace collapsed |
+
 ## Templates
 
 `minijinja` provides Jinja-compatible templates with inheritance, includes,
