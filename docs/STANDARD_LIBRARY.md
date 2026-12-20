@@ -182,6 +182,22 @@ Dictionaries keep insertion order and use a hash index above 16 entries, so
 | `csv_parse(text[, header])`, `csv_stringify(rows[, header])` | RFC 4180 CSV; `header` switches to dicts keyed by the first row; empty fields are quoted so they round-trip. Without a header, ragged rows are padded to the widest row. With a header, short rows are padded and wider rows raise `CTX302` |
 | `json_string(text)` | In the `json` package (`use json`): quoted JSON string |
 
+## Templates
+
+`minijinja` provides Jinja-compatible templates with inheritance, includes,
+macros, filters, loops, conditionals and HTML autoescaping. Templates only see
+the context dictionary and files below the configured root.
+
+| Function | Description |
+| --- | --- |
+| `template_render(source, context[, options])` | Render a template string. `options` accepts `autoescape` (default `true`) and `name`; `.html` names and the default name use HTML escaping |
+| `template_render_file(path, context[, options])` | Render a file; respects `--sandbox` |
+| `template_render_dir(root, name, context[, options])` | Render `name` below `root`; `extends`, `include` and `import` stay below the canonical root and reject `..` |
+| `template_context(value)` | Round-trip a Cortex value through the JSON context representation |
+
+Undefined values are strict errors. Template source is limited to 4 MiB and
+rendered output to 16 MiB; failures raise `CTX315`.
+
 ## Time
 
 | Function | Description |

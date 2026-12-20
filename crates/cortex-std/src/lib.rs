@@ -16,6 +16,7 @@ mod math;
 mod net;
 mod nn;
 mod serial;
+mod template;
 mod tensor;
 mod text;
 mod time;
@@ -368,6 +369,10 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("intersect", 2, 2, collections::set_intersect),
     ("difference", 2, 2, collections::set_diff),
     ("to_list", 1, 1, collections::set_to_list),
+    ("template_render", 2, 3, template::render),
+    ("template_render_file", 2, 3, template::render_file),
+    ("template_render_dir", 3, 4, template::render_dir),
+    ("template_context", 1, 1, template::context),
     ("range", 1, 2, native_range),
     ("range_inclusive", 2, 2, native_range_inclusive),
     ("_list_comp", 2, 3, collections::list_comprehension),

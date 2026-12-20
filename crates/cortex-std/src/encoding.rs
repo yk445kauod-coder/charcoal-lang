@@ -231,7 +231,7 @@ pub fn json_unescape(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
     Ok(vm.alloc_string(decoded))
 }
 
-fn from_json(vm: &mut Vm, value: &serde_json::Value) -> Result<Value, RuntimeError> {
+pub(crate) fn from_json(vm: &mut Vm, value: &serde_json::Value) -> Result<Value, RuntimeError> {
     Ok(match value {
         serde_json::Value::Null => Value::Null,
         serde_json::Value::Bool(value) => Value::Bool(*value),
@@ -270,7 +270,7 @@ pub fn json_parse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     from_json(vm, &value)
 }
 
-fn to_json(vm: &Vm, value: Value) -> Result<serde_json::Value, RuntimeError> {
+pub(crate) fn to_json(vm: &Vm, value: Value) -> Result<serde_json::Value, RuntimeError> {
     to_json_depth(vm, value, 0)
 }
 
