@@ -13,7 +13,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | --- | --- |
 | `len(value)` | Length of a string, list or dictionary |
 | `str(value)` | Text form of any value |
-| `int(value)` | Convert a number or numeric string to an integer |
+| `int(value)` | Convert a number or numeric string to an integer; out-of-range floats raise `CTX301` |
 | `float(value)` | Convert a number or numeric string to a float |
 | `bool(value)` | Convert to a boolean |
 | `type(value)` | Runtime type name |
@@ -23,7 +23,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `assert_eq(left, right)` | Raise `CTX306` when the values differ (`assert_eq failed: left != right`) |
 | `read_line()` | Read one line from stdin; `null` at end of input |
 | `is_tty()` | True when stdin is an interactive terminal |
-| `raw_mode(enabled)` | Enter or leave raw mode (no echo, no line buffering, no signal keys) |
+| `raw_mode(enabled)` | Enter or leave raw mode (no echo, no line buffering, no signal keys); enabling it without an interactive stdin raises `CTX302` |
 | `read_key([timeout_ms])` | One key name or `null`; `0` polls without waiting |
 | `fake_now(millis)` | Override `now_ms`/`now_s` for tests; returns the previous override, `fake_now(null)` restores the clock |
 | `at_exit(callback)` | Run `callback()` once after success, a throw, or SIGINT; hooks run in reverse order |
@@ -127,10 +127,10 @@ float, so wrap it with `decimal(...)` when exactness matters.
 | `concat(left, right)` | Concatenate two lists |
 | `slice(list, start, end)` | Sub-list |
 | `reverse(list)` | Reversed copy |
-| `sort`, `sort_desc` | Sorted copy; strings compare by code point |
+| `sort`, `sort_desc` | Sorted copy; strings compare by code point; floats use a total order with `NaN` after every number |
 | `sort_by(list, comparator)` | Stable sort using `comparator(a, b)`; returns a copy |
 | `sort_key(list, fn)` | Stable sort by `fn(element)` (a function value or its name); keys are all numbers or all strings |
-| `sort_locale(list, "ar"[, ignore_case])` | Collation order: Arabic alphabet, hamza forms next to alef; `"en"`/other tags use a simple Unicode order |
+| `sort_locale(list, tag[, ignore_case])` | `"ar"` uses the Arabic alphabet with hamza forms next to alef; every other tag (including `"en"`, `"en-US"` and unknown tags) uses Unicode code-point order |
 | `shuffle(list)`, `shuffle_seed(list, seed)` | Uniform permutation as a new list; the seeded form is reproducible |
 | `top_k(list, count, comparator)` | Highest `count` items by comparator; a comparator that sorts descending returns the largest |
 | `top_k_key(list, count, fn)` | Highest `count` items by `fn(element)`, the same key convention as `sort_key` |
@@ -179,7 +179,7 @@ Dictionaries keep insertion order and use a hash index above 16 entries, so
 | `html_escape`, `html_unescape` | HTML entities, including decimal and hex numeric references and `&apos;` |
 | `json_escape`, `json_unescape` | JSON string escaping |
 | `json_parse`, `json_stringify` | JSON values |
-| `csv_parse(text[, header])`, `csv_stringify(rows[, header])` | RFC 4180 CSV; `header` switches to dicts keyed by the first row; empty fields are quoted so they round-trip, and rows with no fields are rejected |
+| `csv_parse(text[, header])`, `csv_stringify(rows[, header])` | RFC 4180 CSV; `header` switches to dicts keyed by the first row; empty fields are quoted so they round-trip, and rows whose field count differs from the first row (or from the header when wider) raise `CTX302` |
 | `json_string(text)` | In the `json` package (`use json`): quoted JSON string |
 
 ## Time
@@ -189,7 +189,7 @@ Dictionaries keep insertion order and use a hash index above 16 entries, so
 | `now_ms` | Milliseconds since the Unix epoch |
 | `now_s` | Seconds since the Unix epoch |
 | `local_time(zone, epoch_s)` | Converts an epoch to a dict with `year`, `month`, `day`, `hour`, `minute`, `second`, `weekday` (Sunday = 0), `offset_minutes`, `abbreviation` and `dst` |
-| `parse_time(text[, zone])`, `format_epoch(epoch, fmt)`, `time_add(epoch, s)`, `time_diff(a, b)` | Parse RFC 3339 or `YYYY-MM-DD[ HH:MM:SS]`, format UTC, and do epoch arithmetic |
+| `parse_time(text[, zone])`, `format_epoch(epoch, fmt)`, `time_add(epoch, s)`, `time_diff(a, b)` | Parse RFC 3339 or `YYYY-MM-DD[ HH:MM:SS]`, format UTC, and do checked epoch arithmetic (`CTX301` on overflow) |
 | `format_time(zone, epoch_s, format)` | Formats an epoch in `zone` with a `strftime`-style pattern such as `%Y-%m-%d %H:%M` |
 
 Zones come from the bundled IANA timezone database, so daylight-saving rules
@@ -205,10 +205,12 @@ and `input` consume them in order. `read_key`, `raw_mode` and `is_tty` are
 available on native targets only; `is_tty()` returns `false` on wasm32 and the
 other two raise `CTX302`.
 
-`read_key` returns single characters as themselves and named keys such as
+`read_key` returns single characters as themselves, preserving case (`X` is
+not `x`), and named keys such as
 `enter`, `esc`, `tab`, `backspace`, `delete`, `insert`, `home`, `end`,
 `pageup`, `pagedown`, `up`, `down`, `left`, `right` and `f1`–`f12`. Control and
-Alt combinations are prefixed: `ctrl-c`, `alt-x`. Call `raw_mode(true)` first
+Alt combinations are prefixed: `ctrl-c`, `alt-x`. The timeout is optional;
+`read_key()` behaves like `read_key(0)`. Call `raw_mode(true)` first
 when the key must arrive without Enter and without being echoed; restore it
 with `raw_mode(false)` on every exit path.
 
@@ -280,8 +282,11 @@ a response dict with optional `status`, `headers` and `body` keys.
 A handler error produces `500 Internal Server Error` and the server keeps
 serving the next connection. Pass `on_error(message)` as the third argument to
 log the failure; otherwise the server writes one line to stderr. `max_requests`
-of `0` (the default) serves until the process stops. The legacy
-`http_listen(bind, handler, max_requests)` form still works.
+of `0` (the default) serves until the process stops. It may be passed fourth
+alongside an options dict; a `max_requests` key inside the dict overrides the
+positional value. The legacy `http_listen(bind, handler, max_requests)` form
+still works. Empty connections (such as a port readiness probe) are ignored
+and do not count toward the limit.
 
 Limits: headers 64 KiB (`431`), body 8 MiB (`413`), malformed requests `400`,
 and `Transfer-Encoding: chunked` without `Content-Length` `411`. Connections use

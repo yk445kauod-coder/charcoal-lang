@@ -53,6 +53,7 @@ struct Request {
 
 enum ReadOutcome {
     Request(Request),
+    Closed,
     BadRequest,
     HeadersTooLarge,
     BodyTooLarge,
@@ -81,7 +82,11 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<ReadOutcome> {
         let mut chunk = [0u8; 4096];
         let read = stream.read(&mut chunk)?;
         if read == 0 {
-            return Ok(ReadOutcome::BadRequest);
+            return Ok(if buffer.is_empty() {
+                ReadOutcome::Closed
+            } else {
+                ReadOutcome::BadRequest
+            });
         }
         buffer.extend_from_slice(&chunk[..read]);
     };
@@ -382,6 +387,9 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                 && matches!(vm.heap_get(*id), Object::Dict(_))
             {
                 on_error = dict_value(vm, *id, "on_error");
+                if let Some(Value::Int(value)) = args.get(3) {
+                    max_requests = (*value).max(0) as usize;
+                }
                 if let Some(Value::Int(value)) = dict_value(vm, *id, "max_requests") {
                     max_requests = value.max(0) as usize;
                 }
@@ -458,6 +466,7 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
         let request = match read_request(&mut stream) {
             Ok(ReadOutcome::Request(request)) => request,
+            Ok(ReadOutcome::Closed) => continue,
             Ok(ReadOutcome::BadRequest) => {
                 let _ = write_response(&mut stream, 400, &[], "bad request", true);
                 served += 1;

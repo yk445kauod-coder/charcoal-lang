@@ -3946,3 +3946,42 @@ test "fails on purpose" {
             "tests/math_test.cortex::fails on purpose",
         ));
 }
+
+#[test]
+fn self_import_runs_the_file_once() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("cortex.toml"),
+        "name = \"self\"\nversion = \"0.1.0\"\nentry = \"self.cortex\"\n",
+    )
+    .unwrap();
+    let file = dir.path().join("self.cortex");
+    std::fs::write(&file, "use self\nshow 1\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout("1\n");
+}
+
+#[test]
+fn raw_mode_rejects_a_non_tty_stdin_and_read_key_polls() {
+    let dir = tempfile::tempdir().unwrap();
+    let raw = dir.path().join("raw.cortex");
+    std::fs::write(&raw, "show raw_mode(true)\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", raw.to_str().unwrap()])
+        .write_stdin("")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("CTX302"));
+
+    let poll = dir.path().join("poll.cortex");
+    std::fs::write(&poll, "show read_key()\n").unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", poll.to_str().unwrap()])
+        .write_stdin("")
+        .assert()
+        .success()
+        .stdout("null\n");
+}

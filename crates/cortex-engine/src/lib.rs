@@ -232,6 +232,11 @@ impl Project {
             segments: Vec::new(),
             next_line: 1,
         };
+        if let Ok(canonical) =
+            fs::canonicalize(Path::new(name)).or_else(|_| fs::canonicalize(self.root.join(name)))
+        {
+            context.visited.insert(canonical);
+        }
         let label = relative_label(&self.root, Path::new(name));
         let base = Path::new(name)
             .parent()
@@ -285,6 +290,9 @@ pub fn expand_standalone_source(source: &str, path: &Path) -> Result<ExpandedSou
         segments: Vec::new(),
         next_line: 1,
     };
+    if let Ok(canonical) = fs::canonicalize(path) {
+        context.visited.insert(canonical);
+    }
     let label = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())

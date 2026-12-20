@@ -126,10 +126,24 @@ pub fn parse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         )
     })?;
     if !header {
-        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+        let width = rows.first().map(Vec::len).unwrap_or(0);
+        if let Some((index, row)) = rows.iter().enumerate().find(|(_, row)| row.len() != width) {
+            return Err(vm.runtime_error(
+                "CTX302",
+                format!(
+                    "csv_parse: row {} has {} fields but the first row has {width}",
+                    index + 1,
+                    row.len()
+                ),
+                format!(
+                    "csv_parse: يحتوي الصف {} على {} حقول بينما يحتوي الصف الأول على {width}",
+                    index + 1,
+                    row.len()
+                ),
+            ));
+        }
         let mut out = Vec::with_capacity(rows.len());
         for row in &mut rows {
-            row.resize(width, String::new());
             let fields = row.drain(..).map(|field| string_value(vm, field)).collect();
             out.push(list_value(vm, fields));
         }
@@ -148,7 +162,24 @@ pub fn parse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         }
     }
     let mut out = Vec::with_capacity(rows.len().saturating_sub(1));
-    for row in rows.drain(1..) {
+    for (index, row) in rows.drain(1..).enumerate() {
+        if row.len() > headers.len() {
+            return Err(vm.runtime_error(
+                "CTX302",
+                format!(
+                    "csv_parse: row {} has {} fields but the header has {}",
+                    index + 2,
+                    row.len(),
+                    headers.len()
+                ),
+                format!(
+                    "csv_parse: يحتوي الصف {} على {} حقول بينما يحتوي العنوان على {}",
+                    index + 2,
+                    row.len(),
+                    headers.len()
+                ),
+            ));
+        }
         let entries = headers
             .iter()
             .enumerate()

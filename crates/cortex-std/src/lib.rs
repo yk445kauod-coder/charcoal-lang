@@ -91,8 +91,6 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("terminal_size", 0, io::terminal_size),
     ("is_tty", 0, io::is_tty),
     ("raw_mode", 1, io::raw_mode),
-    ("read_key", 0, io::read_key),
-    ("read_key", 1, io::read_key),
     ("web_render", 1, web::render),
     ("web_title", 1, web::title),
     ("web_css", 1, web::css),
@@ -359,6 +357,7 @@ static AI_NATIVES: &[(&str, u8, NativeFn)] = &[
 static AI_NATIVES: &[(&str, u8, NativeFn)] = &[];
 
 static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
+    ("read_key", 0, 1, io::read_key),
     ("set", 0, 1, collections::set_new),
     ("add", 2, 2, collections::set_add),
     ("remove", 2, 2, collections::set_remove),
@@ -592,8 +591,16 @@ fn native_int(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     match one(vm, args)? {
         Value::Int(value) => Ok(Value::Int(*value)),
         Value::Float(value) => {
+            const LIMIT: f64 = 9_223_372_036_854_775_808.0;
             if !value.is_finite() {
                 return Err(type_error(vm, "int cannot convert NaN or infinity"));
+            }
+            if *value >= LIMIT || *value < -LIMIT {
+                return Err(vm.runtime_error(
+                    "CTX301",
+                    "integer overflow: float is outside the i64 range",
+                    "تجاوز سعة العدد الصحيح: القيمة خارج نطاق i64",
+                ));
             }
             Ok(Value::Int(*value as i64))
         }
@@ -960,5 +967,18 @@ fn native_assert_eq(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> 
             format!("فشل assert_eq: {message}: {left_text} != {right_text}")
         };
         Err(vm.runtime_error("CTX306", detail, arabic))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Stdlib;
+
+    #[test]
+    fn read_key_accepts_an_optional_timeout() {
+        let signature = Stdlib::native_signatures()
+            .find(|(name, _, _)| *name == "read_key")
+            .unwrap();
+        assert_eq!(signature, ("read_key", 0, 1));
     }
 }

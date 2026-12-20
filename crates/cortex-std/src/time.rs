@@ -209,7 +209,13 @@ pub fn time_add(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Some(Value::Int(value)) => *value,
         _ => return Err(type_error(vm, "time_add expects integer seconds")),
     };
-    Ok(Value::Int(epoch.saturating_add(seconds)))
+    epoch.checked_add(seconds).map(Value::Int).ok_or_else(|| {
+        vm.runtime_error(
+            "CTX301",
+            "integer overflow in time_add",
+            "تجاوز سعة العدد الصحيح في time_add",
+        )
+    })
 }
 
 pub fn time_diff(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -221,7 +227,13 @@ pub fn time_diff(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Some(Value::Int(value)) => *value,
         _ => return Err(type_error(vm, "time_diff expects integer epochs")),
     };
-    Ok(Value::Int(left.saturating_sub(right)))
+    left.checked_sub(right).map(Value::Int).ok_or_else(|| {
+        vm.runtime_error(
+            "CTX301",
+            "integer overflow in time_diff",
+            "تجاوز سعة العدد الصحيح في time_diff",
+        )
+    })
 }
 
 pub fn format_epoch(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

@@ -1534,3 +1534,32 @@ fn fake_now_overrides_and_restores_the_clock() {
     assert_eq!(lines[2], "true");
     assert_eq!(lines[3], "true");
 }
+
+#[test]
+fn p3_numeric_and_collection_guards() {
+    let result = run_source(
+        r#"show str(sort_locale(["z", "a"], "fr"))
+show str(sort_locale(["Z", "a"], "en-US", true))
+show str(sort([2.0, float("nan"), 1.0]))
+show str(sort_desc([2.0, float("nan"), 1.0]))
+"#,
+        "p3-sort",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "[\"a\", \"z\"]\n[\"a\", \"Z\"]\n[1.0, 2.0, NaN]\n[NaN, 2.0, 1.0]\n"
+    );
+
+    for (source, code) in [
+        ("show int(9223372036854775808.0)\n", "CTX301"),
+        ("show int(1e300)\n", "CTX301"),
+        ("show time_add(9223372036854775807, 1)\n", "CTX301"),
+        ("show time_diff(-9223372036854775807 - 1, 1)\n", "CTX301"),
+        ("show csv_parse(\"a,b\\n1,2,3\\n\", true)\n", "CTX302"),
+        ("show csv_parse(\"a,b\\n1,2\\n\\n\")\n", "CTX302"),
+    ] {
+        let error = run_source(source, "p3-error").unwrap_err();
+        assert_eq!(error[0].code, code, "{source}");
+    }
+}

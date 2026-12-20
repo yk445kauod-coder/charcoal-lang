@@ -404,3 +404,41 @@ tcp_close(socket)
     assert_eq!(String::from_utf8_lossy(&output.stdout), "4\npong\n");
     server.join().unwrap();
 }
+
+#[test]
+fn http_listen_options_honor_positional_max_requests() {
+    let port = free_port();
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("max.cortex");
+    std::fs::write(
+        &script,
+        format!(
+            r#"func tick {{ return null }}
+func handle request {{ return "ok" }}
+http_listen("127.0.0.1:{port}", handle, {{"on_tick": tick, "on_tick_ms": 20}}, 1)
+"#
+        ),
+    )
+    .unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", script.to_str().unwrap()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut server = Server(child);
+    wait_for_port(port);
+    let response = request(
+        port,
+        "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if server.0.try_wait().unwrap().is_some() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("server kept running after max_requests=1");
+}

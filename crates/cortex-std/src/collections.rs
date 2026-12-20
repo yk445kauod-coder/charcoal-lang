@@ -236,9 +236,9 @@ fn is_number(value: &Value) -> bool {
 fn compare_values(vm: &Vm, left: Value, right: Value) -> Ordering {
     match (left, right) {
         (Value::Int(a), Value::Int(b)) => a.cmp(&b),
-        (Value::Int(a), Value::Float(b)) => (a as f64).partial_cmp(&b).unwrap_or(Ordering::Equal),
-        (Value::Float(a), Value::Int(b)) => a.partial_cmp(&(b as f64)).unwrap_or(Ordering::Equal),
-        (Value::Float(a), Value::Float(b)) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
+        (Value::Int(a), Value::Float(b)) => (a as f64).total_cmp(&b),
+        (Value::Float(a), Value::Int(b)) => a.total_cmp(&(b as f64)),
+        (Value::Float(a), Value::Float(b)) => a.total_cmp(&b),
         (Value::Obj(a), Value::Obj(b)) => match (vm.heap_get(a), vm.heap_get(b)) {
             (Object::Str(a), Object::Str(b)) => a.cmp(b),
             _ => Ordering::Equal,
@@ -599,7 +599,7 @@ pub fn sort_locale(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         "ar" => {
             order.sort_by(|left, right| arabic_key(&texts[*left]).cmp(&arabic_key(&texts[*right])))
         }
-        "en" => order.sort_by(|left, right| {
+        _ => order.sort_by(|left, right| {
             if case_insensitive {
                 texts[*left]
                     .to_lowercase()
@@ -608,12 +608,6 @@ pub fn sort_locale(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                 texts[*left].cmp(&texts[*right])
             }
         }),
-        other => {
-            return Err(type_error(
-                vm,
-                &format!("sort_locale: unsupported locale '{other}'; supported: ar, en"),
-            ));
-        }
     }
     let sorted = order.into_iter().map(|index| items[index]).collect();
     Ok(list_value(vm, sorted))

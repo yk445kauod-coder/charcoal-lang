@@ -55,6 +55,14 @@ pub fn raw_mode(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     };
     #[cfg(not(target_arch = "wasm32"))]
     {
+        use std::io::IsTerminal;
+        if enabled && !std::io::stdin().is_terminal() {
+            return Err(vm.runtime_error(
+                "CTX302",
+                "raw_mode requires an interactive stdin",
+                "الوضع الخام يتطلب مدخلًا تفاعليًا",
+            ));
+        }
         let result = if enabled {
             crossterm::terminal::enable_raw_mode()
         } else {
@@ -128,7 +136,13 @@ fn key_name(key: crossterm::event::KeyEvent) -> Option<String> {
         prefix.push_str("alt-");
     }
     let name = match key.code {
-        KeyCode::Char(character) => character.to_lowercase().to_string(),
+        KeyCode::Char(character) => {
+            if prefix.is_empty() {
+                character.to_string()
+            } else {
+                character.to_lowercase().to_string()
+            }
+        }
         KeyCode::Enter => "enter".to_string(),
         KeyCode::Esc => "esc".to_string(),
         KeyCode::Backspace => "backspace".to_string(),
@@ -842,7 +856,7 @@ mod tests {
     fn key_names_cover_characters_and_special_keys() {
         assert_eq!(
             key_name(KeyEvent::new(KeyCode::Char('Q'), KeyModifiers::SHIFT)).as_deref(),
-            Some("q")
+            Some("Q")
         );
         assert_eq!(
             key_name(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)).as_deref(),
