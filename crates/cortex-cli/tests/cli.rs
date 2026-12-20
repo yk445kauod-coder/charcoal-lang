@@ -4020,6 +4020,63 @@ fn sandbox_disables_run_process() {
 }
 
 #[test]
+fn sandbox_blocks_canvas_logs_and_network_escapes() {
+    let dir = tempfile::tempdir().unwrap();
+    let sandbox = dir.path().join("sandbox");
+    std::fs::create_dir_all(&sandbox).unwrap();
+    let image = dir.path().join("escape.png");
+    let log = dir.path().join("escape.log");
+    let script = sandbox.join("escape.cortex");
+    std::fs::write(
+        &script,
+        format!(
+            "canvas_new(2, 2)\ntry {{ canvas_save(\"{}\") }} catch e {{ show error_code(e) }}\ntry {{ log_to_file(\"{}\") }} catch e {{ show error_code(e) }}\ntry {{ http_get(\"http://127.0.0.1:1/\") }} catch e {{ show error_code(e) }}\ntry {{ tcp_connect(\"127.0.0.1\", 1) }} catch e {{ show error_code(e) }}\n",
+            image.display(),
+            log.display()
+        ),
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args([
+        "run",
+        "--sandbox",
+        "--sandbox-root",
+        sandbox.to_str().unwrap(),
+        script.to_str().unwrap(),
+    ])
+    .assert()
+    .success()
+    .stdout("CTX311\nCTX311\nCTX311\nCTX311\n");
+    assert!(
+        !image.exists(),
+        "sandboxed canvas_save wrote outside the root"
+    );
+    assert!(
+        !log.exists(),
+        "sandboxed log_to_file wrote outside the root"
+    );
+}
+
+#[test]
+fn ai_serve_requires_tls_off_loopback() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args([
+        "ai",
+        "serve",
+        "--model",
+        dir.path().to_str().unwrap(),
+        "--bind",
+        "0.0.0.0:0",
+        "--api-key",
+        "secret",
+    ])
+    .assert()
+    .failure()
+    .stderr(predicate::str::contains("without TLS"));
+}
+
+#[test]
 fn timeout_kills_a_blocking_run_process() {
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("sleep.cortex");

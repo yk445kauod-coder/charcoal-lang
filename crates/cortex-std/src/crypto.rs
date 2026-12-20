@@ -31,18 +31,26 @@ fn bytes_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<Vec<u8
         .collect()
 }
 
-fn fill_random(vm: &Vm, bytes: &mut [u8], name: &str) -> Result<(), RuntimeError> {
+fn fill_random(vm: &mut Vm, bytes: &mut [u8], name: &str) -> Result<(), RuntimeError> {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Err(error) = getrandom::fill(bytes) {
-        return Err(vm.runtime_error(
-            "CTX311",
-            format!("{name} could not read OS randomness: {error}"),
-            format!("تعذر على {name} قراءة عشوائية نظام التشغيل: {error}"),
-        ));
+    {
+        if let Err(error) = getrandom::fill(bytes) {
+            return Err(vm.runtime_error(
+                "CTX311",
+                format!("{name} could not read OS randomness: {error}"),
+                format!("تعذر على {name} قراءة عشوائية نظام التشغيل: {error}"),
+            ));
+        }
     }
     #[cfg(target_arch = "wasm32")]
-    for byte in bytes.iter_mut() {
-        *byte = (crate::math::next_random() & 0xff) as u8;
+    {
+        vm.host().random_bytes(bytes).map_err(|error| {
+            vm.runtime_error(
+                "CTX311",
+                format!("{name} could not read browser randomness: {error}"),
+                format!("تعذر على {name} قراءة عشوائية المتصفح: {error}"),
+            )
+        })?;
     }
     Ok(())
 }

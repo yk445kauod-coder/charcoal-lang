@@ -1,0 +1,220 @@
+# harness 0.1.0 — agent
+# category: agent
+# Session storage, token budgets, approvals, workspace snapshots and events.
+
+func harness_root root {
+  return root + "/.cortex/harness"
+}
+
+func harness_session_path root id {
+  return harness_root(root) + "/sessions/" + id + ".json"
+}
+
+func harness_session_new root id goal {
+  set session to {"id": id, "goal": goal, "created": now_s(), "status": "active", "messages": []}
+  make_dir_all(harness_root(root) + "/sessions")
+  write_file(harness_session_path(root, id), json_stringify(session))
+  harness_event_append(root, {"type": "session_started", "session": id})
+  return session
+}
+
+func harness_session_load root id {
+  return json_parse(read_file(harness_session_path(root, id)))
+}
+
+func harness_session_save root id session {
+  write_file(harness_session_path(root, id), json_stringify(session))
+  return session
+}
+
+func harness_session_append root id role content {
+  set session to harness_session_load(root, id)
+  set messages to push(session["messages"], {"role": role, "content": content, "at": now_s()})
+  set session["messages"] to messages
+  harness_session_save(root, id, session)
+  harness_event_append(root, {"type": "message", "session": id, "role": role})
+  return len(messages)
+}
+
+func harness_session_resume root id {
+  set session to harness_session_load(root, id)
+  harness_event_append(root, {"type": "session_resumed", "session": id})
+  return session
+}
+
+func harness_estimate_tokens text {
+  return int(ceil(len(text) / 4.0))
+}
+
+func harness_message_tokens messages {
+  set total to 0
+  for each message in messages {
+    set total to total + harness_estimate_tokens(message["content"]) + 4
+  }
+  return total
+}
+
+func harness_within_budget messages max_tokens {
+  return harness_message_tokens(messages) <= max_tokens
+}
+
+func harness_compact messages max_tokens {
+  if harness_message_tokens(messages) <= max_tokens {
+    return messages
+  }
+  set tail to 2
+  if len(messages) <= tail {
+    return messages
+  }
+  set summary to ""
+  for i in range(len(messages) - tail) {
+    set message to messages[i]
+    set summary to summary + message["role"] + ": " + message["content"] + "\n"
+  }
+  set limit to max_tokens * 4
+  if len(summary) > limit {
+    set summary to slice(summary, len(summary) - limit, len(summary))
+  }
+  set compacted to [{"role": "system", "content": "Summary of earlier messages:\n" + summary}]
+  for i in range(len(messages) - tail, len(messages)) {
+    set compacted to push(compacted, messages[i])
+  }
+  return compacted
+}
+
+func harness_approval policy action {
+  if contains(get(policy, "deny", []), action) {
+    return "deny"
+  }
+  if contains(get(policy, "allow", []), action) {
+    return "allow"
+  }
+  if contains(get(policy, "ask", []), action) {
+    return "ask"
+  }
+  return get(policy, "default", "ask")
+}
+
+func harness_approval_allowed policy action {
+  return harness_approval(policy, action) == "allow"
+}
+
+func harness_walk root rel out {
+  set dir to root
+  if rel != "" {
+    set dir to root + "/" + rel
+  }
+  for each name in read_dir(dir) {
+    if name == ".cortex" {
+      continue
+    }
+    set child to name
+    if rel != "" {
+      set child to rel + "/" + name
+    }
+    set info to stat(root + "/" + child)
+    if info["kind"] == "dir" {
+      set out to harness_walk(root, child, out)
+    } else {
+      if info["kind"] == "file" {
+        set out[child] to sha256_bytes(read_bytes(root + "/" + child))
+      }
+    }
+  }
+  return out
+}
+
+func harness_snapshot root label {
+  set manifest to harness_walk(root, "", {})
+  set snapshot to {"label": label, "created": now_s(), "files": manifest}
+  set dir to harness_root(root) + "/snapshots/" + label
+  make_dir_all(dir + "/files")
+  for key in manifest {
+    set target to dir + "/files/" + key
+    make_dir_all(path_dirname(target))
+    copy_file(root + "/" + key, target)
+  }
+  write_file(dir + "/manifest.json", json_stringify(snapshot))
+  harness_event_append(root, {"type": "snapshot", "label": label, "files": len(manifest)})
+  return snapshot
+}
+
+func harness_snapshot_load root label {
+  return json_parse(read_file(harness_root(root) + "/snapshots/" + label + "/manifest.json"))
+}
+
+func harness_diff before after {
+  set added to []
+  set removed to []
+  set changed to []
+  for key in after {
+    if has_key(before, key) {
+      if before[key] != after[key] {
+        set changed to push(changed, key)
+      }
+    } else {
+      set added to push(added, key)
+    }
+  }
+  for key in before {
+    if !has_key(after, key) {
+      set removed to push(removed, key)
+    }
+  }
+  return {"added": added, "removed": removed, "changed": changed}
+}
+
+func harness_diff_snapshots root before after {
+  return harness_diff(harness_snapshot_load(root, before)["files"], harness_snapshot_load(root, after)["files"])
+}
+
+func harness_rollback root label {
+  set snapshot to harness_snapshot_load(root, label)
+  set files to snapshot["files"]
+  set current to harness_walk(root, "", {})
+  set removed to []
+  for key in current {
+    if !has_key(files, key) {
+      remove_file(root + "/" + key)
+      set removed to push(removed, key)
+    }
+  }
+  set restored to []
+  for key in files {
+    set source to harness_root(root) + "/snapshots/" + label + "/files/" + key
+    set target to root + "/" + key
+    make_dir_all(path_dirname(target))
+    copy_file(source, target)
+    set restored to push(restored, key)
+  }
+  harness_event_append(root, {"type": "rollback", "label": label, "restored": len(restored)})
+  return {"restored": restored, "removed": removed}
+}
+
+func harness_event_append root event {
+  set dir to harness_root(root) + "/events"
+  make_dir_all(dir)
+  append_file(dir + "/events.jsonl", json_stringify(event) + "\n")
+  return event
+}
+
+func harness_events root {
+  set path to harness_root(root) + "/events/events.jsonl"
+  if !file_exists(path) {
+    return []
+  }
+  set out to []
+  for each line in split(read_file(path), "\n") {
+    if len(line) > 0 {
+      set out to push(out, json_parse(line))
+    }
+  }
+  return out
+}
+
+func harness_subagent_dir root id {
+  set dir to harness_root(root) + "/subagents/" + id
+  make_dir_all(dir)
+  harness_event_append(root, {"type": "subagent", "id": id})
+  return dir
+}

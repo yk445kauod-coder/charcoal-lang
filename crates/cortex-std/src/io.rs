@@ -754,6 +754,19 @@ pub fn log_set_level(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
 
 pub fn log_to_file(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let path = text_arg(vm, args, 0, "log_to_file")?;
+    let path = match cortex_vm::sandbox::root() {
+        Some(root) => cortex_vm::sandbox::resolve_write(&root, &path)
+            .map_err(|error| {
+                vm.runtime_error(
+                    "CTX311",
+                    format!("log_to_file: {error}"),
+                    "log_to_file: المسار خارج جذر العزل",
+                )
+            })?
+            .display()
+            .to_string(),
+        None => path,
+    };
     *log_file().lock().expect("log file lock") = Some(path);
     Ok(Value::Null)
 }
@@ -817,6 +830,16 @@ pub fn cwd(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn chdir(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let path = text_arg(vm, args, 0, "chdir")?;
+    let path = match cortex_vm::sandbox::root() {
+        Some(root) => cortex_vm::sandbox::resolve_read(&root, &path).map_err(|error| {
+            vm.runtime_error(
+                "CTX311",
+                format!("chdir: {error}"),
+                "chdir: المسار خارج جذر العزل",
+            )
+        })?,
+        None => std::path::PathBuf::from(path),
+    };
     std::env::set_current_dir(&path)
         .map_err(|error| host_error(vm, "chdir", &error.to_string()))?;
     Ok(Value::Null)

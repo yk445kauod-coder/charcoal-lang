@@ -364,6 +364,7 @@ fn tick_option(
 /// `on_error(message)` is called when supplied. `max_requests` is useful for
 /// tests; `0` means unlimited.
 pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    require_network(vm, "http_listen")?;
     let bind = text_arg(vm, args, 0, "http_listen")?;
     let handler = *args.get(1).ok_or_else(|| {
         vm.runtime_error(
@@ -566,7 +567,14 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 const CLIENT_MAX_BYTES: usize = 16 * 1024 * 1024;
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(10);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Scheme {
+    Http,
+    Https,
+}
+
 struct ClientUrl {
+    scheme: Scheme,
     host: String,
     port: u16,
     host_header: String,
@@ -580,13 +588,13 @@ struct ClientResponse {
 }
 
 fn parse_client_url(url: &str) -> Result<ClientUrl, String> {
-    let rest = url.strip_prefix("http://").ok_or_else(|| {
-        if url.starts_with("https://") {
-            "https is not supported (no TLS backend); use an http:// URL".to_string()
-        } else {
-            format!("expected an http:// URL, got {url}")
-        }
-    })?;
+    let (scheme, rest) = if let Some(rest) = url.strip_prefix("http://") {
+        (Scheme::Http, rest)
+    } else if let Some(rest) = url.strip_prefix("https://") {
+        (Scheme::Https, rest)
+    } else {
+        return Err(format!("expected an http:// or https:// URL, got {url}"));
+    };
     let end = rest.find(['/', '?']).unwrap_or(rest.len());
     let authority = &rest[..end];
     if authority.is_empty() {
@@ -606,11 +614,13 @@ fn parse_client_url(url: &str) -> Result<ClientUrl, String> {
     {
         return Err("URL path contains whitespace or control characters".to_string());
     }
-    let (host, port) = split_authority(authority)?;
+    let default_port = if scheme == Scheme::Https { 443 } else { 80 };
+    let (host, port) = split_authority(authority, default_port)?;
     if host.chars().any(|ch| ch.is_control() || ch == ' ') {
         return Err("URL host contains whitespace or control characters".to_string());
     }
     Ok(ClientUrl {
+        scheme,
         host,
         port,
         host_header: authority.to_string(),
@@ -618,7 +628,7 @@ fn parse_client_url(url: &str) -> Result<ClientUrl, String> {
     })
 }
 
-fn split_authority(authority: &str) -> Result<(String, u16), String> {
+fn split_authority(authority: &str, default_port: u16) -> Result<(String, u16), String> {
     if let Some(rest) = authority.strip_prefix('[') {
         let end = rest
             .find(']')
@@ -626,7 +636,7 @@ fn split_authority(authority: &str) -> Result<(String, u16), String> {
         let host = rest[..end].to_string();
         let after = &rest[end + 1..];
         let port = if after.is_empty() {
-            80
+            default_port
         } else {
             let value = after
                 .strip_prefix(':')
@@ -646,7 +656,7 @@ fn split_authority(authority: &str) -> Result<(String, u16), String> {
         {
             (host, parse_port(port)?)
         }
-        _ => (authority, 80),
+        _ => (authority, default_port),
     };
     if host.is_empty() {
         return Err("URL has no host".to_string());
@@ -731,6 +741,16 @@ fn client_request_with_timeout(
     }
     request.push_str("\r\n");
     request.push_str(body);
+    if parsed.scheme == Scheme::Https {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            return https_request(method, url, headers, body, timeout);
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            return Err("https requires the native target".to_string());
+        }
+    }
     let address = (parsed.host.as_str(), parsed.port)
         .to_socket_addrs()
         .map_err(|error| format!("could not resolve {}: {error}", parsed.host))?
@@ -748,6 +768,56 @@ fn client_request_with_timeout(
         .write_all(request.as_bytes())
         .map_err(|error| format!("could not send the request: {error}"))?;
     read_client_response(&mut stream)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn https_request(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &str,
+    timeout: Duration,
+) -> Result<ClientResponse, String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(timeout)
+        .timeout_read(timeout)
+        .timeout_write(timeout)
+        .build();
+    let mut request = agent.request(method, url);
+    for (name, value) in headers {
+        request = request.set(name, value);
+    }
+    let result = if body.is_empty() {
+        request.call()
+    } else {
+        request.send_string(body)
+    };
+    let response = match result {
+        Ok(response) => response,
+        Err(ureq::Error::Status(_, response)) => response,
+        Err(error) => return Err(format!("https request failed: {error}")),
+    };
+    let status = response.status();
+    let mut response_headers = Vec::new();
+    for name in response.headers_names() {
+        for value in response.all(&name) {
+            response_headers.push((name.clone(), value.to_string()));
+        }
+    }
+    let mut body = Vec::new();
+    response
+        .into_reader()
+        .take((CLIENT_MAX_BYTES + 1) as u64)
+        .read_to_end(&mut body)
+        .map_err(|error| format!("could not read the https response: {error}"))?;
+    if body.len() > CLIENT_MAX_BYTES {
+        return Err("response exceeds the 16 MiB limit".to_string());
+    }
+    Ok(ClientResponse {
+        status,
+        headers: response_headers,
+        body: String::from_utf8_lossy(&body).into_owned(),
+    })
 }
 
 fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String> {
@@ -932,8 +1002,20 @@ fn client_error(vm: &Vm, name: &str, message: impl Into<String>) -> RuntimeError
     )
 }
 
+fn require_network(vm: &Vm, name: &str) -> Result<(), RuntimeError> {
+    if cortex_vm::sandbox::root().is_some() {
+        return Err(vm.runtime_error(
+            "CTX311",
+            format!("{name} is disabled by --sandbox"),
+            format!("{name} معطّل داخل العزل"),
+        ));
+    }
+    Ok(())
+}
+
 /// `http_get(url)` returns the response body for a 2xx response.
 pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    require_network(vm, "http_get")?;
     let url = text_arg(vm, args, 0, "http_get")?;
     let response = client_request_with_timeout(
         "GET",
@@ -966,6 +1048,7 @@ pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 /// `http_post(url, body[, content_type])` returns the response body for a 2xx
 /// response.
 pub fn post(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    require_network(vm, "http_post")?;
     let url = text_arg(vm, args, 0, "http_post")?;
     let body = text_arg(vm, args, 1, "http_post")?;
     let content_type = match args.get(2) {
@@ -1004,6 +1087,7 @@ pub fn post(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 /// `http_request(method, url[, headers][, body])` returns
 /// `{status, headers, body}` for any status code.
 pub fn request(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    require_network(vm, "http_request")?;
     let method = text_arg(vm, args, 0, "http_request")?.to_ascii_uppercase();
     let url = text_arg(vm, args, 1, "http_request")?;
     let mut headers = Vec::new();
@@ -1062,7 +1146,9 @@ pub fn request(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{client_request, decode_chunked, origin_form, parse_client_url, response_bytes};
+    use super::{
+        Scheme, client_request, decode_chunked, origin_form, parse_client_url, response_bytes,
+    };
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::time::Duration;
@@ -1114,7 +1200,11 @@ mod tests {
         let url = parse_client_url("http://[::1]:9000/").unwrap();
         assert_eq!(url.host, "::1");
         assert_eq!(url.port, 9000);
-        assert!(parse_client_url("https://example.com").is_err());
+        let url = parse_client_url("https://example.com/a").unwrap();
+        assert_eq!(url.scheme, Scheme::Https);
+        assert_eq!(url.port, 443);
+        let url = parse_client_url("https://example.com:8443/").unwrap();
+        assert_eq!(url.port, 8443);
         assert!(parse_client_url("http://user@example.com").is_err());
         assert!(parse_client_url("http://example.com/a b").is_err());
         assert!(client_request("GET\r\nX: y", "http://127.0.0.1:1/", &[], "").is_err());

@@ -10,6 +10,7 @@ use crate::type_error;
 
 const MAX_SIDE: i64 = 4096;
 const MAX_BYTES: usize = 64 * 1024 * 1024;
+const MAX_BLUR_SIGMA: f32 = 100.0;
 
 fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
     match args.get(index) {
@@ -445,6 +446,7 @@ pub fn stroke(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn image_load(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let path = crate::text_arg(vm, args, 0, "canvas_image_load")?;
+    let path = sandbox_path(vm, &path, false, "canvas_image_load")?;
     let result = graphics(vm, "canvas_image_load")?.image_load(&path);
     match result {
         Ok(id) => Ok(Value::Int(id as i64)),
@@ -545,10 +547,24 @@ pub fn image_set(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn image_resize(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let id = image_id(vm, args, 0, "canvas_image_resize")?;
-    let w = int_arg(vm, args, 1, "canvas_image_resize")?.max(1) as u32;
-    let h = int_arg(vm, args, 2, "canvas_image_resize")?.max(1) as u32;
+    let w = int_arg(vm, args, 1, "canvas_image_resize")?;
+    let h = int_arg(vm, args, 2, "canvas_image_resize")?;
+    if w <= 0 || h <= 0 || w > MAX_SIDE || h > MAX_SIDE {
+        return Err(vm.runtime_error(
+            "CTX314",
+            format!("canvas_image_resize dimensions must be between 1 and {MAX_SIDE}"),
+            format!("أبعاد canvas_image_resize يجب أن تكون بين 1 و{MAX_SIDE}"),
+        ));
+    }
+    if (w as usize) * (h as usize) * 4 > MAX_BYTES {
+        return Err(vm.runtime_error(
+            "CTX314",
+            "canvas_image_resize output is too large",
+            "ناتج canvas_image_resize كبير جدًا",
+        ));
+    }
     Ok(image_value(
-        graphics(vm, "canvas_image_resize")?.image_resize(id, w, h),
+        graphics(vm, "canvas_image_resize")?.image_resize(id, w as u32, h as u32),
     ))
 }
 
@@ -562,6 +578,13 @@ pub fn image_grayscale(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeErro
 pub fn image_blur(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let id = image_id(vm, args, 0, "canvas_image_blur")?;
     let sigma = float_arg(vm, args, 1, "canvas_image_blur")?.max(0.0);
+    if !sigma.is_finite() || sigma > MAX_BLUR_SIGMA {
+        return Err(vm.runtime_error(
+            "CTX314",
+            format!("canvas_image_blur sigma must be between 0 and {MAX_BLUR_SIGMA}"),
+            format!("انحراف canvas_image_blur يجب أن يكون بين 0 و{MAX_BLUR_SIGMA}"),
+        ));
+    }
     Ok(image_value(
         graphics(vm, "canvas_image_blur")?.image_blur(id, sigma),
     ))
@@ -651,8 +674,29 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
 /// `canvas_save(path)` writes the current surface to an image file.
 pub fn save(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let path = crate::text_arg(vm, args, 0, "canvas_save")?;
+    let path = sandbox_path(vm, &path, true, "canvas_save")?;
     let ok = graphics(vm, "canvas_save")?.save(&path).is_ok();
     Ok(Value::Bool(ok))
+}
+
+fn sandbox_path(vm: &Vm, path: &str, write: bool, name: &str) -> Result<String, RuntimeError> {
+    let Some(root) = cortex_vm::sandbox::root() else {
+        return Ok(path.to_string());
+    };
+    let resolved = if write {
+        cortex_vm::sandbox::resolve_write(&root, path)
+    } else {
+        cortex_vm::sandbox::resolve_read(&root, path)
+    };
+    resolved
+        .map(|path| path.display().to_string())
+        .map_err(|error| {
+            vm.runtime_error(
+                "CTX311",
+                format!("{name}: {error}"),
+                format!("{name}: المسار خارج جذر العزل"),
+            )
+        })
 }
 
 #[cfg(test)]

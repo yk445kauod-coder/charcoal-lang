@@ -179,7 +179,7 @@ Dictionaries keep insertion order and use a hash index above 16 entries, so
 | `html_escape`, `html_unescape` | HTML entities, including decimal and hex numeric references and `&apos;` |
 | `json_escape`, `json_unescape` | JSON string escaping |
 | `json_parse`, `json_stringify` | JSON values |
-| `csv_parse(text[, header])`, `csv_stringify(rows[, header])` | RFC 4180 CSV; `header` switches to dicts keyed by the first row; empty fields are quoted so they round-trip, and rows whose field count differs from the first row (or from the header when wider) raise `CTX302` |
+| `csv_parse(text[, header])`, `csv_stringify(rows[, header])` | RFC 4180 CSV; `header` switches to dicts keyed by the first row; empty fields are quoted so they round-trip. Without a header, ragged rows are padded to the widest row. With a header, short rows are padded and wider rows raise `CTX302` |
 | `json_string(text)` | In the `json` package (`use json`): quoted JSON string |
 
 ## Time
@@ -346,9 +346,12 @@ show response.status
 show response.body
 ```
 
-Limitations: only `http://` is supported (there is no TLS backend), redirects
-are returned as-is, and requests do not follow cookies. Connections, reads and
-writes time out after 10 seconds, responses are capped at 16 MiB, and
+`http://` and `https://` are both supported on native targets; HTTPS uses
+rustls with the bundled webpki roots, so certificate verification is on by
+default. The wasm target supports the browser's `web_fetch`/`web_request`
+instead. Redirects are returned as-is and requests do not follow cookies.
+Connections, reads and writes time out after 10 seconds, responses are capped
+at 16 MiB, and
 `http_get`/`http_post` report `CTX302` for non-`2xx` responses. Use
 `http_request` when the status code matters. The client blocks the VM thread,
 so it cannot call a server that is running in the same single-threaded process.
@@ -540,7 +543,7 @@ See [`examples/ai/generate.cortex`](../examples/ai/generate.cortex).
 
 ## Packages
 
-The catalog contains 36 packages. Inspect them with:
+The catalog contains 39 packages. Inspect them with:
 
 ```bash
 cortex pkg list
@@ -553,6 +556,15 @@ After `cortex pkg install NAME`, import the package by name:
 ```cortex
 use text_basic
 ```
+
+### `harness`
+
+`harness` provides agent-loop primitives: JSON session files under
+`.cortex/harness/sessions`, resume, token estimation and context compaction,
+tool approval policies, workspace snapshots with SHA-256 manifests,
+diff/rollback, a JSONL event log, and per-subagent directories. Snapshots skip
+`.cortex` so harness state is not copied into itself. See
+`packages/harness.cortex` for the full API.
 
 See [MODULES_AND_PACKAGES.md](MODULES_AND_PACKAGES.md) for version rules,
 lockfiles and import resolution.

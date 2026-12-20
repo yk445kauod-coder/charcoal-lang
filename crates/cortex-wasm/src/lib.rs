@@ -30,6 +30,7 @@ unsafe extern "C" {
         err: *const u8,
         err_len: usize,
     );
+    fn js_random_bytes(out: *mut u8, cap: usize) -> usize;
     fn js_web_request(
         method: *const u8,
         method_len: usize,
@@ -115,6 +116,18 @@ impl Host for CaptureHost {
 
     fn args(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn random_bytes(&mut self, bytes: &mut [u8]) -> Result<(), String> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let count = unsafe { js_random_bytes(bytes.as_mut_ptr(), bytes.len()) };
+        if count != bytes.len() {
+            return Err("the browser CSPRNG returned an incomplete buffer".to_string());
+        }
+        Ok(())
     }
 
     fn sleep_ms(&mut self, _ms: u64) {}

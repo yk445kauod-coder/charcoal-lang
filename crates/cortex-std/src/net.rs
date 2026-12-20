@@ -41,6 +41,13 @@ fn stream_arg<'a>(
 
 /// `tcp_connect(host, port)` opens a blocking TCP connection.
 pub fn connect(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    if cortex_vm::sandbox::root().is_some() {
+        return Err(vm.runtime_error(
+            "CTX311",
+            "tcp_connect is disabled by --sandbox",
+            "tcp_connect معطّل داخل العزل",
+        ));
+    }
     let host = text_arg(vm, args, 0, "tcp_connect")?;
     let port = int_arg(vm, args, 1, "tcp_connect")?;
     if !(0..=65535).contains(&port) {

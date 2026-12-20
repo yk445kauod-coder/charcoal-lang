@@ -727,20 +727,29 @@ pub fn matmul_f64(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         return Err(type_error(vm, "matmul_f64 dimensions must be non-negative"));
     }
     let (rows, inner, columns) = (rows as usize, inner as usize, columns as usize);
-    if left.len() != rows * inner || right.len() != inner * columns {
+    let left_len = rows
+        .checked_mul(inner)
+        .ok_or_else(|| type_error(vm, "matmul_f64 dimensions are too large"))?;
+    let right_len = inner
+        .checked_mul(columns)
+        .ok_or_else(|| type_error(vm, "matmul_f64 dimensions are too large"))?;
+    if left.len() != left_len || right.len() != right_len {
         return Err(type_error(
             vm,
             "matmul_f64 shape does not match the list lengths",
         ));
     }
-    if rows * columns > 1_000_000 {
-        return Err(vm.runtime_error(
-            "CTX314",
-            "matmul_f64 output exceeds the 1000000 item limit",
-            "ناتج matmul_f64 يتجاوز حد 1000000 عنصر",
-        ));
-    }
-    let mut result = vec![0.0; rows * columns];
+    let output_len = rows
+        .checked_mul(columns)
+        .filter(|length| *length <= 1_000_000)
+        .ok_or_else(|| {
+            vm.runtime_error(
+                "CTX314",
+                "matmul_f64 output exceeds the 1000000 item limit",
+                "ناتج matmul_f64 يتجاوز حد 1000000 عنصر",
+            )
+        })?;
+    let mut result = vec![0.0; output_len];
     for row in 0..rows {
         for column in 0..columns {
             let mut sum = 0.0;
@@ -764,13 +773,19 @@ pub fn transpose(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let values = f64_list(vm, args, 0, "transpose")?;
     let rows = integer(vm, args, 1, "transpose")?;
     let columns = integer(vm, args, 2, "transpose")?;
-    if rows < 0 || columns < 0 || values.len() != (rows as usize) * (columns as usize) {
+    if rows < 0 || columns < 0 {
+        return Err(type_error(vm, "transpose dimensions must be non-negative"));
+    }
+    let (rows, columns) = (rows as usize, columns as usize);
+    let expected = rows
+        .checked_mul(columns)
+        .ok_or_else(|| type_error(vm, "transpose dimensions are too large"))?;
+    if values.len() != expected {
         return Err(type_error(
             vm,
             "transpose shape does not match the list length",
         ));
     }
-    let (rows, columns) = (rows as usize, columns as usize);
     let mut output = vec![0.0; values.len()];
     for row in 0..rows {
         for column in 0..columns {
@@ -787,13 +802,23 @@ fn matrix_rows(
     columns: i64,
     name: &str,
 ) -> Result<(usize, usize), RuntimeError> {
-    if rows < 0 || columns < 0 || values.len() != (rows as usize) * (columns as usize) {
+    if rows < 0 || columns < 0 {
+        return Err(type_error(
+            vm,
+            &format!("{name} dimensions must be non-negative"),
+        ));
+    }
+    let (rows, columns) = (rows as usize, columns as usize);
+    let expected = rows
+        .checked_mul(columns)
+        .ok_or_else(|| type_error(vm, &format!("{name} dimensions are too large")))?;
+    if values.len() != expected {
         return Err(type_error(
             vm,
             &format!("{name} shape does not match the list length"),
         ));
     }
-    Ok((rows as usize, columns as usize))
+    Ok((rows, columns))
 }
 
 /// `logsumexp(values, rows, columns)` computed per row without overflow.

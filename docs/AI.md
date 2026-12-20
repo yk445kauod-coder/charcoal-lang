@@ -253,11 +253,28 @@ is disabled by default; pass `--cors-origin https://app.example` (or
 `--cors-origin '*'` for local development only) when a browser frontend calls
 the API from another origin.
 
+Non-loopback binds require both `--api-key` and TLS. Pass `--tls-cert cert.pem
+--tls-key key.pem` to terminate HTTPS directly (TLS 1.2+, rustls, HSTS
+enabled). If a trusted reverse proxy terminates TLS, pass `--allow-cleartext`
+to acknowledge that the upstream hop is protected. The server refuses to send
+bearer keys over cleartext otherwise.
+
 | Route | Method | Auth | Purpose |
 |---|---|---|---|
 | `/` | GET | public | Self-contained Cortex Chat web UI |
 | `/healthz` | GET | public | Liveness, parameter count and uptime |
 | `/metrics` | GET | bearer | Prometheus text counters |
+
+`/v1/chat/completions` accepts OpenAI `tools`, `tool_choice`
+(`auto`/`none`/`required`/a named function), `parallel_tool_calls`, `stop`,
+`stream` and `response_format` (`text`, `json_object`, or `json_schema`).
+When tools are supplied, the server adds a JSON tool-calling instruction to
+the system prompt, validates the model reply, and returns OpenAI-style
+`tool_calls` with `finish_reason: "tool_calls"`. Invalid tool names, duplicate
+tools, unknown forced tools and malformed response formats return `400`.
+`stream: true` returns `text/event-stream` chunks ending in `data: [DONE]`.
+Streaming currently emits the completed answer as one content chunk; token-level
+incremental decoding is still pending.
 | `/v1/model` | GET | bearer | Model config, vocabulary and parameter count |
 | `/v1/tokenize` | POST | bearer | `{"text": "..."}` to token ids |
 | `/v1/completions` | POST | bearer | Text completion with sampling options |

@@ -641,3 +641,14 @@
 - Full workspace: 725 tests pass; clippy `-D warnings` and fmt clean.
   Issues #147 closed; #253 has functional progress but still needs conv1d,
   dilation/groups, batch/group norm, interpolate, grid_sample and unfold.
+
+## Security + harness batch (2026-12-19)
+- `cortex ai serve` non-loopback needs `--api-key` plus either
+  `--tls-cert/--tls-key` (axum-server rustls, HSTS) or `--allow-cleartext`.
+- Chat completions accept OpenAI `tools`/`tool_choice`/`parallel_tool_calls`/
+  `stop`/`stream`/`response_format`. Tool calls are parsed from a JSON model
+  reply; SSE currently sends one completed content chunk, not token streaming.
+- `packages/harness.cortex` is the agent harness layer; it skips `.cortex` in
+  snapshots. Catalog has 39 packages and behavior tests must be added for each.
+- `--sandbox` confines canvas/log/network paths; `run_process` remains disabled
+  under sandbox (no PTY/namespace backend yet).

@@ -549,6 +549,15 @@ enum AiCommand {
         /// Allow browser CORS from this origin; use `*` for any origin.
         #[arg(long)]
         cors_origin: Option<String>,
+        /// PEM certificate chain for HTTPS.
+        #[arg(long)]
+        tls_cert: Option<PathBuf>,
+        /// PEM private key for HTTPS.
+        #[arg(long)]
+        tls_key: Option<PathBuf>,
+        /// Allow cleartext HTTP on a non-loopback address behind a TLS proxy.
+        #[arg(long)]
+        allow_cleartext: bool,
     },
     /// Generate text from a trained model.
     Generate {
@@ -2400,6 +2409,9 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
             embedding_model,
             rag_index,
             cors_origin,
+            tls_cert,
+            tls_key,
+            allow_cleartext,
         } => {
             let api_key = api_key.or_else(|| std::env::var("CORTEX_AI_API_KEY").ok());
             let config = cortex_ai::serve::ServeConfig {
@@ -2413,6 +2425,9 @@ fn ai_command(command: AiCommand, requested_device: Option<String>) -> i32 {
                 embedding_dir: embedding_model,
                 rag_index,
                 cors_origin,
+                tls_cert,
+                tls_key,
+                allow_cleartext,
             };
             match cortex_ai::serve::serve(&model, config) {
                 Ok(()) => 0,

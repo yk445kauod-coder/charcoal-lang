@@ -165,6 +165,16 @@ function bind(root) {
   });
 }
 const env = {
+  js_random_bytes(out, cap) {
+    if (!globalThis.crypto || !crypto.getRandomValues) return 0;
+    let offset = 0;
+    while (offset < cap) {
+      const size = Math.min(cap - offset, 65536);
+      crypto.getRandomValues(new Uint8Array(memory.buffer, out + offset, size));
+      offset += size;
+    }
+    return cap;
+  },
   js_web_render(pointer, length) { app.innerHTML = str(pointer, length); bind(app); },
   js_web_title(pointer, length) { document.title = str(pointer, length); },
   js_web_css(pointer, length) { document.getElementById('app-css').textContent = str(pointer, length); },
@@ -350,6 +360,8 @@ mod tests {
     #[test]
     fn index_wires_fetch_success_and_error_handlers() {
         let html = web_index(&WebMeta::from_title("T"));
+        assert!(html.contains("js_random_bytes(out, cap)"));
+        assert!(html.contains("crypto.getRandomValues"));
         assert!(html.contains(
             "js_web_fetch(urlPointer, urlLength, okPointer, okLength, errPointer, errLength)"
         ));

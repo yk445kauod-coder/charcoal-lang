@@ -19,6 +19,8 @@ use tiny_skia::{
 pub type Rgba8 = [u8; 4];
 
 static FONT_DATA: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
+const MAX_IMAGE_SIDE: u32 = 4096;
+const MAX_BLUR_SIGMA: f32 = 100.0;
 
 fn skia_color(c: Rgba8) -> tiny_skia::Color {
     tiny_skia::Color::from_rgba8(c[0], c[1], c[2], c[3])
@@ -508,7 +510,7 @@ impl Graphics {
 
     pub fn image_resize(&mut self, id: usize, w: u32, h: u32) -> Option<usize> {
         let img = self.images.get(id)?;
-        if w == 0 || h == 0 {
+        if w == 0 || h == 0 || w > MAX_IMAGE_SIDE || h > MAX_IMAGE_SIDE {
             return None;
         }
         let resized = imageops::resize(img, w, h, imageops::FilterType::Lanczos3);
@@ -530,7 +532,11 @@ impl Graphics {
 
     pub fn image_blur(&mut self, id: usize, sigma: f32) -> Option<usize> {
         let img = self.images.get(id)?;
-        let blurred = imageops::blur(img, sigma.max(0.0));
+        let sigma = sigma.max(0.0);
+        if !sigma.is_finite() || sigma > MAX_BLUR_SIGMA {
+            return None;
+        }
+        let blurred = imageops::blur(img, sigma);
         self.images.push(blurred);
         Some(self.images.len() - 1)
     }

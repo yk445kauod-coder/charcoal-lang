@@ -251,6 +251,14 @@ pub trait Host {
 
     fn set_exit_code(&mut self, _code: i32) {}
 
+    /// Fills `bytes` from the host's cryptographically secure generator.
+    ///
+    /// Hosts without a CSPRNG must return an error; predictable fallbacks are
+    /// not acceptable for tokens, nonces and UUIDs.
+    fn random_bytes(&mut self, _bytes: &mut [u8]) -> Result<(), String> {
+        Err("secure randomness is not available on this host".to_string())
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn sleep_ms(&mut self, ms: u64) {
         std::thread::sleep(std::time::Duration::from_millis(ms));

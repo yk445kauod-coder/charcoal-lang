@@ -58,3 +58,27 @@ fn serialize_rejects_functions() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn csv_parse_pads_ragged_rows() {
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("csv.cortex");
+    std::fs::write(
+        &script,
+        "set rows to csv_parse(\"a,b\\n1,2,3\\n4\\n\")\nshow rows\nset text to csv_stringify(rows)\nshow text\nshow csv_parse(text) == rows\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", script.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "[[\"a\", \"b\", \"\"], [\"1\", \"2\", \"3\"], [\"4\", \"\", \"\"]]\na,b,\"\"\n1,2,3\n4,\"\",\"\"\ntrue\n"
+    );
+}

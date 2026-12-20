@@ -367,7 +367,7 @@ with `cuda` or `metal` and pass `--device cuda:N` or
 | --- | --- |
 | `train FILE --out DIR` | Train a tokenizer and decoder-only transformer |
 | `eval --model DIR FILE` | Report loss and perplexity on a text corpus |
-| `serve --model DIR [--bind ADDR] [--cors-origin ORIGIN]` | Serve the model over a local HTTP API |
+| `serve --model DIR [--bind ADDR] [--cors-origin ORIGIN] [--tls-cert PEM --tls-key PEM] [--allow-cleartext]` | Serve the model over a local HTTP API; non-loopback binds require TLS unless `--allow-cleartext` acknowledges a TLS proxy |
 | `normalize TEXT` | Apply Cortex Arabic normalization rules |
 | `generate --model DIR PROMPT [--stop TEXT]...` | Sample text with temperature/top-k/top-p, seed, repetition penalty, no-repeat n-grams and stop strings |
 | `tokenize --model DIR TEXT` | Print token ids |

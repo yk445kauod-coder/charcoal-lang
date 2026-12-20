@@ -39,6 +39,8 @@ fn host_defaults_are_safe_with_and_without_a_sandbox() {
     host.set_exit_code(3);
     assert!(host.exit_code().is_none());
     assert!(host.env("CORTEX_TEST_VARIABLE_THAT_IS_NOT_SET").is_none());
+    let mut random = [0u8; 4];
+    assert!(host.random_bytes(&mut random).is_err());
     assert!(host.present(&[0; 4], 1, 1));
     assert!(!host.window_open());
     assert!(!host.key_down("a"));

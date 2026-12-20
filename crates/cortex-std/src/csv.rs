@@ -126,24 +126,10 @@ pub fn parse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         )
     })?;
     if !header {
-        let width = rows.first().map(Vec::len).unwrap_or(0);
-        if let Some((index, row)) = rows.iter().enumerate().find(|(_, row)| row.len() != width) {
-            return Err(vm.runtime_error(
-                "CTX302",
-                format!(
-                    "csv_parse: row {} has {} fields but the first row has {width}",
-                    index + 1,
-                    row.len()
-                ),
-                format!(
-                    "csv_parse: يحتوي الصف {} على {} حقول بينما يحتوي الصف الأول على {width}",
-                    index + 1,
-                    row.len()
-                ),
-            ));
-        }
+        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
         let mut out = Vec::with_capacity(rows.len());
         for row in &mut rows {
+            row.resize(width, String::new());
             let fields = row.drain(..).map(|field| string_value(vm, field)).collect();
             out.push(list_value(vm, fields));
         }
@@ -359,6 +345,19 @@ mod tests {
         assert_eq!(
             parse_rows("\u{feff}a\n").unwrap(),
             vec![vec!["a".to_string()]]
+        );
+    }
+
+    #[test]
+    fn parses_ragged_rows_without_rejecting_them() {
+        let rows = parse_rows("a,b\n1,2,3\n4\n").unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                vec!["a".to_string(), "b".to_string()],
+                vec!["1".to_string(), "2".to_string(), "3".to_string()],
+                vec!["4".to_string()],
+            ]
         );
     }
 

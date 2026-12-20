@@ -37,3 +37,7 @@ validate_core	validate_core_is_number(3)	true
 web_url	web_url_url_join("https://a", "b")	https://a/b
 chart	chart_bounds([1, 5, 3])	[1, 5]
 ui	ui_inside(0, 0, 10, 10, 5, 5)	true
+harness	harness_estimate_tokens("abcdefgh")	2
+harness	harness_approval({"allow": ["read"]}, "read")	allow
+harness	harness_approval({"deny": ["rm"]}, "rm")	deny
+harness	harness_within_budget([{"role": "user", "content": "hello"}], 100)	true

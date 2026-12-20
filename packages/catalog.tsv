@@ -11,6 +11,7 @@ data_list	0.1.0	data	بيانات القوائم	List data
 encoding_hex	0.1.0	encoding	ترميز سداسي	Hex encoding
 finance_basic	0.1.0	finance	حسابات مالية	Basic finance
 game_grid	0.1.0	game	الشبكات	Grids
+harness	0.1.0	agent	جلسات وموافقات ولقطات مساحة العمل	Agent sessions, approvals and workspace snapshots
 geometry_plane	0.1.0	geometry	الهندسة المستوية	Plane geometry
 io_text	0.1.0	io	النصوص	Text
 json	0.1.0	data	أدوات JSON	JSON helpers

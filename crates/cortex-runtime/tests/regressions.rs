@@ -1563,9 +1563,14 @@ show str(sort_desc([2.0, float("nan"), 1.0]))
         ("show time_add(9223372036854775807, 1)\n", "CTX301"),
         ("show time_diff(-9223372036854775807 - 1, 1)\n", "CTX301"),
         ("show csv_parse(\"a,b\\n1,2,3\\n\", true)\n", "CTX302"),
-        ("show csv_parse(\"a,b\\n1,2\\n\\n\")\n", "CTX302"),
     ] {
         let error = run_source(source, "p3-error").unwrap_err();
         assert_eq!(error[0].code, code, "{source}");
     }
+
+    let result = run_source("show csv_parse(\"a,b\\n1,2\\n\\n\")\n", "p3-csv-ragged").unwrap();
+    assert_eq!(
+        result.output,
+        "[[\"a\", \"b\"], [\"1\", \"2\"], [\"\", \"\"]]\n"
+    );
 }

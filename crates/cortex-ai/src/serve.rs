@@ -1,5 +1,6 @@
 //! OpenAI-style local inference server for Cortex models.
 
+use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -8,15 +9,19 @@ use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::Router;
+use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
+use axum_server::Handle as ServerHandle;
+use axum_server::tls_rustls::RustlsConfig;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::chat::{ChatTemplate, format_prompt, trim_completion};
 use crate::embedding::{Embedder, load_embedder};
@@ -39,6 +44,9 @@ pub struct ServeConfig {
     pub embedding_dir: Option<PathBuf>,
     pub rag_index: Option<PathBuf>,
     pub cors_origin: Option<String>,
+    pub tls_cert: Option<PathBuf>,
+    pub tls_key: Option<PathBuf>,
+    pub allow_cleartext: bool,
 }
 
 impl Default for ServeConfig {
@@ -54,6 +62,9 @@ impl Default for ServeConfig {
             embedding_dir: None,
             rag_index: None,
             cors_origin: None,
+            tls_cert: None,
+            tls_key: None,
+            allow_cleartext: false,
         }
     }
 }
@@ -149,6 +160,66 @@ struct CompletionRequest {
     top_p: Option<f32>,
     #[serde(default)]
     seed: Option<u64>,
+    #[serde(default)]
+    stop: Option<StopSequences>,
+    #[serde(default)]
+    stream: bool,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(untagged)]
+enum StopSequences {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl StopSequences {
+    fn into_vec(self) -> Vec<String> {
+        match self {
+            Self::One(text) => vec![text],
+            Self::Many(texts) => texts,
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug)]
+struct ToolFunction {
+    name: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    parameters: Option<Value>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug)]
+struct Tool {
+    #[serde(rename = "type")]
+    kind: String,
+    function: ToolFunction,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(untagged)]
+enum ToolChoice {
+    Mode(String),
+    Named {
+        #[serde(rename = "type")]
+        kind: String,
+        function: NamedTool,
+    },
+}
+
+#[derive(Deserialize, Clone, Debug)]
+struct NamedTool {
+    name: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+struct ResponseFormat {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    json_schema: Option<Value>,
 }
 
 #[derive(Serialize)]
@@ -162,7 +233,12 @@ struct CompletionResponse {
 #[derive(Deserialize)]
 struct ChatMessage {
     role: String,
-    content: String,
+    #[serde(default)]
+    content: Option<String>,
+    #[serde(default)]
+    tool_calls: Option<Value>,
+    #[serde(default)]
+    tool_call_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -180,6 +256,18 @@ struct ChatCompletionRequest {
     top_p: Option<f32>,
     #[serde(default)]
     seed: Option<u64>,
+    #[serde(default)]
+    stop: Option<StopSequences>,
+    #[serde(default)]
+    stream: bool,
+    #[serde(default)]
+    tools: Option<Vec<Tool>>,
+    #[serde(default)]
+    tool_choice: Option<ToolChoice>,
+    #[serde(default)]
+    parallel_tool_calls: Option<bool>,
+    #[serde(default)]
+    response_format: Option<ResponseFormat>,
 }
 
 #[derive(Deserialize)]
@@ -242,7 +330,47 @@ struct RagResponse {
     answer: Option<String>,
 }
 
+fn validate_network_security(addr: SocketAddr, config: &ServeConfig) -> Result<()> {
+    if config.tls_cert.is_some() != config.tls_key.is_some() {
+        return Err(AiError::Invalid(
+            "--tls-cert and --tls-key must be provided together".into(),
+        ));
+    }
+    if let (Some(cert), Some(key)) = (&config.tls_cert, &config.tls_key) {
+        if !cert.is_file() {
+            return Err(AiError::Invalid(format!(
+                "TLS certificate not found: {}",
+                cert.display()
+            )));
+        }
+        if !key.is_file() {
+            return Err(AiError::Invalid(format!(
+                "TLS private key not found: {}",
+                key.display()
+            )));
+        }
+    }
+    if addr.ip().is_loopback() {
+        return Ok(());
+    }
+    if config.api_key.is_none() {
+        return Err(AiError::Invalid(
+            "refusing to bind a non-loopback address without --api-key".into(),
+        ));
+    }
+    if config.tls_cert.is_none() && !config.allow_cleartext {
+        return Err(AiError::Invalid(
+            "refusing to serve a non-loopback address without TLS; pass --tls-cert/--tls-key or --allow-cleartext when a trusted reverse proxy terminates TLS".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
+    let addr: SocketAddr = config.bind.parse().map_err(|error| {
+        AiError::Invalid(format!("invalid bind address {}: {error}", config.bind))
+    })?;
+    validate_network_security(addr, &config)?;
     let (model, tokenizer) = if crate::hf_generate::is_causal_lm(dir) {
         let model = HfCausalModel::load(dir)?;
         let tokenizer = model.tokenizer().clone();
@@ -274,14 +402,6 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
         }
         None => None,
     };
-    let addr: SocketAddr = config.bind.parse().map_err(|error| {
-        AiError::Invalid(format!("invalid bind address {}: {error}", config.bind))
-    })?;
-    if !addr.ip().is_loopback() && config.api_key.is_none() {
-        return Err(AiError::Invalid(
-            "refusing to bind a non-loopback address without --api-key".into(),
-        ));
-    }
     if config.concurrency == 0 {
         return Err(AiError::Invalid("concurrency must be positive".into()));
     }
@@ -317,12 +437,36 @@ pub fn serve(dir: &Path, config: ServeConfig) -> Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async move {
-        let listener = TcpListener::bind(addr).await?;
-        let local = listener.local_addr()?;
-        println!("cortex ai: listening on http://{local}");
-        axum::serve(listener, router(state))
-            .with_graceful_shutdown(shutdown_signal())
-            .await?;
+        let app = router(state);
+        if let (Some(cert), Some(key)) = (config.tls_cert.clone(), config.tls_key.clone()) {
+            let tls = RustlsConfig::from_pem_file(&cert, &key)
+                .await
+                .map_err(|error| {
+                    AiError::Invalid(format!("could not load the TLS certificate: {error}"))
+                })?;
+            println!("cortex ai: listening on https://{addr}");
+            let handle = ServerHandle::new();
+            let shutdown = handle.clone();
+            tokio::spawn(async move {
+                shutdown_signal().await;
+                shutdown.graceful_shutdown(Some(Duration::from_secs(10)));
+            });
+            let app = app.layer(SetResponseHeaderLayer::overriding(
+                header::STRICT_TRANSPORT_SECURITY,
+                HeaderValue::from_static("max-age=31536000"),
+            ));
+            axum_server::bind_rustls(addr, tls)
+                .handle(handle)
+                .serve(app.into_make_service())
+                .await?;
+        } else {
+            let listener = TcpListener::bind(addr).await?;
+            let local = listener.local_addr()?;
+            println!("cortex ai: listening on http://{local}");
+            axum::serve(listener, app)
+                .with_graceful_shutdown(shutdown_signal())
+                .await?;
+        }
         Ok::<(), AiError>(())
     })
 }
@@ -424,6 +568,324 @@ async fn model_info(State(state): State<AppState>, headers: HeaderMap) -> Respon
     Json(state.model.info()).into_response()
 }
 
+fn validate_tools(
+    tools: &[Tool],
+    choice: Option<&ToolChoice>,
+) -> std::result::Result<HashSet<String>, String> {
+    if tools.len() > 128 {
+        return Err("tools must contain at most 128 entries".into());
+    }
+    let mut names = HashSet::new();
+    for tool in tools {
+        if tool.kind != "function" {
+            return Err(format!("unsupported tool type '{}'", tool.kind));
+        }
+        let name = &tool.function.name;
+        if name.is_empty()
+            || name.len() > 64
+            || !name
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+        {
+            return Err(format!("invalid tool name '{name}'"));
+        }
+        if !names.insert(name.clone()) {
+            return Err(format!("duplicate tool name '{name}'"));
+        }
+        if let Some(parameters) = &tool.function.parameters
+            && !parameters.is_object()
+        {
+            return Err(format!("tool '{name}' parameters must be a JSON object"));
+        }
+    }
+    match choice {
+        Some(ToolChoice::Mode(mode)) if !matches!(mode.as_str(), "auto" | "none" | "required") => {
+            return Err(format!("unsupported tool_choice '{mode}'"));
+        }
+        Some(ToolChoice::Named { kind, function }) => {
+            if kind != "function" {
+                return Err(format!("unsupported tool_choice type '{kind}'"));
+            }
+            if !names.contains(&function.name) {
+                return Err(format!(
+                    "tool_choice names unknown tool '{}'",
+                    function.name
+                ));
+            }
+        }
+        _ => {}
+    }
+    Ok(names)
+}
+
+fn forced_tool(choice: Option<&ToolChoice>) -> Option<&str> {
+    match choice {
+        Some(ToolChoice::Named { function, .. }) => Some(&function.name),
+        _ => None,
+    }
+}
+
+fn tools_disabled(choice: Option<&ToolChoice>) -> bool {
+    matches!(choice, Some(ToolChoice::Mode(mode)) if mode == "none")
+}
+
+fn tool_system_prompt(
+    tools: &[Tool],
+    choice: Option<&ToolChoice>,
+    parallel: bool,
+    format: Option<&ResponseFormat>,
+) -> String {
+    let mut prompt = String::from(
+        "You can call the following tools. Reply with one JSON object only. \
+         To call tools use {\"tool_calls\":[{\"name\":\"<tool>\",\"arguments\":{...}}]}. \
+         Otherwise use {\"content\":\"<answer>\"}.\n",
+    );
+    for tool in tools {
+        let description = tool.function.description.as_deref().unwrap_or("");
+        prompt.push_str(&format!("- {}: {}\n", tool.function.name, description));
+        if let Some(parameters) = &tool.function.parameters {
+            prompt.push_str(&format!("  parameters: {parameters}\n"));
+        }
+    }
+    if let Some(name) = forced_tool(choice) {
+        prompt.push_str(&format!("You must call the tool '{name}'.\n"));
+    }
+    if !parallel {
+        prompt.push_str("Return at most one tool call.\n");
+    }
+    if let Some(format) = format {
+        match format.kind.as_str() {
+            "json_object" => prompt.push_str("Return valid JSON only.\n"),
+            "json_schema" => {
+                if let Some(schema) = &format.json_schema {
+                    prompt.push_str(&format!("Return JSON matching this schema: {schema}\n"));
+                }
+            }
+            _ => {}
+        }
+    }
+    prompt
+}
+
+fn strip_json_fence(text: &str) -> &str {
+    let text = text.trim();
+    let text = text
+        .strip_prefix("```json")
+        .or_else(|| text.strip_prefix("```JSON"))
+        .or_else(|| text.strip_prefix("```"))
+        .unwrap_or(text);
+    text.strip_suffix("```").unwrap_or(text).trim()
+}
+
+fn tool_calls_from_text(
+    text: &str,
+    names: &HashSet<String>,
+    forced: Option<&str>,
+    parallel: bool,
+) -> Option<Vec<Value>> {
+    let text = strip_json_fence(text);
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    let value: Value = serde_json::from_str(&text[start..=end]).ok()?;
+    let raw_calls = if let Some(calls) = value.get("tool_calls").and_then(Value::as_array) {
+        calls.clone()
+    } else if value.get("name").is_some() {
+        vec![value]
+    } else {
+        return None;
+    };
+    let mut calls = Vec::new();
+    for raw in raw_calls {
+        let (name, arguments) = match raw.get("function") {
+            Some(function) => (
+                function.get("name")?.as_str()?,
+                function
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({})),
+            ),
+            None => (
+                raw.get("name")?.as_str()?,
+                raw.get("arguments").cloned().unwrap_or_else(|| json!({})),
+            ),
+        };
+        if !names.contains(name) {
+            return None;
+        }
+        if let Some(forced) = forced
+            && name != forced
+        {
+            return None;
+        }
+        let arguments = match arguments {
+            Value::String(text) => {
+                serde_json::from_str::<Value>(&text).ok()?;
+                text
+            }
+            value => serde_json::to_string(&value).ok()?,
+        };
+        calls.push(json!({
+            "id": format!("call_{}", calls.len() + 1),
+            "type": "function",
+            "function": {"name": name, "arguments": arguments},
+        }));
+        if !parallel {
+            break;
+        }
+    }
+    (!calls.is_empty()).then_some(calls)
+}
+
+fn tool_reply_content(text: &str) -> Option<String> {
+    let text = strip_json_fence(text);
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    let value: Value = serde_json::from_str(&text[start..=end]).ok()?;
+    value.get("content")?.as_str().map(str::to_string)
+}
+
+fn sse_response(body: String) -> Response {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/event-stream")
+        .header(header::CACHE_CONTROL, "no-cache")
+        .header("x-accel-buffering", "no")
+        .body(Body::from(body))
+        .expect("SSE response is valid")
+}
+
+fn sse_event(value: &Value) -> String {
+    format!("data: {value}\n\n")
+}
+
+fn chat_stream(
+    id: &str,
+    model: &str,
+    answer: &str,
+    tool_calls: Option<&[Value]>,
+    finish_reason: &str,
+    prompt_tokens: usize,
+    completion_tokens: usize,
+) -> String {
+    let mut body = sse_event(&json!({
+        "id": id,
+        "object": "chat.completion.chunk",
+        "created": 0,
+        "model": model,
+        "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": null}],
+    }));
+    let delta = match tool_calls {
+        Some(calls) => json!({"tool_calls": calls.iter().enumerate().map(|(index, call)| {
+            let mut call = call.clone();
+            call["index"] = json!(index);
+            call
+        }).collect::<Vec<_>>()}),
+        None => json!({"content": answer}),
+    };
+    body.push_str(&sse_event(&json!({
+        "id": id,
+        "object": "chat.completion.chunk",
+        "created": 0,
+        "model": model,
+        "choices": [{"index": 0, "delta": delta, "finish_reason": null}],
+    })));
+    body.push_str(&sse_event(&json!({
+        "id": id,
+        "object": "chat.completion.chunk",
+        "created": 0,
+        "model": model,
+        "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        },
+    })));
+    body.push_str("data: [DONE]\n\n");
+    body
+}
+
+fn completion_stream(
+    model: &str,
+    text: &str,
+    prompt_tokens: usize,
+    completion_tokens: usize,
+) -> String {
+    let mut body = sse_event(&json!({
+        "object": "text_completion",
+        "created": 0,
+        "model": model,
+        "choices": [{"index": 0, "text": text, "finish_reason": "stop"}],
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        },
+    }));
+    body.push_str("data: [DONE]\n\n");
+    body
+}
+
+fn stop_sequences(
+    extra: Option<StopSequences>,
+    defaults: Vec<String>,
+) -> std::result::Result<Vec<String>, String> {
+    let mut stops = defaults;
+    if let Some(extra) = extra {
+        let extra = extra.into_vec();
+        if extra.len() > 4 {
+            return Err("stop must contain at most 4 sequences".into());
+        }
+        for stop in extra {
+            if stop.len() > 256 {
+                return Err("each stop sequence must be at most 256 bytes".into());
+            }
+            if !stops.contains(&stop) {
+                stops.push(stop);
+            }
+        }
+    }
+    Ok(stops)
+}
+
+fn validate_response_format(format: Option<&ResponseFormat>) -> std::result::Result<(), String> {
+    let Some(format) = format else {
+        return Ok(());
+    };
+    match format.kind.as_str() {
+        "text" | "json_object" => Ok(()),
+        "json_schema" => {
+            let Some(schema) = &format.json_schema else {
+                return Err("response_format json_schema requires json_schema".into());
+            };
+            if !schema.is_object() {
+                return Err("response_format json_schema must be an object".into());
+            }
+            Ok(())
+        }
+        other => Err(format!("unsupported response_format '{other}'")),
+    }
+}
+
+fn json_output_is_valid(text: &str, format: Option<&ResponseFormat>) -> bool {
+    let Some(format) = format else {
+        return true;
+    };
+    if format.kind != "json_object" && format.kind != "json_schema" {
+        return true;
+    }
+    let Ok(value) = serde_json::from_str::<Value>(strip_json_fence(text)) else {
+        return false;
+    };
+    if let Some(schema) = format.json_schema.as_ref().and_then(|s| s.get("schema"))
+        && schema.get("type").and_then(Value::as_str) == Some("object")
+        && !value.is_object()
+    {
+        return false;
+    }
+    true
+}
+
 async fn completions(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -438,6 +900,11 @@ async fn completions(
             "prompt exceeds the configured limit",
         );
     }
+    let stops = match stop_sequences(request.stop, Vec::new()) {
+        Ok(stops) => stops,
+        Err(error) => return api_error(StatusCode::BAD_REQUEST, &error),
+    };
+    let stream = request.stream;
     let options = GenerateOptions {
         max_new_tokens: request
             .max_new_tokens
@@ -448,6 +915,7 @@ async fn completions(
         top_k: request.top_k.unwrap_or(40),
         top_p: request.top_p.unwrap_or(0.95),
         seed: request.seed.unwrap_or(42),
+        stop_sequences: stops,
         deadline: Some(Instant::now() + state.request_timeout),
         ..GenerateOptions::default()
     };
@@ -493,6 +961,14 @@ async fn completions(
                 .metrics
                 .generated_tokens
                 .fetch_add(generation.generated_tokens as u64, Ordering::Relaxed);
+            if stream {
+                return sse_response(completion_stream(
+                    state.model_name.as_ref(),
+                    &generation.text,
+                    generation.prompt_tokens,
+                    generation.generated_tokens,
+                ));
+            }
             Json(CompletionResponse {
                 text: generation.text,
                 completion: generation.completion,
@@ -520,25 +996,72 @@ async fn chat_completions(
     if let Err(response) = authorize(&state, &headers) {
         return response;
     }
-    if request.messages.is_empty() || request.messages.len() > 128 {
+    let ChatCompletionRequest {
+        messages,
+        max_tokens,
+        max_new_tokens,
+        temperature,
+        top_k,
+        top_p,
+        seed,
+        stop,
+        stream,
+        tools,
+        tool_choice,
+        parallel_tool_calls,
+        response_format,
+    } = request;
+    let tools = tools.unwrap_or_default();
+    let names = match validate_tools(&tools, tool_choice.as_ref()) {
+        Ok(names) => names,
+        Err(error) => return api_error(StatusCode::BAD_REQUEST, &error),
+    };
+    if let Err(error) = validate_response_format(response_format.as_ref()) {
+        return api_error(StatusCode::BAD_REQUEST, &error);
+    }
+    if messages.is_empty() || messages.len() > 128 {
         return api_error(
             StatusCode::BAD_REQUEST,
             "messages must contain between 1 and 128 entries",
         );
     }
-    let mut system = None;
+    let tools_active = !tools.is_empty() && !tools_disabled(tool_choice.as_ref());
+    let forced = forced_tool(tool_choice.as_ref()).map(str::to_string);
+    let required = forced.is_some()
+        || matches!(tool_choice.as_ref(), Some(ToolChoice::Mode(mode)) if mode == "required");
+    let parallel = parallel_tool_calls.unwrap_or(true);
+    let mut system_parts = Vec::new();
     let mut history = Vec::new();
-    for message in request.messages {
-        if !matches!(message.role.as_str(), "system" | "user" | "assistant") {
+    for message in messages {
+        if !matches!(
+            message.role.as_str(),
+            "system" | "user" | "assistant" | "tool"
+        ) {
             return api_error(StatusCode::BAD_REQUEST, "unsupported message role");
         }
-        if message.content.len() > state.max_prompt_bytes {
+        let content = message.content.unwrap_or_default();
+        if content.len() > state.max_prompt_bytes {
             return api_error(StatusCode::PAYLOAD_TOO_LARGE, "message exceeds the limit");
         }
-        if message.role == "system" {
-            system = Some(message.content);
-        } else {
-            history.push((message.role, message.content));
+        match message.role.as_str() {
+            "system" => system_parts.push(content),
+            "assistant" => {
+                let content = match message.tool_calls {
+                    Some(calls) => format!("{content}\n[tool_calls] {calls}"),
+                    None => content,
+                };
+                history.push(("assistant".to_string(), content));
+            }
+            "tool" => {
+                let Some(id) = message.tool_call_id else {
+                    return api_error(
+                        StatusCode::BAD_REQUEST,
+                        "tool messages require tool_call_id",
+                    );
+                };
+                history.push(("tool".to_string(), format!("[tool_call_id {id}] {content}")));
+            }
+            _ => history.push((message.role, content)),
         }
     }
     if history.is_empty() {
@@ -547,6 +1070,15 @@ async fn chat_completions(
             "at least one user message is required",
         );
     }
+    if tools_active {
+        system_parts.push(tool_system_prompt(
+            &tools,
+            tool_choice.as_ref(),
+            parallel,
+            response_format.as_ref(),
+        ));
+    }
+    let system = (!system_parts.is_empty()).then(|| system_parts.join("\n\n"));
     let prompt = format_prompt(&history, system.as_deref(), state.chat_template);
     if prompt.len() > state.max_prompt_bytes {
         return api_error(
@@ -554,17 +1086,20 @@ async fn chat_completions(
             "chat prompt exceeds the limit",
         );
     }
+    let stops = match stop_sequences(stop, chat_stops(state.chat_template)) {
+        Ok(stops) => stops,
+        Err(error) => return api_error(StatusCode::BAD_REQUEST, &error),
+    };
     let options = GenerateOptions {
-        max_new_tokens: request
-            .max_new_tokens
-            .or(request.max_tokens)
+        max_new_tokens: max_new_tokens
+            .or(max_tokens)
             .unwrap_or(128)
             .min(state.max_new_tokens),
-        temperature: request.temperature.unwrap_or(0.7),
-        top_k: request.top_k.unwrap_or(40),
-        top_p: request.top_p.unwrap_or(0.95),
-        seed: request.seed.unwrap_or(42),
-        stop_sequences: chat_stops(state.chat_template),
+        temperature: temperature.unwrap_or(0.7),
+        top_k: top_k.unwrap_or(40),
+        top_p: top_p.unwrap_or(0.95),
+        seed: seed.unwrap_or(42),
+        stop_sequences: stops,
         deadline: Some(Instant::now() + state.request_timeout),
         ..GenerateOptions::default()
     };
@@ -610,13 +1145,67 @@ async fn chat_completions(
                 .generated_tokens
                 .fetch_add(generation.generated_tokens as u64, Ordering::Relaxed);
             let answer = trim_completion(&generation.completion);
+            let tool_calls = if tools_active {
+                tool_calls_from_text(&answer, &names, forced.as_deref(), parallel)
+            } else {
+                None
+            };
+            let answer = if tools_active && tool_calls.is_none() {
+                tool_reply_content(&answer).unwrap_or(answer)
+            } else {
+                answer
+            };
+            if tool_calls.is_none() && !json_output_is_valid(&answer, response_format.as_ref()) {
+                state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+                return api_error(
+                    StatusCode::BAD_GATEWAY,
+                    "model did not return valid JSON for response_format",
+                );
+            }
+            if tool_calls.is_none() && required {
+                state.metrics.errors.fetch_add(1, Ordering::Relaxed);
+                return api_error(
+                    StatusCode::BAD_GATEWAY,
+                    "model did not return a valid tool call",
+                );
+            }
+            let finish_reason = if tool_calls.is_some() {
+                "tool_calls"
+            } else {
+                "stop"
+            };
+            let id = format!(
+                "chatcmpl-{}",
+                state.metrics.requests.load(Ordering::Relaxed)
+            );
+            if stream {
+                return sse_response(chat_stream(
+                    &id,
+                    state.model_name.as_ref(),
+                    &answer,
+                    tool_calls.as_deref(),
+                    finish_reason,
+                    generation.prompt_tokens,
+                    generation.generated_tokens,
+                ));
+            }
+            let message = match &tool_calls {
+                Some(calls) => json!({
+                    "role": "assistant",
+                    "content": Value::Null,
+                    "tool_calls": calls,
+                }),
+                None => json!({"role": "assistant", "content": answer}),
+            };
             Json(json!({
-                "id": format!("chatcmpl-{}", state.metrics.requests.load(Ordering::Relaxed)),
+                "id": id,
                 "object": "chat.completion",
+                "created": 0,
+                "model": state.model_name.as_ref(),
                 "choices": [{
                     "index": 0,
-                    "message": {"role": "assistant", "content": answer},
-                    "finish_reason": "stop"
+                    "message": message,
+                    "finish_reason": finish_reason
                 }],
                 "usage": {
                     "prompt_tokens": generation.prompt_tokens,
@@ -1212,6 +1801,136 @@ mod tests {
         let data = body["data"].as_array().unwrap();
         assert_eq!(data.len(), 2);
         assert_eq!(data[0]["embedding"].as_array().unwrap().len(), 16);
+    }
+
+    #[test]
+    fn parses_tool_calls_from_model_json() {
+        let names = HashSet::from(["weather".to_string()]);
+        let calls = tool_calls_from_text(
+            "```json\n{\"tool_calls\":[{\"name\":\"weather\",\"arguments\":{\"city\":\"Cairo\"}}]}\n```",
+            &names,
+            None,
+            true,
+        )
+        .unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0]["function"]["name"], "weather");
+        assert_eq!(calls[0]["function"]["arguments"], "{\"city\":\"Cairo\"}");
+        assert!(
+            tool_calls_from_text(
+                "{\"name\":\"unknown\",\"arguments\":{}}",
+                &names,
+                None,
+                true,
+            )
+            .is_none()
+        );
+        assert!(
+            tool_calls_from_text(
+                "{\"name\":\"weather\",\"arguments\":{}}",
+                &names,
+                Some("other"),
+                true,
+            )
+            .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn chat_stream_returns_sse_chunks() {
+        let (app, _dir) = app();
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/chat/completions")
+                    .header(header::AUTHORIZATION, "Bearer test-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"messages":[{"role":"user","content":"hi"}],"stream":true,"max_tokens":2}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/event-stream"
+        );
+        let body = String::from_utf8(
+            to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(body.contains("chat.completion.chunk"), "{body}");
+        assert!(body.ends_with("data: [DONE]\n\n"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn chat_rejects_invalid_tools_and_formats() {
+        let (app, _dir) = app();
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/chat/completions")
+                    .header(header::AUTHORIZATION, "Bearer test-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"bad name"}}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/chat/completions")
+                    .header(header::AUTHORIZATION, "Bearer test-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"messages":[{"role":"user","content":"hi"}],"response_format":{"type":"xml"}}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn non_loopback_requires_tls_or_explicit_cleartext() {
+        let addr: SocketAddr = "0.0.0.0:8080".parse().unwrap();
+        let mut config = ServeConfig {
+            api_key: Some("secret".into()),
+            ..ServeConfig::default()
+        };
+        let error = validate_network_security(addr, &config).unwrap_err();
+        assert!(error.to_string().contains("without TLS"), "{error}");
+        config.allow_cleartext = true;
+        validate_network_security(addr, &config).unwrap();
+        config.tls_cert = Some(PathBuf::from("cert.pem"));
+        config.tls_key = Some(PathBuf::from("key.pem"));
+        let error = validate_network_security(addr, &config).unwrap_err();
+        assert!(error.to_string().contains("not found"), "{error}");
+    }
+
+    #[test]
+    fn non_loopback_still_requires_an_api_key() {
+        let addr: SocketAddr = "0.0.0.0:8080".parse().unwrap();
+        let config = ServeConfig {
+            allow_cleartext: true,
+            ..ServeConfig::default()
+        };
+        let error = validate_network_security(addr, &config).unwrap_err();
+        assert!(error.to_string().contains("--api-key"), "{error}");
     }
 
     #[tokio::test]
