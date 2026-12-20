@@ -1,0 +1,280 @@
+# llm_providers 0.1.0 — agent
+# category: agent
+# OpenAI-compatible, Anthropic, Gemini/Vertex and Cohere request/response helpers.
+
+func llm_openai_body model messages max_tokens temperature {
+  return {
+    "model": model,
+    "messages": messages,
+    "max_tokens": max_tokens,
+    "temperature": temperature
+  }
+}
+
+func llm_anthropic_body model messages max_tokens system temperature {
+  set body to {
+    "model": model,
+    "messages": messages,
+    "max_tokens": max_tokens,
+    "temperature": temperature
+  }
+  if system != "" {
+    set body["system"] to system
+  }
+  return body
+}
+
+func llm_cohere_body model messages max_tokens temperature {
+  return {
+    "model": model,
+    "messages": messages,
+    "max_tokens": max_tokens,
+    "temperature": temperature
+  }
+}
+
+func llm_gemini_body messages max_tokens temperature system {
+  set contents to []
+  for each message in messages {
+    set role to "user"
+    if message["role"] == "assistant" {
+      set role to "model"
+    }
+    set contents to push(contents, {"role": role, "parts": [{"text": message["content"]}]})
+  }
+  set body to {
+    "contents": contents,
+    "generationConfig": {"maxOutputTokens": max_tokens, "temperature": temperature}
+  }
+  if system != "" {
+    set body["systemInstruction"] to {"parts": [{"text": system}]}
+  }
+  return body
+}
+
+func llm_openai_parse response {
+  set choice to response["choices"][0]
+  set message to choice["message"]
+  set tool_calls to []
+  if has_key(message, "tool_calls") {
+    set tool_calls to message["tool_calls"]
+  }
+  set usage to get(response, "usage", {})
+  return {
+    "provider": "openai",
+    "text": get(message, "content", ""),
+    "tool_calls": tool_calls,
+    "stop": get(choice, "finish_reason", ""),
+    "usage": {
+      "input_tokens": get(usage, "prompt_tokens", 0),
+      "output_tokens": get(usage, "completion_tokens", 0),
+      "total_tokens": get(usage, "total_tokens", 0)
+    },
+    "raw": response
+  }
+}
+
+func llm_anthropic_parse response {
+  set text to ""
+  set tool_calls to []
+  for each block in response["content"] {
+    if block["type"] == "text" {
+      set text to text + block["text"]
+    } else {
+      if block["type"] == "tool_use" {
+        set tool_calls to push(tool_calls, {
+          "id": block["id"],
+          "type": "function",
+          "function": {"name": block["name"], "arguments": json_stringify(block["input"])}
+        })
+      }
+    }
+  }
+  set usage to get(response, "usage", {})
+  set input_tokens to get(usage, "input_tokens", 0)
+  set output_tokens to get(usage, "output_tokens", 0)
+  return {
+    "provider": "anthropic",
+    "text": text,
+    "tool_calls": tool_calls,
+    "stop": get(response, "stop_reason", ""),
+    "usage": {
+      "input_tokens": input_tokens,
+      "output_tokens": output_tokens,
+      "total_tokens": input_tokens + output_tokens
+    },
+    "raw": response
+  }
+}
+
+func llm_cohere_parse response {
+  set text to ""
+  set message to get(response, "message", {})
+  for each block in get(message, "content", []) {
+    if block["type"] == "text" {
+      set text to text + block["text"]
+    }
+  }
+  set usage to get(response, "usage", {})
+  set tokens to get(usage, "tokens", {})
+  set input_tokens to get(tokens, "input_tokens", 0)
+  set output_tokens to get(tokens, "output_tokens", 0)
+  return {
+    "provider": "cohere",
+    "text": text,
+    "tool_calls": get(message, "tool_calls", []),
+    "stop": get(response, "finish_reason", ""),
+    "usage": {
+      "input_tokens": input_tokens,
+      "output_tokens": output_tokens,
+      "total_tokens": input_tokens + output_tokens
+    },
+    "raw": response
+  }
+}
+
+func llm_gemini_parse response {
+  set text to ""
+  set tool_calls to []
+  set candidate to response["candidates"][0]
+  for each part in get(candidate["content"], "parts", []) {
+    if has_key(part, "text") {
+      set text to text + part["text"]
+    }
+    if has_key(part, "functionCall") {
+      set call to part["functionCall"]
+      set tool_calls to push(tool_calls, {
+        "id": "",
+        "type": "function",
+        "function": {"name": call["name"], "arguments": json_stringify(get(call, "args", {}))}
+      })
+    }
+  }
+  set usage to get(response, "usageMetadata", {})
+  set input_tokens to get(usage, "promptTokenCount", 0)
+  set output_tokens to get(usage, "candidatesTokenCount", 0)
+  return {
+    "provider": "gemini",
+    "text": text,
+    "tool_calls": tool_calls,
+    "stop": get(candidate, "finishReason", ""),
+    "usage": {
+      "input_tokens": input_tokens,
+      "output_tokens": output_tokens,
+      "total_tokens": get(usage, "totalTokenCount", input_tokens + output_tokens)
+    },
+    "raw": response
+  }
+}
+
+func llm_http_post url headers body {
+  set response to http_request("POST", url, headers, json_stringify(body))
+  if response["status"] < 200 or response["status"] >= 300 {
+    throw {
+      "code": "LLM_HTTP",
+      "status": response["status"],
+      "body": response["body"]
+    }
+  }
+  return json_parse(response["body"])
+}
+
+func llm_openai_chat api_key model messages options {
+  set base to get(options, "base_url", "https://api.openai.com/v1")
+  set headers to {"Authorization": "Bearer " + api_key, "Content-Type": "application/json"}
+  set body to llm_openai_body(model, messages, get(options, "max_tokens", 1024), get(options, "temperature", 0.0))
+  if has_key(options, "tools") {
+    set body["tools"] to options["tools"]
+    if has_key(options, "tool_choice") {
+      set body["tool_choice"] to options["tool_choice"]
+    }
+  }
+  set parsed to llm_openai_parse(llm_http_post(base + "/chat/completions", headers, body))
+  set parsed["provider"] to "openai"
+  return parsed
+}
+
+func llm_mistral_chat api_key model messages options {
+  set base to get(options, "base_url", "https://api.mistral.ai/v1")
+  set headers to {"Authorization": "Bearer " + api_key, "Content-Type": "application/json"}
+  set body to llm_openai_body(model, messages, get(options, "max_tokens", 1024), get(options, "temperature", 0.0))
+  if has_key(options, "tools") {
+    set body["tools"] to options["tools"]
+    if has_key(options, "tool_choice") {
+      set body["tool_choice"] to options["tool_choice"]
+    }
+  }
+  set parsed to llm_openai_parse(llm_http_post(base + "/chat/completions", headers, body))
+  set parsed["provider"] to "mistral"
+  return parsed
+}
+
+func llm_anthropic_chat api_key model messages options {
+  set base to get(options, "base_url", "https://api.anthropic.com/v1")
+  set headers to {
+    "x-api-key": api_key,
+    "anthropic-version": get(options, "anthropic_version", "2023-06-01"),
+    "Content-Type": "application/json"
+  }
+  set body to llm_anthropic_body(model, messages, get(options, "max_tokens", 1024), get(options, "system", ""), get(options, "temperature", 0.0))
+  if has_key(options, "tools") {
+    set body["tools"] to options["tools"]
+    if has_key(options, "tool_choice") {
+      set body["tool_choice"] to options["tool_choice"]
+    }
+  }
+  return llm_anthropic_parse(llm_http_post(base + "/messages", headers, body))
+}
+
+func llm_cohere_chat api_key model messages options {
+  set base to get(options, "base_url", "https://api.cohere.com/v2")
+  set headers to {"Authorization": "Bearer " + api_key, "Content-Type": "application/json"}
+  set body to llm_cohere_body(model, messages, get(options, "max_tokens", 1024), get(options, "temperature", 0.0))
+  if has_key(options, "tools") {
+    set body["tools"] to options["tools"]
+  }
+  return llm_cohere_parse(llm_http_post(base + "/chat", headers, body))
+}
+
+func llm_gemini_chat api_key model messages options {
+  set base to get(options, "base_url", "https://generativelanguage.googleapis.com/v1beta")
+  set headers to {"Content-Type": "application/json"}
+  set body to llm_gemini_body(messages, get(options, "max_tokens", 1024), get(options, "temperature", 0.0), get(options, "system", ""))
+  if has_key(options, "tools") {
+    set body["tools"] to options["tools"]
+  }
+  set url to base + "/models/" + model + ":generateContent?key=" + url_encode(api_key)
+  return llm_gemini_parse(llm_http_post(url, headers, body))
+}
+
+func llm_vertex_chat access_token project location model messages options {
+  set base to get(options, "base_url", "https://" + location + "-aiplatform.googleapis.com/v1")
+  set headers to {"Authorization": "Bearer " + access_token, "Content-Type": "application/json"}
+  set body to llm_gemini_body(messages, get(options, "max_tokens", 1024), get(options, "temperature", 0.0), get(options, "system", ""))
+  if has_key(options, "tools") {
+    set body["tools"] to options["tools"]
+  }
+  set url to base + "/projects/" + project + "/locations/" + location + "/publishers/google/models/" + model + ":generateContent"
+  set parsed to llm_gemini_parse(llm_http_post(url, headers, body))
+  set parsed["provider"] to "vertex"
+  return parsed
+}
+
+func llm_chat provider api_key model messages options {
+  if provider == "openai" {
+    return llm_openai_chat(api_key, model, messages, options)
+  }
+  if provider == "mistral" {
+    return llm_mistral_chat(api_key, model, messages, options)
+  }
+  if provider == "anthropic" {
+    return llm_anthropic_chat(api_key, model, messages, options)
+  }
+  if provider == "cohere" {
+    return llm_cohere_chat(api_key, model, messages, options)
+  }
+  if provider == "gemini" {
+    return llm_gemini_chat(api_key, model, messages, options)
+  }
+  throw {"code": "LLM_PROVIDER", "provider": provider}
+}

@@ -41,3 +41,10 @@ harness	harness_estimate_tokens("abcdefgh")	2
 harness	harness_approval({"allow": ["read"]}, "read")	allow
 harness	harness_approval({"deny": ["rm"]}, "rm")	deny
 harness	harness_within_budget([{"role": "user", "content": "hello"}], 100)	true
+llm_providers	llm_openai_body("m", [{"role": "user", "content": "hi"}], 10, 0.5)["model"]	m
+llm_providers	llm_gemini_body([{"role": "assistant", "content": "hi"}], 10, 0.0, "")["contents"][0]["role"]	model
+llm_providers	llm_openai_parse({"choices": [{"message": {"content": "hello"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 2, "completion_tokens": 3, "total_tokens": 5}})["text"]	hello
+llm_providers	llm_openai_parse({"choices": [{"message": {"content": "hello"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 2, "completion_tokens": 3, "total_tokens": 5}})["usage"]["total_tokens"]	5
+llm_providers	llm_anthropic_parse({"content": [{"type": "text", "text": "hello"}], "stop_reason": "end_turn", "usage": {"input_tokens": 2, "output_tokens": 3}})["text"]	hello
+llm_providers	llm_cohere_parse({"message": {"content": [{"type": "text", "text": "hello"}]}, "usage": {"tokens": {"input_tokens": 2, "output_tokens": 3}}})["text"]	hello
+llm_providers	llm_gemini_parse({"candidates": [{"content": {"parts": [{"text": "hello"}]}, "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 2, "candidatesTokenCount": 3, "totalTokenCount": 5}})["text"]	hello

@@ -543,7 +543,7 @@ See [`examples/ai/generate.cortex`](../examples/ai/generate.cortex).
 
 ## Packages
 
-The catalog contains 39 packages. Inspect them with:
+The catalog contains 40 packages. Inspect them with:
 
 ```bash
 cortex pkg list
@@ -556,6 +556,15 @@ After `cortex pkg install NAME`, import the package by name:
 ```cortex
 use text_basic
 ```
+
+### `llm_providers`
+
+`llm_providers` normalizes chat requests and responses for OpenAI, Mistral,
+Anthropic, Cohere, Gemini and Vertex. `llm_chat(provider, api_key, model,
+messages, options)` dispatches by provider and returns
+`{provider, text, tool_calls, stop, usage, raw}` with usage normalized to
+`input_tokens`/`output_tokens`/`total_tokens`. `base_url` in `options` points
+the client at a proxy or test server. Bedrock's SigV4 flow is not included.
 
 ### `harness`
 

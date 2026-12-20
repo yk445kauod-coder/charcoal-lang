@@ -16,6 +16,7 @@ geometry_plane	0.1.0	geometry	الهندسة المستوية	Plane geometry
 io_text	0.1.0	io	النصوص	Text
 json	0.1.0	data	أدوات JSON	JSON helpers
 list_basic	0.1.0	list	أساسيات القوائم	Basic lists
+llm_providers	0.1.0	agent	موحّد لمزوّدي OpenAI وAnthropic وGemini وCohere	Unified OpenAI, Anthropic, Gemini/Vertex and Cohere chat helpers
 math_basic	0.1.0	math	العمليات الحسابية	Basic arithmetic
 mathx	0.1.0	math	رياضيات متقدمة	Advanced math
 matrix_basic	0.1.0	matrix	أساسيات المصفوفات	Basic matrices
