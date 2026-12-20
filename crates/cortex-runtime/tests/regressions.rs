@@ -830,6 +830,54 @@ fn keyed_state_checkpoints_round_trip() {
 }
 
 #[test]
+fn checkpoint_loaders_reject_crafted_lengths() {
+    let dir = std::env::temp_dir();
+    let cases: [(&str, Vec<u8>, &str); 4] = [
+        (
+            "evil-count.bin",
+            [b"CXS1".as_slice(), &0xFFFF_FFFFu32.to_le_bytes()].concat(),
+            "load_state",
+        ),
+        (
+            "evil-value.bin",
+            [
+                b"CXS1".as_slice(),
+                &1u32.to_le_bytes(),
+                &1u32.to_le_bytes(),
+                b"a",
+                &u64::MAX.to_le_bytes(),
+            ]
+            .concat(),
+            "load_state",
+        ),
+        (
+            "evil-floats.bin",
+            [b"CXF1".as_slice(), &u64::MAX.to_le_bytes()].concat(),
+            "load_floats",
+        ),
+        (
+            "truncated.bin",
+            [
+                b"CXS1".as_slice(),
+                &1u32.to_le_bytes(),
+                &1u32.to_le_bytes(),
+                b"a",
+            ]
+            .concat(),
+            "load_state",
+        ),
+    ];
+    for (name, bytes, loader) in cases {
+        let path = dir.join(format!("cortex-{name}-{}", std::process::id()));
+        std::fs::write(&path, &bytes).unwrap();
+        let source = format!("show {loader}(\"{}\")\n", path.display());
+        let errors = run_source(&source, "checkpoint-lengths").unwrap_err();
+        assert_eq!(errors[0].code, "CTX311", "{name}: {}", errors[0].message_en);
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[test]
 fn datetime_parse_and_format_round_trip() {
     let result = run_source(
         r#"set t to parse_time("2026-09-30T12:00:00Z")

@@ -413,20 +413,22 @@ pub fn load_floats(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         .read_bytes(&path)
         .map_err(|error| host_error(vm, "load_floats", &error))?;
     if bytes.len() < 12 || &bytes[..4] != b"CXF1" {
-        return Err(vm.runtime_error(
-            "CTX311",
+        return Err(checkpoint_error(
+            vm,
             "load_floats: not a Cortex float checkpoint",
-            "load_floats: ملف نقاط حفظ غير صالح",
         ));
     }
     let mut length = [0u8; 8];
     length.copy_from_slice(&bytes[4..12]);
-    let count = u64::from_le_bytes(length) as usize;
-    if bytes.len() != 12 + count * 8 {
-        return Err(vm.runtime_error(
-            "CTX311",
+    let count = u64::from_le_bytes(length);
+    let expected = usize::try_from(count)
+        .ok()
+        .and_then(|count| count.checked_mul(8))
+        .and_then(|size| size.checked_add(12));
+    if expected != Some(bytes.len()) {
+        return Err(checkpoint_error(
+            vm,
             "load_floats: checkpoint length does not match its header",
-            "load_floats: طول الملف لا يطابق الترويسة",
         ));
     }
     let values = bytes[12..]
@@ -436,6 +438,14 @@ pub fn load_floats(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         .map(|chunk| Value::Float(f64::from_le_bytes(*chunk)))
         .collect();
     Ok(vm.alloc_object_value(Object::List(values)))
+}
+
+fn checkpoint_error(vm: &Vm, message: &str) -> RuntimeError {
+    vm.runtime_error(
+        "CTX311",
+        message,
+        "\u{062e}\u{0637}\u{0623} \u{0641}\u{064a} \u{0645}\u{0644}\u{0641} \u{0646}\u{0642}\u{0627}\u{0637} \u{0627}\u{0644}\u{062d}\u{0641}\u{0638}",
+    )
 }
 
 /// `save_state(path, dict)` writes a binary checkpoint keyed by string names.
@@ -487,50 +497,70 @@ pub fn save_state(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 /// `load_state(path)` reads a keyed binary checkpoint written by `save_state`.
 pub fn load_state(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    const MAX_ENTRIES: usize = 1_000_000;
+    const MIN_ENTRY_BYTES: usize = 12;
     let path = text_arg(vm, args, 0, "load_state")?;
     let bytes = vm
         .host()
         .read_bytes(&path)
         .map_err(|error| host_error(vm, "load_state", &error))?;
     if bytes.len() < 8 || &bytes[..4] != b"CXS1" {
-        return Err(vm.runtime_error(
-            "CTX311",
+        return Err(checkpoint_error(
+            vm,
             "load_state: not a Cortex state checkpoint",
-            "load_state: ملف نقاط حفظ غير صالح",
         ));
     }
-    let mut cursor = 8;
     let mut count_bytes = [0u8; 4];
     count_bytes.copy_from_slice(&bytes[4..8]);
     let count = u32::from_le_bytes(count_bytes) as usize;
+    if count > MAX_ENTRIES {
+        return Err(checkpoint_error(
+            vm,
+            "load_state: checkpoint has too many entries",
+        ));
+    }
+    if count > bytes.len().saturating_sub(8) / MIN_ENTRY_BYTES {
+        return Err(checkpoint_error(vm, "load_state: truncated entry"));
+    }
+    let mut cursor = 8;
     let mut entries = Vec::with_capacity(count);
     for _ in 0..count {
-        if cursor + 4 > bytes.len() {
-            return Err(type_error(vm, "load_state: truncated key"));
+        let remaining = bytes.len().saturating_sub(cursor);
+        if remaining < 4 {
+            return Err(checkpoint_error(vm, "load_state: truncated key"));
         }
         let mut length = [0u8; 4];
         length.copy_from_slice(&bytes[cursor..cursor + 4]);
         cursor += 4;
         let key_len = u32::from_le_bytes(length) as usize;
-        if cursor + key_len + 8 > bytes.len() {
-            return Err(type_error(vm, "load_state: truncated entry"));
+        let key_end = cursor
+            .checked_add(key_len)
+            .filter(|end| *end <= bytes.len())
+            .ok_or_else(|| checkpoint_error(vm, "load_state: truncated entry"))?;
+        let key = String::from_utf8_lossy(&bytes[cursor..key_end]).into_owned();
+        cursor = key_end;
+        if bytes.len().saturating_sub(cursor) < 8 {
+            return Err(checkpoint_error(vm, "load_state: truncated entry"));
         }
-        let key = String::from_utf8_lossy(&bytes[cursor..cursor + key_len]).into_owned();
-        cursor += key_len;
         let mut length = [0u8; 8];
         length.copy_from_slice(&bytes[cursor..cursor + 8]);
         cursor += 8;
-        let value_len = u64::from_le_bytes(length) as usize;
-        if cursor + value_len * 8 > bytes.len() {
-            return Err(type_error(vm, "load_state: truncated values"));
-        }
-        let mut values = Vec::with_capacity(value_len);
-        for _ in 0..value_len {
-            let mut number = [0u8; 8];
-            number.copy_from_slice(&bytes[cursor..cursor + 8]);
-            cursor += 8;
-            values.push(Value::Float(f64::from_le_bytes(number)));
-        }
+        let value_len = u64::from_le_bytes(length);
+        let value_bytes = usize::try_from(value_len)
+            .ok()
+            .and_then(|values| values.checked_mul(8))
+            .ok_or_else(|| checkpoint_error(vm, "load_state: truncated values"))?;
+        let values_end = cursor
+            .checked_add(value_bytes)
+            .filter(|end| *end <= bytes.len())
+            .ok_or_else(|| checkpoint_error(vm, "load_state: truncated values"))?;
+        let values = bytes[cursor..values_end]
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|chunk| Value::Float(f64::from_le_bytes(*chunk)))
+            .collect();
+        cursor = values_end;
         let key = vm.alloc_string(key);
         let values = vm.alloc_object_value(Object::List(values));
         entries.push((key, values));
