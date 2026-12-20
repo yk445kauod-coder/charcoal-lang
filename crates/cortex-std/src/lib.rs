@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use cortex_vm::{NativeFn, Object, RuntimeError, Value, Vm};
+use cortex_vm::{DecimalValue, NativeFn, Object, RuntimeError, Value, Vm};
 
 #[cfg(feature = "ai")]
 mod ai;
@@ -31,6 +31,8 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("str", 1, native_str),
     ("int", 1, native_int),
     ("float", 1, native_float),
+    ("decimal", 1, native_decimal),
+    ("decimal_from_parts", 2, native_decimal_from_parts),
     ("bool", 1, native_bool),
     ("type", 1, native_type),
     ("error_code", 1, native_error_code),
@@ -602,10 +604,53 @@ fn native_int(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                     type_error(vm, &format!("invalid integer string: \"{}\"", text.trim()))
                 })
             }
+            Object::Decimal(value) => {
+                Ok(Value::Int(value.minor / 10i64.pow(u32::from(value.scale))))
+            }
             _ => Err(type_error(vm, "int expects a number or string")),
         },
         _ => Err(type_error(vm, "int expects a number or string")),
     }
+}
+
+fn native_decimal(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = match one(vm, args)? {
+        Value::Int(value) => DecimalValue::new(*value, 0),
+        Value::Float(value) => DecimalValue::from_f64(*value),
+        Value::Obj(id) => match vm.heap_get(*id) {
+            Object::Str(text) => DecimalValue::parse(text),
+            Object::Decimal(value) => Some(*value),
+            _ => None,
+        },
+        _ => None,
+    };
+    let value =
+        value.ok_or_else(|| type_error(vm, "decimal expects a number or decimal string"))?;
+    Ok(vm.alloc_object_value(Object::Decimal(value)))
+}
+
+fn native_decimal_from_parts(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let minor = match args.first() {
+        Some(Value::Int(value)) => *value,
+        _ => {
+            return Err(type_error(
+                vm,
+                "decimal_from_parts expects an integer minor value",
+            ));
+        }
+    };
+    let scale = match args.get(1) {
+        Some(Value::Int(value)) if (0..=18).contains(value) => *value as u8,
+        _ => {
+            return Err(type_error(
+                vm,
+                "decimal_from_parts expects a scale from 0 to 18",
+            ));
+        }
+    };
+    let value = DecimalValue::new(minor, scale)
+        .ok_or_else(|| type_error(vm, "decimal_from_parts received an invalid scale"))?;
+    Ok(vm.alloc_object_value(Object::Decimal(value)))
 }
 
 fn native_float(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -620,6 +665,7 @@ fn native_float(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                     type_error(vm, &format!("invalid float string: \"{}\"", text.trim()))
                 })
             }
+            Object::Decimal(value) => Ok(Value::Float(value.to_f64())),
             _ => Err(type_error(vm, "float expects a number or string")),
         },
         _ => Err(type_error(vm, "float expects a number or string")),

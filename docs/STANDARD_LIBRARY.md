@@ -45,6 +45,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `log`, `log10`, `exp` | Logarithms and exponential |
 | `floor`, `ceil`, `round` | Rounding; `round(x, digits)` keeps decimals; non-finite input returns a float instead of an integer |
 | `to_fixed(x, digits)`, `format_number(x, digits)` | Fixed-decimal text such as `"2.50"`; `digits` is 0–15 |
+| `decimal(value)`, `decimal_from_parts(minor, scale)` | Exact base-10 number from a string, number, or `minor / 10^scale` |
 | `is_nan`, `is_finite`, `is_infinite` | Float state predicates; false for non-floats |
 | `pi`, `e` | Constants |
 | `hypot`, `deg`, `rad` | Distance and angle conversion |
@@ -75,6 +76,15 @@ GFLOP/s and 19 ms on the reference CPU kernel at 4.2.5).
 | --- | --- |
 | `bit_and`, `bit_or`, `bit_xor`, `bit_not` | Integer bit operations |
 | `shift_left`, `shift_right` | Shifts with counts restricted to `0..=63` |
+
+`decimal` values are exact: `decimal("0.1") + decimal("0.2") == decimal("0.3")`
+is true, and `decimal("19.99") * 3` prints `59.97`. `+`, `-`, `*`, `/`, `//`,
+`%`, `**`, comparisons and equality work when either operand is a decimal;
+integers are treated as scale 0 and floats are converted through their shortest
+decimal form. Scale is capped at 18 digits, arithmetic is checked, and overflow
+or division by zero raises `CTX302`. `str`, `type` (`"decimal"`), `int`,
+`float` and `json_stringify` accept decimals; `json_parse` still returns a
+float, so wrap it with `decimal(...)` when exactness matters.
 
 ## Text
 

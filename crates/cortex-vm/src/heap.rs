@@ -127,6 +127,7 @@ pub fn object_size(object: &Object) -> usize {
             | Object::BoundMethod(_)
             | Object::UnboundMethod(_)
             | Object::Future(_)
-            | Object::Native(_) => 0,
+            | Object::Native(_)
+            | Object::Decimal(_) => 0,
         }
 }

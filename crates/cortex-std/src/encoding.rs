@@ -294,6 +294,11 @@ fn to_json_depth(vm: &Vm, value: Value, depth: usize) -> Result<serde_json::Valu
                 }
                 serde_json::Value::Array(values)
             }
+            Object::Decimal(value) => serde_json::Number::from_f64(value.to_f64())
+                .map(serde_json::Value::Number)
+                .ok_or_else(|| {
+                    type_error(vm, "json_stringify cannot encode a non-finite decimal")
+                })?,
             Object::Dict(entries) => {
                 let mut object = serde_json::Map::new();
                 for (key, value) in entries {

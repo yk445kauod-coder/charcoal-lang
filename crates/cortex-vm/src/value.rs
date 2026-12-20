@@ -33,6 +33,7 @@ pub enum Object {
     UnboundMethod(UnboundMethodValue),
     Future(FutureValue),
     Native(NativeValue),
+    Decimal(DecimalValue),
 }
 
 /// Opaque host value. `data` is downcast by the native function that created
@@ -69,6 +70,180 @@ impl fmt::Debug for NativeValue {
 impl PartialEq for NativeValue {
     fn eq(&self, other: &Self) -> bool {
         self.kind == other.kind && Rc::ptr_eq(&self.data, &other.data)
+    }
+}
+
+/// Exact base-10 number: `minor` units of `10^-scale`.
+///
+/// Scale is capped at 18 digits, which keeps every aligned operation inside
+/// `i128` before the result is checked back into `i64`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DecimalValue {
+    pub minor: i64,
+    pub scale: u8,
+}
+
+const MAX_DECIMAL_SCALE: u8 = 18;
+
+impl DecimalValue {
+    pub fn new(minor: i64, scale: u8) -> Option<Self> {
+        (scale <= MAX_DECIMAL_SCALE).then_some(Self { minor, scale })
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let (negative, rest) = match text.as_bytes().first() {
+            Some(b'-') => (true, &text[1..]),
+            Some(b'+') => (false, &text[1..]),
+            _ => (false, text),
+        };
+        let mut parts = rest.split('.');
+        let integer = parts.next()?;
+        let fraction = parts.next().unwrap_or("");
+        if parts.next().is_some()
+            || (integer.is_empty() && fraction.is_empty())
+            || !integer.bytes().all(|byte| byte.is_ascii_digit())
+            || !fraction.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return None;
+        }
+        if fraction.len() > MAX_DECIMAL_SCALE as usize {
+            return None;
+        }
+        let digits = format!("{integer}{fraction}");
+        let mut minor: i128 = digits.parse().ok()?;
+        if negative {
+            minor = -minor;
+        }
+        let minor = i64::try_from(minor).ok()?;
+        Self::new(minor, fraction.len() as u8)
+    }
+
+    pub fn from_f64(value: f64) -> Option<Self> {
+        if !value.is_finite() {
+            return None;
+        }
+        let mut text = format!("{value:.12}");
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.ends_with('.') {
+            text.pop();
+        }
+        Self::parse(&text)
+    }
+
+    pub fn to_f64(self) -> f64 {
+        self.minor as f64 / 10f64.powi(i32::from(self.scale))
+    }
+
+    pub fn format(self) -> String {
+        if self.scale == 0 {
+            return self.minor.to_string();
+        }
+        let power = 10i64.pow(u32::from(self.scale));
+        let integer = self.minor / power;
+        let fraction = (self.minor % power).abs();
+        let sign = if self.minor < 0 && integer == 0 {
+            "-"
+        } else {
+            ""
+        };
+        format!(
+            "{sign}{integer}.{fraction:0width$}",
+            width = usize::from(self.scale)
+        )
+    }
+
+    fn aligned(self, scale: u8) -> Option<i128> {
+        let factor = 10i128.checked_pow(u32::from(scale - self.scale))?;
+        Some(i128::from(self.minor) * factor)
+    }
+
+    fn from_i128(minor: i128, scale: u8) -> Option<Self> {
+        Self::new(i64::try_from(minor).ok()?, scale)
+    }
+
+    pub fn checked_add(self, other: Self) -> Option<Self> {
+        let scale = self.scale.max(other.scale);
+        Self::from_i128(self.aligned(scale)? + other.aligned(scale)?, scale)
+    }
+
+    pub fn checked_sub(self, other: Self) -> Option<Self> {
+        let scale = self.scale.max(other.scale);
+        Self::from_i128(self.aligned(scale)? - other.aligned(scale)?, scale)
+    }
+
+    pub fn checked_mul(self, other: Self) -> Option<Self> {
+        let scale = self.scale.checked_add(other.scale)?;
+        Self::from_i128(i128::from(self.minor) * i128::from(other.minor), scale)
+    }
+
+    pub fn checked_div(self, other: Self) -> Option<Self> {
+        if other.minor == 0 {
+            return None;
+        }
+        let target = 10u8;
+        let value = self.to_f64() / other.to_f64();
+        if !value.is_finite() || value.abs() > 9e18 {
+            return None;
+        }
+        Self::parse(&format!("{value:.10}"))
+            .and_then(|value| Self::new(value.minor, target.min(target.max(value.scale))))
+    }
+
+    pub fn checked_rem(self, other: Self) -> Option<Self> {
+        if other.minor == 0 {
+            return None;
+        }
+        let scale = self.scale.max(other.scale);
+        Self::from_i128(self.aligned(scale)? % other.aligned(scale)?, scale)
+    }
+
+    pub fn checked_floor_div(self, other: Self) -> Option<Self> {
+        if other.minor == 0 {
+            return None;
+        }
+        let scale = self.scale.max(other.scale);
+        let left = self.aligned(scale)?;
+        let right = other.aligned(scale)?;
+        let mut quotient = left / right;
+        if left % right != 0 && (left < 0) != (right < 0) {
+            quotient -= 1;
+        }
+        Self::from_i128(quotient, 0)
+    }
+
+    pub fn checked_pow(self, exponent: i64) -> Option<Self> {
+        let power = u32::try_from(exponent.unsigned_abs()).ok()?;
+        let mut result = Self::new(1, 0)?;
+        let mut base = self;
+        let mut remaining = power;
+        while remaining > 0 {
+            if remaining & 1 == 1 {
+                result = result.checked_mul(base)?;
+            }
+            remaining >>= 1;
+            if remaining > 0 {
+                base = base.checked_mul(base)?;
+            }
+        }
+        if exponent < 0 {
+            Self::new(1, 0)?.checked_div(result)
+        } else {
+            Some(result)
+        }
+    }
+
+    pub fn cmp_decimal(self, other: Self) -> std::cmp::Ordering {
+        let scale = self.scale.max(other.scale);
+        match (self.aligned(scale), other.aligned(scale)) {
+            (Some(left), Some(right)) => left.cmp(&right),
+            _ => self
+                .to_f64()
+                .partial_cmp(&other.to_f64())
+                .unwrap_or(std::cmp::Ordering::Equal),
+        }
     }
 }
 

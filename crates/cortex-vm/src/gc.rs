@@ -57,7 +57,7 @@ pub fn mark(roots: &[Value], slots: &[Option<Object>]) -> Vec<bool> {
                 }
             }
             Object::Cell(value) => push_value(value, &mut stack),
-            Object::Str(_) | Object::Function(_) | Object::Native(_) => {}
+            Object::Str(_) | Object::Function(_) | Object::Native(_) | Object::Decimal(_) => {}
         }
     }
     marked

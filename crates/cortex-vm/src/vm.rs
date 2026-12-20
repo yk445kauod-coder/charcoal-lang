@@ -773,6 +773,7 @@ impl Vm {
                 Object::UnboundMethod(_) => "function",
                 Object::Future(_) => "future",
                 Object::Native(native) => native.kind(),
+                Object::Decimal(_) => "decimal",
             },
         }
     }
@@ -2781,6 +2782,10 @@ impl Vm {
     fn binary(&mut self, op: Op) -> Result<(), RuntimeError> {
         let right = self.pop()?;
         let left = self.pop()?;
+        if let Some(value) = self.decimal_binary(op, left, right)? {
+            self.stack.push(value);
+            return Ok(());
+        }
         if let Some(value) = self.try_operator(op, left, right)? {
             self.stack.push(value);
             return Ok(());
@@ -2805,6 +2810,82 @@ impl Vm {
         };
         self.stack.push(value);
         Ok(())
+    }
+
+    fn decimal_of(&self, value: Value) -> Option<crate::DecimalValue> {
+        match value {
+            Value::Int(value) => crate::DecimalValue::new(value, 0),
+            Value::Float(value) => crate::DecimalValue::from_f64(value),
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Decimal(value) => Some(*value),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn is_decimal(&self, value: Value) -> bool {
+        matches!(value, Value::Obj(id) if matches!(self.heap.get(id), Object::Decimal(_)))
+    }
+
+    fn decimal_binary(
+        &mut self,
+        op: Op,
+        left: Value,
+        right: Value,
+    ) -> Result<Option<Value>, RuntimeError> {
+        if !self.is_decimal(left) && !self.is_decimal(right) {
+            return Ok(None);
+        }
+        let (Some(left), Some(right)) = (self.decimal_of(left), self.decimal_of(right)) else {
+            return Err(self.type_error("decimal arithmetic expects numbers"));
+        };
+        let ordering = left.cmp_decimal(right);
+        let value = match op {
+            Op::Eq => Some(Value::Bool(ordering.is_eq())),
+            Op::Ne => Some(Value::Bool(!ordering.is_eq())),
+            Op::Lt => Some(Value::Bool(ordering.is_lt())),
+            Op::Le => Some(Value::Bool(ordering.is_le())),
+            Op::Gt => Some(Value::Bool(ordering.is_gt())),
+            Op::Ge => Some(Value::Bool(ordering.is_ge())),
+            Op::Add => left
+                .checked_add(right)
+                .map(|value| self.alloc_decimal(value)),
+            Op::Sub => left
+                .checked_sub(right)
+                .map(|value| self.alloc_decimal(value)),
+            Op::Mul => left
+                .checked_mul(right)
+                .map(|value| self.alloc_decimal(value)),
+            Op::Div => left
+                .checked_div(right)
+                .map(|value| self.alloc_decimal(value)),
+            Op::FloorDiv => left
+                .checked_floor_div(right)
+                .map(|value| self.alloc_decimal(value)),
+            Op::Mod => left
+                .checked_rem(right)
+                .map(|value| self.alloc_decimal(value)),
+            Op::Pow => right
+                .scale
+                .eq(&0)
+                .then(|| left.checked_pow(right.minor))
+                .flatten()
+                .map(|value| self.alloc_decimal(value)),
+            _ => return Err(self.type_error("operator is not defined for decimals")),
+        };
+        match value {
+            Some(value) => Ok(Some(value)),
+            None => Err(self.runtime_error(
+                "CTX302",
+                "decimal overflow or division by zero",
+                "تجاوز عشري أو قسمة على صفر",
+            )),
+        }
+    }
+
+    fn alloc_decimal(&mut self, value: crate::DecimalValue) -> Value {
+        Value::Obj(self.alloc(Object::Decimal(value)))
     }
 
     fn try_operator(
@@ -3276,7 +3357,9 @@ impl Vm {
                     3u8.hash(&mut hasher);
                     text.hash(&mut hasher);
                 }
-                Object::List(_) | Object::Dict(_) | Object::Set(_) => return None,
+                Object::List(_) | Object::Dict(_) | Object::Set(_) | Object::Decimal(_) => {
+                    return None;
+                }
                 _ => {
                     4u8.hash(&mut hasher);
                     id.hash(&mut hasher);
@@ -3301,6 +3384,20 @@ impl Vm {
             (Value::Float(a), Value::Float(b)) => a == b,
             (Value::Int(a), Value::Float(b)) => a as f64 == b,
             (Value::Float(a), Value::Int(b)) => a == b as f64,
+            (Value::Int(_) | Value::Float(_), Value::Obj(_))
+            | (Value::Obj(_), Value::Int(_) | Value::Float(_))
+                if self.is_decimal(if matches!(left, Value::Obj(_)) {
+                    left
+                } else {
+                    right
+                }) =>
+            {
+                let (Some(decimal), Some(number)) = (self.decimal_of(left), self.decimal_of(right))
+                else {
+                    return false;
+                };
+                decimal.cmp_decimal(number).is_eq()
+            }
             (Value::Obj(a), Value::Obj(b)) => {
                 if a == b {
                     return true;
@@ -3310,6 +3407,7 @@ impl Vm {
                 }
                 match (self.heap.get(a), self.heap.get(b)) {
                     (Object::Str(a), Object::Str(b)) => a == b,
+                    (Object::Decimal(a), Object::Decimal(b)) => a.cmp_decimal(*b).is_eq(),
                     (Object::List(a), Object::List(b)) => {
                         a.len() == b.len()
                             && a.iter()
@@ -3526,6 +3624,7 @@ impl Vm {
                 | Object::UnboundMethod(_)
                 | Object::Future(_)
                 | Object::Native(_) => true,
+                Object::Decimal(value) => value.minor != 0,
             },
         }
     }
@@ -3590,6 +3689,7 @@ impl Vm {
                 Object::UnboundMethod(_) => "<unbound method>".into(),
                 Object::Future(_) => "<future>".into(),
                 Object::Native(native) => format!("<native {}>", native.kind()),
+                Object::Decimal(value) => value.format(),
             },
         }
     }

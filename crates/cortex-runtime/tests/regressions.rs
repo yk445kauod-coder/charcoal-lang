@@ -1483,3 +1483,41 @@ fn at_exit_hooks_run_after_success_and_failure() {
     assert!(output.is_empty() || output.contains("stack:"));
     assert_eq!(failure[0].code, "CTX307");
 }
+
+#[test]
+fn decimal_arithmetic_is_exact() {
+    let result = run_source(
+        r#"show str(decimal("0.1") + decimal("0.2"))
+show str(decimal("19.99") * 3)
+show str(decimal("0.1") + decimal("0.2") == decimal("0.3"))
+show str(decimal("1.00") == decimal("1"))
+show type(decimal("1"))
+show str(decimal("1.5") < decimal("2"))
+show str(decimal("2") ** 10)
+show str(decimal(json_parse("19.99")) * 3)
+"#,
+        "decimal",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "0.3\n59.97\ntrue\ntrue\ndecimal\ntrue\n1024\n59.97\n"
+    );
+}
+
+#[test]
+fn decimal_division_powers_and_errors() {
+    let result = run_source(
+        r#"show str(decimal("1") / decimal("4"))
+show str(decimal("2") ** -2)
+show str(decimal("-2") ** 3)
+show str(decimal("7") // 2)
+show str(decimal("7") % 2)
+"#,
+        "decimal-ops",
+    )
+    .unwrap();
+    assert_eq!(result.output, "0.2500000000\n0.2500000000\n-8\n3\n1\n");
+    let error = run_source("show str(decimal(\"abc\"))\n", "decimal-error").unwrap_err();
+    assert_eq!(error[0].code, "CTX302");
+}

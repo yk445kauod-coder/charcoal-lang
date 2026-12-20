@@ -13,7 +13,7 @@ pub use canvas::Canvas;
 pub use cortex_graphics::Graphics;
 pub use error::{EXIT_CODE, RuntimeError};
 pub use heap::Heap;
-pub use value::{DictValue, FunctionValue, NativeValue, ObjId, Object, Value};
+pub use value::{DecimalValue, DictValue, FunctionValue, NativeValue, ObjId, Object, Value};
 pub use vm::{
     FileStat, Host, NativeFn, Vm, WebRequest, has_exit_hooks, install_interrupt_flag,
     interrupt_requested,
