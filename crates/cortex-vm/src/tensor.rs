@@ -47,6 +47,8 @@ enum NodeOp {
     Permute(Vec<usize>),
     Slice { axis: usize, start: usize },
     Astype,
+    Gather(Vec<usize>),
+    Softmax(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -508,6 +510,67 @@ impl Tensor {
         Ok((Self::new(data, shape, self.dtype)?, start))
     }
 
+    pub fn gather_rows(&self, indices: &[usize]) -> Result<Self, String> {
+        if self.ndim() == 0 {
+            return Err("tensor_gather expects at least one dimension".to_string());
+        }
+        let rows = self.shape[0];
+        let row_size = self.numel() / rows.max(1);
+        for index in indices {
+            if *index >= rows {
+                return Err(format!(
+                    "tensor_gather index {index} is out of range for {rows} rows"
+                ));
+            }
+        }
+        let mut data = Vec::with_capacity(indices.len() * row_size);
+        for index in indices {
+            let start = index * row_size;
+            data.extend_from_slice(&self.data[start..start + row_size]);
+        }
+        let mut shape = vec![indices.len()];
+        shape.extend_from_slice(&self.shape[1..]);
+        let result = Self::new(data, shape, self.dtype)?;
+        Ok(result.record(NodeOp::Gather(indices.to_vec()), vec![self.clone()]))
+    }
+
+    pub fn softmax(&self, axis: usize) -> Result<Self, String> {
+        let result = self.softmax_raw(axis)?;
+        Ok(result.record(NodeOp::Softmax(axis), vec![self.clone()]))
+    }
+
+    fn softmax_raw(&self, axis: usize) -> Result<Self, String> {
+        if axis >= self.ndim() {
+            return Err(format!(
+                "softmax axis {axis} is out of range for {:?}",
+                self.shape
+            ));
+        }
+        let dim = self.shape[axis];
+        let inner: usize = self.shape[axis + 1..].iter().product();
+        let outer: usize = self.shape[..axis].iter().product();
+        let mut data = self.data.clone();
+        for block in 0..outer {
+            for offset in 0..inner {
+                let start = block * dim * inner + offset;
+                let mut max = f64::NEG_INFINITY;
+                for step in 0..dim {
+                    max = max.max(data[start + step * inner]);
+                }
+                let mut total = 0.0;
+                for step in 0..dim {
+                    let value = (data[start + step * inner] - max).exp();
+                    data[start + step * inner] = value;
+                    total += value;
+                }
+                for step in 0..dim {
+                    data[start + step * inner] /= total;
+                }
+            }
+        }
+        Self::new(data, self.shape.clone(), self.dtype)
+    }
+
     pub fn get(&self, indices: &[isize]) -> Result<Tensor, String> {
         if indices.len() > self.ndim() {
             return Err(format!(
@@ -736,6 +799,41 @@ impl Node {
                 ]
             }
             NodeOp::Astype => vec![grad.clone()],
+            NodeOp::Gather(indices) => {
+                let table = &self.parents[0];
+                let row_size = table.numel() / table.shape()[0].max(1);
+                let mut data = vec![0.0; table.numel()];
+                for (position, index) in indices.iter().enumerate() {
+                    for offset in 0..row_size {
+                        data[index * row_size + offset] +=
+                            grad.data()[position * row_size + offset];
+                    }
+                }
+                vec![
+                    Tensor::new(data, table.shape().to_vec(), table.dtype())
+                        .unwrap_or_else(|_| grad.clone()),
+                ]
+            }
+            NodeOp::Softmax(axis) => {
+                let values = self.parents[0]
+                    .softmax_raw(*axis)
+                    .unwrap_or_else(|_| self.parents[0].clone());
+                let weighted = grad
+                    .broadcast_binary_raw(&values, "mul")
+                    .unwrap_or_else(|_| grad.clone());
+                let sums = weighted
+                    .sum_raw(Some(*axis))
+                    .unwrap_or_else(|_| grad.clone());
+                let expanded = expand_sum(&sums, self.parents[0].shape(), Some(*axis));
+                let shifted = grad
+                    .broadcast_binary_raw(&expanded, "sub")
+                    .unwrap_or_else(|_| grad.clone());
+                vec![
+                    values
+                        .broadcast_binary_raw(&shifted, "mul")
+                        .unwrap_or_else(|_| grad.clone()),
+                ]
+            }
         }
     }
 }

@@ -450,6 +450,41 @@ show tensor_to_list(tensor_grad(loss, w))   # [[1, 1], [2, 2], [3, 3]]
 show tensor_to_list(tensor_grad(loss, x))   # [[1, 1, 1]]
 ```
 
+## Neural networks
+
+Layers are plain lists, so they can be nested, inspected and passed to
+functions without a class registry. Every parameter is a differentiable tensor
+created with `requires_grad=true`.
+
+| Function | Description |
+| --- | --- |
+| `nn_linear(in, out[, bias][, seed])` | Dense layer with a `[in, out]` weight and optional bias |
+| `nn_relu()` | Stateless ReLU activation |
+| `nn_sequential(layers)` | Apply layers in order |
+| `nn_layer_norm(dim[, eps])` | Normalize the last axis, then scale and shift |
+| `nn_embedding(rows, dims[, seed])` | Lookup table; forward accepts a list or integer tensor of indices |
+| `nn_attention(dim[, seed])` | Single-head self-attention over `[seq, dim]` |
+| `nn_forward(layer, x)` | Apply one layer or a whole sequence to a tensor |
+| `nn_parameters(layer)` | Flat list of trainable tensors in update order |
+| `nn_apply_grad(layer, grads, lr)` | One in-place SGD step; `grads` must match `nn_parameters` |
+| `nn_train(layer)` / `nn_eval(layer)` | Set the training flag recursively |
+
+```cortex
+set model to nn_sequential([nn_linear(2, 8, true, 1), nn_relu(), nn_linear(8, 1, true, 2)])
+set x to tensor([[0, 0], [0, 1], [1, 0], [1, 1]])
+set y to tensor([[0], [1], [1], [0]])
+set loss to tensor_sum((nn_forward(model, x) - y) * (nn_forward(model, x) - y))
+set grads to []
+for p in nn_parameters(model) {
+  push(grads, tensor_grad(loss, p))
+}
+nn_apply_grad(model, grads, 0.1)
+```
+
+`nn_apply_grad` replaces each parameter with a detached leaf, so the next
+forward pass starts a fresh graph. Calling it with fewer gradients than
+parameters raises `CTX302`.
+
 ## AI runtime (optional `ai` feature)
 
 `cortex-std` exposes these natives when built with the `ai` feature, which the

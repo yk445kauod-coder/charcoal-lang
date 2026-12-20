@@ -14,6 +14,7 @@ mod http;
 mod io;
 mod math;
 mod net;
+mod nn;
 mod serial;
 mod tensor;
 mod text;
@@ -427,6 +428,17 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("tensor_requires_grad", 1, 1, tensor::requires_grad),
     ("tensor_detach", 1, 1, tensor::detach),
     ("tensor_grad", 2, 2, tensor::grad),
+    ("nn_linear", 2, 4, nn::linear),
+    ("nn_relu", 0, 0, nn::relu),
+    ("nn_sequential", 1, 1, nn::sequential),
+    ("nn_layer_norm", 1, 2, nn::layer_norm),
+    ("nn_embedding", 2, 3, nn::embedding),
+    ("nn_attention", 1, 2, nn::attention),
+    ("nn_forward", 2, 2, nn::forward),
+    ("nn_parameters", 1, 1, nn::parameters),
+    ("nn_apply_grad", 3, 3, nn::apply_grad),
+    ("nn_train", 1, 1, nn::train),
+    ("nn_eval", 1, 1, nn::eval),
 ];
 
 const NATIVE_PARAMS: &[(&str, &[&str])] = &[
@@ -497,6 +509,19 @@ const NATIVE_PARAMS: &[(&str, &[&str])] = &[
     ("tensor_requires_grad", &["value"]),
     ("tensor_detach", &["value"]),
     ("tensor_grad", &["loss", "target"]),
+    (
+        "nn_linear",
+        &["in_features", "out_features", "bias", "seed"],
+    ),
+    ("nn_sequential", &["layers"]),
+    ("nn_layer_norm", &["dim", "eps"]),
+    ("nn_embedding", &["rows", "dims", "seed"]),
+    ("nn_attention", &["dim", "seed"]),
+    ("nn_forward", &["layer", "x"]),
+    ("nn_parameters", &["layer"]),
+    ("nn_apply_grad", &["layer", "grads", "lr"]),
+    ("nn_train", &["layer"]),
+    ("nn_eval", &["layer"]),
     ("serialize", &["value"]),
     ("deserialize", &["text"]),
     ("round", &["number", "digits"]),
