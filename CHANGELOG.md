@@ -81,6 +81,16 @@ Versioning: breaking changes require a major release.
   width, counting Unicode scalars.
 - `format_epoch` validates `strftime` specifiers and raises `CTX302` instead
   of panicking into `CTX399`; format arguments report "a string format".
+- `load_state` and `load_floats` validate header lengths with checked
+  arithmetic before allocating and report `CTX311` for crafted or truncated
+  checkpoints instead of aborting the process.
+- The HTTP client rejects caller-supplied framing and hop-by-hop headers
+  (`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `TE`,
+  `Trailer`, `Upgrade`, `Keep-Alive`, `Proxy-*`) with `CTX302`, emits exactly
+  one `Host` and `Content-Length`, and folds repeated response headers into
+  one comma-separated entry.
+- Chunked HTTP responses are decoded incrementally, so chunk size lines,
+  bodies and trailers may span TCP reads.
 - Negative `repeat_text`/`repeat_list` counts report the valid range.
 - `cortex test` treats `exit(0)` as a pass and reports non-zero exits clearly.
 - Undefined one-character names no longer suggest unrelated identifiers.
