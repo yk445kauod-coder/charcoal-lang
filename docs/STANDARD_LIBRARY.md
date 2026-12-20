@@ -303,6 +303,8 @@ The native runtime can make blocking HTTP/1.1 requests:
   code. `headers` must map strings to strings. The client owns `Host`,
   `Content-Length`, `Transfer-Encoding`, `Connection`, `TE`, `Trailer`,
   `Upgrade`, `Keep-Alive` and `Proxy-*`; supplying any of them is `CTX302`.
+  Repeated response headers with the same name (case-insensitive) are combined
+  into one comma-separated dictionary entry.
 
 ```cortex
 show http_get("http://127.0.0.1:8080/health")

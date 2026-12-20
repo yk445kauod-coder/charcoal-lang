@@ -712,7 +712,7 @@ fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String
         .ok_or_else(|| "HTTP response has no status code".to_string())?
         .parse::<u16>()
         .map_err(|_| "HTTP response has an invalid status code".to_string())?;
-    let mut headers = Vec::new();
+    let mut headers: Vec<(String, String)> = Vec::new();
     for line in lines {
         if line.is_empty() {
             continue;
@@ -721,7 +721,20 @@ fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String
         let Some((name, value)) = text.split_once(':') else {
             continue;
         };
-        headers.push((name.trim().to_string(), value.trim().to_string()));
+        let name = name.trim();
+        let value = value.trim();
+        match headers
+            .iter_mut()
+            .find(|(existing, _)| existing.eq_ignore_ascii_case(name))
+        {
+            Some((_, existing)) => {
+                if !existing.is_empty() {
+                    existing.push_str(", ");
+                }
+                existing.push_str(value);
+            }
+            None => headers.push((name.to_string(), value.to_string())),
+        }
     }
     let chunked = headers.iter().any(|(name, value)| {
         name.eq_ignore_ascii_case("transfer-encoding")
@@ -1069,6 +1082,24 @@ mod tests {
         assert_eq!(request.matches("Content-Length: ").count(), 1, "{request}");
         assert!(request.contains("Content-Length: 3\r\n"), "{request}");
         assert!(request.contains("X-Test: 1\r\n"), "{request}");
+    }
+
+    #[test]
+    fn repeated_response_headers_are_combined() {
+        let (port, server) = serve_once(
+            b"HTTP/1.1 200 OK\r\nX-Dup: one\r\nx-dup: two\r\nContent-Length: 2\r\n\r\nok",
+        );
+        let response =
+            client_request("GET", &format!("http://127.0.0.1:{port}/"), &[], "").unwrap();
+        assert_eq!(response.body, "ok");
+        let duplicates: Vec<_> = response
+            .headers
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case("x-dup"))
+            .collect();
+        assert_eq!(duplicates.len(), 1, "{:?}", response.headers);
+        assert_eq!(duplicates[0].1, "one, two");
+        let _ = server.join();
     }
 
     #[test]
