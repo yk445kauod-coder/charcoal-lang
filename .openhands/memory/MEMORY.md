@@ -579,3 +579,24 @@
 - Scope rule everywhere: assigning an existing global updates it, new names
   stay local, parameters shadow globals; nested funcs/lambdas are closures.
 - 694 workspace tests pass; clippy/fmt clean; HEAD `80dd0c8`.
+
+## QA batch #199–#209 (2026-12-19)
+- `--sandbox` disables `run_process` with CTX311; a child process would bypass
+  the file jail. `chdir` remains allowed.
+- `--timeout` now covers blocking hosts: `run_process` runs in its own process
+  group, is killed at the deadline (CTX313), and caps stdout/stderr at 16 MiB
+  each. HTTP/TCP connect/read/write timeouts use `clamp_timeout(vm, default)`;
+  a timeout at the deadline raises CTX313, not CTX302.
+- `int()` and `time_add`/`time_diff` raise CTX301 on overflow.
+- `sort`/`sort_desc`/`top_k` use `f64::total_cmp` (NaN after numbers).
+- `sort_locale` only special-cases `ar`; every other BCP-47 tag falls back to
+  Unicode order.
+- `csv_parse` rejects ragged rows and header rows with extra fields; old
+  padding behavior is gone and its test was updated.
+- `read_key()` defaults to a zero timeout and preserves shifted-letter case;
+  `raw_mode(true)` raises CTX302 without a TTY.
+- `http_listen` honors positional `max_requests` next to an options dict and
+  ignores empty probe connections, so request-limit tests count only real
+  requests.
+- Full workspace suite and clippy `-D warnings` pass; use
+  `CARGO_TARGET_DIR=/tmp/cortex-target`.
