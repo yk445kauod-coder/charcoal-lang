@@ -567,3 +567,15 @@
   caps. Rejects functions/classes/methods/futures/native values. Deserializing
   an instance requires its class to be defined.
 - Commits `4169230`, `cc9afba`, `bbcdbd4`; 676 workspace tests, clippy/fmt clean.
+
+## QA hardening batch (2026-12-19)
+- Bytecode format is 5: `Op::UnpackCheck(u16)` makes tuple unpacking length-safe.
+  Defaults compile before parameter normalization; non-trailing defaults CTX204.
+- HTTP client rejects caller framing/hop-by-hop headers with CTX302 and emits
+  one Host/Content-Length; repeated response headers are comma-folded; chunked
+  responses are decoded incrementally from a buffered prefix+socket chain.
+- Checkpoint loaders (`load_state`, `load_floats`) use checked arithmetic and
+  validate lengths before allocation; malformed files are CTX311, not aborts.
+- Scope rule everywhere: assigning an existing global updates it, new names
+  stay local, parameters shadow globals; nested funcs/lambdas are closures.
+- 694 workspace tests pass; clippy/fmt clean; HEAD `80dd0c8`.
