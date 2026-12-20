@@ -94,26 +94,6 @@ pub fn warmup_cosine(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
     Ok(Value::Float(rate.max(0.0)))
 }
 
-/// `lr_step(step, base_lr, gamma, every)` returns the current rate.
-pub fn step_lr(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let step = int_arg(vm, args, 0, "lr_step")?;
-    let base = number_arg(vm, args, 1, "lr_step")?;
-    let gamma = number_arg(vm, args, 2, "lr_step")?;
-    let every = int_arg(vm, args, 3, "lr_step")?.max(1);
-    Ok(Value::Float(base * gamma.powi((step / every) as i32)))
-}
-
-/// `lr_cosine(step, total, base_lr, min_lr)` returns the current rate.
-pub fn cosine(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let step = int_arg(vm, args, 0, "lr_cosine")?;
-    let total = int_arg(vm, args, 1, "lr_cosine")?.max(1);
-    let base = number_arg(vm, args, 2, "lr_cosine")?;
-    let minimum = number_arg(vm, args, 3, "lr_cosine")?;
-    let progress = step.min(total) as f64 / total as f64;
-    let rate = minimum + 0.5 * (base - minimum) * (1.0 + (std::f64::consts::PI * progress).cos());
-    Ok(Value::Float(rate))
-}
-
 fn scale_tensor(vm: &mut Vm, tensor: &Tensor, scale: f64) -> Value {
     let data = tensor.data().iter().map(|value| value * scale).collect();
     match Tensor::new(data, tensor.shape().to_vec(), tensor.dtype()) {
@@ -128,15 +108,15 @@ fn scale_tensor(vm: &mut Vm, tensor: &Tensor, scale: f64) -> Value {
 }
 
 /// `clip_grad_norm(grads, max_norm)` scales gradients by their global norm.
-pub fn clip_grad_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+pub fn clip_tensor_grad_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let grads = tensor_list(
         vm,
         args.first()
             .copied()
-            .ok_or_else(|| type_error(vm, "clip_grad_norm expects gradients"))?,
-        "clip_grad_norm",
+            .ok_or_else(|| type_error(vm, "tensor_clip_grad_norm expects gradients"))?,
+        "tensor_clip_grad_norm",
     )?;
-    let max_norm = number_arg(vm, args, 1, "clip_grad_norm")?;
+    let max_norm = number_arg(vm, args, 1, "tensor_clip_grad_norm")?;
     let total: f64 = grads
         .iter()
         .flat_map(|tensor| tensor.data())
@@ -156,15 +136,15 @@ pub fn clip_grad_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError
 }
 
 /// `clip_grad_value(grads, max_value)` clamps every gradient element.
-pub fn clip_grad_value(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+pub fn clip_tensor_grad_value(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let grads = tensor_list(
         vm,
         args.first()
             .copied()
-            .ok_or_else(|| type_error(vm, "clip_grad_value expects gradients"))?,
-        "clip_grad_value",
+            .ok_or_else(|| type_error(vm, "tensor_clip_grad_value expects gradients"))?,
+        "tensor_clip_grad_value",
     )?;
-    let max_value = number_arg(vm, args, 1, "clip_grad_value")?.abs();
+    let max_value = number_arg(vm, args, 1, "tensor_clip_grad_value")?.abs();
     let items = grads
         .iter()
         .map(|tensor| {

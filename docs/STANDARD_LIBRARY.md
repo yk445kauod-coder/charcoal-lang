@@ -494,19 +494,17 @@ parameters raises `CTX302`.
 | `no_grad(f)` | Call `f()` with graph recording disabled; the previous mode is restored |
 | `grad_enabled()` | Whether graph recording is currently active |
 | `lr_warmup_cosine(step, total, base_lr, warmup)` | Linear warmup followed by cosine decay |
-| `lr_step(step, base_lr, gamma, every)` | Multiply the rate by `gamma` every `every` steps |
-| `lr_cosine(step, total, base_lr, min_lr)` | Cosine decay down to `min_lr` |
-| `clip_grad_norm(grads, max_norm)` | Scale a gradient list to a global norm |
-| `clip_grad_value(grads, max_value)` | Clamp every gradient element |
+| `tensor_clip_grad_norm(grads, max_norm)` | Scale a tensor gradient list to a global norm |
+| `tensor_clip_grad_value(grads, max_value)` | Clamp every tensor gradient element |
 
 ```cortex
 set lr to lr_warmup_cosine(step, 1000, 0.001, 50)
-set grads to clip_grad_norm(grads, 1.0)
+set grads to tensor_clip_grad_norm(grads, 1.0)
 nn_apply_grad(model, grads, lr)
 set prediction to no_grad(lambda: nn_forward(model, x))
 ```
 
-`clip_grad_norm` and `clip_grad_value` return new tensors; the input list is
+`tensor_clip_grad_norm` and `tensor_clip_grad_value` return new tensors; the input list is
 not mutated. `no_grad` affects the whole call, including nested functions, and
 restores the previous mode even when the callback raises.
 

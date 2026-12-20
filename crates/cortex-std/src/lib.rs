@@ -445,10 +445,18 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("no_grad", 1, 1, training::no_grad),
     ("grad_enabled", 0, 0, training::grad_enabled),
     ("lr_warmup_cosine", 4, 4, training::warmup_cosine),
-    ("lr_step", 4, 4, training::step_lr),
-    ("lr_cosine", 4, 4, training::cosine),
-    ("clip_grad_norm", 2, 2, training::clip_grad_norm),
-    ("clip_grad_value", 2, 2, training::clip_grad_value),
+    (
+        "tensor_clip_grad_norm",
+        2,
+        2,
+        training::clip_tensor_grad_norm,
+    ),
+    (
+        "tensor_clip_grad_value",
+        2,
+        2,
+        training::clip_tensor_grad_value,
+    ),
 ];
 
 const NATIVE_PARAMS: &[(&str, &[&str])] = &[
@@ -549,10 +557,8 @@ const NATIVE_PARAMS: &[(&str, &[&str])] = &[
     ("nn_eval", &["layer"]),
     ("no_grad", &["callback"]),
     ("lr_warmup_cosine", &["step", "total", "base_lr", "warmup"]),
-    ("lr_step", &["step", "base_lr", "gamma", "every"]),
-    ("lr_cosine", &["step", "total", "base_lr", "min_lr"]),
-    ("clip_grad_norm", &["grads", "max_norm"]),
-    ("clip_grad_value", &["grads", "max_value"]),
+    ("tensor_clip_grad_norm", &["grads", "max_norm"]),
+    ("tensor_clip_grad_value", &["grads", "max_value"]),
     ("serialize", &["value"]),
     ("deserialize", &["text"]),
     ("round", &["number", "digits"]),
