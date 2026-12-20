@@ -209,7 +209,21 @@ pub fn slice(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                 let (from, to) = slice_bounds(start, end, chars.len());
                 Ok(vm.alloc_string(chars[from..to].iter().collect()))
             }
-            _ => Err(type_error(vm, "slice expects a list or string")),
+            Object::Native(native) => {
+                let tensor = native
+                    .downcast_ref::<cortex_vm::Tensor>()
+                    .ok_or_else(|| type_error(vm, "slice expects a list, string or tensor"))?
+                    .slice_axis(0, start as isize, end as isize)
+                    .map_err(|message| {
+                        vm.runtime_error("CTX302", message, "شريحة Tensor غير صالحة")
+                    })?;
+                Ok(
+                    vm.alloc_object_value(Object::Native(cortex_vm::NativeValue::new(
+                        "tensor", tensor,
+                    ))),
+                )
+            }
+            _ => Err(type_error(vm, "slice expects a list, string or tensor")),
         },
         _ => Err(type_error(vm, "slice expects a list or string")),
     }

@@ -329,6 +329,31 @@ impl Tensor {
         Self::new(data, shape, self.dtype)
     }
 
+    pub fn slice_axis(&self, axis: usize, start: isize, end: isize) -> Result<Self, String> {
+        if axis >= self.ndim() {
+            return Err(format!(
+                "slice axis {axis} is out of range for {:?}",
+                self.shape
+            ));
+        }
+        let dim = self.shape[axis] as isize;
+        let start = if start < 0 { start + dim } else { start };
+        let end = if end < 0 { end + dim } else { end };
+        let start = start.clamp(0, dim) as usize;
+        let end = end.clamp(0, dim) as usize;
+        let end = end.max(start);
+        let mut shape = self.shape.clone();
+        shape[axis] = end - start;
+        let count = shape.iter().product();
+        let mut data = Vec::with_capacity(count);
+        for linear in 0..count {
+            let mut index = unravel(linear, &shape);
+            index[axis] += start;
+            data.push(self.data[ravel(&index, &self.shape)]);
+        }
+        Self::new(data, shape, self.dtype)
+    }
+
     pub fn get(&self, indices: &[isize]) -> Result<Tensor, String> {
         if indices.len() > self.ndim() {
             return Err(format!(

@@ -427,6 +427,7 @@ show x[[1, 0]]                  # 3.0
 
 Operators `+ - * / // % **` broadcast a tensor against a number or another
 tensor with NumPy rules. `@` is matrix multiplication for 1D and 2D tensors.
+`t[start:end]` slices the first axis (negative bounds count from the end).
 `len(t)` is the first dimension, `for row in t` yields sub-tensors (or scalars
 for a 1D tensor), and `type(t)` is `"tensor"`. Shape mismatches raise `CTX302`;
 out-of-range tensor indexes raise `CTX304`. Tensors are immutable: build a new
