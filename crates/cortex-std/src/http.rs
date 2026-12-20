@@ -3,7 +3,7 @@
 //!
 //! `{ "status": 200, "headers": {"Content-Type": "text/plain"}, "body": "..." }`
 
-use std::io::{ErrorKind, Read, Write};
+use std::io::{BufReader, Cursor, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
@@ -728,7 +728,8 @@ fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String
             && value.to_ascii_lowercase().contains("chunked")
     });
     if chunked {
-        body = decode_chunked(&body)?;
+        let mut reader = BufReader::new(Cursor::new(body).chain(stream));
+        body = decode_chunked_from(&mut reader)?;
     } else if let Some(length) = headers.iter().find_map(|(name, value)| {
         name.eq_ignore_ascii_case("content-length")
             .then(|| value.parse::<usize>().ok())
@@ -772,35 +773,57 @@ fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String
     })
 }
 
+#[cfg(test)]
 fn decode_chunked(body: &[u8]) -> Result<Vec<u8>, String> {
-    let mut decoded = Vec::new();
-    let mut position = 0;
+    let mut reader = body;
+    decode_chunked_from(&mut reader)
+}
+
+fn read_chunk_line(reader: &mut impl Read) -> Result<String, String> {
+    let mut line = Vec::new();
+    let mut byte = [0u8; 1];
     loop {
-        let line_end = body[position..]
-            .windows(2)
-            .position(|window| window == b"\r\n")
-            .map(|offset| position + offset)
-            .ok_or_else(|| "truncated chunk header".to_string())?;
-        let header = std::str::from_utf8(&body[position..line_end])
-            .map_err(|_| "chunk header is not UTF-8".to_string())?;
+        match reader.read(&mut byte) {
+            Ok(0) => return Err("truncated chunk header".to_string()),
+            Ok(_) if byte[0] == b'\n' => break,
+            Ok(_) => line.push(byte[0]),
+            Err(error) => return Err(format!("could not read the response: {error}")),
+        }
+        if line.len() > MAX_HEADER_BYTES {
+            return Err("chunk header exceeds the 64 KiB limit".to_string());
+        }
+    }
+    if line.last() == Some(&b'\r') {
+        line.pop();
+    }
+    String::from_utf8(line).map_err(|_| "chunk header is not UTF-8".to_string())
+}
+
+fn decode_chunked_from(reader: &mut impl Read) -> Result<Vec<u8>, String> {
+    let mut decoded = Vec::new();
+    loop {
+        let header = read_chunk_line(reader)?;
         let size_text = header.split(';').next().unwrap_or_default().trim();
         let size = usize::from_str_radix(size_text, 16)
             .map_err(|_| format!("invalid chunk size '{size_text}'"))?;
-        position = line_end + 2;
         if size == 0 {
+            while !read_chunk_line(reader)?.is_empty() {}
             break;
         }
-        if body.len() < position + size + 2 {
-            return Err("truncated chunk body".to_string());
-        }
-        decoded.extend_from_slice(&body[position..position + size]);
-        position += size;
-        if &body[position..position + 2] != b"\r\n" {
-            return Err("chunk body is not followed by CRLF".to_string());
-        }
-        position += 2;
-        if decoded.len() > CLIENT_MAX_BYTES {
+        if size > CLIENT_MAX_BYTES.saturating_sub(decoded.len()) {
             return Err("response exceeds the 16 MiB limit".to_string());
+        }
+        let mut chunk = vec![0u8; size];
+        reader
+            .read_exact(&mut chunk)
+            .map_err(|_| "truncated chunk body".to_string())?;
+        decoded.extend_from_slice(&chunk);
+        let mut terminator = [0u8; 2];
+        reader
+            .read_exact(&mut terminator)
+            .map_err(|_| "truncated chunk body".to_string())?;
+        if terminator != *b"\r\n" {
+            return Err("chunk body is not followed by CRLF".to_string());
         }
     }
     Ok(decoded)
@@ -912,6 +935,26 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::time::Duration;
+
+    fn serve_parts(parts: Vec<&'static [u8]>) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = vec![0u8; 8192];
+            let count = stream.read(&mut request).unwrap();
+            for part in parts {
+                stream.write_all(part).unwrap();
+                stream.flush().unwrap();
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            request[..count].to_vec()
+        });
+        (port, handle)
+    }
 
     fn serve_once(response: &'static [u8]) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1026,6 +1069,43 @@ mod tests {
         assert_eq!(request.matches("Content-Length: ").count(), 1, "{request}");
         assert!(request.contains("Content-Length: 3\r\n"), "{request}");
         assert!(request.contains("X-Test: 1\r\n"), "{request}");
+    }
+
+    #[test]
+    fn chunked_bodies_survive_split_reads() {
+        for (parts, expected) in [
+            (
+                vec![
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n".as_slice(),
+                    b"abc\r\n".as_slice(),
+                    b"0\r\n\r\n".as_slice(),
+                ],
+                "abc",
+            ),
+            (
+                vec![
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".as_slice(),
+                    b"3".as_slice(),
+                    b"\r\nabc\r\n0\r\n".as_slice(),
+                    b"\r\n".as_slice(),
+                ],
+                "abc",
+            ),
+            (
+                vec![
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n".as_slice(),
+                    b"X-Trailer: value\r\n".as_slice(),
+                    b"\r\n".as_slice(),
+                ],
+                "",
+            ),
+        ] {
+            let (port, server) = serve_parts(parts);
+            let response =
+                client_request("GET", &format!("http://127.0.0.1:{port}/"), &[], "").unwrap();
+            assert_eq!(response.body, expected);
+            let _ = server.join();
+        }
     }
 
     #[test]
