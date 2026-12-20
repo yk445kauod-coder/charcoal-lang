@@ -290,6 +290,32 @@ http_listen("127.0.0.1:8080", handle, log_error)
 
 See [`examples/http/hello.cortex`](../examples/http/hello.cortex).
 
+## HTTP client
+
+The native runtime can make blocking HTTP/1.1 requests:
+
+- `http_get(url)` returns the response body for a `2xx` response.
+- `http_post(url, body[, content_type])` posts `body` and returns the response
+  body for a `2xx` response. The default content type is
+  `text/plain; charset=utf-8`.
+- `http_request(method, url[, headers][, body])` returns a dictionary with
+  `status` (integer), `headers` (dictionary) and `body` (string) for any status
+  code. `headers` must map strings to strings.
+
+```cortex
+show http_get("http://127.0.0.1:8080/health")
+response = http_request("GET", "http://127.0.0.1:8080/data")
+show response.status
+show response.body
+```
+
+Limitations: only `http://` is supported (there is no TLS backend), redirects
+are returned as-is, and requests do not follow cookies. Connections, reads and
+writes time out after 10 seconds, responses are capped at 16 MiB, and
+`http_get`/`http_post` report `CTX302` for non-`2xx` responses. Use
+`http_request` when the status code matters. The client blocks the VM thread,
+so it cannot call a server that is running in the same single-threaded process.
+
 ## AI runtime (optional `ai` feature)
 
 `cortex-std` exposes these natives when built with the `ai` feature, which the

@@ -4,7 +4,7 @@
 //! `{ "status": 200, "headers": {"Content-Type": "text/plain"}, "body": "..." }`
 
 use std::io::{ErrorKind, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use cortex_vm::{DictValue, Object, RuntimeError, Value, Vm};
@@ -492,9 +492,485 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Null)
 }
 
+const CLIENT_MAX_BYTES: usize = 16 * 1024 * 1024;
+const CLIENT_TIMEOUT: Duration = Duration::from_secs(10);
+
+struct ClientUrl {
+    host: String,
+    port: u16,
+    host_header: String,
+    path: String,
+}
+
+struct ClientResponse {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+fn parse_client_url(url: &str) -> Result<ClientUrl, String> {
+    let rest = url.strip_prefix("http://").ok_or_else(|| {
+        if url.starts_with("https://") {
+            "https is not supported (no TLS backend); use an http:// URL".to_string()
+        } else {
+            format!("expected an http:// URL, got {url}")
+        }
+    })?;
+    let end = rest.find(['/', '?']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    if authority.is_empty() {
+        return Err("URL has no host".to_string());
+    }
+    if authority.contains('@') {
+        return Err("userinfo in URLs is not supported".to_string());
+    }
+    let path = match &rest[end..] {
+        "" => "/".to_string(),
+        suffix if suffix.starts_with('?') => format!("/{suffix}"),
+        suffix => suffix.to_string(),
+    };
+    if path
+        .chars()
+        .any(|ch| ch.is_control() || ch == ' ' || ch == '\t')
+    {
+        return Err("URL path contains whitespace or control characters".to_string());
+    }
+    let (host, port) = split_authority(authority)?;
+    if host.chars().any(|ch| ch.is_control() || ch == ' ') {
+        return Err("URL host contains whitespace or control characters".to_string());
+    }
+    Ok(ClientUrl {
+        host,
+        port,
+        host_header: authority.to_string(),
+        path,
+    })
+}
+
+fn split_authority(authority: &str) -> Result<(String, u16), String> {
+    if let Some(rest) = authority.strip_prefix('[') {
+        let end = rest
+            .find(']')
+            .ok_or_else(|| "unterminated IPv6 host".to_string())?;
+        let host = rest[..end].to_string();
+        let after = &rest[end + 1..];
+        let port = if after.is_empty() {
+            80
+        } else {
+            let value = after
+                .strip_prefix(':')
+                .ok_or_else(|| "unexpected text after the IPv6 host".to_string())?;
+            parse_port(value)?
+        };
+        if host.is_empty() {
+            return Err("URL has no host".to_string());
+        }
+        return Ok((host, port));
+    }
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port))
+            if !host.contains(':')
+                && !port.is_empty()
+                && port.bytes().all(|byte| byte.is_ascii_digit()) =>
+        {
+            (host, parse_port(port)?)
+        }
+        _ => (authority, 80),
+    };
+    if host.is_empty() {
+        return Err("URL has no host".to_string());
+    }
+    Ok((host.to_string(), port))
+}
+
+fn parse_port(text: &str) -> Result<u16, String> {
+    text.parse::<u16>()
+        .map_err(|_| format!("invalid port '{text}'"))
+}
+
+fn is_http_token(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
+}
+
+fn client_request(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &str,
+) -> Result<ClientResponse, String> {
+    if !is_http_token(method) {
+        return Err(format!("invalid HTTP method '{method}'"));
+    }
+    let parsed = parse_client_url(url)?;
+    let address = (parsed.host.as_str(), parsed.port)
+        .to_socket_addrs()
+        .map_err(|error| format!("could not resolve {}: {error}", parsed.host))?
+        .next()
+        .ok_or_else(|| format!("could not resolve {}", parsed.host))?;
+    let mut stream = TcpStream::connect_timeout(&address, CLIENT_TIMEOUT)
+        .map_err(|error| format!("could not connect to {}: {error}", parsed.host_header))?;
+    stream
+        .set_read_timeout(Some(CLIENT_TIMEOUT))
+        .map_err(|error| format!("could not set the read timeout: {error}"))?;
+    stream
+        .set_write_timeout(Some(CLIENT_TIMEOUT))
+        .map_err(|error| format!("could not set the write timeout: {error}"))?;
+    let mut request = format!(
+        "{method} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nUser-Agent: cortex/4\r\n",
+        parsed.path, parsed.host_header
+    );
+    let mut has_length = false;
+    for (name, value) in headers {
+        if !is_http_token(name) {
+            return Err(format!("invalid HTTP header name '{name}'"));
+        }
+        if value
+            .chars()
+            .any(|ch| ch == '\r' || ch == '\n' || (ch.is_control() && ch != '\t'))
+        {
+            return Err("HTTP header value contains a control character".to_string());
+        }
+        if name.eq_ignore_ascii_case("content-length") {
+            has_length = true;
+        }
+        request.push_str(name);
+        request.push_str(": ");
+        request.push_str(value);
+        request.push_str("\r\n");
+    }
+    if !has_length && (method != "GET" && method != "HEAD" || !body.is_empty()) {
+        request.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    request.push_str("\r\n");
+    request.push_str(body);
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|error| format!("could not send the request: {error}"))?;
+    read_client_response(&mut stream)
+}
+
+fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String> {
+    let mut raw = Vec::new();
+    let header_end = loop {
+        if let Some(position) = raw.windows(4).position(|window| window == b"\r\n\r\n") {
+            break (position, 4);
+        }
+        if let Some(position) = raw.windows(2).position(|window| window == b"\n\n") {
+            break (position, 2);
+        }
+        if raw.len() > MAX_HEADER_BYTES {
+            return Err("response headers exceed the 64 KiB limit".to_string());
+        }
+        let mut chunk = [0u8; 16 * 1024];
+        let count = stream
+            .read(&mut chunk)
+            .map_err(|error| format!("could not read the response: {error}"))?;
+        if count == 0 {
+            return Err("connection closed before the response headers".to_string());
+        }
+        raw.extend_from_slice(&chunk[..count]);
+        if raw.len() > CLIENT_MAX_BYTES {
+            return Err("response exceeds the 16 MiB limit".to_string());
+        }
+    };
+    let head = &raw[..header_end.0];
+    let mut body = raw[header_end.0 + header_end.1..].to_vec();
+    let mut lines = head
+        .split(|byte| *byte == b'\n')
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line));
+    let status_line = lines
+        .next()
+        .ok_or_else(|| "empty HTTP response".to_string())?;
+    let status_text =
+        std::str::from_utf8(status_line).map_err(|_| "status line is not UTF-8".to_string())?;
+    let mut parts = status_text.split_whitespace();
+    let version = parts.next().unwrap_or_default();
+    if !version.starts_with("HTTP/") {
+        return Err(format!("invalid HTTP status line: {status_text}"));
+    }
+    let status = parts
+        .next()
+        .ok_or_else(|| "HTTP response has no status code".to_string())?
+        .parse::<u16>()
+        .map_err(|_| "HTTP response has an invalid status code".to_string())?;
+    let mut headers = Vec::new();
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(line);
+        let Some((name, value)) = text.split_once(':') else {
+            continue;
+        };
+        headers.push((name.trim().to_string(), value.trim().to_string()));
+    }
+    let chunked = headers.iter().any(|(name, value)| {
+        name.eq_ignore_ascii_case("transfer-encoding")
+            && value.to_ascii_lowercase().contains("chunked")
+    });
+    if chunked {
+        body = decode_chunked(&body)?;
+    } else if let Some(length) = headers.iter().find_map(|(name, value)| {
+        name.eq_ignore_ascii_case("content-length")
+            .then(|| value.parse::<usize>().ok())
+            .flatten()
+    }) {
+        if body.len() < length {
+            let mut chunk = [0u8; 16 * 1024];
+            while body.len() < length {
+                let count = stream
+                    .read(&mut chunk)
+                    .map_err(|error| format!("could not read the response body: {error}"))?;
+                if count == 0 {
+                    break;
+                }
+                body.extend_from_slice(&chunk[..count]);
+                if body.len() > CLIENT_MAX_BYTES {
+                    return Err("response exceeds the 16 MiB limit".to_string());
+                }
+            }
+        }
+        body.truncate(length);
+    } else {
+        let mut chunk = [0u8; 16 * 1024];
+        loop {
+            let count = stream
+                .read(&mut chunk)
+                .map_err(|error| format!("could not read the response body: {error}"))?;
+            if count == 0 {
+                break;
+            }
+            body.extend_from_slice(&chunk[..count]);
+            if body.len() > CLIENT_MAX_BYTES {
+                return Err("response exceeds the 16 MiB limit".to_string());
+            }
+        }
+    }
+    Ok(ClientResponse {
+        status,
+        headers,
+        body: String::from_utf8_lossy(&body).into_owned(),
+    })
+}
+
+fn decode_chunked(body: &[u8]) -> Result<Vec<u8>, String> {
+    let mut decoded = Vec::new();
+    let mut position = 0;
+    loop {
+        let line_end = body[position..]
+            .windows(2)
+            .position(|window| window == b"\r\n")
+            .map(|offset| position + offset)
+            .ok_or_else(|| "truncated chunk header".to_string())?;
+        let header = std::str::from_utf8(&body[position..line_end])
+            .map_err(|_| "chunk header is not UTF-8".to_string())?;
+        let size_text = header.split(';').next().unwrap_or_default().trim();
+        let size = usize::from_str_radix(size_text, 16)
+            .map_err(|_| format!("invalid chunk size '{size_text}'"))?;
+        position = line_end + 2;
+        if size == 0 {
+            break;
+        }
+        if body.len() < position + size + 2 {
+            return Err("truncated chunk body".to_string());
+        }
+        decoded.extend_from_slice(&body[position..position + size]);
+        position += size;
+        if &body[position..position + 2] != b"\r\n" {
+            return Err("chunk body is not followed by CRLF".to_string());
+        }
+        position += 2;
+        if decoded.len() > CLIENT_MAX_BYTES {
+            return Err("response exceeds the 16 MiB limit".to_string());
+        }
+    }
+    Ok(decoded)
+}
+
+fn client_error(vm: &Vm, name: &str, message: impl Into<String>) -> RuntimeError {
+    vm.runtime_error(
+        "CTX302",
+        format!("{name}: {}", message.into()),
+        "فشل طلب HTTP",
+    )
+}
+
+/// `http_get(url)` returns the response body for a 2xx response.
+pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let url = text_arg(vm, args, 0, "http_get")?;
+    let response = client_request("GET", &url, &[], "")
+        .map_err(|error| client_error(vm, "http_get", error))?;
+    if !(200..300).contains(&response.status) {
+        return Err(client_error(
+            vm,
+            "http_get",
+            format!(
+                "server returned {}: {}",
+                response.status,
+                response.body.chars().take(200).collect::<String>()
+            ),
+        ));
+    }
+    Ok(string(vm, response.body))
+}
+
+/// `http_post(url, body[, content_type])` returns the response body for a 2xx
+/// response.
+pub fn post(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let url = text_arg(vm, args, 0, "http_post")?;
+    let body = text_arg(vm, args, 1, "http_post")?;
+    let content_type = match args.get(2) {
+        Some(Value::Null) | None => "text/plain; charset=utf-8".to_string(),
+        Some(_) => text_arg(vm, args, 2, "http_post")?,
+    };
+    let headers = vec![("Content-Type".to_string(), content_type)];
+    let response = client_request("POST", &url, &headers, &body)
+        .map_err(|error| client_error(vm, "http_post", error))?;
+    if !(200..300).contains(&response.status) {
+        return Err(client_error(
+            vm,
+            "http_post",
+            format!(
+                "server returned {}: {}",
+                response.status,
+                response.body.chars().take(200).collect::<String>()
+            ),
+        ));
+    }
+    Ok(string(vm, response.body))
+}
+
+/// `http_request(method, url[, headers][, body])` returns
+/// `{status, headers, body}` for any status code.
+pub fn request(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let method = text_arg(vm, args, 0, "http_request")?.to_ascii_uppercase();
+    let url = text_arg(vm, args, 1, "http_request")?;
+    let mut headers = Vec::new();
+    match args.get(2) {
+        Some(Value::Null) | None => {}
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::Dict(dict) => {
+                for (key, value) in dict.iter() {
+                    let Some(name) = text_value(vm, *key) else {
+                        return Err(type_error(vm, "http_request header names must be strings"));
+                    };
+                    let Some(value) = text_value(vm, *value) else {
+                        return Err(type_error(vm, "http_request header values must be strings"));
+                    };
+                    headers.push((name, value));
+                }
+            }
+            _ => return Err(type_error(vm, "http_request headers must be a dictionary")),
+        },
+        Some(_) => return Err(type_error(vm, "http_request headers must be a dictionary")),
+    }
+    let body = match args.get(3) {
+        Some(Value::Null) | None => String::new(),
+        Some(_) => text_arg(vm, args, 3, "http_request")?,
+    };
+    let response = client_request(&method, &url, &headers, &body)
+        .map_err(|error| client_error(vm, "http_request", error))?;
+    let header_entries = response
+        .headers
+        .iter()
+        .map(|(name, value)| (string(vm, name), string(vm, value)))
+        .collect();
+    let header_value = vm.alloc_object_value(Object::Dict(DictValue::new(header_entries)));
+    let body = string(vm, response.body);
+    Ok(dict(
+        vm,
+        vec![
+            ("status", Value::Int(response.status as i64)),
+            ("headers", header_value),
+            ("body", body),
+        ],
+    ))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{origin_form, response_bytes};
+    use super::{client_request, decode_chunked, origin_form, parse_client_url, response_bytes};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    fn serve_once(response: &'static [u8]) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = vec![0u8; 8192];
+            let count = stream.read(&mut request).unwrap();
+            stream.write_all(response).unwrap();
+            request[..count].to_vec()
+        });
+        (port, handle)
+    }
+
+    #[test]
+    fn client_urls_split_host_port_and_path() {
+        let url = parse_client_url("http://example.com:8080/a?b=1").unwrap();
+        assert_eq!(url.host, "example.com");
+        assert_eq!(url.port, 8080);
+        assert_eq!(url.path, "/a?b=1");
+        let url = parse_client_url("http://example.com?q=1").unwrap();
+        assert_eq!(url.path, "/?q=1");
+        let url = parse_client_url("http://[::1]:9000/").unwrap();
+        assert_eq!(url.host, "::1");
+        assert_eq!(url.port, 9000);
+        assert!(parse_client_url("https://example.com").is_err());
+        assert!(parse_client_url("http://user@example.com").is_err());
+        assert!(parse_client_url("http://example.com/a b").is_err());
+        assert!(client_request("GET\r\nX: y", "http://127.0.0.1:1/", &[], "").is_err());
+    }
+
+    #[test]
+    fn chunked_bodies_are_decoded() {
+        let decoded = decode_chunked(b"5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n").unwrap();
+        assert_eq!(decoded, b"hello world");
+        assert!(decode_chunked(b"5\r\nhel").is_err());
+    }
+
+    #[test]
+    fn get_reads_a_content_length_response() {
+        let (port, server) = serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Type: text/plain\r\n\r\nhello",
+        );
+        let response =
+            client_request("GET", &format!("http://127.0.0.1:{port}/x?y=1"), &[], "").unwrap();
+        assert_eq!(response.status, 200);
+        assert_eq!(response.body, "hello");
+        let request = String::from_utf8(server.join().unwrap()).unwrap();
+        assert!(request.starts_with("GET /x?y=1 HTTP/1.1\r\n"), "{request}");
+        assert!(request.contains(&format!("Host: 127.0.0.1:{port}\r\n")));
+    }
+
+    #[test]
+    fn post_sends_the_body_and_content_type() {
+        let (port, server) = serve_once(
+            b"HTTP/1.1 201 Created\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+        );
+        let headers = vec![("Content-Type".to_string(), "text/plain".to_string())];
+        let response = client_request(
+            "POST",
+            &format!("http://127.0.0.1:{port}/echo"),
+            &headers,
+            "hello",
+        )
+        .unwrap();
+        assert_eq!(response.status, 201);
+        assert_eq!(response.body, "hello");
+        let request = String::from_utf8(server.join().unwrap()).unwrap();
+        assert!(request.starts_with("POST /echo HTTP/1.1\r\n"), "{request}");
+        assert!(request.contains("Content-Type: text/plain\r\n"));
+        assert!(request.ends_with("\r\n\r\nhello"), "{request}");
+    }
 
     #[test]
     fn absolute_form_targets_become_origin_form() {

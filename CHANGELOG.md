@@ -13,6 +13,9 @@ Versioning: breaking changes require a major release.
   or `a, b = [1, 2]`).
 - Decorators: `@name` applies a function to the following function or class.
 - Method-call syntax `obj.method(args)`.
+- HTTP client natives: `http_get(url)`, `http_post(url, body[, content_type])`
+  and `http_request(method, url[, headers][, body])` for blocking HTTP/1.1
+  calls from Cortex programs.
 - Bitwise operators `&`, `|`, `^`, `~`, `<<` and `>>`.
 - Operator overloading through `__add__`, `__sub__`, `__mul__`, `__div__`,
   `__floordiv__`, `__mod__`, `__pow__`, `__eq__`, `__lt__`, `__le__`,

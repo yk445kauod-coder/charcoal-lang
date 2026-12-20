@@ -253,3 +253,74 @@ http_listen("127.0.0.1:{port}", handle, log_error, 4)
         "on_error was not called: {output}"
     );
 }
+
+#[test]
+fn http_client_natives_call_a_server() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
+    let server = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut requests = Vec::new();
+        while requests.len() < 3 {
+            let mut stream = match listener.accept() {
+                Ok((stream, _)) => stream,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    assert!(Instant::now() < deadline, "client did not connect");
+                    std::thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                Err(error) => panic!("accept failed: {error}"),
+            };
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut buffer = [0u8; 4096];
+            let count = stream.read(&mut buffer).unwrap();
+            let request = String::from_utf8_lossy(&buffer[..count]).to_string();
+            let body = if request.starts_with("POST") {
+                "posted"
+            } else {
+                "hello"
+            };
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+            requests.push(request);
+        }
+        requests
+    });
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("client.cortex");
+    std::fs::write(
+        &script,
+        format!(
+            r#"show http_get("http://127.0.0.1:{port}/a")
+show http_post("http://127.0.0.1:{port}/b", "data")
+show http_request("GET", "http://127.0.0.1:{port}/c").status
+"#
+        ),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", script.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "hello\nposted\n200\n"
+    );
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("GET /a HTTP/1.1\r\n"));
+    assert!(requests[1].starts_with("POST /b HTTP/1.1\r\n"));
+    assert!(requests[1].contains("Content-Length: 4\r\n"));
+    assert!(requests[2].starts_with("GET /c HTTP/1.1\r\n"));
+}
