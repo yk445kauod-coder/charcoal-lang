@@ -253,32 +253,14 @@ impl Resolver<'_> {
 
     fn collect_statement(&mut self, statement: &Stmt) {
         match statement {
-            Stmt::Func {
-                name, params, body, ..
-            } => {
+            Stmt::Func { name, .. } => {
                 self.known.insert(name.clone());
-                for param in params {
-                    self.known
-                        .insert(param.strip_prefix('*').unwrap_or(param).to_string());
-                }
-                self.collect_block(&body.statements);
             }
             Stmt::Class { name, body, .. } => {
                 self.known.insert(name.clone());
                 for statement in &body.statements {
-                    if let Stmt::Func {
-                        name: method,
-                        params,
-                        body,
-                        ..
-                    } = statement
-                    {
+                    if let Stmt::Func { name: method, .. } = statement {
                         self.known.insert(method.clone());
-                        for param in params {
-                            self.known
-                                .insert(param.strip_prefix('*').unwrap_or(param).to_string());
-                        }
-                        self.collect_block(&body.statements);
                     }
                 }
             }
@@ -426,11 +408,30 @@ impl Resolver<'_> {
                 self.check_expr(iterable, *span);
                 self.check_block(&body.statements);
             }
-            Stmt::Func { body, .. } => self.check_block(&body.statements),
+            Stmt::Func { params, body, .. } => {
+                let saved = self.known.clone();
+                self.known.extend(
+                    params
+                        .iter()
+                        .map(|param| param.strip_prefix('*').unwrap_or(param).to_string()),
+                );
+                collect_local_names(&body.statements, &mut self.known);
+                self.check_block(&body.statements);
+                self.known = saved;
+            }
             Stmt::Class { body, .. } => {
                 for statement in &body.statements {
-                    if let Stmt::Func { body, .. } = statement {
+                    if let Stmt::Func { params, body, .. } = statement {
+                        let saved = self.known.clone();
+                        self.known.insert("me".to_string());
+                        self.known.extend(
+                            params
+                                .iter()
+                                .map(|param| param.strip_prefix('*').unwrap_or(param).to_string()),
+                        );
+                        collect_local_names(&body.statements, &mut self.known);
                         self.check_block(&body.statements);
+                        self.known = saved;
                     }
                 }
             }
@@ -502,6 +503,7 @@ impl Resolver<'_> {
                         .iter()
                         .map(|param| param.strip_prefix('*').unwrap_or(param).to_string()),
                 );
+                collect_local_names(&body.statements, &mut self.known);
                 self.function_depth += 1;
                 self.check_block(&body.statements);
                 self.function_depth = saved_depth;
@@ -589,6 +591,77 @@ impl Resolver<'_> {
     ) {
         self.diagnostics
             .push(Diagnostic::error(code, message_en, message_ar, span));
+    }
+}
+
+fn collect_local_names(statements: &[Stmt], names: &mut HashSet<String>) {
+    for statement in statements {
+        match statement {
+            Stmt::Assign {
+                target: Expr::Ident(name),
+                ..
+            }
+            | Stmt::Input { name, .. } => {
+                names.insert(name.clone());
+            }
+            Stmt::Unpack { targets, .. } => {
+                for target in targets {
+                    if let Expr::Ident(name) = target {
+                        names.insert(name.clone());
+                    }
+                }
+            }
+            Stmt::For { name, body, .. } => {
+                names.insert(name.clone());
+                collect_local_names(&body.statements, names);
+            }
+            Stmt::Repeat { body, .. } | Stmt::While { body, .. } => {
+                collect_local_names(&body.statements, names);
+            }
+            Stmt::If {
+                branches,
+                else_body,
+                ..
+            } => {
+                for (_, block) in branches {
+                    collect_local_names(&block.statements, names);
+                }
+                if let Some(block) = else_body {
+                    collect_local_names(&block.statements, names);
+                }
+            }
+            Stmt::Try {
+                body,
+                catch_name,
+                catch_body,
+                ..
+            } => {
+                if let Some(name) = catch_name {
+                    names.insert(name.clone());
+                }
+                collect_local_names(&body.statements, names);
+                collect_local_names(&catch_body.statements, names);
+            }
+            Stmt::Match {
+                arms, else_body, ..
+            } => {
+                for (_, block) in arms {
+                    collect_local_names(&block.statements, names);
+                }
+                if let Some(block) = else_body {
+                    collect_local_names(&block.statements, names);
+                }
+            }
+            Stmt::Func { name, .. } | Stmt::Class { name, .. } => {
+                names.insert(name.clone());
+            }
+            Stmt::Decorated { target, .. } => {
+                if let Stmt::Func { name, .. } | Stmt::Class { name, .. } = target.as_ref() {
+                    names.insert(name.clone());
+                }
+            }
+            _ => {}
+        }
     }
 }
 

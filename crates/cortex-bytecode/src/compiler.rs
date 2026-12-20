@@ -107,6 +107,7 @@ struct Compiler<'a> {
     program: &'a Program,
     globals: Vec<String>,
     global_indices: HashMap<String, u32>,
+    declared_globals: HashSet<String>,
     function_indices: HashMap<String, usize>,
     method_indices: HashMap<(String, String), usize>,
     diagnostics: Vec<Diagnostic>,
@@ -158,6 +159,7 @@ impl<'a> Compiler<'a> {
             program,
             globals: Vec::new(),
             global_indices: HashMap::new(),
+            declared_globals: HashSet::new(),
             function_indices,
             method_indices,
             diagnostics,
@@ -194,6 +196,7 @@ impl<'a> Compiler<'a> {
             .enumerate()
             .map(|(index, name)| (name.clone(), index as u32))
             .collect();
+        let declared_globals: HashSet<String> = globals.iter().cloned().collect();
         let mut function_indices = function_indices.clone();
         let mut method_indices = method_indices.clone();
         let mut next = base.functions.len();
@@ -234,6 +237,7 @@ impl<'a> Compiler<'a> {
             program,
             globals,
             global_indices,
+            declared_globals,
             function_indices,
             method_indices,
             diagnostics: Vec::new(),
@@ -286,6 +290,7 @@ impl<'a> Compiler<'a> {
             })
             .collect();
         for name in names {
+            self.declared_globals.insert(name.clone());
             self.ensure_global(&name);
         }
     }
@@ -419,7 +424,7 @@ impl<'a> Compiler<'a> {
     fn assign_target(&mut self, target: &Expr, ctx: &mut FnCtx, top: bool) {
         match target {
             Expr::Ident(name) => {
-                if top || (self.global_indices.contains_key(name) && !ctx.params.contains(name)) {
+                if top || (self.declared_globals.contains(name) && !ctx.params.contains(name)) {
                     let index = self.ensure_global(name);
                     ctx.emit(Op::SetGlobal(index));
                 } else {
@@ -732,8 +737,7 @@ impl<'a> Compiler<'a> {
             Stmt::Assign { target, value, .. } => match target {
                 Expr::Ident(name) => {
                     self.expr(value, ctx);
-                    if top || (self.global_indices.contains_key(name) && !ctx.params.contains(name))
-                    {
+                    if top || (self.declared_globals.contains(name) && !ctx.params.contains(name)) {
                         let index = self.ensure_global(name);
                         ctx.emit(Op::SetGlobal(index));
                     } else {

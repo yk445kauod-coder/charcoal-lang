@@ -49,6 +49,30 @@ fn classes_inside_functions_and_brace_blocks_are_rejected() {
 }
 
 #[test]
+fn function_locals_stay_local_to_each_call() {
+    let result = run_source(
+        r#"func f n {
+  acc = n * 10
+  if n > 0 {
+    f(n - 1)
+  }
+  return acc
+}
+show f(2)
+"#,
+        "scope",
+    )
+    .unwrap();
+    assert_eq!(result.output, "20\n");
+    let diagnostics = compile_source(
+        "func f {\n  y = 1\n  return y\n}\nshow f()\nshow y\n",
+        "scope",
+    )
+    .unwrap_err();
+    assert_eq!(diagnostics[0].code, "CTX003");
+}
+
+#[test]
 fn malformed_module_is_rejected_before_vm_execution() {
     let module = Module {
         name: "bad".into(),
