@@ -3,7 +3,7 @@ use cortex_syntax::{Diagnostic, Severity, Span};
 use crate::op::{Constant, Op};
 
 pub const MAGIC: &[u8; 8] = b"CORTEX\0\0";
-pub const VERSION: u16 = 5;
+pub const VERSION: u16 = 6;
 
 /// The line table packs a line and a 1-based column into one `u32` so the
 /// on-disk bytecode format stays compatible with older artifacts. Older tables
@@ -288,6 +288,7 @@ fn put_op(out: &mut Vec<u8>, op: Op) {
         Op::FloorDiv => out.push(14),
         Op::Mod => out.push(15),
         Op::Pow => out.push(16),
+        Op::MatMul => out.push(63),
         Op::Neg => out.push(17),
         Op::Not => out.push(18),
         Op::Eq => out.push(19),
@@ -418,6 +419,7 @@ fn read_op(reader: &mut Reader<'_>) -> Option<Op> {
         14 => Op::FloorDiv,
         15 => Op::Mod,
         16 => Op::Pow,
+        63 => Op::MatMul,
         17 => Op::Neg,
         18 => Op::Not,
         19 => Op::Eq,

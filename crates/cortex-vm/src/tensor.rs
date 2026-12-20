@@ -1,0 +1,479 @@
+//! Dense n-dimensional tensors with broadcasting and matrix multiplication.
+
+use std::fmt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DType {
+    F32,
+    F64,
+    I64,
+}
+
+impl DType {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "f32" | "float32" => Some(Self::F32),
+            "f64" | "float64" | "float" => Some(Self::F64),
+            "i64" | "int64" | "int" => Some(Self::I64),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::F32 => "f32",
+            Self::F64 => "f64",
+            Self::I64 => "i64",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tensor {
+    data: Vec<f64>,
+    shape: Vec<usize>,
+    dtype: DType,
+}
+
+const MAX_DIMS: usize = 8;
+const MAX_ELEMENTS: usize = 64 * 1024 * 1024;
+
+impl Tensor {
+    pub fn new(data: Vec<f64>, shape: Vec<usize>, dtype: DType) -> Result<Self, String> {
+        if shape.len() > MAX_DIMS {
+            return Err(format!("tensor rank {} exceeds {MAX_DIMS}", shape.len()));
+        }
+        let count = shape.iter().try_fold(1usize, |total, dim| {
+            total
+                .checked_mul(*dim)
+                .filter(|value| *value <= MAX_ELEMENTS)
+        });
+        let Some(count) = count else {
+            return Err(format!("tensor exceeds the {MAX_ELEMENTS} element limit"));
+        };
+        if count != data.len() {
+            return Err(format!(
+                "tensor shape {:?} needs {count} values, got {}",
+                shape,
+                data.len()
+            ));
+        }
+        Ok(Self { data, shape, dtype })
+    }
+
+    pub fn scalar(value: f64) -> Self {
+        Self {
+            data: vec![value],
+            shape: Vec::new(),
+            dtype: DType::F64,
+        }
+    }
+
+    pub fn data(&self) -> &[f64] {
+        &self.data
+    }
+
+    pub fn shape(&self) -> &[usize] {
+        &self.shape
+    }
+
+    pub fn dtype(&self) -> DType {
+        self.dtype
+    }
+
+    pub fn ndim(&self) -> usize {
+        self.shape.len()
+    }
+
+    pub fn numel(&self) -> usize {
+        self.data.len()
+    }
+
+    pub fn is_scalar(&self) -> bool {
+        self.shape.is_empty()
+    }
+
+    pub fn with_dtype(mut self, dtype: DType) -> Self {
+        if dtype != self.dtype {
+            self.data = self
+                .data
+                .into_iter()
+                .map(|value| match dtype {
+                    DType::F32 => f64::from(value as f32),
+                    DType::F64 => value,
+                    DType::I64 => value.trunc(),
+                })
+                .collect();
+            self.dtype = dtype;
+        }
+        self
+    }
+
+    pub fn reshape(&self, dims: &[isize]) -> Result<Self, String> {
+        if dims.len() > MAX_DIMS {
+            return Err(format!("tensor rank {} exceeds {MAX_DIMS}", dims.len()));
+        }
+        let mut known = 1usize;
+        let mut missing = None;
+        let mut shape = Vec::with_capacity(dims.len());
+        for (index, dim) in dims.iter().enumerate() {
+            if *dim == -1 {
+                if missing.replace(index).is_some() {
+                    return Err("tensor_reshape accepts one -1 dimension".to_string());
+                }
+                shape.push(1);
+            } else if *dim < 0 {
+                return Err("tensor dimensions must be non-negative or -1".to_string());
+            } else {
+                let dim = *dim as usize;
+                known = known
+                    .checked_mul(dim)
+                    .ok_or_else(|| "tensor shape overflow".to_string())?;
+                shape.push(dim);
+            }
+        }
+        if let Some(index) = missing {
+            if known == 0 || self.numel() % known != 0 {
+                return Err(format!(
+                    "cannot reshape {} values into {:?}",
+                    self.numel(),
+                    dims
+                ));
+            }
+            shape[index] = self.numel() / known;
+        }
+        if shape.iter().product::<usize>() != self.numel() {
+            return Err(format!(
+                "cannot reshape {} values into {:?}",
+                self.numel(),
+                dims
+            ));
+        }
+        Self::new(self.data.clone(), shape, self.dtype)
+    }
+
+    pub fn transpose(&self) -> Self {
+        let mut shape = self.shape.clone();
+        shape.reverse();
+        let mut data = Vec::with_capacity(self.data.len());
+        for linear in 0..self.numel() {
+            let source = unravel(linear, &self.shape);
+            let mut reversed = source;
+            reversed.reverse();
+            data.push(self.data[ravel(&reversed, &shape)]);
+        }
+        Self {
+            data,
+            shape,
+            dtype: self.dtype,
+        }
+    }
+
+    pub fn permute(&self, axes: &[usize]) -> Result<Self, String> {
+        if axes.len() != self.ndim() || axes.iter().any(|axis| *axis >= self.ndim()) {
+            return Err(format!(
+                "tensor_transpose axes must permute {:?}",
+                self.shape
+            ));
+        }
+        let mut seen = vec![false; axes.len()];
+        for axis in axes {
+            if std::mem::replace(&mut seen[*axis], true) {
+                return Err("tensor_transpose axes must be unique".to_string());
+            }
+        }
+        let shape: Vec<usize> = axes.iter().map(|axis| self.shape[*axis]).collect();
+        let mut data = Vec::with_capacity(self.data.len());
+        for linear in 0..self.numel() {
+            let out = unravel(linear, &shape);
+            let mut source = vec![0usize; self.ndim()];
+            for (position, axis) in axes.iter().enumerate() {
+                source[*axis] = out[position];
+            }
+            data.push(self.data[ravel(&source, &self.shape)]);
+        }
+        Self::new(data, shape, self.dtype)
+    }
+
+    pub fn broadcast_binary(&self, other: &Self, op: &str) -> Result<Self, String> {
+        let shape = broadcast_shape(&self.shape, &other.shape)?;
+        let left = broadcast_strides(&self.shape, &shape);
+        let right = broadcast_strides(&other.shape, &shape);
+        let count = shape.iter().product();
+        let mut data = Vec::with_capacity(count);
+        for linear in 0..count {
+            let left_value = self.data[offset(linear, &shape, &left)];
+            let right_value = other.data[offset(linear, &shape, &right)];
+            let value = match op {
+                "add" => left_value + right_value,
+                "sub" => left_value - right_value,
+                "mul" => left_value * right_value,
+                "div" => left_value / right_value,
+                "pow" => left_value.powf(right_value),
+                "mod" => left_value % right_value,
+                _ => return Err(format!("unknown tensor operation '{op}'")),
+            };
+            data.push(value);
+        }
+        Self::new(data, shape, promote(self.dtype, other.dtype))
+    }
+
+    pub fn matmul(&self, other: &Self) -> Result<Self, String> {
+        let (left, right) = (self.ndim(), other.ndim());
+        match (left, right) {
+            (2, 2) => {
+                let (m, k) = (self.shape[0], self.shape[1]);
+                if k != other.shape[0] {
+                    return Err(format!(
+                        "matmul shape mismatch: {:?} @ {:?}",
+                        self.shape, other.shape
+                    ));
+                }
+                let n = other.shape[1];
+                let mut data = vec![0.0; m * n];
+                for row in 0..m {
+                    for column in 0..n {
+                        let mut total = 0.0;
+                        for inner in 0..k {
+                            total += self.data[row * k + inner] * other.data[inner * n + column];
+                        }
+                        data[row * n + column] = total;
+                    }
+                }
+                Self::new(data, vec![m, n], promote(self.dtype, other.dtype))
+            }
+            (1, 2) => {
+                if self.shape[0] != other.shape[0] {
+                    return Err(format!(
+                        "matmul shape mismatch: {:?} @ {:?}",
+                        self.shape, other.shape
+                    ));
+                }
+                let n = other.shape[1];
+                let mut data = vec![0.0; n];
+                for column in 0..n {
+                    let mut total = 0.0;
+                    for inner in 0..self.shape[0] {
+                        total += self.data[inner] * other.data[inner * n + column];
+                    }
+                    data[column] = total;
+                }
+                Self::new(data, vec![n], promote(self.dtype, other.dtype))
+            }
+            (2, 1) => {
+                let (m, k) = (self.shape[0], self.shape[1]);
+                if k != other.shape[0] {
+                    return Err(format!(
+                        "matmul shape mismatch: {:?} @ {:?}",
+                        self.shape, other.shape
+                    ));
+                }
+                let mut data = vec![0.0; m];
+                for row in 0..m {
+                    let mut total = 0.0;
+                    for inner in 0..k {
+                        total += self.data[row * k + inner] * other.data[inner];
+                    }
+                    data[row] = total;
+                }
+                Self::new(data, vec![m], promote(self.dtype, other.dtype))
+            }
+            (1, 1) => {
+                if self.shape[0] != other.shape[0] {
+                    return Err(format!(
+                        "matmul shape mismatch: {:?} @ {:?}",
+                        self.shape, other.shape
+                    ));
+                }
+                let total = self
+                    .data
+                    .iter()
+                    .zip(&other.data)
+                    .map(|(left, right)| left * right)
+                    .sum();
+                Self::new(vec![total], Vec::new(), promote(self.dtype, other.dtype))
+            }
+            _ => Err(format!(
+                "matmul expects 1D or 2D tensors, got {:?} @ {:?}",
+                self.shape, other.shape
+            )),
+        }
+    }
+
+    pub fn relu(&self) -> Self {
+        Self {
+            data: self.data.iter().map(|value| value.max(0.0)).collect(),
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+        }
+    }
+
+    pub fn sum(&self, axis: Option<usize>) -> Result<Self, String> {
+        let Some(axis) = axis else {
+            return Self::new(vec![self.data.iter().sum()], Vec::new(), self.dtype);
+        };
+        if axis >= self.ndim() {
+            return Err(format!(
+                "sum axis {axis} is out of range for {:?}",
+                self.shape
+            ));
+        }
+        let mut shape = self.shape.clone();
+        shape.remove(axis);
+        let mut data = vec![0.0; shape.iter().product()];
+        for (linear, value) in self.data.iter().enumerate() {
+            let mut index = unravel(linear, &self.shape);
+            index.remove(axis);
+            data[ravel(&index, &shape)] += value;
+        }
+        Self::new(data, shape, self.dtype)
+    }
+
+    pub fn get(&self, indices: &[isize]) -> Result<Tensor, String> {
+        if indices.len() > self.ndim() {
+            return Err(format!(
+                "tensor index has {} axes but the tensor has {}",
+                indices.len(),
+                self.ndim()
+            ));
+        }
+        let mut index = Vec::with_capacity(indices.len());
+        for (axis, value) in indices.iter().enumerate() {
+            let dim = self.shape[axis] as isize;
+            let value = if *value < 0 { *value + dim } else { *value };
+            if value < 0 || value >= dim {
+                return Err(format!(
+                    "tensor index {value} is out of range for axis {axis} (size {dim})"
+                ));
+            }
+            index.push(value as usize);
+        }
+        let shape = self.shape[index.len()..].to_vec();
+        let count = shape.iter().product::<usize>().max(1);
+        let start = ravel(&index, &self.shape);
+        let mut data = Vec::with_capacity(count);
+        for offset in 0..count {
+            data.push(self.data[start + offset]);
+        }
+        Self::new(data, shape, self.dtype)
+    }
+
+    pub fn scalar_value(&self) -> Option<f64> {
+        if self.shape.is_empty() {
+            self.data.first().copied()
+        } else {
+            None
+        }
+    }
+}
+
+impl fmt::Display for Tensor {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "tensor(shape={:?}, dtype={}, data={:?})",
+            self.shape,
+            self.dtype.name(),
+            self.data
+        )
+    }
+}
+
+fn promote(left: DType, right: DType) -> DType {
+    match (left, right) {
+        (DType::F64, _) | (_, DType::F64) => DType::F64,
+        (DType::F32, _) | (_, DType::F32) => DType::F32,
+        _ => DType::I64,
+    }
+}
+
+fn broadcast_shape(left: &[usize], right: &[usize]) -> Result<Vec<usize>, String> {
+    let rank = left.len().max(right.len());
+    let mut shape = vec![1; rank];
+    for position in 0..rank {
+        let left_dim = left
+            .len()
+            .checked_sub(rank - position)
+            .map_or(1, |index| left[index]);
+        let right_dim = right
+            .len()
+            .checked_sub(rank - position)
+            .map_or(1, |index| right[index]);
+        if left_dim != right_dim && left_dim != 1 && right_dim != 1 {
+            return Err(format!(
+                "shapes {:?} and {:?} are not broadcastable",
+                left, right
+            ));
+        }
+        shape[position] = left_dim.max(right_dim);
+    }
+    Ok(shape)
+}
+
+fn broadcast_strides(shape: &[usize], target: &[usize]) -> Vec<usize> {
+    let mut strides = vec![0; target.len()];
+    let mut stride = 1usize;
+    for (position, dim) in shape.iter().enumerate().rev() {
+        let target_position = target.len() - shape.len() + position;
+        strides[target_position] = if *dim == 1 { 0 } else { stride };
+        stride *= dim;
+    }
+    strides
+}
+
+fn offset(mut linear: usize, shape: &[usize], strides: &[usize]) -> usize {
+    let mut total = 0;
+    for position in (0..shape.len()).rev() {
+        total += (linear % shape[position]) * strides[position];
+        linear /= shape[position];
+    }
+    total
+}
+
+fn unravel(mut linear: usize, shape: &[usize]) -> Vec<usize> {
+    let mut index = vec![0; shape.len()];
+    for position in (0..shape.len()).rev() {
+        index[position] = linear % shape[position];
+        linear /= shape[position];
+    }
+    index
+}
+
+fn ravel(index: &[usize], shape: &[usize]) -> usize {
+    let mut linear = 0;
+    for (position, dim) in shape.iter().enumerate() {
+        linear = linear * dim + index.get(position).copied().unwrap_or(0);
+    }
+    linear
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DType, Tensor};
+
+    #[test]
+    fn broadcasting_and_matmul_work() {
+        let matrix = Tensor::new(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2], DType::F64).unwrap();
+        let bias = Tensor::new(vec![10.0, 20.0], vec![2], DType::F64).unwrap();
+        let shifted = matrix.broadcast_binary(&bias, "add").unwrap();
+        assert_eq!(shifted.data(), &[11.0, 22.0, 13.0, 24.0]);
+        let product = matrix.matmul(&matrix).unwrap();
+        assert_eq!(product.data(), &[7.0, 10.0, 15.0, 22.0]);
+        assert_eq!(product.shape(), &[2, 2]);
+    }
+
+    #[test]
+    fn reshape_transpose_sum_and_index_work() {
+        let tensor = Tensor::new((1..=6).map(f64::from).collect(), vec![2, 3], DType::F64).unwrap();
+        let reshaped = tensor.reshape(&[3, -1]).unwrap();
+        assert_eq!(reshaped.shape(), &[3, 2]);
+        assert_eq!(tensor.transpose().shape(), &[3, 2]);
+        let sum = tensor.sum(Some(0)).unwrap();
+        assert_eq!(sum.data(), &[5.0, 7.0, 9.0]);
+        let row = tensor.get(&[1]).unwrap();
+        assert_eq!(row.shape(), &[3]);
+        assert_eq!(row.data(), &[4.0, 5.0, 6.0]);
+        assert_eq!(tensor.get(&[0, 2]).unwrap().scalar_value(), Some(3.0));
+        assert!(tensor.get(&[2]).is_err());
+    }
+}

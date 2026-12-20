@@ -395,6 +395,43 @@ its class by name in the current program, so the class must be defined.
 Functions, closures, classes, methods, futures and native values cannot be
 serialized. Inputs are capped at 64 MiB and nesting at 512 levels.
 
+## Tensors
+
+`tensor(value[, shape][, dtype])` builds a dense n-dimensional tensor from
+nested lists. `dtype` is `"f64"` (default), `"f32"` or `"i64"`. Shapes must be
+rectangular; `-1` in a reshape infers one dimension.
+
+```cortex
+set x to tensor([[1, 2], [3, 4]])
+set y to tensor([[5, 6], [7, 8]])
+show tensor_shape(x @ y)        # [2, 2]
+show tensor_to_list(x + 10)     # [[11.0, 12.0], [13.0, 14.0]]
+show x[0]                       # tensor(shape=[2], ...)
+show x[[1, 0]]                  # 3.0
+```
+
+| Function | Description |
+| --- | --- |
+| `tensor(value[, shape][, dtype])` | Build a tensor from nested lists, or reshape/copy an existing tensor |
+| `tensor_shape(value)` | Dimensions as a list of integers |
+| `tensor_ndim(value)` | Number of axes |
+| `tensor_dtype(value)` | `"f32"`, `"f64"` or `"i64"` |
+| `tensor_to_list(value)` | Nested lists, with `i64` values as integers |
+| `tensor_reshape(value, shape)` | Reshaped copy; one `-1` is allowed |
+| `tensor_transpose(value[, axes])` | Reverse axes, or apply an explicit permutation |
+| `tensor_matmul(left, right)` | Matrix/vector product; same as `left @ right` |
+| `tensor_relu(value)` | Elementwise `max(0, x)` |
+| `tensor_sum(value[, axis])` | Sum every element, or reduce one axis |
+| `tensor_astype(value, dtype)` | Convert the stored element type |
+| `tensor_get(value, indices)` | One scalar or a sub-tensor; same as `value[indices]` |
+
+Operators `+ - * / // % **` broadcast a tensor against a number or another
+tensor with NumPy rules. `@` is matrix multiplication for 1D and 2D tensors.
+`len(t)` is the first dimension, `for row in t` yields sub-tensors (or scalars
+for a 1D tensor), and `type(t)` is `"tensor"`. Shape mismatches raise `CTX302`;
+out-of-range tensor indexes raise `CTX304`. Tensors are immutable: build a new
+tensor instead of assigning into one.
+
 ## AI runtime (optional `ai` feature)
 
 `cortex-std` exposes these natives when built with the `ai` feature, which the

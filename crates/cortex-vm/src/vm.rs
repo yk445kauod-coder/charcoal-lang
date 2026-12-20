@@ -12,6 +12,7 @@ use crate::Canvas;
 use crate::error::RuntimeError;
 use crate::frame::Frame;
 use crate::heap::Heap;
+use crate::tensor::Tensor;
 use crate::value::{
     BoundMethodValue, ClassValue, ClosureValue, DictValue, FunctionValue, FutureState, FutureValue,
     FxHasher, InstanceValue, ObjId, Object, UnboundMethodValue, Value,
@@ -1773,6 +1774,7 @@ impl Vm {
             | Op::FloorDiv
             | Op::Mod
             | Op::Pow
+            | Op::MatMul
             | Op::Eq
             | Op::Ne
             | Op::Lt
@@ -2727,6 +2729,25 @@ impl Vm {
                 .collect();
             return Ok(Value::Obj(self.alloc(Object::List(values))));
         }
+        let tensor = match self.heap.get(id) {
+            Object::Native(native) => native.downcast_ref::<Tensor>().cloned(),
+            _ => None,
+        };
+        if let Some(tensor) = tensor {
+            let count = tensor.shape().first().copied().unwrap_or(0);
+            let mut values = Vec::with_capacity(count);
+            for index in 0..count {
+                let row = tensor
+                    .get(&[index as isize])
+                    .map_err(|message| self.error("CTX304", message, "فهرس Tensor غير صالح"))?;
+                values.push(match row.scalar_value() {
+                    Some(value) if row.dtype() == crate::DType::I64 => Value::Int(value as i64),
+                    Some(value) => Value::Float(value),
+                    None => self.alloc_tensor(row),
+                });
+            }
+            return Ok(Value::Obj(self.alloc(Object::List(values))));
+        }
         let values: Vec<Value> = match self.heap.get(id) {
             Object::List(items) => items.clone(),
             Object::Dict(entries) | Object::Set(entries) => {
@@ -2794,6 +2815,10 @@ impl Vm {
     fn binary(&mut self, op: Op) -> Result<(), RuntimeError> {
         let right = self.pop()?;
         let left = self.pop()?;
+        if let Some(value) = self.tensor_binary(op, left, right)? {
+            self.stack.push(value);
+            return Ok(());
+        }
         if let Some(value) = self.decimal_binary(op, left, right)? {
             self.stack.push(value);
             return Ok(());
@@ -2822,6 +2847,83 @@ impl Vm {
         };
         self.stack.push(value);
         Ok(())
+    }
+
+    fn tensor_clone(&self, value: Value) -> Option<Tensor> {
+        let Value::Obj(id) = value else {
+            return None;
+        };
+        let Object::Native(native) = self.heap.get(id) else {
+            return None;
+        };
+        native.downcast_ref::<Tensor>().cloned()
+    }
+
+    fn tensor_scalar(&self, value: Value) -> Option<f64> {
+        match value {
+            Value::Int(value) => Some(value as f64),
+            Value::Float(value) => Some(value),
+            Value::Obj(id) => match self.heap.get(id) {
+                Object::Decimal(value) => Some(value.to_f64()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn alloc_tensor(&mut self, tensor: Tensor) -> Value {
+        Value::Obj(self.alloc(Object::Native(crate::NativeValue::new("tensor", tensor))))
+    }
+
+    fn tensor_binary(
+        &mut self,
+        op: Op,
+        left: Value,
+        right: Value,
+    ) -> Result<Option<Value>, RuntimeError> {
+        let left_tensor = self.tensor_clone(left);
+        let right_tensor = self.tensor_clone(right);
+        if left_tensor.is_none() && right_tensor.is_none() {
+            return Ok(None);
+        }
+        if matches!(op, Op::Eq | Op::Ne) {
+            let equal = match (left_tensor.as_ref(), right_tensor.as_ref()) {
+                (Some(left), Some(right)) => left == right,
+                _ => false,
+            };
+            return Ok(Some(Value::Bool(if op == Op::Eq { equal } else { !equal })));
+        }
+        let left = match left_tensor {
+            Some(tensor) => tensor,
+            None => Tensor::scalar(self.tensor_scalar(left).ok_or_else(|| {
+                self.type_error("tensor arithmetic expects a number on the other side")
+            })?),
+        };
+        let right = match right_tensor {
+            Some(tensor) => tensor,
+            None => Tensor::scalar(self.tensor_scalar(right).ok_or_else(|| {
+                self.type_error("tensor arithmetic expects a number on the other side")
+            })?),
+        };
+        let name = match op {
+            Op::Add => "add",
+            Op::Sub => "sub",
+            Op::Mul => "mul",
+            Op::Div => "div",
+            Op::Pow => "pow",
+            Op::Mod => "mod",
+            Op::MatMul => {
+                let tensor = left
+                    .matmul(&right)
+                    .map_err(|message| self.error("CTX302", message, "أبعاد Tensor غير متوافقة"))?;
+                return Ok(Some(self.alloc_tensor(tensor)));
+            }
+            _ => return Err(self.type_error("unsupported tensor operator")),
+        };
+        let tensor = left
+            .broadcast_binary(&right, name)
+            .map_err(|message| self.error("CTX302", message, "أبعاد Tensor غير متوافقة"))?;
+        Ok(Some(self.alloc_tensor(tensor)))
     }
 
     fn decimal_of(&self, value: Value) -> Option<crate::DecimalValue> {
@@ -3420,6 +3522,12 @@ impl Vm {
                 match (self.heap.get(a), self.heap.get(b)) {
                     (Object::Str(a), Object::Str(b)) => a == b,
                     (Object::Decimal(a), Object::Decimal(b)) => a.cmp_decimal(*b).is_eq(),
+                    (Object::Native(a), Object::Native(b)) => {
+                        match (a.downcast_ref::<Tensor>(), b.downcast_ref::<Tensor>()) {
+                            (Some(a), Some(b)) => a == b,
+                            _ => false,
+                        }
+                    }
                     (Object::List(a), Object::List(b)) => {
                         a.len() == b.len()
                             && a.iter()
@@ -3466,6 +3574,36 @@ impl Vm {
             return Ok(Value::Obj(self.alloc(Object::Str(text))));
         }
         match self.heap.get(id) {
+            Object::Native(native) => {
+                let Some(tensor) = native.downcast_ref::<Tensor>() else {
+                    return Err(self.type_error("value is not indexable"));
+                };
+                let indices = match index {
+                    Value::Int(value) => vec![value],
+                    Value::Obj(list_id) => match self.heap.get(list_id) {
+                        Object::List(items) => {
+                            let mut indices = Vec::with_capacity(items.len());
+                            for item in items {
+                                indices.push(self.integer(*item)?);
+                            }
+                            indices
+                        }
+                        _ => return Err(self.type_error("tensor index must be an integer or list")),
+                    },
+                    _ => return Err(self.type_error("tensor index must be an integer or list")),
+                };
+                let indices: Vec<isize> = indices.into_iter().map(|value| value as isize).collect();
+                let tensor = tensor
+                    .get(&indices)
+                    .map_err(|message| self.error("CTX304", message, "فهرس Tensor غير صالح"))?;
+                if let Some(value) = tensor.scalar_value() {
+                    return Ok(match tensor.dtype() {
+                        crate::DType::I64 => Value::Int(value as i64),
+                        _ => Value::Float(value),
+                    });
+                }
+                Ok(self.alloc_tensor(tensor))
+            }
             Object::List(items) => {
                 let index = self.integer(index)?;
                 let index = normalize_index(index, items.len());
@@ -3523,6 +3661,12 @@ impl Vm {
                         Ok(Value::Int(entries.len() as i64))
                     }
                     Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
+                    Object::Native(native) => native
+                        .downcast_ref::<Tensor>()
+                        .map(|tensor| {
+                            Value::Int(tensor.shape().first().copied().unwrap_or(0) as i64)
+                        })
+                        .ok_or_else(|| self.type_error("value has no length")),
                     _ => Err(self.type_error("value has no length")),
                 },
                 _ => Err(self.type_error("value has no length")),
@@ -3700,7 +3844,10 @@ impl Vm {
                 Object::BoundMethod(_) => "<bound method>".into(),
                 Object::UnboundMethod(_) => "<unbound method>".into(),
                 Object::Future(_) => "<future>".into(),
-                Object::Native(native) => format!("<native {}>", native.kind()),
+                Object::Native(native) => match native.downcast_ref::<Tensor>() {
+                    Some(tensor) => tensor.to_string(),
+                    None => format!("<native {}>", native.kind()),
+                },
                 Object::Decimal(value) => value.format(),
             },
         }

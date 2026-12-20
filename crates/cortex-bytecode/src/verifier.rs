@@ -245,6 +245,7 @@ fn step(
         | Op::FloorDiv
         | Op::Mod
         | Op::Pow
+        | Op::MatMul
         | Op::Eq
         | Op::Ne
         | Op::Lt

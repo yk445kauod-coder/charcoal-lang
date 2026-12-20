@@ -15,6 +15,7 @@ mod io;
 mod math;
 mod net;
 mod serial;
+mod tensor;
 mod text;
 mod time;
 mod web;
@@ -411,6 +412,18 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("web_request", 6, 7, web::request),
     ("layer_norm", 5, 6, math::layer_norm),
     ("rms_norm", 4, 5, math::rms_norm),
+    ("tensor", 1, 3, tensor::tensor),
+    ("tensor_shape", 1, 1, tensor::shape),
+    ("tensor_ndim", 1, 1, tensor::ndim),
+    ("tensor_dtype", 1, 1, tensor::dtype),
+    ("tensor_to_list", 1, 1, tensor::to_list_native),
+    ("tensor_reshape", 2, 2, tensor::reshape),
+    ("tensor_transpose", 1, 2, tensor::transpose),
+    ("tensor_matmul", 2, 2, tensor::matmul),
+    ("tensor_relu", 1, 1, tensor::relu),
+    ("tensor_sum", 1, 2, tensor::sum),
+    ("tensor_astype", 2, 2, tensor::astype),
+    ("tensor_get", 2, 2, tensor::get),
 ];
 
 const NATIVE_PARAMS: &[(&str, &[&str])] = &[
@@ -466,6 +479,18 @@ const NATIVE_PARAMS: &[(&str, &[&str])] = &[
     ("tcp_send", &["socket", "text"]),
     ("tcp_recv", &["socket", "max_bytes"]),
     ("tcp_close", &["socket"]),
+    ("tensor", &["value", "shape", "dtype"]),
+    ("tensor_shape", &["value"]),
+    ("tensor_ndim", &["value"]),
+    ("tensor_dtype", &["value"]),
+    ("tensor_to_list", &["value"]),
+    ("tensor_reshape", &["value", "shape"]),
+    ("tensor_transpose", &["value", "axes"]),
+    ("tensor_matmul", &["left", "right"]),
+    ("tensor_relu", &["value"]),
+    ("tensor_sum", &["value", "axis"]),
+    ("tensor_astype", &["value", "dtype"]),
+    ("tensor_get", &["value", "indices"]),
     ("serialize", &["value"]),
     ("deserialize", &["text"]),
     ("round", &["number", "digits"]),
@@ -590,6 +615,10 @@ fn native_len(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             Object::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
             Object::List(items) => Ok(Value::Int(items.len() as i64)),
             Object::Dict(entries) | Object::Set(entries) => Ok(Value::Int(entries.len() as i64)),
+            Object::Native(native) => native
+                .downcast_ref::<cortex_vm::Tensor>()
+                .map(|tensor| Value::Int(tensor.shape().first().copied().unwrap_or(0) as i64))
+                .ok_or_else(|| type_error(vm, "len expects a string, list or dict")),
             _ => Err(type_error(vm, "len expects a string, list or dict")),
         },
         _ => Err(type_error(vm, "len expects a string, list or dict")),

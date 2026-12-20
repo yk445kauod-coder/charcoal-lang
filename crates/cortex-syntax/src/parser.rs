@@ -1173,6 +1173,7 @@ impl Parser {
                 TokenKind::Op(Op::Slash) => BinaryOp::Div,
                 TokenKind::Op(Op::FloorDiv) => BinaryOp::FloorDiv,
                 TokenKind::Op(Op::Percent) => BinaryOp::Mod,
+                TokenKind::Op(Op::At) => BinaryOp::MatMul,
                 _ => break,
             };
             self.advance();

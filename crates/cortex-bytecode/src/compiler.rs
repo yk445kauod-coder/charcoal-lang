@@ -1594,6 +1594,7 @@ fn binary_op(op: BinaryOp) -> Op {
         BinaryOp::FloorDiv => Op::FloorDiv,
         BinaryOp::Mod => Op::Mod,
         BinaryOp::Pow => Op::Pow,
+        BinaryOp::MatMul => Op::MatMul,
         BinaryOp::Eq => Op::Eq,
         BinaryOp::Ne => Op::Ne,
         BinaryOp::Lt => Op::Lt,

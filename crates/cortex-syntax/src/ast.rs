@@ -195,6 +195,7 @@ pub enum BinaryOp {
     FloorDiv,
     Mod,
     Pow,
+    MatMul,
     Eq,
     Ne,
     Lt,

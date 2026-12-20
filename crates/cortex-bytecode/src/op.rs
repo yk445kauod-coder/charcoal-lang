@@ -27,6 +27,7 @@ pub enum Op {
     FloorDiv,
     Mod,
     Pow,
+    MatMul,
     Neg,
     Not,
     BitNot,
