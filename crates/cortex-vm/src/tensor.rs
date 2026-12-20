@@ -1741,7 +1741,7 @@ mod tests {
         assert_eq!(matrix.ndim(), 2);
         assert!(matrix.heap_bytes() > 0);
         assert!(!matrix.requires_grad());
-        assert!(matrix.is_scalar() == false);
+        assert!(!matrix.is_scalar());
         assert!(Tensor::scalar(2.0).is_scalar());
     }
 
