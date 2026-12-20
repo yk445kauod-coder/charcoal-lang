@@ -324,3 +324,44 @@ show http_request("GET", "http://127.0.0.1:{port}/c").status
     assert!(requests[1].contains("Content-Length: 4\r\n"));
     assert!(requests[2].starts_with("GET /c HTTP/1.1\r\n"));
 }
+
+#[test]
+fn tcp_client_natives_round_trip() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut buffer = [0u8; 4];
+        stream.read_exact(&mut buffer).unwrap();
+        assert_eq!(&buffer, b"ping");
+        stream.write_all(b"pong").unwrap();
+        stream.shutdown(std::net::Shutdown::Both).unwrap();
+    });
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("tcp.cortex");
+    std::fs::write(
+        &script,
+        format!(
+            r#"socket = tcp_connect("127.0.0.1", {port})
+show tcp_send(socket, "ping")
+show tcp_recv(socket)
+tcp_close(socket)
+"#
+        ),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", script.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "4\npong\n");
+    server.join().unwrap();
+}

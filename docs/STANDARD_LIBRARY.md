@@ -316,6 +316,29 @@ writes time out after 10 seconds, responses are capped at 16 MiB, and
 `http_request` when the status code matters. The client blocks the VM thread,
 so it cannot call a server that is running in the same single-threaded process.
 
+## TCP client
+
+Raw blocking TCP sockets are available through four natives:
+
+- `tcp_connect(host, port)` returns an opaque socket value.
+- `tcp_send(socket, text)` writes the whole string and returns its byte count.
+- `tcp_recv(socket[, max_bytes])` reads one chunk (default 4096 bytes) and
+  returns it as a UTF-8 string. An empty string means the peer closed the
+  connection.
+- `tcp_close(socket)` shuts the connection down in both directions.
+
+Connections, reads and writes time out after 10 seconds. `max_bytes` is capped
+at 16 MiB, and received bytes are decoded with replacement characters when they
+are not valid UTF-8. Sockets are blocking, so a Cortex program cannot serve and
+call the same single-threaded process at once.
+
+```cortex
+socket = tcp_connect("127.0.0.1", 9000)
+tcp_send(socket, "ping\n")
+show tcp_recv(socket)
+tcp_close(socket)
+```
+
 ## AI runtime (optional `ai` feature)
 
 `cortex-std` exposes these natives when built with the `ai` feature, which the

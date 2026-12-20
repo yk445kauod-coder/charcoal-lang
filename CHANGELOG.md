@@ -16,6 +16,8 @@ Versioning: breaking changes require a major release.
 - HTTP client natives: `http_get(url)`, `http_post(url, body[, content_type])`
   and `http_request(method, url[, headers][, body])` for blocking HTTP/1.1
   calls from Cortex programs.
+- TCP client natives: `tcp_connect(host, port)`, `tcp_send(socket, text)`,
+  `tcp_recv(socket[, max_bytes])` and `tcp_close(socket)`.
 - Bitwise operators `&`, `|`, `^`, `~`, `<<` and `>>`.
 - Operator overloading through `__add__`, `__sub__`, `__mul__`, `__div__`,
   `__floordiv__`, `__mod__`, `__pow__`, `__eq__`, `__lt__`, `__le__`,

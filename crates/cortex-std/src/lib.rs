@@ -13,6 +13,7 @@ mod encoding;
 mod http;
 mod io;
 mod math;
+mod net;
 mod text;
 mod time;
 mod web;
@@ -385,6 +386,10 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("http_get", 1, 1, http::get),
     ("http_post", 2, 3, http::post),
     ("http_request", 2, 4, http::request),
+    ("tcp_connect", 2, 2, net::connect),
+    ("tcp_send", 2, 2, net::send),
+    ("tcp_recv", 1, 2, net::recv),
+    ("tcp_close", 1, 1, net::close),
     ("csv_parse", 1, 2, csv::parse),
     ("csv_stringify", 1, 2, csv::stringify),
     ("sort_locale", 2, 3, collections::sort_locale),
