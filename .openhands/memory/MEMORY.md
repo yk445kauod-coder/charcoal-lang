@@ -600,3 +600,27 @@
   requests.
 - Full workspace suite and clippy `-D warnings` pass; use
   `CARGO_TARGET_DIR=/tmp/cortex-target`.
+
+## Native tensors, autograd and NN (2026-12-19)
+- `cortex-vm::tensor::Tensor` is a dense `Vec<f64>` value with `DType`
+  `F64/F32/I64`, checked shapes (64M element cap), broadcasting, matmul,
+  reshape/transpose/permute, axis sums, ReLU, slice, gather, softmax and
+  conv2d. `tensor(..., true)` attaches a graph; `tensor_grad(loss, leaf)`
+  differentiates it.
+- `NodeOp` covers arithmetic, matmul, relu, sum, reshape, transpose,
+  permute, slice, astype, gather, softmax and conv2d. Gradients reduce
+  broadcast axes back to the parent shape.
+- `cortex-std` layers: `nn_linear`, `nn_conv2d` (channels-last `[H,W,C]`),
+  `nn_relu`, `nn_layer_norm`, `nn_embedding`, `nn_attention`,
+  `nn_sequential`, `nn_parameters`, `nn_apply_grad`, `nn_train`, `nn_eval`.
+- Training helpers: `no_grad`, `grad_enabled`, `lr_warmup_cosine`,
+  `tensor_clip_grad_norm`, `tensor_clip_grad_value`.
+- Do not re-register `lr_step`, `lr_cosine` or `clip_grad_norm`: list-based
+  versions already exist in `cortex-std/src/math.rs`. The tensor clipping
+  names must stay `tensor_clip_grad_*`.
+- `nn_*` constructors must validate every dimension and layer length before
+  indexing/allocation; the hostile-native CLI test catches overflow and
+  capacity panics.
+- Bytecode format is 6. Full workspace: 723 tests pass; clippy
+  `-D warnings` and fmt clean. Issues #137, #138, #139 and #148 closed;
+  #147 still needs mixed precision and an integrated optimizer.
