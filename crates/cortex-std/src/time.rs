@@ -28,22 +28,40 @@ pub fn now_s(_vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Int(now_millis() / 1000))
 }
 
-fn string_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<String, RuntimeError> {
+fn string_arg(
+    vm: &Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+    expected_en: &str,
+    expected_ar: &str,
+) -> Result<String, RuntimeError> {
     match args.get(index) {
         Some(Value::Obj(id)) => match vm.heap_get(*id) {
             Object::Str(text) => Ok(text.clone()),
             _ => Err(vm.runtime_error(
                 "CTX302",
-                format!("{name} expects a string zone"),
-                format!("{name} يتوقع منطقة نصية"),
+                format!("{name} expects {expected_en}"),
+                format!("{name} {expected_ar}"),
             )),
         },
         _ => Err(vm.runtime_error(
             "CTX302",
-            format!("{name} expects a string zone"),
-            format!("{name} يتوقع منطقة نصية"),
+            format!("{name} expects {expected_en}"),
+            format!("{name} {expected_ar}"),
         )),
     }
+}
+
+fn validate_format(vm: &Vm, format: &str, name: &str) -> Result<(), RuntimeError> {
+    if StrftimeItems::new(format).any(|item| matches!(item, Item::Error)) {
+        return Err(vm.runtime_error(
+            "CTX302",
+            format!("{name}: invalid strftime specifier"),
+            format!("{name}: محدد strftime غير صالح"),
+        ));
+    }
+    Ok(())
 }
 
 fn epoch_arg(vm: &Vm, args: &[Value], name: &str) -> Result<i64, RuntimeError> {
@@ -58,7 +76,7 @@ fn epoch_arg(vm: &Vm, args: &[Value], name: &str) -> Result<i64, RuntimeError> {
 }
 
 fn zone_arg(vm: &Vm, args: &[Value], name: &str) -> Result<Tz, RuntimeError> {
-    let zone = string_arg(vm, args, 0, name)?;
+    let zone = string_arg(vm, args, 0, name, "a string zone", "يتوقع منطقة نصية")?;
     zone.parse::<Tz>().map_err(|_| {
         vm.runtime_error(
             "CTX302",
@@ -118,28 +136,36 @@ pub fn local_time(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn format_time(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let local = local_datetime(vm, args, "format_time")?;
-    let format = string_arg(vm, args, 2, "format_time")?;
-    if StrftimeItems::new(&format).any(|item| matches!(item, Item::Error)) {
-        return Err(vm.runtime_error(
-            "CTX302",
-            "format_time: invalid strftime specifier",
-            "format_time: محدد strftime غير صالح",
-        ));
-    }
+    let format = string_arg(
+        vm,
+        args,
+        2,
+        "format_time",
+        "a string format",
+        "يتوقع نص تنسيق",
+    )?;
+    validate_format(vm, &format, "format_time")?;
     let text = local.format(&format).to_string();
     Ok(vm.alloc_string(text))
 }
 
 /// `parse_time(text[, zone])` parses RFC 3339 or `YYYY-MM-DD[ HH:MM:SS]`.
 pub fn parse_time(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let text = string_arg(vm, args, 0, "parse_time")?;
+    let text = string_arg(vm, args, 0, "parse_time", "a string", "يتوقع نصاً")?;
     if let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(&text) {
         return Ok(Value::Int(parsed.timestamp()));
     }
     let zone = if args.len() > 1 {
-        string_arg(vm, args, 1, "parse_time")?
-            .parse::<Tz>()
-            .map_err(|_| type_error(vm, "parse_time does not know that timezone"))?
+        string_arg(
+            vm,
+            args,
+            1,
+            "parse_time",
+            "a string zone",
+            "يتوقع منطقة نصية",
+        )?
+        .parse::<Tz>()
+        .map_err(|_| type_error(vm, "parse_time does not know that timezone"))?
     } else {
         "UTC".parse::<Tz>().expect("UTC is a valid zone")
     };
@@ -191,7 +217,15 @@ pub fn format_epoch(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> 
         Some(Value::Int(value)) => *value,
         _ => return Err(type_error(vm, "format_epoch expects an integer epoch")),
     };
-    let format = string_arg(vm, args, 1, "format_epoch")?;
+    let format = string_arg(
+        vm,
+        args,
+        1,
+        "format_epoch",
+        "a string format",
+        "يتوقع نص تنسيق",
+    )?;
+    validate_format(vm, &format, "format_epoch")?;
     let time = chrono::DateTime::from_timestamp(epoch, 0)
         .ok_or_else(|| type_error(vm, "format_epoch epoch is out of range"))?;
     Ok(vm.alloc_string(time.format(&format).to_string()))

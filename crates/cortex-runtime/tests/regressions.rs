@@ -844,6 +844,21 @@ show str(parse_time("2026-09-30 12:00:00", "Africa/Cairo") < t)
 }
 
 #[test]
+fn format_epoch_rejects_invalid_specifiers() {
+    for format in ["%Q", "%E", "%O", "abc%"] {
+        let source = format!("show format_epoch(0, \"{format}\")\n");
+        let errors = run_source(&source, "format-epoch").unwrap_err();
+        assert_eq!(errors[0].code, "CTX302", "{format:?}");
+        assert!(errors[0].message_en.contains("invalid strftime"));
+    }
+    let errors = run_source("show format_epoch(0, 1)\n", "format-epoch").unwrap_err();
+    assert_eq!(errors[0].code, "CTX302");
+    assert!(errors[0].message_en.contains("string format"));
+    let result = run_source("show format_epoch(0, \"%% %Y\")\n", "format-epoch").unwrap();
+    assert_eq!(result.output, "% 1970\n");
+}
+
+#[test]
 fn parse_args_handles_long_short_and_boolean_flags() {
     let result = run_source(
         r#"set p to parse_args(["--n", "3", "--verbose", "file.cortex"], {"n": 0, "verbose": false, "name": "x"})
