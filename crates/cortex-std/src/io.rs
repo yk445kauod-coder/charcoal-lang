@@ -386,6 +386,14 @@ pub fn sleep(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Null)
 }
 
+/// `at_exit(callback)` runs `callback()` once after the program finishes,
+/// including when it throws or receives SIGINT. Hooks run in reverse order.
+pub fn at_exit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let callback = *one(vm, args)?;
+    vm.register_exit_hook(callback);
+    Ok(Value::Null)
+}
+
 pub fn exit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let code = match args.first() {
         None => 0,

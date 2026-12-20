@@ -40,6 +40,7 @@ ring = "0.17"
 clap = { version = "4", features = ["derive"] }
 ratatui = "0.29"
 crossterm = "0.28"
+signal-hook = { version = "0.3", features = ["iterator"] }
 unicode-width = "0.2"
 unicode-segmentation = "1"
 ropey = "1"

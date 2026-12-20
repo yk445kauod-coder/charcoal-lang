@@ -4439,6 +4439,27 @@ fn report(diagnostics: &[Diagnostic], source: Option<&str>, name: &str, json: bo
 }
 
 /// Exits quietly when stdout is closed early (for example `cortex pkg list | head`).
+/// Routes SIGINT through the VM when the program registered `at_exit`
+/// cleanup. Without a hook the old immediate-exit behaviour is preserved.
+pub fn install_interrupt_handler() {
+    let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if !cortex_vm::install_interrupt_flag(flag.clone()) {
+        return;
+    }
+    let Ok(mut signals) = signal_hook::iterator::Signals::new([signal_hook::consts::SIGINT]) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        for _ in signals.forever() {
+            if cortex_vm::has_exit_hooks() {
+                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            } else {
+                std::process::exit(130);
+            }
+        }
+    });
+}
+
 pub fn install_broken_pipe_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

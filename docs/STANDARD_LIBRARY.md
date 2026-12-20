@@ -25,6 +25,7 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `is_tty()` | True when stdin is an interactive terminal |
 | `raw_mode(enabled)` | Enter or leave raw mode (no echo, no line buffering, no signal keys) |
 | `read_key([timeout_ms])` | One key name or `null`; `0` polls without waiting |
+| `at_exit(callback)` | Run `callback()` once after success, a throw, or SIGINT; hooks run in reverse order |
 | `recursion_limit(n)` | Raise or lower the VM call-depth limit for this run; returns the previous limit |
 | `error_code(err)`, `error_message(err)` | `CTX` code and message of a caught error, without parsing `str(err)` |
 

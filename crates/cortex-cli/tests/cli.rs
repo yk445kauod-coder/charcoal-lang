@@ -3833,3 +3833,64 @@ fn test_command_reports_nonzero_exit_clearly() {
         .stdout(predicate::str::contains("FAILED"))
         .stderr(predicate::str::contains("test called exit(2)"));
 }
+
+#[test]
+fn at_exit_runs_after_normal_completion_and_thrown_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let ok = dir.path().join("ok.cortex");
+    std::fs::write(
+        &ok,
+        "func cleanup { show \"cleanup\" }\nat_exit(cleanup)\nshow \"main\"\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", ok.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout("main\ncleanup\n");
+
+    let failed = dir.path().join("failed.cortex");
+    std::fs::write(
+        &failed,
+        "func cleanup { show \"cleanup\" }\nat_exit(cleanup)\nshow \"before\"\nthrow \"boom\"\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", failed.to_str().unwrap()])
+        .assert()
+        .failure()
+        .stdout("before\ncleanup\n")
+        .stderr(predicate::str::contains("CTX307"));
+}
+
+#[test]
+fn sigint_runs_at_exit_cleanup() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("interrupt.cortex");
+    std::fs::write(
+        &file,
+        "func cleanup { show \"cleanup\" }\nat_exit(cleanup)\nshow \"ready\"\nwhile true { }\n",
+    )
+    .unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", file.to_str().unwrap()])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let mut lines = BufReader::new(stdout).lines();
+    assert_eq!(lines.next().unwrap().unwrap(), "ready");
+    let status = std::process::Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let remaining: Vec<String> = lines.map(|line| line.unwrap()).collect();
+    assert!(
+        remaining.iter().any(|line| line == "cleanup"),
+        "{remaining:?}"
+    );
+    let status = child.wait().unwrap();
+    assert_eq!(status.code(), Some(130));
+}

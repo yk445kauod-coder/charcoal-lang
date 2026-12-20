@@ -523,7 +523,9 @@ fn run_module_with_host_options(
         options.timeout.map(|timeout| Instant::now() + timeout),
         options.timeout_hard,
     );
-    match vm.run() {
+    let result = vm.run();
+    vm.run_exit_hooks();
+    match result {
         Ok(value) => Ok(RunResult {
             output: capture.borrow().clone(),
             value,

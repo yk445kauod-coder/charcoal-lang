@@ -403,6 +403,7 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("pad_left", 2, 3, text::pad_left),
     ("pad_right", 2, 3, text::pad_right),
     ("exit", 0, 1, io::exit),
+    ("at_exit", 1, 1, io::at_exit),
     ("web_fetch", 2, 3, web::fetch),
     ("web_post", 3, 4, web::post),
     ("web_request", 6, 7, web::request),

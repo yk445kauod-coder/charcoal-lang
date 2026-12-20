@@ -1461,3 +1461,25 @@ fn match_supports_list_and_dict_literal_patterns() {
     let result = run_source(source, "match-literals").unwrap();
     assert_eq!(result.output, "L\nD\n");
 }
+
+#[test]
+fn at_exit_hooks_run_after_success_and_failure() {
+    let result = run_source(
+        "func first { show \"first\" }\nfunc second { show \"second\" }\nat_exit(first)\nat_exit(second)\nshow \"main\"\n",
+        "at-exit-ok",
+    )
+    .unwrap();
+    assert_eq!(result.output, "main\nsecond\nfirst\n");
+
+    let failure = run_source(
+        "func cleanup { show \"cleanup\" }\nat_exit(cleanup)\nshow \"before\"\nthrow \"boom\"\n",
+        "at-exit-error",
+    )
+    .unwrap_err();
+    let output = failure
+        .iter()
+        .find_map(|diagnostic| diagnostic.hint.as_deref())
+        .unwrap_or_default();
+    assert!(output.is_empty() || output.contains("stack:"));
+    assert_eq!(failure[0].code, "CTX307");
+}

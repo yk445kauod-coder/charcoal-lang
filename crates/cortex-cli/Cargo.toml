@@ -22,6 +22,7 @@ clap.workspace = true
 serde_json.workspace = true
 ratatui.workspace = true
 crossterm.workspace = true
+signal-hook.workspace = true
 unicode-width.workspace = true
 blake3.workspace = true
 ring.workspace = true

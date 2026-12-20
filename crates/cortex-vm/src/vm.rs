@@ -2,6 +2,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use cortex_bytecode::{Constant, Module, Op};
@@ -328,6 +330,25 @@ pub struct WebRequest<'a> {
     pub on_error: &'a str,
 }
 
+static INTERRUPT_FLAG: OnceLock<Arc<AtomicBool>> = OnceLock::new();
+static HAS_EXIT_HOOKS: AtomicBool = AtomicBool::new(false);
+
+/// Installs the process-wide SIGINT flag used by the CLI. Only the first call
+/// wins; later VMs share the same flag.
+pub fn install_interrupt_flag(flag: Arc<AtomicBool>) -> bool {
+    INTERRUPT_FLAG.set(flag).is_ok()
+}
+
+pub fn interrupt_requested() -> bool {
+    INTERRUPT_FLAG
+        .get()
+        .is_some_and(|flag| flag.load(Ordering::Relaxed))
+}
+
+pub fn has_exit_hooks() -> bool {
+    HAS_EXIT_HOOKS.load(Ordering::Relaxed)
+}
+
 pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;
 
 #[derive(Clone, Copy)]
@@ -368,6 +389,7 @@ pub struct Vm {
     deadline_ticks: u32,
     deadline_hard: bool,
     max_call_depth: usize,
+    exit_hooks: Vec<Value>,
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
@@ -447,6 +469,7 @@ impl Vm {
             deadline_ticks: 0,
             deadline_hard: false,
             max_call_depth: MAX_CALL_DEPTH,
+            exit_hooks: Vec::new(),
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm
@@ -916,6 +939,24 @@ impl Vm {
         self.active_cancelled = false;
     }
 
+    /// Registers a callback to run once after the program finishes, whether it
+    /// returns normally, throws, or is stopped by SIGINT.
+    pub fn register_exit_hook(&mut self, callback: Value) {
+        self.exit_hooks.push(callback);
+        HAS_EXIT_HOOKS.store(true, Ordering::Relaxed);
+    }
+
+    /// Runs registered exit hooks in reverse registration order. Hook errors
+    /// are reported to stderr and do not replace the program result.
+    pub fn run_exit_hooks(&mut self) {
+        let hooks = std::mem::take(&mut self.exit_hooks);
+        for hook in hooks.into_iter().rev() {
+            if let Err(error) = self.call_value(hook, Vec::new()) {
+                eprintln!("at_exit: {error}");
+            }
+        }
+    }
+
     pub fn run(&mut self) -> Result<Value, RuntimeError> {
         let main = self.module.main;
         let locals = match self.module.functions.get(main) {
@@ -1212,6 +1253,14 @@ impl Vm {
             if self.deadline.is_some()
                 && let Err(error) = self.check_deadline()
             {
+                if self.handle_exception(&error) {
+                    continue;
+                }
+                return self.fail_active(error);
+            }
+            if interrupt_requested() {
+                self.host.set_exit_code(130);
+                let error = self.error("CTX000", "130", "");
                 if self.handle_exception(&error) {
                     continue;
                 }
@@ -3549,6 +3598,7 @@ impl Vm {
         let mut roots = self.stack.clone();
         roots.extend(self.globals.iter().flatten().copied());
         roots.extend(self.exception.iter().copied());
+        roots.extend(self.exit_hooks.iter().copied());
         if let Some(future) = self.active_future {
             roots.push(Value::Obj(future));
         }
