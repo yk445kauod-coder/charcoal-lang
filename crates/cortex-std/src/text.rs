@@ -327,23 +327,34 @@ fn fill_arg(vm: &Vm, args: &[Value]) -> Result<String, RuntimeError> {
     }
 }
 
-pub fn pad_left(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let text = text_arg(vm, args, 0, "pad_left")?;
-    let width = int_arg(vm, args, 1, "pad_left")?.max(0) as usize;
+fn pad(vm: &mut Vm, args: &[Value], name: &str, left: bool) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, name)?;
+    let width = int_arg(vm, args, 1, name)?.max(0) as usize;
     let fill = fill_arg(vm, args)?;
     let padding = width.saturating_sub(text.chars().count());
-    let total = fill
-        .len()
-        .checked_mul(padding)
-        .and_then(|length| length.checked_add(text.len()))
-        .filter(|length| *length <= 64 * 1024 * 1024)
-        .ok_or_else(|| type_error(vm, "pad_left result is too large"))?;
-    let mut result = String::with_capacity(total);
-    for _ in 0..padding {
-        result.push_str(&fill);
+    if padding == 0 {
+        return Ok(vm.alloc_string(text));
     }
-    result.push_str(&text);
+    let fill: Vec<char> = fill.chars().collect();
+    let capacity = width
+        .checked_mul(4)
+        .filter(|bytes| *bytes <= 64 * 1024 * 1024)
+        .ok_or_else(|| type_error(vm, &format!("{name} result is too large")))?;
+    let mut result = String::with_capacity(capacity);
+    if !left {
+        result.push_str(&text);
+    }
+    for index in 0..padding {
+        result.push(fill[index % fill.len()]);
+    }
+    if left {
+        result.push_str(&text);
+    }
     Ok(vm.alloc_string(result))
+}
+
+pub fn pad_left(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    pad(vm, args, "pad_left", true)
 }
 
 pub fn repeat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -376,22 +387,7 @@ pub fn repeat(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 }
 
 pub fn pad_right(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    let text = text_arg(vm, args, 0, "pad_right")?;
-    let width = int_arg(vm, args, 1, "pad_right")?.max(0) as usize;
-    let fill = fill_arg(vm, args)?;
-    let padding = width.saturating_sub(text.chars().count());
-    let total = fill
-        .len()
-        .checked_mul(padding)
-        .and_then(|length| length.checked_add(text.len()))
-        .filter(|length| *length <= 64 * 1024 * 1024)
-        .ok_or_else(|| type_error(vm, "pad_right result is too large"))?;
-    let mut result = String::with_capacity(total);
-    result.push_str(&text);
-    for _ in 0..padding {
-        result.push_str(&fill);
-    }
-    Ok(vm.alloc_string(result))
+    pad(vm, args, "pad_right", false)
 }
 
 pub fn count_text(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

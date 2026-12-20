@@ -89,7 +89,7 @@ GFLOP/s and 19 ms on the reference CPU kernel at 4.2.5).
 | `grapheme_count(text)` | User-perceived characters (grapheme clusters) |
 | `is_digit`, `is_alpha`, `is_space` | Character-class tests |
 | `strip_prefix`, `strip_suffix` | Remove a prefix or suffix |
-| `pad_left`, `pad_right` | Pad to a width with an optional fill |
+| `pad_left`, `pad_right` | Pad to a width with an optional fill (repeated and truncated to fit) |
 | `count_text`, `reverse_text` | Count or reverse |
 | `lines`, `words` | Split into lists; `lines` treats U+2028/U+2029 as breaks and strips a leading BOM |
 | `format(template, values)` | Replace `{}` placeholders from a list |

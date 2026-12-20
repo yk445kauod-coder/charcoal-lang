@@ -1201,6 +1201,22 @@ show str(f(1, 2))
 }
 
 #[test]
+fn padding_truncates_multi_character_fill() {
+    let result = run_source(
+        r#"show "[" + pad_left("a", 5, "xy") + "]"
+show "[" + pad_right("a", 5, "xy") + "]"
+show str(len(pad_left("a", 5, "xy")))
+show str(len(pad_right("a", 5, "xy")))
+show "[" + pad_left("abc", 2, "xy") + "]"
+show "[" + pad_left("a", 5, "أب") + "]"
+"#,
+        "pad-fill",
+    )
+    .unwrap();
+    assert_eq!(result.output, "[xyxya]\n[axyxy]\n5\n5\n[abc]\n[أبأبa]\n");
+}
+
+#[test]
 fn deserialized_sets_deduplicate_elements() {
     let result = run_source(
         r#"s = deserialize("{\"$\":\"set\",\"v\":[{\"$\":\"int\",\"v\":1},{\"$\":\"int\",\"v\":1}]}")
