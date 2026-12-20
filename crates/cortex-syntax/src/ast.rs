@@ -172,6 +172,11 @@ pub enum Expr {
         index: Box<Expr>,
         span: Span,
     },
+    Kwarg {
+        name: String,
+        value: Box<Expr>,
+        span: Span,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -280,6 +285,9 @@ fn node_depth(root: RefNode<'_>) -> usize {
                 Expr::Index { object, index, .. } => {
                     stack.push((RefNode::Expr(object), depth + 1));
                     stack.push((RefNode::Expr(index), depth + 1));
+                }
+                Expr::Kwarg { value, .. } => {
+                    stack.push((RefNode::Expr(value), depth + 1));
                 }
             },
             RefNode::Stmt(statement) => match statement {
@@ -477,6 +485,7 @@ fn drop_nodes(root: OwnedNode) {
                     stack.push(OwnedNode::Expr(*object));
                     stack.push(OwnedNode::Expr(*index));
                 }
+                Expr::Kwarg { value, .. } => stack.push(OwnedNode::Expr(*value)),
                 Expr::Int(_)
                 | Expr::Float(_)
                 | Expr::Str(_)

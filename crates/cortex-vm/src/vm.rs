@@ -334,6 +334,7 @@ pub type NativeFn = fn(&mut Vm, &[Value]) -> Result<Value, RuntimeError>;
 struct Native {
     min_arity: u8,
     max_arity: u8,
+    params: Option<&'static [&'static str]>,
     function: NativeFn,
 }
 
@@ -797,6 +798,7 @@ impl Vm {
             Native {
                 min_arity: arity,
                 max_arity: arity,
+                params: None,
                 function,
             },
         );
@@ -814,9 +816,53 @@ impl Vm {
             Native {
                 min_arity,
                 max_arity,
+                params: None,
                 function,
             },
         );
+    }
+
+    pub fn register_native_params(
+        &mut self,
+        name: &'static str,
+        arity: u8,
+        params: &'static [&'static str],
+        function: NativeFn,
+    ) {
+        self.insert_native(
+            name,
+            Native {
+                min_arity: arity,
+                max_arity: arity,
+                params: Some(params),
+                function,
+            },
+        );
+    }
+
+    pub fn register_native_range_params(
+        &mut self,
+        name: &'static str,
+        min_arity: u8,
+        max_arity: u8,
+        params: &'static [&'static str],
+        function: NativeFn,
+    ) {
+        self.insert_native(
+            name,
+            Native {
+                min_arity,
+                max_arity,
+                params: Some(params),
+                function,
+            },
+        );
+    }
+
+    pub fn set_native_params(&mut self, name: &'static str, params: &'static [&'static str]) {
+        if let Some(native) = self.natives.get_mut(name) {
+            native.params = Some(params);
+        }
     }
 
     fn insert_native(&mut self, name: &'static str, native: Native) {
@@ -1458,7 +1504,18 @@ impl Vm {
         args: Vec<Value>,
         captures: Vec<Value>,
     ) -> Result<(), RuntimeError> {
-        let (mut locals, capture_start) = self.bind_arguments(proto, receiver, args)?;
+        self.spawn_task_kwargs(proto, receiver, args, captures, Vec::new())
+    }
+
+    fn spawn_task_kwargs(
+        &mut self,
+        proto: u32,
+        receiver: Option<Value>,
+        args: Vec<Value>,
+        captures: Vec<Value>,
+        kwargs: Vec<(String, Value)>,
+    ) -> Result<(), RuntimeError> {
+        let (mut locals, capture_start) = self.bind_arguments(proto, receiver, args, kwargs)?;
         for (index, capture) in captures.into_iter().enumerate() {
             if let Some(slot) = locals.get_mut(capture_start + index) {
                 *slot = capture;
@@ -1845,6 +1902,28 @@ impl Vm {
                 let callee = self.pop()?;
                 self.invoke(callee, args)?;
             }
+            Op::CallKw(names, positional) => {
+                let names = self.prop_name(function, names)?;
+                let keyword_count = if names.is_empty() {
+                    0
+                } else {
+                    names.split(',').count()
+                };
+                let positional = positional as usize;
+                let needed = positional + keyword_count + 1;
+                if self.stack.len() < needed {
+                    return Err(self.error(
+                        "CTX302",
+                        "not enough values for call",
+                        "قيم غير كافية للاستدعاء",
+                    ));
+                }
+                let values = self.stack.split_off(self.stack.len() - keyword_count);
+                let args = self.stack.split_off(self.stack.len() - positional);
+                let callee = self.pop()?;
+                let kwargs = names.split(',').map(str::to_string).zip(values).collect();
+                self.invoke_kwargs(callee, args, kwargs)?;
+            }
             Op::CallMethod(name, argc) => {
                 let count = argc as usize;
                 if self.stack.len() < count + 1 {
@@ -2020,39 +2099,156 @@ impl Vm {
         }
     }
 
+    fn invoke_kwargs(
+        &mut self,
+        callee: Value,
+        args: Vec<Value>,
+        kwargs: Vec<(String, Value)>,
+    ) -> Result<(), RuntimeError> {
+        match callee {
+            Value::Obj(id) => match self.heap.get(id).clone() {
+                Object::Function(function) => {
+                    if function.is_async {
+                        self.spawn_task_kwargs(function.proto, None, args, Vec::new(), kwargs)
+                    } else {
+                        self.call_proto_kwargs(
+                            function.proto,
+                            None,
+                            args,
+                            false,
+                            Vec::new(),
+                            kwargs,
+                        )
+                    }
+                }
+                Object::Closure(closure) => {
+                    if closure.is_async {
+                        self.spawn_task_kwargs(closure.proto, None, args, closure.captures, kwargs)
+                    } else {
+                        self.call_proto_kwargs(
+                            closure.proto,
+                            None,
+                            args,
+                            false,
+                            closure.captures,
+                            kwargs,
+                        )
+                    }
+                }
+                Object::Str(name) => self.invoke_native_kwargs(&name, args, kwargs),
+                Object::Class(_) => self.construct_kwargs(id, args, kwargs),
+                Object::BoundMethod(bound) => self.invoke_bound_kwargs(bound, args, kwargs),
+                Object::UnboundMethod(unbound) => self.invoke_unbound_kwargs(unbound, args, kwargs),
+                _ => Err(self.error(
+                    "CTX302",
+                    "value is not callable",
+                    "القيمة غير قابلة للاستدعاء",
+                )),
+            },
+            _ => Err(self.error(
+                "CTX302",
+                "value is not callable",
+                "القيمة غير قابلة للاستدعاء",
+            )),
+        }
+    }
+
     fn bind_arguments(
         &mut self,
         proto: u32,
         receiver: Option<Value>,
-        mut args: Vec<Value>,
+        args: Vec<Value>,
+        kwargs: Vec<(String, Value)>,
     ) -> Result<(Vec<Value>, usize), RuntimeError> {
-        let (arity, locals_count, variadic, defaults) = {
+        let (arity, locals_count, variadic, defaults, param_names) = {
             let function = &self.module.functions[proto as usize];
             (
                 function.arity as usize,
                 function.locals,
                 function.variadic,
                 function.defaults.clone(),
+                function.param_names.clone(),
             )
         };
-        let fixed = if variadic { arity - 1 } else { arity };
-        let required = defaults
-            .iter()
-            .take(fixed)
-            .rposition(Option::is_none)
-            .map_or(0, |index| index + 1);
-        if args.len() < required || (!variadic && args.len() > arity) {
+        let fixed = if variadic {
+            arity.saturating_sub(1)
+        } else {
+            arity
+        };
+        if args.len() > fixed && !variadic {
             return Err(self.error(
                 "CTX302",
                 "wrong number of arguments",
                 "عدد الوسائط غير صحيح",
             ));
         }
+        let mut slots: Vec<Option<Value>> = vec![None; fixed];
+        for (index, value) in args.iter().take(fixed).enumerate() {
+            slots[index] = Some(*value);
+        }
         let rest = if variadic && args.len() > fixed {
-            args.split_off(fixed)
+            args[fixed..].to_vec()
         } else {
             Vec::new()
         };
+        if !kwargs.is_empty() {
+            if param_names.len() < arity {
+                return Err(self.error(
+                    "CTX302",
+                    "this function does not accept keyword arguments",
+                    "هذه الدالة لا تقبل وسائط مسمّاة",
+                ));
+            }
+            for (name, value) in kwargs {
+                let Some(index) = param_names.iter().position(|param| param == &name) else {
+                    return Err(self.error(
+                        "CTX302",
+                        format!("unexpected keyword argument '{name}'"),
+                        format!("وسيط مسمّى غير متوقع '{name}'"),
+                    ));
+                };
+                if index >= fixed {
+                    return Err(self.error(
+                        "CTX302",
+                        "cannot pass the variadic parameter by keyword",
+                        "لا يمكن تمرير المعامل المتغير باسم",
+                    ));
+                }
+                if slots[index].is_some() {
+                    return Err(self.error(
+                        "CTX302",
+                        format!("multiple values for argument '{name}'"),
+                        format!("قيم متعددة للوسيط '{name}'"),
+                    ));
+                }
+                slots[index] = Some(value);
+            }
+        }
+        let mut values = Vec::with_capacity(fixed + usize::from(variadic));
+        for (index, slot) in slots.into_iter().enumerate() {
+            let value = match slot {
+                Some(value) => value,
+                None => match defaults.get(index).and_then(|value| value.clone()) {
+                    Some(constant) => self.constant_to_value(constant),
+                    None => {
+                        let message = param_names.get(index).map_or_else(
+                            || "wrong number of arguments".to_string(),
+                            |name| format!("missing argument '{name}'"),
+                        );
+                        let message_ar = param_names.get(index).map_or_else(
+                            || "عدد الوسائط غير صحيح".to_string(),
+                            |name| format!("الوسيط '{name}' مطلوب"),
+                        );
+                        return Err(self.error("CTX302", message, message_ar));
+                    }
+                },
+            };
+            values.push(value);
+        }
+        if variadic {
+            let list = Value::Obj(self.alloc(Object::List(rest)));
+            values.push(list);
+        }
         let mut locals = vec![Value::Null; locals_count as usize];
         let offset = if let Some(receiver) = receiver {
             locals[0] = receiver;
@@ -2060,25 +2256,10 @@ impl Vm {
         } else {
             0
         };
-        for index in 0..fixed {
-            let value = match args.get(index).copied() {
-                Some(value) => value,
-                None => match defaults.get(index).and_then(|value| value.clone()) {
-                    Some(constant) => self.constant_to_value(constant),
-                    None => {
-                        return Err(self.error(
-                            "CTX302",
-                            "wrong number of arguments",
-                            "عدد الوسائط غير صحيح",
-                        ));
-                    }
-                },
-            };
-            locals[offset + index] = value;
-        }
-        if variadic {
-            let list = Value::Obj(self.alloc(Object::List(rest)));
-            locals[offset + fixed] = list;
+        for (index, value) in values.into_iter().enumerate() {
+            if let Some(slot) = locals.get_mut(offset + index) {
+                *slot = value;
+            }
         }
         Ok((locals, offset + arity))
     }
@@ -2101,6 +2282,18 @@ impl Vm {
         constructor: bool,
         captures: Vec<Value>,
     ) -> Result<(), RuntimeError> {
+        self.call_proto_kwargs(proto, receiver, args, constructor, captures, Vec::new())
+    }
+
+    fn call_proto_kwargs(
+        &mut self,
+        proto: u32,
+        receiver: Option<Value>,
+        args: Vec<Value>,
+        constructor: bool,
+        captures: Vec<Value>,
+        kwargs: Vec<(String, Value)>,
+    ) -> Result<(), RuntimeError> {
         if self.frames.len() >= self.max_call_depth {
             return Err(self.error(
                 "CTX312",
@@ -2114,7 +2307,7 @@ impl Vm {
                 ),
             ));
         }
-        let (mut locals, capture_start) = self.bind_arguments(proto, receiver, args)?;
+        let (mut locals, capture_start) = self.bind_arguments(proto, receiver, args, kwargs)?;
         for (index, capture) in captures.into_iter().enumerate() {
             if let Some(slot) = locals.get_mut(capture_start + index) {
                 *slot = capture;
@@ -2132,8 +2325,17 @@ impl Vm {
     }
 
     fn construct(&mut self, class: ObjId, args: Vec<Value>) -> Result<(), RuntimeError> {
+        self.construct_kwargs(class, args, Vec::new())
+    }
+
+    fn construct_kwargs(
+        &mut self,
+        class: ObjId,
+        args: Vec<Value>,
+        kwargs: Vec<(String, Value)>,
+    ) -> Result<(), RuntimeError> {
         let init = self.lookup_method(class, "init");
-        if init.is_none() && !args.is_empty() {
+        if init.is_none() && (!args.is_empty() || !kwargs.is_empty()) {
             return Err(self.error(
                 "CTX302",
                 "wrong number of arguments",
@@ -2151,12 +2353,13 @@ impl Vm {
             let Object::Function(function) = self.heap.get(method_id).clone() else {
                 return Err(self.type_error("init is not callable"));
             };
-            self.call_proto(
+            self.call_proto_kwargs(
                 function.proto,
                 Some(Value::Obj(instance)),
                 args,
                 true,
                 Vec::new(),
+                kwargs,
             )
         } else {
             self.stack.push(Value::Obj(instance));
@@ -2169,6 +2372,15 @@ impl Vm {
         bound: BoundMethodValue,
         args: Vec<Value>,
     ) -> Result<(), RuntimeError> {
+        self.invoke_bound_kwargs(bound, args, Vec::new())
+    }
+
+    fn invoke_bound_kwargs(
+        &mut self,
+        bound: BoundMethodValue,
+        args: Vec<Value>,
+        kwargs: Vec<(String, Value)>,
+    ) -> Result<(), RuntimeError> {
         let Value::Obj(method_id) = bound.method else {
             return Err(self.type_error("value is not callable"));
         };
@@ -2176,19 +2388,21 @@ impl Vm {
             return Err(self.type_error("value is not callable"));
         };
         if function.is_async {
-            self.spawn_task(
+            self.spawn_task_kwargs(
                 function.proto,
                 Some(Value::Obj(bound.receiver)),
                 args,
                 Vec::new(),
+                kwargs,
             )
         } else {
-            self.call_proto(
+            self.call_proto_kwargs(
                 function.proto,
                 Some(Value::Obj(bound.receiver)),
                 args,
                 false,
                 Vec::new(),
+                kwargs,
             )
         }
     }
@@ -2196,7 +2410,16 @@ impl Vm {
     fn invoke_unbound(
         &mut self,
         unbound: UnboundMethodValue,
+        args: Vec<Value>,
+    ) -> Result<(), RuntimeError> {
+        self.invoke_unbound_kwargs(unbound, args, Vec::new())
+    }
+
+    fn invoke_unbound_kwargs(
+        &mut self,
+        unbound: UnboundMethodValue,
         mut args: Vec<Value>,
+        kwargs: Vec<(String, Value)>,
     ) -> Result<(), RuntimeError> {
         if args.is_empty() {
             return Err(self.error(
@@ -2213,9 +2436,16 @@ impl Vm {
             return Err(self.type_error("value is not callable"));
         };
         if function.is_async {
-            self.spawn_task(function.proto, Some(receiver), args, Vec::new())
+            self.spawn_task_kwargs(function.proto, Some(receiver), args, Vec::new(), kwargs)
         } else {
-            self.call_proto(function.proto, Some(receiver), args, false, Vec::new())
+            self.call_proto_kwargs(
+                function.proto,
+                Some(receiver),
+                args,
+                false,
+                Vec::new(),
+                kwargs,
+            )
         }
     }
 
@@ -2276,6 +2506,15 @@ impl Vm {
     }
 
     fn invoke_native(&mut self, name: &str, args: Vec<Value>) -> Result<(), RuntimeError> {
+        self.invoke_native_kwargs(name, args, Vec::new())
+    }
+
+    fn invoke_native_kwargs(
+        &mut self,
+        name: &str,
+        args: Vec<Value>,
+        kwargs: Vec<(String, Value)>,
+    ) -> Result<(), RuntimeError> {
         let Some(native) = self.natives.get(name).copied() else {
             return Err(self.error(
                 "CTX302",
@@ -2284,6 +2523,70 @@ impl Vm {
             ));
         };
         let (min, max) = (native.min_arity as usize, native.max_arity as usize);
+        let args = if kwargs.is_empty() {
+            args
+        } else {
+            let Some(params) = native.params else {
+                return Err(self.error(
+                    "CTX302",
+                    format!("{name} does not accept keyword arguments"),
+                    format!("{name} لا تقبل وسائط مسمّاة"),
+                ));
+            };
+            let mut slots: Vec<Option<Value>> = vec![None; max];
+            for (index, value) in args.into_iter().enumerate() {
+                if index >= max {
+                    return Err(self.error(
+                        "CTX302",
+                        format!("{name} expects at most {max} arguments"),
+                        format!("{name} تتوقع على الأكثر {max} وسائط"),
+                    ));
+                }
+                slots[index] = Some(value);
+            }
+            for (keyword, value) in kwargs {
+                let Some(index) = params.iter().position(|param| param == &keyword) else {
+                    return Err(self.error(
+                        "CTX302",
+                        format!("{name} has no parameter named '{keyword}'"),
+                        format!("{name} لا تملك معاملًا باسم '{keyword}'"),
+                    ));
+                };
+                if index >= max {
+                    return Err(self.error(
+                        "CTX302",
+                        format!("{name} has no parameter named '{keyword}'"),
+                        format!("{name} لا تملك معاملًا باسم '{keyword}'"),
+                    ));
+                }
+                if slots[index].is_some() {
+                    return Err(self.error(
+                        "CTX302",
+                        format!("multiple values for argument '{keyword}'"),
+                        format!("قيم متعددة للوسيط '{keyword}'"),
+                    ));
+                }
+                slots[index] = Some(value);
+            }
+            let mut ordered = Vec::with_capacity(max);
+            for index in 0..max {
+                match slots[index] {
+                    Some(value) => ordered.push(value),
+                    None => {
+                        if index < min || slots[index + 1..].iter().any(Option::is_some) {
+                            let label = params.get(index).copied().unwrap_or("argument");
+                            return Err(self.error(
+                                "CTX302",
+                                format!("{name} is missing argument '{label}'"),
+                                format!("{name} تفتقد الوسيط '{label}'"),
+                            ));
+                        }
+                        break;
+                    }
+                }
+            }
+            ordered
+        };
         if args.len() < min || args.len() > max {
             let expected = if min == max {
                 format!("{min} argument{}", if min == 1 { "" } else { "s" })

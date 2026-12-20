@@ -544,6 +544,7 @@ impl Resolver<'_> {
                 self.check_expr(object, *span);
                 self.check_expr(index, *span);
             }
+            Expr::Kwarg { value, span, .. } => self.check_expr(value, *span),
             Expr::Int(_) | Expr::Float(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => {}
         }
     }

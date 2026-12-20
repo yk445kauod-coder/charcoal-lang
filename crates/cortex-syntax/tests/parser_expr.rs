@@ -181,3 +181,19 @@ fn malformed_exponent_is_an_invalid_number() {
         "the exponent marker must not become an identifier"
     );
 }
+
+#[test]
+fn parses_keyword_arguments() {
+    let out = parse(lex("show f(1, width=3, height=4)\n", 0).tokens, 0);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let Stmt::Show { value, .. } = &out.program.statements[0] else {
+        panic!()
+    };
+    let Expr::Call { args, .. } = value else {
+        panic!()
+    };
+    assert_eq!(args.len(), 3);
+    assert!(matches!(&args[0], Expr::Int(1)));
+    assert!(matches!(&args[1], Expr::Kwarg { name, .. } if name == "width"));
+    assert!(matches!(&args[2], Expr::Kwarg { name, .. } if name == "height"));
+}

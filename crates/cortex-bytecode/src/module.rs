@@ -3,7 +3,7 @@ use cortex_syntax::{Diagnostic, Severity, Span};
 use crate::op::{Constant, Op};
 
 pub const MAGIC: &[u8; 8] = b"CORTEX\0\0";
-pub const VERSION: u16 = 3;
+pub const VERSION: u16 = 4;
 
 /// The line table packs a line and a 1-based column into one `u32` so the
 /// on-disk bytecode format stays compatible with older artifacts. Older tables
@@ -26,6 +26,7 @@ pub fn unpack_location(location: u32) -> (u32, u32) {
 pub struct FunctionProto {
     pub name: String,
     pub arity: u8,
+    pub param_names: Vec<String>,
     pub variadic: bool,
     pub defaults: Vec<Option<Constant>>,
     pub locals: u16,
@@ -54,6 +55,10 @@ pub fn serialize(module: &Module) -> Vec<u8> {
     put_u32(&mut out, module.functions.len() as u32);
     for function in &module.functions {
         put_str(&mut out, &function.name);
+        put_u16(&mut out, function.param_names.len() as u16);
+        for name in &function.param_names {
+            put_str(&mut out, name);
+        }
         out.push(function.arity);
         out.push(u8::from(function.variadic));
         put_u16(&mut out, function.defaults.len() as u16);
@@ -140,6 +145,14 @@ pub fn deserialize(bytes: &[u8]) -> Result<Module, Vec<Diagnostic>> {
 
 fn read_function(reader: &mut Reader<'_>) -> Option<FunctionProto> {
     let name = reader.string()?;
+    let param_count = reader.u16()? as usize;
+    if param_count > reader.remaining() / 4 {
+        return None;
+    }
+    let mut param_names = Vec::with_capacity(param_count);
+    for _ in 0..param_count {
+        param_names.push(reader.string()?);
+    }
     let arity = reader.u8()?;
     let variadic = reader.u8()? != 0;
     let default_count = reader.u16()? as usize;
@@ -179,9 +192,13 @@ fn read_function(reader: &mut Reader<'_>) -> Option<FunctionProto> {
     for _ in 0..line_count {
         lines.push(reader.u32()?);
     }
+    if param_names.len() != arity as usize {
+        return None;
+    }
     Some(FunctionProto {
         name,
         arity,
+        param_names,
         variadic,
         defaults,
         locals,
@@ -297,6 +314,11 @@ fn put_op(out: &mut Vec<u8>, op: Op) {
         }
         Op::Call(argc) => {
             out.push(29);
+            out.push(argc);
+        }
+        Op::CallKw(names, argc) => {
+            out.push(61);
+            put_u32(out, names);
             out.push(argc);
         }
         Op::Return => out.push(30),
@@ -436,6 +458,7 @@ fn read_op(reader: &mut Reader<'_>) -> Option<Op> {
         58 => Op::Shl,
         59 => Op::Shr,
         60 => Op::CallMethod(reader.u32()?, reader.u8()?),
+        61 => Op::CallKw(reader.u32()?, reader.u8()?),
         _ => return None,
     })
 }

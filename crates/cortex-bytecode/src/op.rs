@@ -60,6 +60,7 @@ pub enum Op {
     CheckInt,
     MakeClass(u32, u16),
     Call(u8),
+    CallKw(u32, u8),
     CallMethod(u32, u8),
     Return,
     MakeList(u16),

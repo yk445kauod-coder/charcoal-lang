@@ -515,6 +515,7 @@ impl<'a> Compiler<'a> {
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
         ctx.variadic = variadic;
         ctx.defaults = defaults;
+        ctx.param_names = params.to_vec();
         for param in params {
             ctx.declare_local(param);
         }
@@ -557,6 +558,7 @@ impl<'a> Compiler<'a> {
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
         ctx.variadic = variadic;
         ctx.defaults = defaults;
+        ctx.param_names = params.to_vec();
         ctx.declare_local("me");
         for param in params {
             if param == "me" {
@@ -1435,27 +1437,48 @@ impl<'a> Compiler<'a> {
                 }
             }
             Expr::Call { callee, args, span } => {
+                let (positional, kwargs, invalid) = partition_call_args(args);
+                if invalid {
+                    self.diagnostics.push(Diagnostic {
+                        code: "CTX204",
+                        severity: Severity::Error,
+                        message_en: "positional argument follows a keyword argument".into(),
+                        message_ar: "وسيط موضعي بعد وسيط مسمّى".into(),
+                        span: *span,
+                        line: None,
+                        hint: None,
+                    });
+                }
                 self.expr(callee, ctx);
-                for arg in args {
+                for arg in &positional {
                     self.expr(arg, ctx);
                 }
+                for (_, value) in &kwargs {
+                    self.expr(value, ctx);
+                }
                 self.set_span(ctx, *span);
-                if args.len() > 255 {
+                if positional.len() > 255 || kwargs.len() > 255 {
                     self.diagnostics.push(Diagnostic {
                         code: "CTX204",
                         severity: Severity::Error,
                         message_en: "too many call arguments".into(),
                         message_ar: "عدد الوسائط كبير جدًا".into(),
-                        span: Span {
-                            source: 0,
-                            start: 0,
-                            end: 0,
-                        },
+                        span: *span,
                         line: None,
                         hint: None,
                     });
                 }
-                ctx.emit(Op::Call(args.len().min(255) as u8));
+                if kwargs.is_empty() {
+                    ctx.emit(Op::Call(positional.len().min(255) as u8));
+                } else {
+                    let names = kwargs
+                        .iter()
+                        .map(|(name, _)| name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    let names = ctx.constant(Constant::Str(names));
+                    ctx.emit(Op::CallKw(names, positional.len().min(255) as u8));
+                }
             }
             Expr::MethodCall {
                 object,
@@ -1463,13 +1486,43 @@ impl<'a> Compiler<'a> {
                 args,
                 span,
             } => {
-                self.expr(object, ctx);
-                for arg in args {
-                    self.expr(arg, ctx);
+                let (positional, kwargs, invalid) = partition_call_args(args);
+                if invalid {
+                    self.diagnostics.push(Diagnostic {
+                        code: "CTX204",
+                        severity: Severity::Error,
+                        message_en: "positional argument follows a keyword argument".into(),
+                        message_ar: "وسيط موضعي بعد وسيط مسمّى".into(),
+                        span: *span,
+                        line: None,
+                        hint: None,
+                    });
                 }
+                self.expr(object, ctx);
                 self.set_span(ctx, *span);
-                let index = ctx.constant(Constant::Str(name.clone()));
-                ctx.emit(Op::CallMethod(index, args.len().min(255) as u8));
+                if kwargs.is_empty() {
+                    for arg in &positional {
+                        self.expr(arg, ctx);
+                    }
+                    let index = ctx.constant(Constant::Str(name.clone()));
+                    ctx.emit(Op::CallMethod(index, positional.len().min(255) as u8));
+                } else {
+                    let method = ctx.constant(Constant::Str(name.clone()));
+                    ctx.emit(Op::GetProp(method));
+                    for arg in &positional {
+                        self.expr(arg, ctx);
+                    }
+                    for (_, value) in &kwargs {
+                        self.expr(value, ctx);
+                    }
+                    let names = kwargs
+                        .iter()
+                        .map(|(name, _)| name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    let names = ctx.constant(Constant::Str(names));
+                    ctx.emit(Op::CallKw(names, positional.len().min(255) as u8));
+                }
             }
             Expr::Member { object, name, span } => {
                 self.expr(object, ctx);
@@ -1487,8 +1540,29 @@ impl<'a> Compiler<'a> {
                 self.set_span(ctx, *span);
                 ctx.emit(Op::Index);
             }
+            Expr::Kwarg { value, .. } => self.expr(value, ctx),
         }
     }
+}
+
+fn partition_call_args(args: &[Expr]) -> (Vec<&Expr>, Vec<(String, &Expr)>, bool) {
+    let mut positional = Vec::new();
+    let mut kwargs = Vec::new();
+    let mut saw_keyword = false;
+    let mut invalid = false;
+    for arg in args {
+        match arg {
+            Expr::Kwarg { name, value, .. } => {
+                saw_keyword = true;
+                kwargs.push((name.clone(), value.as_ref()));
+            }
+            _ => {
+                invalid |= saw_keyword;
+                positional.push(arg);
+            }
+        }
+    }
+    (positional, kwargs, invalid)
 }
 
 fn binary_op(op: BinaryOp) -> Op {
@@ -1527,7 +1601,8 @@ fn expr_span(expr: &Expr) -> Option<Span> {
         | Expr::Call { span, .. }
         | Expr::MethodCall { span, .. }
         | Expr::Member { span, .. }
-        | Expr::Index { span, .. } => Some(*span),
+        | Expr::Index { span, .. }
+        | Expr::Kwarg { span, .. } => Some(*span),
         _ => None,
     }
 }
@@ -1582,6 +1657,7 @@ struct LoopCtx {
 struct FnCtx {
     name: String,
     arity: u8,
+    param_names: Vec<String>,
     variadic: bool,
     defaults: Vec<Option<Constant>>,
     locals: HashMap<String, u16>,
@@ -1599,6 +1675,7 @@ impl FnCtx {
         Self {
             name: name.to_string(),
             arity,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: HashMap::new(),
@@ -1666,6 +1743,7 @@ impl FnCtx {
         FunctionProto {
             name: self.name,
             arity: self.arity,
+            param_names: self.param_names,
             variadic: self.variadic,
             defaults: self.defaults,
             locals: self.locals.len() as u16,
@@ -1915,6 +1993,7 @@ fn collect_used_expr(expr: &Expr, names: &mut HashSet<String>) {
             collect_used_expr(object, names);
             collect_used_expr(index, names);
         }
+        Expr::Kwarg { value, .. } => collect_used_expr(value, names),
         Expr::Int(_) | Expr::Float(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => {}
     }
 }
@@ -2140,6 +2219,7 @@ fn collect_captured_expr(
             collect_captured_expr(object, all_locals, captured);
             collect_captured_expr(index, all_locals, captured);
         }
+        Expr::Kwarg { value, .. } => collect_captured_expr(value, all_locals, captured),
         Expr::Ident(_)
         | Expr::Int(_)
         | Expr::Float(_)

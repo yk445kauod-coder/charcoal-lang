@@ -9,6 +9,7 @@ fn rejects_stack_underflow() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,
@@ -30,6 +31,7 @@ fn rejects_bad_jump_target() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,
@@ -50,6 +52,7 @@ fn accepts_a_valid_module() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,
@@ -70,6 +73,7 @@ fn serialization_round_trips() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,
@@ -93,6 +97,7 @@ fn accepts_make_class_stack_effect() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,
@@ -121,6 +126,7 @@ fn rejects_branch_with_inconsistent_stack_depth() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,
@@ -141,6 +147,7 @@ fn rejects_try_end_without_an_active_handler() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,
@@ -161,6 +168,7 @@ fn rejects_try_target_that_is_not_a_catch_value() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,
@@ -181,6 +189,7 @@ fn rejects_a_try_body_that_drops_below_the_handler_depth() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,

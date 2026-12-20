@@ -1265,20 +1265,7 @@ impl Parser {
                 };
                 if self.check_op(Op::LParen) {
                     self.advance();
-                    let mut args = Vec::new();
-                    self.skip_layout();
-                    if !self.check_op(Op::RParen) {
-                        loop {
-                            args.push(self.parse_expression());
-                            self.skip_layout();
-                            if !self.eat_op(Op::Comma) || self.check_op(Op::RParen) {
-                                break;
-                            }
-                            self.skip_layout();
-                        }
-                    }
-                    self.skip_layout();
-                    self.expect_op(Op::RParen, "expected ')'");
+                    let args = self.parse_call_arguments();
                     expr = Expr::MethodCall {
                         object: Box::new(expr),
                         name,
@@ -1324,20 +1311,7 @@ impl Parser {
                     };
                 }
             } else if self.eat_op(Op::LParen) {
-                let mut args = Vec::new();
-                self.skip_layout();
-                if !self.check_op(Op::RParen) {
-                    loop {
-                        args.push(self.parse_expression());
-                        self.skip_layout();
-                        if !self.eat_op(Op::Comma) || self.check_op(Op::RParen) {
-                            break;
-                        }
-                        self.skip_layout();
-                    }
-                }
-                self.skip_layout();
-                self.expect_op(Op::RParen, "expected ')'");
+                let args = self.parse_call_arguments();
                 expr = Expr::Call {
                     callee: Box::new(expr),
                     args,
@@ -1366,6 +1340,54 @@ impl Parser {
             };
         }
         expr
+    }
+
+    fn parse_call_arguments(&mut self) -> Vec<Expr> {
+        let mut args = Vec::new();
+        self.skip_layout();
+        if !self.check_op(Op::RParen) {
+            loop {
+                args.push(self.parse_argument());
+                self.skip_layout();
+                if !self.eat_op(Op::Comma) || self.check_op(Op::RParen) {
+                    break;
+                }
+                self.skip_layout();
+            }
+        }
+        self.skip_layout();
+        self.expect_op(Op::RParen, "expected ')'");
+        args
+    }
+
+    fn parse_argument(&mut self) -> Expr {
+        let Some(name) = self.keyword_argument_name() else {
+            return self.parse_expression();
+        };
+        let start = self.peek().span.start;
+        self.advance();
+        self.advance();
+        let value = self.parse_expression();
+        Expr::Kwarg {
+            name,
+            value: Box::new(value),
+            span: self.span_from(start),
+        }
+    }
+
+    fn keyword_argument_name(&self) -> Option<String> {
+        let name = match &self.peek().kind {
+            TokenKind::Ident(name) => name.clone(),
+            TokenKind::Keyword(keyword) if Self::is_soft_keyword(*keyword) => {
+                keyword.as_str().to_string()
+            }
+            _ => return None,
+        };
+        matches!(
+            self.tokens.get(self.pos + 1).map(|token| &token.kind),
+            Some(TokenKind::Op(Op::Assign))
+        )
+        .then_some(name)
     }
 
     fn is_expr_start(&self) -> bool {

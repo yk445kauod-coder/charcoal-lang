@@ -185,6 +185,25 @@ Consequences of the current implementation:
 - `not a == b` parses as `not (a == b)`.
 - `not a and b` parses as `(not a) and b`.
 
+### Keyword arguments
+
+Calls accept named arguments after any positional ones:
+
+```text
+canvas_text(text="Hello", x=10, y=20, size=14, color="red")
+greet("Ali", greeting="salam")
+```
+
+- A user function or method binds each name to its parameter, then fills the
+  remaining parameters from their defaults. Passing an unknown name, the same
+  parameter twice, or omitting a required parameter is `CTX302`.
+- A positional argument cannot follow a keyword argument (`CTX204`).
+- The variadic parameter (`*rest`) cannot be passed by name.
+- Builtins accept keyword arguments only for the parameters they advertise;
+  `canvas_*`, `http_*`, `tcp_*`, `serialize`, `round`, `slice`, `join`, `split`,
+  `pad_left` and `pad_right` are covered. Other builtins report
+  `does not accept keyword arguments`.
+
 ## 6. Statements and control flow
 
 - `if COND:` / `elif COND:` / `else:`; `then` and `otherwise` are aliases.

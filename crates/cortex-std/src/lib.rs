@@ -406,6 +406,72 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("rms_norm", 4, 5, math::rms_norm),
 ];
 
+const NATIVE_PARAMS: &[(&str, &[&str])] = &[
+    ("canvas_new", &["width", "height"]),
+    ("canvas_clear", &["color"]),
+    ("canvas_pixel", &["x", "y", "color"]),
+    ("canvas_get", &["x", "y"]),
+    ("canvas_line", &["x1", "y1", "x2", "y2", "color"]),
+    ("canvas_rect", &["x", "y", "w", "h", "color"]),
+    ("canvas_fill_rect", &["x", "y", "w", "h", "color"]),
+    ("canvas_circle", &["cx", "cy", "r", "color"]),
+    ("canvas_fill_circle", &["cx", "cy", "r", "color"]),
+    ("canvas_ellipse", &["cx", "cy", "rx", "ry", "color"]),
+    ("canvas_round_rect", &["x", "y", "w", "h", "r", "color"]),
+    ("canvas_polygon", &["points", "color"]),
+    ("canvas_text", &["text", "x", "y", "size", "color"]),
+    ("canvas_text_width", &["text", "size"]),
+    ("canvas_text_height", &["text", "size"]),
+    ("canvas_fill", &["color"]),
+    ("canvas_stroke", &["width", "color"]),
+    ("canvas_translate", &["x", "y"]),
+    ("canvas_scale", &["x", "y"]),
+    ("canvas_rotate", &["angle"]),
+    ("canvas_move_to", &["x", "y"]),
+    ("canvas_line_to", &["x", "y"]),
+    ("canvas_quad_to", &["x1", "y1", "x2", "y2"]),
+    ("canvas_cubic_to", &["x1", "y1", "x2", "y2", "x3", "y3"]),
+    ("canvas_image_load", &["path"]),
+    ("canvas_image_from_base64", &["data"]),
+    ("canvas_image_draw", &["id", "x", "y"]),
+    ("canvas_image_draw_scaled", &["id", "x", "y", "w", "h"]),
+    ("canvas_image_width", &["id"]),
+    ("canvas_image_height", &["id"]),
+    ("canvas_image_save", &["id", "path"]),
+    ("canvas_image_get", &["id", "x", "y"]),
+    ("canvas_image_set", &["id", "x", "y", "color"]),
+    ("canvas_image_resize", &["id", "w", "h"]),
+    ("canvas_image_grayscale", &["id"]),
+    ("canvas_image_blur", &["id", "sigma"]),
+    ("canvas_image_crop", &["id", "x", "y", "w", "h"]),
+    ("canvas_key_down", &["key"]),
+    ("canvas_key_pressed", &["key"]),
+    ("canvas_mouse_down", &["button"]),
+    ("canvas_save", &["path"]),
+    ("http_get", &["url"]),
+    ("http_post", &["url", "body", "content_type"]),
+    ("http_request", &["method", "url", "headers", "body"]),
+    (
+        "http_listen",
+        &["bind", "handler", "on_error", "max_requests"],
+    ),
+    ("tcp_connect", &["host", "port"]),
+    ("tcp_send", &["socket", "text"]),
+    ("tcp_recv", &["socket", "max_bytes"]),
+    ("tcp_close", &["socket"]),
+    ("serialize", &["value"]),
+    ("deserialize", &["text"]),
+    ("round", &["number", "digits"]),
+    ("slice", &["value", "start", "end"]),
+    ("replace_literal", &["text", "from", "to"]),
+    ("join", &["items", "separator"]),
+    ("split", &["text", "separator"]),
+    ("pad_left", &["text", "width", "fill"]),
+    ("pad_right", &["text", "width", "fill"]),
+    ("csv_parse", &["text", "delimiter"]),
+    ("csv_stringify", &["rows", "delimiter"]),
+];
+
 impl Stdlib {
     pub fn install(vm: &mut Vm) {
         for (name, arity, function) in NATIVES {
@@ -413,6 +479,9 @@ impl Stdlib {
         }
         for (name, min, max, function) in OPTIONAL_NATIVES {
             vm.register_native_range(name, *min, *max, *function);
+        }
+        for (name, params) in NATIVE_PARAMS {
+            vm.set_native_params(name, params);
         }
         #[cfg(feature = "ai")]
         {

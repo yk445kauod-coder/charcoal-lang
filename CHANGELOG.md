@@ -20,6 +20,11 @@ Versioning: breaking changes require a major release.
   `tcp_recv(socket[, max_bytes])` and `tcp_close(socket)`.
 - `serialize(value)` and `deserialize(text)` for type-tagged round trips of
   lists, dictionaries, sets, class instances, non-finite floats and cycles.
+- Keyword arguments in calls: `canvas_text(text="Hi", x=10, y=20, size=14,
+  color="red")`. User functions, methods and constructors bind by parameter
+  name; selected builtins expose named parameters. Unknown, duplicate or
+  missing names are `CTX302`, and a positional argument after a keyword is
+  `CTX204`.
 - Bitwise operators `&`, `|`, `^`, `~`, `<<` and `>>`.
 - Operator overloading through `__add__`, `__sub__`, `__mul__`, `__div__`,
   `__floordiv__`, `__mod__`, `__pow__`, `__eq__`, `__lt__`, `__le__`,

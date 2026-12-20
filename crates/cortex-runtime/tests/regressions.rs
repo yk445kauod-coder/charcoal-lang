@@ -57,6 +57,7 @@ fn malformed_module_is_rejected_before_vm_execution() {
         functions: vec![FunctionProto {
             name: "main".into(),
             arity: 1,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,

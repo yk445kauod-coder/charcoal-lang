@@ -340,6 +340,7 @@ fn empty_repl_module(name: &str) -> cortex_bytecode::Module {
         functions: vec![cortex_bytecode::FunctionProto {
             name: "main".to_string(),
             arity: 0,
+            param_names: Vec::new(),
             variadic: false,
             defaults: Vec::new(),
             locals: 0,

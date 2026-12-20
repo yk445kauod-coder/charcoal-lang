@@ -158,7 +158,7 @@ fn check_operands(
             }
             Ok(())
         }
-        Op::MakeClass(name, _) | Op::GetProp(name) | Op::SetProp(name) => {
+        Op::MakeClass(name, _) | Op::GetProp(name) | Op::SetProp(name) | Op::CallKw(name, _) => {
             if name as usize >= function.constants.len() {
                 return fail("name constant out of range");
             }
@@ -323,6 +323,19 @@ fn step(
         }
         Op::Call(argc) => {
             let needed = argc as usize + 1;
+            if state.stack < needed {
+                return fail("stack underflow");
+            }
+            state.stack -= needed;
+            state.stack += 1;
+            successors.push((fallthrough, state.clone()));
+        }
+        Op::CallKw(names, argc) => {
+            let keyword_count = match function.constants.get(names as usize) {
+                Some(crate::Constant::Str(names)) => names.split(',').count(),
+                _ => 0,
+            };
+            let needed = argc as usize + keyword_count + 1;
             if state.stack < needed {
                 return fail("stack underflow");
             }
