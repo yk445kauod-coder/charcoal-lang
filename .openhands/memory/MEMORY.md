@@ -551,6 +551,19 @@
   dict patterns. #159 CTX003 spans narrow to the identifier via
   `resolve_with_known_source`.
 - Commit `a67e19b`; 668 workspace tests, 90 suites, clippy/fmt clean.
-- All black-box QA issues are code-complete; remaining open issues are roadmap
-  features (tensor/autograd/layers, modules, typed exceptions, kwargs, HTTP
-  client, serialization).
+- All black-box QA issues are code-complete and closed; HTTP, TCP and
+  serialization are now implemented. Remaining open issues are roadmap features
+  (tensor/autograd/layers, modules, typed exceptions, kwargs, generators).
+
+
+## HTTP/TCP/serialization (2026-12-19)
+- `cortex-std` HTTP client: `http_get`, `http_post`, `http_request`; native
+  HTTP/1.1 with Content-Length/chunked decoding, IPv6, 10s timeouts, 16 MiB cap.
+  `http_get`/`post` require 2xx; `http_request` returns status/headers/body.
+- TCP client: `tcp_connect`, `tcp_send`, `tcp_recv`, `tcp_close`; sockets are
+  `NativeValue(TcpStream)`, blocking, 10s timeouts, 16 MiB recv cap.
+- `serialize`/`deserialize`: type-tagged JSON with ids/`$ref` for cycles;
+  preserves non-string dict keys, sets, instances, NaN/inf. 64 MiB / 512-depth
+  caps. Rejects functions/classes/methods/futures/native values. Deserializing
+  an instance requires its class to be defined.
+- Commits `4169230`, `cc9afba`, `bbcdbd4`; 676 workspace tests, clippy/fmt clean.
