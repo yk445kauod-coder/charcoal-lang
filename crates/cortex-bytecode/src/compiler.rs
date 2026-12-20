@@ -451,12 +451,24 @@ impl<'a> Compiler<'a> {
     fn compile_defaults(
         &mut self,
         defaults: &[Option<Expr>],
-        arity: usize,
+        params: &[String],
         span: Span,
     ) -> Vec<Option<Constant>> {
-        let mut out = Vec::with_capacity(arity);
-        for index in 0..arity {
+        let mut out = Vec::with_capacity(params.len());
+        let mut seen_default = false;
+        for (index, param) in params.iter().enumerate() {
             let default = defaults.get(index).and_then(Option::as_ref);
+            let trailing_variadic = index + 1 == params.len() && param.starts_with('*');
+            if default.is_some() {
+                seen_default = true;
+            } else if seen_default && !trailing_variadic {
+                self.diagnostics.push(Diagnostic::error(
+                    "CTX204",
+                    "default parameters must be trailing",
+                    "المعاملات ذات القيم الافتراضية يجب أن تكون في النهاية",
+                    span,
+                ));
+            }
             out.push(match default {
                 Some(expr) => match constant_expr(expr) {
                     Some(value) => Some(value),
@@ -514,8 +526,8 @@ impl<'a> Compiler<'a> {
         span: Span,
     ) -> FunctionProto {
         let Signature { params, defaults } = signature;
+        let defaults = self.compile_defaults(defaults, params, span);
         let (params, variadic) = normalize_params(params);
-        let defaults = self.compile_defaults(defaults, params.len(), span);
         let params = params.as_slice();
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
         ctx.variadic = variadic;
@@ -557,8 +569,8 @@ impl<'a> Compiler<'a> {
         span: Span,
     ) -> FunctionProto {
         let Signature { params, defaults } = signature;
+        let defaults = self.compile_defaults(defaults, params, span);
         let (params, variadic) = normalize_params(params);
-        let defaults = self.compile_defaults(defaults, params.len(), span);
         let params = params.as_slice();
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
         ctx.variadic = variadic;
@@ -638,8 +650,8 @@ impl<'a> Compiler<'a> {
         context: ClosureContext<'_>,
     ) -> u32 {
         let Signature { params, defaults } = signature;
+        let defaults = self.compile_defaults(defaults, params, span);
         let (params, variadic) = normalize_params(params);
-        let defaults = self.compile_defaults(defaults, params.len(), span);
         let params = params.as_slice();
         let mut ctx = FnCtx::new(name, params.len().min(255) as u8);
         ctx.variadic = variadic;

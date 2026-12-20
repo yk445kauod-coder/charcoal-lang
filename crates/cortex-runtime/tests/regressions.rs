@@ -1201,6 +1201,23 @@ show str(f(1, 2))
 }
 
 #[test]
+fn non_trailing_defaults_are_rejected() {
+    for source in [
+        "func f a=1 b {\n  return b\n}\n",
+        "func f(a=1, b) {\n  return b\n}\n",
+        "class C {\n  func m a=1 b {\n    return b\n  }\n}\n",
+    ] {
+        let diagnostics = compile_source(source, "default-order").unwrap_err();
+        assert_eq!(diagnostics[0].code, "CTX204", "{source:?}");
+        assert!(
+            diagnostics[0].message_en.contains("trailing"),
+            "unexpected message: {}",
+            diagnostics[0].message_en
+        );
+    }
+}
+
+#[test]
 fn repeat_negative_count_reports_the_valid_range() {
     for source in ["repeat_text(\"ab\", -1)\n", "repeat_list([1], -1)\n"] {
         let errors = run_source(source, "repeat-negative").unwrap_err();

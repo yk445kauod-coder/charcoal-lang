@@ -316,7 +316,9 @@ show greet("Ali", "Hi")
 Defaults work for functions, methods, constructors and lambdas. A call may omit
 any suffix of the defaulted parameters. Defaults must be literal constants
 (numbers, strings, booleans or null); complex expressions are rejected with
-`CTX204`. Use parentheses when a variadic parameter follows a default:
+`CTX204`. A required parameter cannot follow a defaulted one (`func f a=1 b`
+is rejected with `CTX204`); the only exception is a final variadic parameter.
+Use parentheses when a variadic parameter follows a default:
 `func mix(a, b=2, *rest)`.
 
 ## Variadic parameters
