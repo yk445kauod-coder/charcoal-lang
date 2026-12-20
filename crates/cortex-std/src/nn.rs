@@ -76,8 +76,23 @@ fn set_item(vm: &mut Vm, id: ObjId, index: usize, value: Value) {
     }
 }
 
+fn valid_shape(vm: &Vm, dims: &[usize], name: &str) -> Result<(), RuntimeError> {
+    let count = dims
+        .iter()
+        .try_fold(1usize, |total, dim| total.checked_mul(*dim));
+    let bounded = dims.iter().all(|dim| *dim <= 64 * 1024 * 1024);
+    match count {
+        Some(count) if count <= 64 * 1024 * 1024 && bounded => Ok(()),
+        _ => Err(type_error(vm, &format!("{name} dimensions are too large"))),
+    }
+}
+
 fn random_tensor(shape: Vec<usize>, seed: u64, scale: f64) -> Tensor {
-    let count = shape.iter().product::<usize>().max(1);
+    let count = shape
+        .iter()
+        .try_fold(1usize, |total, dim| total.checked_mul(*dim))
+        .unwrap_or(1)
+        .max(1);
     let mut state = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
     let mut data = Vec::with_capacity(count);
     for _ in 0..count {
@@ -124,6 +139,7 @@ fn linear_layer(vm: &mut Vm, input: usize, output: usize, bias: bool, seed: u64)
 pub fn linear(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let input = int_arg(vm, args, 0, "nn_linear")?;
     let output = int_arg(vm, args, 1, "nn_linear")?;
+    valid_shape(vm, &[input, output], "nn_linear")?;
     let bias = match args.get(2) {
         Some(Value::Null) | None => true,
         Some(value) => vm.is_truthy(*value),
@@ -156,6 +172,7 @@ pub fn sequential(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 /// `nn_layer_norm(dim[, eps])` normalizes the last axis and learns a scale/shift.
 pub fn layer_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let dim = int_arg(vm, args, 0, "nn_layer_norm")?;
+    valid_shape(vm, &[dim], "nn_layer_norm")?;
     let eps = match args.get(1) {
         Some(Value::Null) | None => 1e-5,
         Some(value) => number(vm, *value)?,
@@ -179,6 +196,7 @@ pub fn layer_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 pub fn embedding(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let rows = int_arg(vm, args, 0, "nn_embedding")?;
     let dims = int_arg(vm, args, 1, "nn_embedding")?;
+    valid_shape(vm, &[rows, dims], "nn_embedding")?;
     let seed = match args.get(2) {
         Some(Value::Int(seed)) => *seed as u64,
         Some(Value::Float(seed)) => *seed as u64,
@@ -199,9 +217,65 @@ pub fn embedding(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     ))
 }
 
+/// `nn_conv2d(in, out, kernel[, stride][, padding][, seed])` builds a 2D convolution.
+pub fn conv2d(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let input = int_arg(vm, args, 0, "nn_conv2d")?;
+    let output = int_arg(vm, args, 1, "nn_conv2d")?;
+    let kernel = int_arg(vm, args, 2, "nn_conv2d")?;
+    valid_shape(vm, &[kernel, kernel, input, output], "nn_conv2d")?;
+    let stride = match args.get(3) {
+        Some(Value::Null) | None => 1,
+        Some(Value::Int(value)) if *value > 0 => *value as usize,
+        _ => {
+            return Err(type_error(
+                vm,
+                "nn_conv2d stride must be a positive integer",
+            ));
+        }
+    };
+    let padding = match args.get(4) {
+        Some(Value::Null) | None => 0,
+        Some(Value::Int(value)) if *value >= 0 => *value as usize,
+        _ => return Err(type_error(vm, "nn_conv2d padding must be non-negative")),
+    };
+    let seed = match args.get(5) {
+        Some(Value::Int(seed)) => *seed as u64,
+        Some(Value::Float(seed)) => *seed as u64,
+        _ => 0,
+    };
+    let scale = 1.0
+        / kernel
+            .max(1)
+            .checked_mul(kernel.max(1))
+            .and_then(|value| value.checked_mul(input.max(1)))
+            .unwrap_or(1) as f64;
+    let weight = random_tensor(vec![kernel, kernel, input, output], seed, scale.sqrt()).as_leaf();
+    let bias = Tensor::new(vec![0.0; output], vec![output], cortex_vm::DType::F64)
+        .unwrap_or_else(|_| Tensor::scalar(0.0))
+        .as_leaf();
+    let weight = alloc_tensor(vm, weight);
+    let bias = alloc_tensor(vm, bias);
+    let name = vm.alloc_string("conv2d".to_string());
+    Ok(list_value(
+        vm,
+        vec![
+            name,
+            Value::Int(input as i64),
+            Value::Int(output as i64),
+            Value::Int(kernel as i64),
+            Value::Int(stride as i64),
+            Value::Int(padding as i64),
+            weight,
+            bias,
+            Value::Bool(true),
+        ],
+    ))
+}
+
 /// `nn_attention(dim[, seed])` builds single-head self-attention.
 pub fn attention(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let dim = int_arg(vm, args, 0, "nn_attention")?;
+    valid_shape(vm, &[dim, dim], "nn_attention")?;
     let seed = match args.get(1) {
         Some(Value::Int(seed)) => *seed as u64,
         Some(Value::Float(seed)) => *seed as u64,
@@ -224,6 +298,13 @@ pub fn attention(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(list_value(vm, items))
 }
 
+fn require_len(vm: &Vm, items: &[Value], needed: usize, name: &str) -> Result<(), RuntimeError> {
+    if items.len() < needed {
+        return Err(type_error(vm, &format!("invalid {name} layer")));
+    }
+    Ok(())
+}
+
 fn layer_kind(vm: &Vm, items: &[Value]) -> Result<String, RuntimeError> {
     let kind = items
         .first()
@@ -236,22 +317,34 @@ fn parameter_tensors(vm: &Vm, layer: Value, out: &mut Vec<Tensor>) -> Result<(),
     let items = list_arg(vm, layer, "layer")?;
     match layer_kind(vm, &items)?.as_str() {
         "linear" => {
+            require_len(vm, &items, 5, "linear")?;
             out.push(tensor_at(vm, items[3], "linear weight")?);
             if !matches!(items[4], Value::Null) {
                 out.push(tensor_at(vm, items[4], "linear bias")?);
             }
         }
         "layer_norm" => {
+            require_len(vm, &items, 3, "layer_norm")?;
             out.push(tensor_at(vm, items[1], "layer_norm weight")?);
             out.push(tensor_at(vm, items[2], "layer_norm bias")?);
         }
-        "embedding" => out.push(tensor_at(vm, items[3], "embedding table")?),
+        "embedding" => {
+            require_len(vm, &items, 4, "embedding")?;
+            out.push(tensor_at(vm, items[3], "embedding table")?);
+        }
+        "conv2d" => {
+            require_len(vm, &items, 8, "conv2d")?;
+            out.push(tensor_at(vm, items[6], "conv2d weight")?);
+            out.push(tensor_at(vm, items[7], "conv2d bias")?);
+        }
         "attention" => {
+            require_len(vm, &items, 10, "attention")?;
             for index in 2..10 {
                 out.push(tensor_at(vm, items[index], "attention parameter")?);
             }
         }
         "sequential" => {
+            require_len(vm, &items, 2, "sequential")?;
             for child in list_arg(vm, items[1], "sequential layers")? {
                 parameter_tensors(vm, child, out)?;
             }
@@ -350,6 +443,7 @@ fn layer_norm_forward(
 }
 
 fn attention_forward(vm: &Vm, items: &[Value], x: &Tensor) -> Result<Tensor, RuntimeError> {
+    require_len(vm, items, 10, "attention")?;
     let dim = match items.get(1) {
         Some(Value::Int(dim)) => *dim as f64,
         _ => return Err(type_error(vm, "invalid attention layer")),
@@ -401,6 +495,7 @@ pub fn forward(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     };
     let result = match kind.as_str() {
         "linear" => {
+            require_len(vm, &items, 5, "linear")?;
             let x = x.expect("linear input");
             let weight = tensor_at(vm, items[3], "linear weight")?;
             let mut value = x
@@ -416,6 +511,7 @@ pub fn forward(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         }
         "relu" => x.expect("relu input").relu(),
         "layer_norm" => {
+            require_len(vm, &items, 3, "layer_norm")?;
             let x = x.expect("layer_norm input");
             let weight = tensor_at(vm, items[1], "layer_norm weight")?;
             let bias = tensor_at(vm, items[2], "layer_norm bias")?;
@@ -425,7 +521,24 @@ pub fn forward(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             };
             layer_norm_forward(vm, &x, &weight, &bias, eps)?
         }
+        "conv2d" => {
+            require_len(vm, &items, 8, "conv2d")?;
+            let x = x.expect("conv2d input");
+            let weight = tensor_at(vm, items[6], "conv2d weight")?;
+            let bias = tensor_at(vm, items[7], "conv2d bias")?;
+            let stride = match items.get(4) {
+                Some(Value::Int(value)) => *value as usize,
+                _ => 1,
+            };
+            let padding = match items.get(5) {
+                Some(Value::Int(value)) => *value as usize,
+                _ => 0,
+            };
+            x.conv2d(&weight, Some(&bias), stride, padding)
+                .map_err(|message| vm.runtime_error("CTX302", message, "خطأ في Conv2d"))?
+        }
         "embedding" => {
+            require_len(vm, &items, 4, "embedding")?;
             let table = tensor_at(vm, items[3], "embedding table")?;
             let indices = indices_of(vm, input)?;
             table
@@ -434,6 +547,7 @@ pub fn forward(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         }
         "attention" => attention_forward(vm, &items, &x.expect("attention input"))?,
         "sequential" => {
+            require_len(vm, &items, 2, "sequential")?;
             let mut value = x.expect("sequential input");
             for child in list_arg(vm, items[1], "sequential layers")? {
                 let input = alloc_tensor(vm, value);
@@ -473,6 +587,18 @@ fn update_layer(
     };
     let items = list_arg(vm, layer, "layer")?;
     let kind = layer_kind(vm, &items)?;
+    let needed = match kind.as_str() {
+        "linear" => 5,
+        "layer_norm" => 3,
+        "embedding" => 4,
+        "conv2d" => 8,
+        "attention" => 10,
+        "sequential" => 2,
+        _ => 0,
+    };
+    if needed > 0 {
+        require_len(vm, &items, needed, &kind)?;
+    }
     let mut update = |index: usize| -> Result<(), RuntimeError> {
         let old = tensor_at(vm, items[index], "parameter")?;
         let grad = tensor_at(
@@ -499,7 +625,13 @@ fn update_layer(
             update(1)?;
             update(2)?;
         }
-        "embedding" => update(3)?,
+        "embedding" => {
+            update(3)?;
+        }
+        "conv2d" => {
+            update(6)?;
+            update(7)?;
+        }
         "attention" => {
             for index in 2..10 {
                 update(index)?;
@@ -545,17 +677,20 @@ fn set_training(vm: &mut Vm, layer: Value, training: bool) -> Result<(), Runtime
         return Ok(());
     };
     let items = list_arg(vm, layer, "layer")?;
-    let index = match layer_kind(vm, &items)?.as_str() {
-        "linear" => 5,
-        "relu" => 1,
-        "layer_norm" => 4,
-        "embedding" => 4,
-        "attention" => 10,
-        "sequential" => 2,
+    let kind = layer_kind(vm, &items)?;
+    let (index, needed) = match kind.as_str() {
+        "linear" => (5, 6),
+        "relu" => (1, 2),
+        "layer_norm" => (4, 5),
+        "embedding" => (4, 5),
+        "conv2d" => (8, 9),
+        "attention" => (10, 11),
+        "sequential" => (2, 3),
         _ => return Ok(()),
     };
+    require_len(vm, &items, needed, &kind)?;
     set_item(vm, id, index, Value::Bool(training));
-    if layer_kind(vm, &items)? == "sequential" {
+    if kind == "sequential" {
         for child in list_arg(vm, items[1], "sequential layers")? {
             set_training(vm, child, training)?;
         }

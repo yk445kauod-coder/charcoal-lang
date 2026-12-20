@@ -59,3 +59,29 @@ try {
     cmd.args(["run", file.to_str().unwrap()]);
     cmd.assert().success().stdout(predicate::eq("CTX302\n"));
 }
+
+#[test]
+fn conv2d_forward_and_gradient_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("conv.cortex");
+    std::fs::write(
+        &file,
+        r#"set x to tensor([[[1], [2], [3]], [[4], [5], [6]], [[7], [8], [9]]], null, null, true)
+set w to tensor([[[[1]]], [[[0]]], [[[0]]], [[[-1]]]], [2, 2, 1, 1], null, true)
+set b to tensor([0], null, null, true)
+set y to tensor_conv2d(x, w, b)
+show tensor_shape(y)
+show tensor_to_list(y)
+show tensor_to_list(tensor_grad(tensor_sum(y), w))
+set layer to nn_conv2d(1, 2, 2, 1, 0, 5)
+show tensor_shape(nn_forward(layer, x))
+show len(nn_parameters(layer))
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert().success().stdout(predicate::eq(
+        "[2, 2, 1]\n[[[-4.0], [-4.0]], [[-4.0], [-4.0]]]\n[[[[12.0]], [[16.0]]], [[[24.0]], [[28.0]]]]\n[2, 2, 2]\n2\n",
+    ));
+}

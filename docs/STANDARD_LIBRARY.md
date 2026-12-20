@@ -427,6 +427,7 @@ show x[[1, 0]]                  # 3.0
 | `tensor_requires_grad(value)` | Whether an autograd graph is attached |
 | `tensor_detach(value)` | Copy without the autograd graph |
 | `tensor_grad(loss, target)` | `d(loss)/d(target)` by reverse-mode autodiff |
+| `tensor_conv2d(input, weight[, bias][, stride][, padding])` | 2D convolution over `[H, W, C]` with weight `[K, K, C, O]` |
 
 Operators `+ - * / // % **` broadcast a tensor against a number or another
 tensor with NumPy rules. `@` is matrix multiplication for 1D and 2D tensors.
@@ -463,6 +464,7 @@ created with `requires_grad=true`.
 | `nn_sequential(layers)` | Apply layers in order |
 | `nn_layer_norm(dim[, eps])` | Normalize the last axis, then scale and shift |
 | `nn_embedding(rows, dims[, seed])` | Lookup table; forward accepts a list or integer tensor of indices |
+| `nn_conv2d(in, out, kernel[, stride][, padding][, seed])` | 2D convolution over `[H, W, C]` input |
 | `nn_attention(dim[, seed])` | Single-head self-attention over `[seq, dim]` |
 | `nn_forward(layer, x)` | Apply one layer or a whole sequence to a tensor |
 | `nn_parameters(layer)` | Flat list of trainable tensors in update order |

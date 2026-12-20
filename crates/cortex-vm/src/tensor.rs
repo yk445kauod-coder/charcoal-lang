@@ -62,6 +62,7 @@ enum NodeOp {
     Astype,
     Gather(Vec<usize>),
     Softmax(usize),
+    Conv2d { stride: usize, padding: usize },
 }
 
 #[derive(Clone, Debug)]
@@ -523,6 +524,117 @@ impl Tensor {
         Ok((Self::new(data, shape, self.dtype)?, start))
     }
 
+    pub fn conv2d(
+        &self,
+        weight: &Self,
+        bias: Option<&Self>,
+        stride: usize,
+        padding: usize,
+    ) -> Result<Self, String> {
+        let result = self.conv2d_raw(weight, bias, stride, padding)?;
+        let mut parents = vec![self.clone(), weight.clone()];
+        if let Some(bias) = bias {
+            parents.push(bias.clone());
+        }
+        Ok(result.record(NodeOp::Conv2d { stride, padding }, parents))
+    }
+
+    fn conv2d_raw(
+        &self,
+        weight: &Self,
+        bias: Option<&Self>,
+        stride: usize,
+        padding: usize,
+    ) -> Result<Self, String> {
+        if self.ndim() != 3 || weight.ndim() != 4 {
+            return Err("conv2d expects input [H, W, C] and weight [K, K, C, O]".to_string());
+        }
+        let (height, width, channels) = (self.shape[0], self.shape[1], self.shape[2]);
+        let (kernel, _, weight_channels, outputs) = (
+            weight.shape[0],
+            weight.shape[1],
+            weight.shape[2],
+            weight.shape[3],
+        );
+        if weight.shape[0] != weight.shape[1] || weight_channels != channels {
+            return Err(format!(
+                "conv2d weight {:?} does not match input channels {channels}",
+                weight.shape
+            ));
+        }
+        if let Some(bias) = bias {
+            if bias.shape() != [outputs] {
+                return Err(format!("conv2d bias must have {outputs} values"));
+            }
+        }
+        if stride == 0 {
+            return Err("conv2d stride must be positive".to_string());
+        }
+        let doubled = padding
+            .checked_mul(2)
+            .ok_or_else(|| "conv2d padding is too large".to_string())?;
+        let padded_height = height
+            .checked_add(doubled)
+            .ok_or_else(|| "conv2d input is too large".to_string())?;
+        let padded_width = width
+            .checked_add(doubled)
+            .ok_or_else(|| "conv2d input is too large".to_string())?;
+        if padded_height < kernel || padded_width < kernel {
+            return Err(format!(
+                "conv2d kernel {kernel} is larger than the padded input {padded_height}x{padded_width}"
+            ));
+        }
+        let out_height = (padded_height - kernel) / stride + 1;
+        let out_width = (padded_width - kernel) / stride + 1;
+        let out_count = out_height
+            .checked_mul(out_width)
+            .and_then(|value| value.checked_mul(outputs))
+            .ok_or_else(|| "conv2d output is too large".to_string())?;
+        if out_count > MAX_ELEMENTS {
+            return Err(format!(
+                "conv2d output exceeds the {MAX_ELEMENTS} element limit"
+            ));
+        }
+        let mut data = Vec::with_capacity(out_count);
+        for out_y in 0..out_height {
+            for out_x in 0..out_width {
+                for out_channel in 0..outputs {
+                    let mut total = bias.map_or(0.0, |bias| bias.data[out_channel]);
+                    for kernel_y in 0..kernel {
+                        let input_y = out_y * stride + kernel_y;
+                        if input_y < padding || input_y >= height + padding {
+                            continue;
+                        }
+                        for kernel_x in 0..kernel {
+                            let input_x = out_x * stride + kernel_x;
+                            if input_x < padding || input_x >= width + padding {
+                                continue;
+                            }
+                            let input_y = input_y - padding;
+                            let input_x = input_x - padding;
+                            for channel in 0..channels {
+                                let input =
+                                    self.data[(input_y * width + input_x) * channels + channel];
+                                let weight = weight.data[((kernel_y * kernel + kernel_x)
+                                    * channels
+                                    + channel)
+                                    * outputs
+                                    + out_channel];
+                                total += input * weight;
+                            }
+                        }
+                    }
+                    data.push(total);
+                }
+            }
+        }
+        let dtype = bias.map_or_else(
+            || promote(self.dtype, weight.dtype),
+            |bias| promote(promote(self.dtype, weight.dtype), bias.dtype),
+        );
+        Self::new(data, vec![out_height, out_width, outputs], dtype)
+    }
+
     pub fn gather_rows(&self, indices: &[usize]) -> Result<Self, String> {
         if self.ndim() == 0 {
             return Err("tensor_gather expects at least one dimension".to_string());
@@ -827,6 +939,71 @@ impl Node {
                         .unwrap_or_else(|_| grad.clone()),
                 ]
             }
+            NodeOp::Conv2d { stride, padding } => {
+                let input = &self.parents[0];
+                let weight = &self.parents[1];
+                let (height, width, channels) =
+                    (input.shape()[0], input.shape()[1], input.shape()[2]);
+                let (kernel, _, _, outputs) = (
+                    weight.shape()[0],
+                    weight.shape()[1],
+                    weight.shape()[2],
+                    weight.shape()[3],
+                );
+                let (out_height, out_width) = (grad.shape()[0], grad.shape()[1]);
+                let mut input_grad = vec![0.0; input.numel()];
+                let mut weight_grad = vec![0.0; weight.numel()];
+                let mut bias_grad = vec![0.0; outputs];
+                for out_y in 0..out_height {
+                    for out_x in 0..out_width {
+                        for out_channel in 0..outputs {
+                            let value =
+                                grad.data[(out_y * out_width + out_x) * outputs + out_channel];
+                            bias_grad[out_channel] += value;
+                            for kernel_y in 0..kernel {
+                                let input_y = out_y * stride + kernel_y;
+                                if input_y < *padding || input_y >= height + *padding {
+                                    continue;
+                                }
+                                for kernel_x in 0..kernel {
+                                    let input_x = out_x * stride + kernel_x;
+                                    if input_x < *padding || input_x >= width + *padding {
+                                        continue;
+                                    }
+                                    let input_y = input_y - *padding;
+                                    let input_x = input_x - *padding;
+                                    for channel in 0..channels {
+                                        let weight_index =
+                                            ((kernel_y * kernel + kernel_x) * channels + channel)
+                                                * outputs
+                                                + out_channel;
+                                        let input_index =
+                                            (input_y * width + input_x) * channels + channel;
+                                        input_grad[input_index] +=
+                                            value * weight.data[weight_index];
+                                        weight_grad[weight_index] +=
+                                            value * input.data[input_index];
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let mut grads = vec![
+                    Tensor::new(input_grad, input.shape().to_vec(), input.dtype())
+                        .unwrap_or_else(|_| grad.clone()),
+                    Tensor::new(weight_grad, weight.shape().to_vec(), weight.dtype())
+                        .unwrap_or_else(|_| grad.clone()),
+                ];
+                if self.parents.len() > 2 {
+                    let bias = &self.parents[2];
+                    grads.push(
+                        Tensor::new(bias_grad, bias.shape().to_vec(), bias.dtype())
+                            .unwrap_or_else(|_| grad.clone()),
+                    );
+                }
+                grads
+            }
             NodeOp::Softmax(axis) => {
                 let values = self.parents[0]
                     .softmax_raw(*axis)
@@ -1064,6 +1241,26 @@ mod tests {
         assert_eq!(grad.data(), &[1.0, 1.0, 2.0, 2.0, 3.0, 3.0]);
         let grad_x = loss.grad(&x).unwrap();
         assert_eq!(grad_x.data(), &[1.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn softmax_and_gather_have_correct_gradients() {
+        let x = Tensor::new(vec![1.0, 2.0, 3.0, 1.0, 1.0, 1.0], vec![2, 3], DType::F64)
+            .unwrap()
+            .as_leaf();
+        let probs = x.softmax(1).unwrap();
+        assert!((probs.data()[0..3].iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        let loss = probs.sum(None).unwrap();
+        let grad = loss.grad(&x).unwrap();
+        assert!(grad.data().iter().all(|value| value.abs() < 1e-9));
+
+        let table = Tensor::new(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2], DType::F64)
+            .unwrap()
+            .as_leaf();
+        let rows = table.gather_rows(&[1, 1]).unwrap();
+        assert_eq!(rows.data(), &[3.0, 4.0, 3.0, 4.0]);
+        let grad = rows.sum(None).unwrap().grad(&table).unwrap();
+        assert_eq!(grad.data(), &[0.0, 0.0, 2.0, 2.0]);
     }
 
     #[test]

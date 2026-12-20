@@ -283,6 +283,40 @@ pub fn astype(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(alloc(vm, tensor.with_dtype(dtype)))
 }
 
+/// `tensor_conv2d(input, weight[, bias][, stride][, padding])` runs a 2D convolution.
+pub fn conv2d(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let input = tensor_arg(vm, args, 0, "tensor_conv2d")?;
+    let weight = tensor_arg(vm, args, 1, "tensor_conv2d")?;
+    let bias = match args.get(2) {
+        Some(Value::Null) | None => None,
+        Some(_) => Some(tensor_arg(vm, args, 2, "tensor_conv2d")?),
+    };
+    let stride = match args.get(3) {
+        Some(Value::Int(value)) if *value > 0 => *value as usize,
+        Some(Value::Null) | None => 1,
+        _ => {
+            return Err(type_error(
+                vm,
+                "tensor_conv2d stride must be a positive integer",
+            ));
+        }
+    };
+    let padding = match args.get(4) {
+        Some(Value::Int(value)) if *value >= 0 => *value as usize,
+        Some(Value::Null) | None => 0,
+        _ => {
+            return Err(type_error(
+                vm,
+                "tensor_conv2d padding must be a non-negative integer",
+            ));
+        }
+    };
+    let result = input
+        .conv2d(&weight, bias.as_ref(), stride, padding)
+        .map_err(|message| tensor_error(vm, message))?;
+    Ok(alloc(vm, result))
+}
+
 /// `tensor_get(value, indices)` reads one scalar or a sub-tensor.
 pub fn get(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let tensor = tensor_arg(vm, args, 0, "tensor_get")?;
