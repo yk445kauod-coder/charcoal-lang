@@ -225,7 +225,9 @@ greet("Ali", greeting="salam")
 ## 7. Variables and scope
 
 - Top-level assignment creates a global.
-- Assignment inside a function creates or updates a local.
+- Assignment inside a function to an existing global updates that global. A
+  parameter with the same name shadows it, and a name that is not already
+  global stays local.
 - Reads inside a function resolve to a local if one exists, otherwise a global.
 - Unknown names are `CTX003`. When compiling through the runtime, the resolver
   reports them before execution; `cortex check` surfaces them statically.

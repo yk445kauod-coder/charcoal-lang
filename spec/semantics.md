@@ -70,10 +70,16 @@ member targets evaluate the object before the index.
 
 ## Scopes
 
-Top-level assignments create globals. Function parameters and assignments inside
-a function create locals. A name read inside a function resolves to a local if
-one exists, otherwise to a global. Unknown names are `CTX003` at runtime. Cortex
-has no closures; a nested function declaration is `CTX204`.
+Top-level assignments create globals. Assigning an existing global inside a
+function updates that global; a parameter with the same name shadows it, and a
+name that is not already global stays local. A name read inside a function
+resolves to a local if one exists, otherwise to a global. Unknown names are
+`CTX003` at runtime.
+
+Nested functions and lambdas are closures: they capture the enclosing locals
+they read or assign by reference (shared cells), so rebinding, counters and
+self-recursion work at any depth. A `func` declaration inside a loop, `if` or
+other block is `CTX204`.
 
 ## Async functions
 
