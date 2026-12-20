@@ -591,6 +591,35 @@ show str(deep[0]["x"])
 }
 
 #[test]
+fn overloaded_inequality_negates_equality() {
+    let result = run_source(
+        r#"class V:
+  func init x:
+    me.x = x
+  func __eq__ o:
+    return me.x == o.x
+show str(V(1) != V(1))
+show str(V(1) != V(2))
+class W:
+  func init x:
+    me.x = x
+  func __ne__ o:
+    return me.x == o.x
+show str(W(1) != W(1))
+"#,
+        "neq",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "false
+true
+true
+"
+    );
+}
+
+#[test]
 fn deepcopy_handles_cycles_and_preserves_sharing() {
     let result = run_source(
         r#"set a to [1]

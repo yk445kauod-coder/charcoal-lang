@@ -281,7 +281,8 @@ Classes can define operators as methods named after the operator:
 | `//` | `__floordiv__` | `__rfloordiv__` |
 | `%` | `__mod__` | `__rmod__` |
 | `**` | `__pow__` | `__rpow__` |
-| `==`, `!=` | `__eq__` | |
+| `==` | `__eq__` | |
+| `!=` | `__ne__`, else negated `__eq__` | |
 | `<`, `<=`, `>`, `>=` | `__lt__`, `__le__`, `__gt__`, `__ge__` | mirrored |
 
 ```cortex
@@ -296,7 +297,7 @@ class V {
 show str((V(1) + V(2)).x)
 ```
 
-`!=` uses `__eq__` and negates its result. Reflected methods run when the
+`!=` uses `__ne__` when defined, otherwise it negates `__eq__`. Reflected methods run when the
 right operand is the instance and the left operand is not.
 
 ## Default parameters
