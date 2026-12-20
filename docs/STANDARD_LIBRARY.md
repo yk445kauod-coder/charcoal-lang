@@ -22,6 +22,9 @@ All collection and text natives enforce a 1,000,000-item collection limit and a
 | `assert(condition)` | Raise `CTX306` when the condition is false |
 | `assert_eq(left, right)` | Raise `CTX306` when the values differ (`assert_eq failed: left != right`) |
 | `read_line()` | Read one line from stdin; `null` at end of input |
+| `is_tty()` | True when stdin is an interactive terminal |
+| `raw_mode(enabled)` | Enter or leave raw mode (no echo, no line buffering, no signal keys) |
+| `read_key([timeout_ms])` | One key name or `null`; `0` polls without waiting |
 | `recursion_limit(n)` | Raise or lower the VM call-depth limit for this run; returns the previous limit |
 | `error_code(err)`, `error_message(err)` | `CTX` code and message of a caught error, without parsing `str(err)` |
 
@@ -186,7 +189,16 @@ no system clock. Measure elapsed time from the host instead. `local_time` and
 `format_time` still convert any epoch passed by the host.
 
 On wasm32 the host queues input lines with `cortex_push_input`; `read_line()`
-and `input` consume them in order.
+and `input` consume them in order. `read_key`, `raw_mode` and `is_tty` are
+available on native targets only; `is_tty()` returns `false` on wasm32 and the
+other two raise `CTX302`.
+
+`read_key` returns single characters as themselves and named keys such as
+`enter`, `esc`, `tab`, `backspace`, `delete`, `insert`, `home`, `end`,
+`pageup`, `pagedown`, `up`, `down`, `left`, `right` and `f1`–`f12`. Control and
+Alt combinations are prefixed: `ctrl-c`, `alt-x`. Call `raw_mode(true)` first
+when the key must arrive without Enter and without being echoed; restore it
+with `raw_mode(false)` on every exit path.
 
 ## Canvas and graphics
 
@@ -235,7 +247,11 @@ See [Host I/O](HOST_IO.md).
 ## HTTP server
 
 `http_listen(bind, handler[, on_error][, max_requests])` starts a blocking
-HTTP/1.1 server on the current thread. The handler receives a request
+HTTP/1.1 server on the current thread. An options dict may be passed as the
+third or fifth argument instead of `on_error`: `on_error`, `max_requests`,
+`on_tick` and `on_tick_ms` are read from it. `on_tick()` runs between
+connections at most once per `on_tick_ms` (default 1000), which lets a server
+run periodic work without a second process. The handler receives a request
 dictionary:
 
 | Key | Type | Meaning |
@@ -264,8 +280,8 @@ The server handles one request at a time on the VM thread: a slow handler
 blocks every other connection until it returns. There is no worker pool, TLS
 termination, or streaming response body. For production, put a reverse proxy
 (nginx, Caddy) in front for TLS, connection limits and request timeouts, and
-keep handlers short. A scheduler that runs jobs beside the server is not part
-of the standard library.
+keep handlers short. Periodic jobs can use `on_tick`; a general cron scheduler
+is not part of the standard library.
 
 `request.path` is the raw, percent-encoded target. Do not concatenate it into a
 filesystem path: `/..%2f..%2fetc/passwd` is still a traversal attempt. Decode

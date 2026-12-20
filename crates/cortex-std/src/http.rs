@@ -5,7 +5,7 @@
 
 use std::io::{BufReader, Cursor, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cortex_vm::{DictValue, Object, RuntimeError, Value, Vm};
 
@@ -326,6 +326,31 @@ fn response_bytes(
     response.into_bytes()
 }
 
+fn dict_value(vm: &mut Vm, id: cortex_vm::ObjId, key: &str) -> Option<Value> {
+    let key = vm.alloc_string(key.to_string());
+    vm.dict_get(id, key)
+}
+
+fn tick_option(
+    vm: &mut Vm,
+    id: cortex_vm::ObjId,
+) -> Result<Option<(Duration, Value)>, RuntimeError> {
+    let Some(callback) = dict_value(vm, id, "on_tick") else {
+        return Ok(None);
+    };
+    let interval = match dict_value(vm, id, "on_tick_ms") {
+        Some(Value::Int(value)) if value > 0 => Duration::from_millis(value as u64),
+        Some(_) => {
+            return Err(type_error(
+                vm,
+                "http_listen on_tick_ms must be a positive integer",
+            ));
+        }
+        None => Duration::from_secs(1),
+    };
+    Ok(Some((interval, callback)))
+}
+
 /// `http_listen(bind, handler[, on_error][, max_requests])`
 ///
 /// Blocks while serving connections. `handler(request)` receives a dict with
@@ -344,6 +369,7 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     })?;
     let mut on_error = None;
     let mut max_requests = 0usize;
+    let mut tick: Option<(Duration, Value)> = None;
     match args.get(2) {
         Some(Value::Int(value)) => max_requests = (*value).max(0) as usize,
         Some(Value::Null) | None => {
@@ -352,11 +378,28 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             }
         }
         Some(value) => {
-            on_error = Some(*value);
-            if args.get(3).is_some() {
-                max_requests = int_arg(vm, args, 3, "http_listen")?.max(0) as usize;
+            if let Value::Obj(id) = value
+                && matches!(vm.heap_get(*id), Object::Dict(_))
+            {
+                on_error = dict_value(vm, *id, "on_error");
+                if let Some(Value::Int(value)) = dict_value(vm, *id, "max_requests") {
+                    max_requests = value.max(0) as usize;
+                }
+                tick = tick_option(vm, *id)?;
+            } else {
+                on_error = Some(*value);
+                if args.get(3).is_some() {
+                    max_requests = int_arg(vm, args, 3, "http_listen")?.max(0) as usize;
+                }
             }
         }
+    }
+    if tick.is_none()
+        && let Some(Value::Obj(id)) = args.get(4)
+        && matches!(vm.heap_get(*id), Object::Dict(_))
+    {
+        on_error = dict_value(vm, *id, "on_error").or(on_error);
+        tick = tick_option(vm, *id)?;
     }
     let listener = TcpListener::bind(&bind).map_err(|error| {
         vm.runtime_error(
@@ -378,9 +421,27 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let _ = listener.set_nonblocking(true);
     let mut served = 0usize;
     let mut request_number = 0u64;
+    let mut next_tick = tick
+        .as_ref()
+        .map(|(interval, _)| Instant::now() + *interval);
     loop {
         if vm.deadline_expired() {
             return Err(vm.timeout_error());
+        }
+        if let (Some((interval, callback)), Some(deadline)) = (&tick, next_tick)
+            && Instant::now() >= deadline
+        {
+            let callback = *callback;
+            if let Err(error) = vm.call_value(callback, Vec::new()) {
+                match on_error {
+                    Some(log) => {
+                        let message = string(vm, format!("tick: {error}"));
+                        let _ = vm.call_value(log, vec![message]);
+                    }
+                    None => eprintln!("http_listen[tick]: {error}"),
+                }
+            }
+            next_tick = Some(Instant::now() + *interval);
         }
         let mut stream = match listener.accept() {
             Ok((stream, _)) => {

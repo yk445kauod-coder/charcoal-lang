@@ -31,6 +31,125 @@ pub fn process_name(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError>
     Ok(vm.alloc_string(base.to_string()))
 }
 
+/// `is_tty()` reports whether stdin is an interactive terminal.
+pub fn is_tty(_vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::io::IsTerminal;
+        Ok(Value::Bool(std::io::stdin().is_terminal()))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Ok(Value::Bool(false))
+    }
+}
+
+/// `raw_mode(enabled)` switches stdin between line and raw (no echo, no
+/// line buffering, no signal keys) mode. Programs must restore it with
+/// `raw_mode(false)` before exiting.
+pub fn raw_mode(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let enabled = match one(vm, args)? {
+        Value::Bool(value) => *value,
+        Value::Int(value) => *value != 0,
+        _ => return Err(type_error(vm, "raw_mode expects a boolean")),
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let result = if enabled {
+            crossterm::terminal::enable_raw_mode()
+        } else {
+            crossterm::terminal::disable_raw_mode()
+        };
+        result.map_err(|error| host_error(vm, "raw_mode", &error.to_string()))?;
+        Ok(Value::Null)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = enabled;
+        Err(vm.runtime_error(
+            "CTX302",
+            "raw_mode is not available in the browser",
+            "الوضع الخام غير متاح في المتصفح",
+        ))
+    }
+}
+
+/// `read_key([timeout_ms])` returns one key name, or `null` when the timeout
+/// expires. `0` polls without waiting. Requires `raw_mode(true)` for
+/// single-key input without Enter.
+pub fn read_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let timeout = match args.first() {
+        None => 0i64,
+        Some(Value::Int(value)) => (*value).max(0),
+        Some(_) => return Err(type_error(vm, "read_key timeout must be an integer")),
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout as u64);
+        loop {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            if !crossterm::event::poll(remaining)
+                .map_err(|error| host_error(vm, "read_key", &error.to_string()))?
+            {
+                return Ok(Value::Null);
+            }
+            let event = crossterm::event::read()
+                .map_err(|error| host_error(vm, "read_key", &error.to_string()))?;
+            if let crossterm::event::Event::Key(key) = event
+                && key.kind != crossterm::event::KeyEventKind::Release
+                && let Some(name) = key_name(key)
+            {
+                return Ok(vm.alloc_string(name));
+            }
+            if timeout == 0 {
+                return Ok(Value::Null);
+            }
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = timeout;
+        Err(vm.runtime_error(
+            "CTX302",
+            "read_key is not available in the browser",
+            "قراءة المفاتيح غير متاحة في المتصفح",
+        ))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn key_name(key: crossterm::event::KeyEvent) -> Option<String> {
+    use crossterm::event::{KeyCode, KeyModifiers};
+    let mut prefix = String::new();
+    if key.modifiers.contains(KeyModifiers::CONTROL) {
+        prefix.push_str("ctrl-");
+    }
+    if key.modifiers.contains(KeyModifiers::ALT) {
+        prefix.push_str("alt-");
+    }
+    let name = match key.code {
+        KeyCode::Char(character) => character.to_lowercase().to_string(),
+        KeyCode::Enter => "enter".to_string(),
+        KeyCode::Esc => "esc".to_string(),
+        KeyCode::Backspace => "backspace".to_string(),
+        KeyCode::Tab => "tab".to_string(),
+        KeyCode::BackTab => "backtab".to_string(),
+        KeyCode::Delete => "delete".to_string(),
+        KeyCode::Insert => "insert".to_string(),
+        KeyCode::Home => "home".to_string(),
+        KeyCode::End => "end".to_string(),
+        KeyCode::PageUp => "pageup".to_string(),
+        KeyCode::PageDown => "pagedown".to_string(),
+        KeyCode::Up => "up".to_string(),
+        KeyCode::Down => "down".to_string(),
+        KeyCode::Left => "left".to_string(),
+        KeyCode::Right => "right".to_string(),
+        KeyCode::F(number) => format!("f{number}"),
+        _ => return None,
+    };
+    Some(prefix + &name)
+}
+
 pub fn read_line(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
     match vm.read_line("") {
         Some(line) => Ok(vm.alloc_string(normalize_text(&line))),
@@ -704,4 +823,34 @@ pub fn run_process(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         .map(|(key, value)| (vm.alloc_string(key.to_string()), value))
         .collect();
     Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::key_name;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    #[test]
+    fn key_names_cover_characters_and_special_keys() {
+        assert_eq!(
+            key_name(KeyEvent::new(KeyCode::Char('Q'), KeyModifiers::SHIFT)).as_deref(),
+            Some("q")
+        );
+        assert_eq!(
+            key_name(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)).as_deref(),
+            Some("ctrl-c")
+        );
+        assert_eq!(
+            key_name(KeyEvent::new(KeyCode::F(12), KeyModifiers::NONE)).as_deref(),
+            Some("f12")
+        );
+        assert_eq!(
+            key_name(KeyEvent::new(KeyCode::Left, KeyModifiers::ALT)).as_deref(),
+            Some("alt-left")
+        );
+        assert_eq!(
+            key_name(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+            None
+        );
+    }
 }

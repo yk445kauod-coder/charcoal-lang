@@ -50,6 +50,45 @@ fn request(port: u16, raw: &str) -> String {
 }
 
 #[test]
+fn http_listen_runs_periodic_ticks() {
+    let port = free_port();
+    let dir = tempdir().unwrap();
+    let script = dir.path().join("tick.cortex");
+    std::fs::write(
+        &script,
+        format!(
+            r#"counter = 0
+func tick {{
+  counter = counter + 1
+}}
+func handle request {{
+  return str(counter)
+}}
+http_listen("127.0.0.1:{port}", handle, {{"on_tick_ms": 20, "on_tick": tick}})
+"#
+        ),
+    )
+    .unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", script.to_str().unwrap()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let _server = Server(child);
+    wait_for_port(port);
+    std::thread::sleep(Duration::from_millis(200));
+    let response = request(
+        port,
+        "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+    let body = response.split("\r\n\r\n").nth(1).unwrap_or_default();
+    let ticks: i64 = body.trim().parse().unwrap();
+    assert!(ticks >= 1, "tick did not run: {response}");
+}
+
+#[test]
 fn http_example_serves_get_and_post() {
     let port = free_port();
     let dir = tempdir().unwrap();
