@@ -1201,6 +1201,33 @@ show str(f(1, 2))
 }
 
 #[test]
+fn compound_bitwise_assignments_update_targets() {
+    let result = run_source(
+        r#"x = 6
+x &= 3
+show str(x)
+x |= 8
+show str(x)
+x ^= 1
+show str(x)
+x <<= 2
+show str(x)
+x >>= 1
+show str(x)
+set y to 1
+set y |= 6
+show str(y)
+a = [5]
+a[0] <<= 2
+show str(a[0])
+"#,
+        "bitwise-assign",
+    )
+    .unwrap();
+    assert_eq!(result.output, "2\n10\n11\n44\n22\n7\n20\n");
+}
+
+#[test]
 fn unpacking_requires_matching_length() {
     for source in [
         "a, b = [1, 2, 3]\n",

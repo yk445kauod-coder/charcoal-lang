@@ -1792,6 +1792,11 @@ impl Parser<'_> {
             TokenKind::Op(Op::FloorDivAssign) => BinaryOp::FloorDiv,
             TokenKind::Op(Op::PercentAssign) => BinaryOp::Mod,
             TokenKind::Op(Op::PowerAssign) => BinaryOp::Pow,
+            TokenKind::Op(Op::AmpAssign) => BinaryOp::BitAnd,
+            TokenKind::Op(Op::PipeAssign) => BinaryOp::BitOr,
+            TokenKind::Op(Op::CaretAssign) => BinaryOp::BitXor,
+            TokenKind::Op(Op::ShlAssign) => BinaryOp::Shl,
+            TokenKind::Op(Op::ShrAssign) => BinaryOp::Shr,
             _ => return None,
         };
         self.advance();

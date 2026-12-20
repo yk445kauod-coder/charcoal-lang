@@ -329,6 +329,11 @@ impl Lexer<'_> {
                     | Op::FloorDivAssign
                     | Op::PercentAssign
                     | Op::PowerAssign
+                    | Op::AmpAssign
+                    | Op::PipeAssign
+                    | Op::CaretAssign
+                    | Op::ShlAssign
+                    | Op::ShrAssign
             ),
             TokenKind::Keyword(keyword) => matches!(
                 keyword,
@@ -822,6 +827,10 @@ impl Lexer<'_> {
             (Op::PowerAssign, 3)
         } else if rest.starts_with("//=") {
             (Op::FloorDivAssign, 3)
+        } else if rest.starts_with("<<=") {
+            (Op::ShlAssign, 3)
+        } else if rest.starts_with(">>=") {
+            (Op::ShrAssign, 3)
         } else if rest.starts_with("+=") {
             (Op::PlusAssign, 2)
         } else if rest.starts_with("-=") {
@@ -832,6 +841,12 @@ impl Lexer<'_> {
             (Op::SlashAssign, 2)
         } else if rest.starts_with("%=") {
             (Op::PercentAssign, 2)
+        } else if rest.starts_with("&=") {
+            (Op::AmpAssign, 2)
+        } else if rest.starts_with("|=") {
+            (Op::PipeAssign, 2)
+        } else if rest.starts_with("^=") {
+            (Op::CaretAssign, 2)
         } else if rest.starts_with("**") {
             (Op::Power, 2)
         } else if rest.starts_with("//") {

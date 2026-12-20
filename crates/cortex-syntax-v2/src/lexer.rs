@@ -36,6 +36,16 @@ enum RawToken {
     SlashAssign,
     #[token("%=")]
     PercentAssign,
+    #[token("&=")]
+    AmpAssign,
+    #[token("|=")]
+    PipeAssign,
+    #[token("^=")]
+    CaretAssign,
+    #[token("<<=")]
+    ShlAssign,
+    #[token(">>=")]
+    ShrAssign,
     #[token("**")]
     Power,
     #[token("//")]
@@ -279,6 +289,11 @@ impl Lexer<'_> {
                     | Op::FloorDivAssign
                     | Op::PercentAssign
                     | Op::PowerAssign
+                    | Op::AmpAssign
+                    | Op::PipeAssign
+                    | Op::CaretAssign
+                    | Op::ShlAssign
+                    | Op::ShrAssign
             ),
             TokenKind::Keyword(keyword) => matches!(
                 keyword,
@@ -391,6 +406,11 @@ impl Lexer<'_> {
             RawToken::StarAssign => TokenKind::Op(Op::StarAssign),
             RawToken::SlashAssign => TokenKind::Op(Op::SlashAssign),
             RawToken::PercentAssign => TokenKind::Op(Op::PercentAssign),
+            RawToken::AmpAssign => TokenKind::Op(Op::AmpAssign),
+            RawToken::PipeAssign => TokenKind::Op(Op::PipeAssign),
+            RawToken::CaretAssign => TokenKind::Op(Op::CaretAssign),
+            RawToken::ShlAssign => TokenKind::Op(Op::ShlAssign),
+            RawToken::ShrAssign => TokenKind::Op(Op::ShrAssign),
             RawToken::EqEq => TokenKind::Op(Op::EqEq),
             RawToken::NotEq => TokenKind::Op(Op::NotEq),
             RawToken::Le => TokenKind::Op(Op::Le),

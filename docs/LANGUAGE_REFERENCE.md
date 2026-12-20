@@ -119,6 +119,7 @@ name = "value"
 x += 1        # same as: x = x + 1
 a[i] -= 2     # same as: a[i] = a[i] - 2
 d["k"] *= 3   # same as: d["k"] = d["k"] * 3
+x &= 3        # also -=, /=, //=, %=, **=, |=, ^=, <<=, >>=
 set a, b to [1, 2]   # tuple unpacking: a = 1, b = 2
 a, b = [3, 4]        # the same, without `set`
 show name
