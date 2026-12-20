@@ -3863,6 +3863,7 @@ fn at_exit_runs_after_normal_completion_and_thrown_errors() {
         .stderr(predicate::str::contains("CTX307"));
 }
 
+#[cfg(unix)]
 #[test]
 fn sigint_runs_at_exit_cleanup() {
     let dir = tempfile::tempdir().unwrap();
@@ -3997,7 +3998,7 @@ fn sandbox_disables_run_process() {
         &script,
         format!(
             "show run_process(\"sh\", [\"-c\", \"echo pwn > {}\"])\n",
-            outside.display()
+            outside.display().to_string().replace('\\', "\\\\")
         ),
     )
     .unwrap();

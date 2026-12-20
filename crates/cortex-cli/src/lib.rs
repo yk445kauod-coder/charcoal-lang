@@ -3774,8 +3774,8 @@ fn run_tests(
                 let relative = file
                     .strip_prefix(&root)
                     .unwrap_or(file)
-                    .display()
-                    .to_string();
+                    .to_string_lossy()
+                    .replace('\\', "/");
                 relative.contains(filter)
                     || read_source(file).is_ok_and(|source| {
                         extract_test_blocks(&source)
@@ -3792,8 +3792,8 @@ fn run_tests(
             let relative = file
                 .strip_prefix(&root)
                 .unwrap_or(file)
-                .display()
-                .to_string();
+                .to_string_lossy()
+                .replace('\\', "/");
             let blocks = read_source(file)
                 .map(|source| extract_test_blocks(&source).1)
                 .unwrap_or_default();
