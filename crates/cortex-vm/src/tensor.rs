@@ -1,9 +1,22 @@
 //! Dense n-dimensional tensors with broadcasting, matrix multiplication and a
 //! small reverse-mode autograd graph.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
+
+thread_local! {
+    static NO_GRAD: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn no_grad_active() -> bool {
+    NO_GRAD.with(Cell::get)
+}
+
+pub fn set_no_grad(value: bool) -> bool {
+    NO_GRAD.with(|flag| flag.replace(value))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DType {
@@ -191,7 +204,7 @@ impl Tensor {
     }
 
     fn record(self, op: NodeOp, parents: Vec<Tensor>) -> Self {
-        if parents.iter().any(|parent| parent.node.is_some()) {
+        if !no_grad_active() && parents.iter().any(|parent| parent.node.is_some()) {
             Self {
                 node: Some(Rc::new(Node { op, parents })),
                 ..self

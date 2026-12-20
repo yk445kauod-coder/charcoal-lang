@@ -19,6 +19,7 @@ mod serial;
 mod tensor;
 mod text;
 mod time;
+mod training;
 mod web;
 
 pub struct Stdlib;
@@ -439,6 +440,13 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("nn_apply_grad", 3, 3, nn::apply_grad),
     ("nn_train", 1, 1, nn::train),
     ("nn_eval", 1, 1, nn::eval),
+    ("no_grad", 1, 1, training::no_grad),
+    ("grad_enabled", 0, 0, training::grad_enabled),
+    ("lr_warmup_cosine", 4, 4, training::warmup_cosine),
+    ("lr_step", 4, 4, training::step_lr),
+    ("lr_cosine", 4, 4, training::cosine),
+    ("clip_grad_norm", 2, 2, training::clip_grad_norm),
+    ("clip_grad_value", 2, 2, training::clip_grad_value),
 ];
 
 const NATIVE_PARAMS: &[(&str, &[&str])] = &[
@@ -522,6 +530,12 @@ const NATIVE_PARAMS: &[(&str, &[&str])] = &[
     ("nn_apply_grad", &["layer", "grads", "lr"]),
     ("nn_train", &["layer"]),
     ("nn_eval", &["layer"]),
+    ("no_grad", &["callback"]),
+    ("lr_warmup_cosine", &["step", "total", "base_lr", "warmup"]),
+    ("lr_step", &["step", "base_lr", "gamma", "every"]),
+    ("lr_cosine", &["step", "total", "base_lr", "min_lr"]),
+    ("clip_grad_norm", &["grads", "max_norm"]),
+    ("clip_grad_value", &["grads", "max_value"]),
     ("serialize", &["value"]),
     ("deserialize", &["text"]),
     ("round", &["number", "digits"]),
