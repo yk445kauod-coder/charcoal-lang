@@ -51,8 +51,9 @@ Versioning: breaking changes require a major release.
 
 ### Changed
 
-- Bytecode format is now 3. Function prototypes store `variadic` and `defaults`,
-  so the runtime rejects older modules instead of guessing.
+- Bytecode format is now 5. Function prototypes store `variadic` and `defaults`,
+  so the runtime rejects older modules instead of guessing; version 5 adds
+  `UnpackCheck` for length-checked tuple unpacking.
 
 ### Fixed
 
@@ -67,6 +68,19 @@ Versioning: breaking changes require a major release.
   unstructured I/O error.
 - `-9223372036854775808` parses as `i64::MIN`, and malformed exponents such as
   `1e` report `CTX001` instead of silently splitting into `1` and `e`.
+- A required parameter after a defaulted one is rejected with `CTX204`
+  instead of being accepted and leaving the required slot unusable.
+- Tuple unpacking requires the number of values to match the number of
+  targets; both extra and missing values raise `CTX302` with the counts.
+- `&=`, `|=`, `^=`, `<<=` and `>>=` are recognised as compound assignments.
+- `union`, `intersect` and `difference` accept a list or set as either
+  operand; the result follows the receiver's type.
+- `deserialize` deduplicates set elements through the normal hash/equality
+  path, so malformed payloads cannot create a set with duplicates.
+- `pad_left` and `pad_right` truncate multi-character fills to the requested
+  width, counting Unicode scalars.
+- `format_epoch` validates `strftime` specifiers and raises `CTX302` instead
+  of panicking into `CTX399`; format arguments report "a string format".
 - Negative `repeat_text`/`repeat_list` counts report the valid range.
 - `cortex test` treats `exit(0)` as a pass and reports non-zero exits clearly.
 - Undefined one-character names no longer suggest unrelated identifiers.
