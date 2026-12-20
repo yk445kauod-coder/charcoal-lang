@@ -889,22 +889,43 @@ fn next_seeded(state: &mut u64) -> u64 {
     value.wrapping_mul(0x2545_F491_4F6C_DD1D)
 }
 
-pub fn set_union(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    if let (Some(left), Some(right)) = (set_value(vm, args.first()), set_value(vm, args.get(1))) {
-        let mut result = left;
-        for (key, _) in right.iter() {
-            result.insert(
-                *key,
-                Value::Bool(true),
-                |key| vm.hash_key(key),
-                |a, b| vm.keys_equal(a, b),
-            );
-        }
-        return Ok(vm.alloc_object_value(Object::Set(result)));
+fn set_operand(
+    vm: &Vm,
+    args: &[Value],
+    index: usize,
+    name: &str,
+) -> Result<(Vec<Value>, bool), RuntimeError> {
+    let label = if index == 0 { "first" } else { "second" };
+    match args.get(index) {
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            Object::List(items) => Ok((items.clone(), false)),
+            Object::Set(set) => Ok((set.iter().map(|(key, _)| *key).collect(), true)),
+            _ => Err(type_error(
+                vm,
+                &format!("{name} expects a list or set as its {label} argument"),
+            )),
+        },
+        _ => Err(type_error(
+            vm,
+            &format!("{name} expects a list or set as its {label} argument"),
+        )),
     }
-    let mut items = list_arg(vm, args, 0, "set_union")?;
-    items.extend(list_arg(vm, args, 1, "set_union")?);
-    Ok(list_value(vm, unique_items(vm, items)))
+}
+
+fn set_result(vm: &mut Vm, items: Vec<Value>) -> Value {
+    vm.alloc_object_value(Object::Set(scratch_set(vm, &items)))
+}
+
+pub fn set_union(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let (mut items, left_is_set) = set_operand(vm, args, 0, "set_union")?;
+    let (right, _) = set_operand(vm, args, 1, "set_union")?;
+    items.extend(right);
+    let items = unique_items(vm, items);
+    if left_is_set {
+        Ok(set_result(vm, items))
+    } else {
+        Ok(list_value(vm, items))
+    }
 }
 
 fn scratch_set(vm: &Vm, items: &[Value]) -> DictValue {
@@ -930,43 +951,35 @@ fn set_contains(vm: &Vm, set: &DictValue, item: Value) -> bool {
 }
 
 pub fn set_intersect(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    if let (Some(left), Some(right)) = (set_value(vm, args.first()), set_value(vm, args.get(1))) {
-        let mut result = DictValue::new(Vec::new());
-        for (key, _) in left.iter() {
-            if set_contains(vm, &right, *key) {
-                result.push_with_hash(*key, Value::Bool(true), vm.hash_key(*key));
-            }
-        }
-        return Ok(vm.alloc_object_value(Object::Set(result)));
-    }
-    let left = list_arg(vm, args, 0, "set_intersect")?;
-    let right = list_arg(vm, args, 1, "set_intersect")?;
+    let (left, left_is_set) = set_operand(vm, args, 0, "set_intersect")?;
+    let (right, _) = set_operand(vm, args, 1, "set_intersect")?;
     let right = scratch_set(vm, &right);
     let items = left
         .into_iter()
         .filter(|item| set_contains(vm, &right, *item))
         .collect();
-    Ok(list_value(vm, unique_items(vm, items)))
+    let items = unique_items(vm, items);
+    if left_is_set {
+        Ok(set_result(vm, items))
+    } else {
+        Ok(list_value(vm, items))
+    }
 }
 
 pub fn set_diff(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    if let (Some(left), Some(right)) = (set_value(vm, args.first()), set_value(vm, args.get(1))) {
-        let mut result = DictValue::new(Vec::new());
-        for (key, _) in left.iter() {
-            if !set_contains(vm, &right, *key) {
-                result.push_with_hash(*key, Value::Bool(true), vm.hash_key(*key));
-            }
-        }
-        return Ok(vm.alloc_object_value(Object::Set(result)));
-    }
-    let left = list_arg(vm, args, 0, "set_diff")?;
-    let right = list_arg(vm, args, 1, "set_diff")?;
+    let (left, left_is_set) = set_operand(vm, args, 0, "set_diff")?;
+    let (right, _) = set_operand(vm, args, 1, "set_diff")?;
     let right = scratch_set(vm, &right);
     let items = left
         .into_iter()
         .filter(|item| !set_contains(vm, &right, *item))
         .collect();
-    Ok(list_value(vm, unique_items(vm, items)))
+    let items = unique_items(vm, items);
+    if left_is_set {
+        Ok(set_result(vm, items))
+    } else {
+        Ok(list_value(vm, items))
+    }
 }
 
 fn set_value(vm: &Vm, value: Option<&Value>) -> Option<DictValue> {

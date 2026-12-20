@@ -270,7 +270,10 @@ show str(s)
 Set comprehensions use the same syntax as list comprehensions:
 `{x * 2 for x in [1, 2, 3]}`. `set(iterable)` builds a set from any iterable.
 Other operations are `contains`, `remove`, `union`, `intersect`, `difference`,
-`values`/`to_list`, `len` and `.len`. `{}` stays an empty dictionary.
+`values`/`to_list`, `len` and `.len`. `union`, `intersect` and `difference`
+accept either a list or a set as the other operand; the result is a set when
+the receiver is a set and a list when it is a list. `{}` stays an empty
+dictionary.
 
 ## Operator overloading
 

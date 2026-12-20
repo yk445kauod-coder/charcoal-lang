@@ -1201,6 +1201,25 @@ show str(f(1, 2))
 }
 
 #[test]
+fn set_operations_accept_lists_and_sets() {
+    let result = run_source(
+        r#"show {1, 2}.union([2, 3])
+show {1, 2}.intersect([2, 3])
+show {1, 2}.difference([2, 3])
+show [1, 2].union({2, 3})
+show [1, 2].intersect({2, 3})
+show [1, 2].difference({2, 3})
+"#,
+        "set-operands",
+    )
+    .unwrap();
+    assert_eq!(result.output, "{1, 2, 3}\n{2}\n{1}\n[1, 2, 3]\n[2]\n[1]\n");
+    let errors = run_source("show set_union({1, 2}, 5)\n", "set-operands").unwrap_err();
+    assert_eq!(errors[0].code, "CTX302");
+    assert!(errors[0].message_en.contains("second argument"));
+}
+
+#[test]
 fn compound_bitwise_assignments_update_targets() {
     let result = run_source(
         r#"x = 6
