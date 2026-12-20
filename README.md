@@ -252,6 +252,31 @@ scopes, variables, `setVariable`, `evaluate` and `pause`.
 The Code-OSS branding kit in `editors/vscode-oss` is legacy; a from-scratch
 RSCode editor is **not implemented**.
 
+## Tensors, autograd and neural networks
+
+Cortex has a native dense tensor type with `f64`/`f32`/`i64` dtypes, shape
+checks, broadcasting, matrix multiplication, slicing, convolution and
+reverse-mode autograd. Differentiable leaves are created with
+`tensor(value, shape, dtype, true)`; `tensor_grad(loss, leaf)` returns the
+gradient of any composed expression.
+
+```cortex
+set x to tensor([[0, 0], [0, 1], [1, 0], [1, 1]])
+set y to tensor([[0], [1], [1], [0]])
+set model to nn_sequential([nn_linear(2, 8, true, 1), nn_relu(), nn_linear(8, 1, true, 2)])
+set loss to tensor_sum((nn_forward(model, x) - y) * (nn_forward(model, x) - y))
+set grads to []
+for p in nn_parameters(model) {
+  push(grads, tensor_grad(loss, p))
+}
+nn_apply_grad(model, grads, 0.1)
+```
+
+Layers include Linear, Conv2d, ReLU, LayerNorm, Embedding, single-head
+attention and Sequential. Training helpers cover no-grad scopes, warmup,
+cosine/step schedules and gradient clipping. See
+[`docs/STANDARD_LIBRARY.md`](docs/STANDARD_LIBRARY.md).
+
 ## AI runtime
 
 `cortex-ai` is a real CPU training and inference stack: byte-level BPE,
