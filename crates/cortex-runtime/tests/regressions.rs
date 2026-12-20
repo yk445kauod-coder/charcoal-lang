@@ -591,6 +591,37 @@ show str(deep[0]["x"])
 }
 
 #[test]
+fn deepcopy_handles_cycles_and_preserves_sharing() {
+    let result = run_source(
+        r#"set a to [1]
+a.push(a)
+set b to deepcopy(a)
+show str(len(b))
+show str(b[1][1][0])
+set shared to [1]
+set pair to [shared, shared]
+set copied to deepcopy(pair)
+copied[0][0] = 7
+show str(copied[1][0])
+set d to {"self": null}
+d["self"] = d
+set e to deepcopy(d)
+show str(e["self"]["self"]["self"] == e)
+"#,
+        "deepcopy",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "2
+1
+7
+true
+"
+    );
+}
+
+#[test]
 fn transpose_swaps_rows_and_columns() {
     let result = run_source(
         "show transpose([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 2, 3)\n",

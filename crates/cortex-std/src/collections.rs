@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use cortex_vm::{DictValue, ObjId, Object, RuntimeError, Value, Vm};
 
@@ -1238,27 +1239,60 @@ pub fn copy(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 /// `deepcopy(value)` recursively clones lists and dictionaries.
 pub fn deepcopy(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
-    deep_copy(vm, *args.first().unwrap_or(&Value::Null))
+    let mut seen = HashMap::new();
+    deep_copy(vm, *args.first().unwrap_or(&Value::Null), &mut seen, 0)
 }
 
-fn deep_copy(vm: &mut Vm, value: Value) -> Result<Value, RuntimeError> {
+const MAX_COPY_DEPTH: usize = 1_000;
+
+fn deep_copy(
+    vm: &mut Vm,
+    value: Value,
+    seen: &mut HashMap<ObjId, Value>,
+    depth: usize,
+) -> Result<Value, RuntimeError> {
+    if depth > MAX_COPY_DEPTH {
+        return Err(vm.runtime_error(
+            "CTX302",
+            "value is too deeply nested to copy",
+            "القيمة متداخلة بعمق كبير جدًا للنسخ",
+        ));
+    }
     let Value::Obj(id) = value else {
         return Ok(value);
     };
+    if let Some(copied) = seen.get(&id) {
+        return Ok(*copied);
+    }
     match vm.heap_get(id).clone() {
         Object::List(items) => {
-            let copied = items
-                .into_iter()
-                .map(|item| deep_copy(vm, item))
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(list_value(vm, copied))
+            let placeholder = vm.alloc_object_value(Object::List(Vec::new()));
+            seen.insert(id, placeholder);
+            let mut copied = Vec::with_capacity(items.len());
+            for item in items {
+                copied.push(deep_copy(vm, item, seen, depth + 1)?);
+            }
+            let Value::Obj(copy_id) = placeholder else {
+                unreachable!();
+            };
+            *vm.heap_get_mut(copy_id) = Object::List(copied);
+            Ok(placeholder)
         }
         Object::Dict(dict) => {
+            let placeholder = vm.alloc_object_value(Object::Dict(DictValue::new(Vec::new())));
+            seen.insert(id, placeholder);
             let mut entries = Vec::with_capacity(dict.len());
             for (key, item) in dict.iter() {
-                entries.push((deep_copy(vm, *key)?, deep_copy(vm, *item)?));
+                entries.push((
+                    deep_copy(vm, *key, seen, depth + 1)?,
+                    deep_copy(vm, *item, seen, depth + 1)?,
+                ));
             }
-            Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
+            let Value::Obj(copy_id) = placeholder else {
+                unreachable!();
+            };
+            *vm.heap_get_mut(copy_id) = Object::Dict(DictValue::new(entries));
+            Ok(placeholder)
         }
         _ => Ok(value),
     }
