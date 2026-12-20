@@ -4680,18 +4680,28 @@ pub fn install_interrupt_handler() {
     if !cortex_vm::install_interrupt_flag(flag.clone()) {
         return;
     }
-    let Ok(mut signals) = signal_hook::iterator::Signals::new([signal_hook::consts::SIGINT]) else {
-        return;
-    };
-    std::thread::spawn(move || {
-        for _ in signals.forever() {
-            if cortex_vm::has_exit_hooks() {
-                flag.store(true, std::sync::atomic::Ordering::Relaxed);
-            } else {
-                std::process::exit(130);
+    #[cfg(unix)]
+    {
+        let Ok(mut signals) = signal_hook::iterator::Signals::new([signal_hook::consts::SIGINT])
+        else {
+            return;
+        };
+        std::thread::spawn(move || {
+            for _ in signals.forever() {
+                if cortex_vm::has_exit_hooks() {
+                    flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                } else {
+                    std::process::exit(130);
+                }
             }
-        }
-    });
+        });
+    }
+    // Windows has no signal_hook iterator; the flag stays unset and the
+    // default console handler keeps its behaviour.
+    #[cfg(not(unix))]
+    {
+        let _ = flag;
+    }
 }
 
 pub fn install_broken_pipe_hook() {

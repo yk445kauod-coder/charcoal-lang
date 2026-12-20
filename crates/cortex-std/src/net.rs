@@ -169,12 +169,15 @@ pub fn recv(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 /// `tcp_close(socket)` shuts the connection down in both directions.
 pub fn close(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let stream = stream_arg(vm, args, 0, "tcp_close")?;
-    stream.shutdown(Shutdown::Both).map_err(|error| {
-        vm.runtime_error(
+    match stream.shutdown(Shutdown::Both) {
+        // macOS reports ENOTCONN when the peer closed first; the connection is
+        // already down, which is what the caller asked for.
+        Err(error) if error.kind() == std::io::ErrorKind::NotConnected => Ok(Value::Null),
+        Err(error) => Err(vm.runtime_error(
             "CTX302",
             format!("tcp_close failed: {error}"),
             "فشل إغلاق TCP",
-        )
-    })?;
-    Ok(Value::Null)
+        )),
+        Ok(()) => Ok(Value::Null),
+    }
 }
