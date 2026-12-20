@@ -3,6 +3,11 @@ use std::time::Duration;
 
 use cortex_runtime::{RunOptions, compile_source, run_module, run_source, run_source_stdin_with};
 
+fn cortex_path(path: &std::path::Path) -> String {
+    // Windows paths contain backslashes, which Cortex string literals escape.
+    path.display().to_string().replace('\\', "\\\\")
+}
+
 #[test]
 fn crlf_sources_lex_and_run() {
     let result = run_source("show 1\r\nshow 2\r\n", "crlf").unwrap();
@@ -718,7 +723,7 @@ fn flush_returns_null() {
 #[test]
 fn canvas_save_writes_the_surface_to_disk() {
     let path = std::env::temp_dir().join(format!("cortex-canvas-{}.png", std::process::id()));
-    let path_text = path.display().to_string();
+    let path_text = cortex_path(&path);
     let source = format!(
         "canvas_new(8, 8)\ncanvas_clear(255, 0, 0, 255)\nshow str(canvas_save(\"{path_text}\"))\n"
     );
@@ -790,7 +795,7 @@ show str(zip_longest([1], [2, 3], 0))
 #[test]
 fn float_checkpoints_round_trip() {
     let path = std::env::temp_dir().join(format!("cortex-floats-{}.bin", std::process::id()));
-    let path_text = path.display().to_string();
+    let path_text = cortex_path(&path);
     let source = format!(
         "save_floats(\"{path_text}\", [1.5, -2.25, 0.0])\nshow str(load_floats(\"{path_text}\"))\n"
     );
@@ -820,7 +825,7 @@ show str(abs(normal_random(0.0, 1.0)) >= 0.0)
 #[test]
 fn keyed_state_checkpoints_round_trip() {
     let path = std::env::temp_dir().join(format!("cortex-state-{}.bin", std::process::id()));
-    let path_text = path.display().to_string();
+    let path_text = cortex_path(&path);
     let source = format!(
         "save_state(\"{path_text}\", {{\"w\": [1.0, 2.5], \"b\": [0.5]}})\nset s to load_state(\"{path_text}\")\nshow str(s[\"w\"])\nshow str(s[\"b\"])\n"
     );
@@ -870,7 +875,7 @@ fn checkpoint_loaders_reject_crafted_lengths() {
     for (name, bytes, loader) in cases {
         let path = dir.join(format!("cortex-{name}-{}", std::process::id()));
         std::fs::write(&path, &bytes).unwrap();
-        let source = format!("show {loader}(\"{}\")\n", path.display());
+        let source = format!("show {loader}(\"{}\")\n", cortex_path(&path));
         let errors = run_source(&source, "checkpoint-lengths").unwrap_err();
         assert_eq!(errors[0].code, "CTX311", "{name}: {}", errors[0].message_en);
         let _ = std::fs::remove_file(path);
@@ -927,10 +932,11 @@ show str(q["n"])
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn process_and_logging_helpers_work() {
     let log = std::env::temp_dir().join(format!("cortex-log-{}.txt", std::process::id()));
-    let log_text = log.display().to_string();
+    let log_text = cortex_path(&log);
     let source = format!(
         r#"log_to_file("{log_text}")
 log_info("hello")
