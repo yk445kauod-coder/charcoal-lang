@@ -95,6 +95,11 @@ pub fn read_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     };
     #[cfg(not(target_arch = "wasm32"))]
     {
+        use std::io::IsTerminal;
+        // No terminal to poll (piped stdin, CI): there can never be a key.
+        if !std::io::stdin().is_terminal() {
+            return Ok(Value::Null);
+        }
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout as u64);
         loop {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
