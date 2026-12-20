@@ -544,3 +544,13 @@
   it before `/api/token`.
 - `deny.toml` ignores `RUSTSEC-2026-0543` (chrono) and `RUSTSEC-2026-0555`
   (chrono-tz) until a maintained replacement is chosen.
+
+## QA parser batch (2026-12-19)
+- #181 brace blocks now carry indentation tokens; colon blocks nest inside `{}`
+  in both syntax engines. #182 `MatchPattern::Value(Box<Expr>)` supports list/
+  dict patterns. #159 CTX003 spans narrow to the identifier via
+  `resolve_with_known_source`.
+- Commit `a67e19b`; 668 workspace tests, 90 suites, clippy/fmt clean.
+- All black-box QA issues are code-complete; remaining open issues are roadmap
+  features (tensor/autograd/layers, modules, typed exceptions, kwargs, HTTP
+  client, serialization).
