@@ -624,3 +624,20 @@
 - Bytecode format is 6. Full workspace: 723 tests pass; clippy
   `-D warnings` and fmt clean. Issues #137, #138, #139 and #148 closed;
   #147 still needs mixed precision and an integrated optimizer.
+
+## Functional tensor ops and bf16 (2026-12-20)
+- `DType::BF16` rounds through f32 with a 7-bit mantissa; `tensor_astype`
+  accepts `"bf16"`. `loss_scale`/`loss_unscale` wrap gradient scaling, and
+  `nn_apply_grad` takes optional `max_norm` to clip before the SGD step.
+- Functional natives: `tensor_sigmoid`, `tensor_tanh`, `tensor_gelu`
+  (tanh approximation), `tensor_silu`, `tensor_max_pool2d`,
+  `tensor_avg_pool2d`, `tensor_dropout`, `tensor_masked_fill`,
+  `tensor_one_hot`, `tensor_attention` (`[T, D]`, additive/causal masks).
+- Autograd `NodeOp` now covers Sigmoid/Tanh/Gelu/Silu and MaxPool2d/AvgPool2d.
+  MaxPool2d stores argmax indices only; AvgPool2d uses count_include_pad.
+- Hostile-size guards: pooling kernel/stride/padding <= 4096; one-hot and
+  attention products <= 64M elements. The `every_native_survives_hostile_arguments`
+  CLI test is the regression that catches unchecked capacity products.
+- Full workspace: 725 tests pass; clippy `-D warnings` and fmt clean.
+  Issues #147 closed; #253 has functional progress but still needs conv1d,
+  dilation/groups, batch/group norm, interpolate, grid_sample and unfold.
