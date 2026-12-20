@@ -494,6 +494,8 @@ parameters raises `CTX302`.
 | `no_grad(f)` | Call `f()` with graph recording disabled; the previous mode is restored |
 | `grad_enabled()` | Whether graph recording is currently active |
 | `lr_warmup_cosine(step, total, base_lr, warmup)` | Linear warmup followed by cosine decay |
+| `loss_scale(loss, factor)` | Multiply a loss before backward |
+| `loss_unscale(grads, factor)` | Divide scaled gradients before clipping |
 | `tensor_clip_grad_norm(grads, max_norm)` | Scale a tensor gradient list to a global norm |
 | `tensor_clip_grad_value(grads, max_value)` | Clamp every tensor gradient element |
 

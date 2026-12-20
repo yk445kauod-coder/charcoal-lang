@@ -26,6 +26,8 @@ show x[0]
 show x[[1, 0]]
 show tensor_to_list(tensor([1, 2], null, "i64"))
 show tensor_dtype(tensor([1, 2], null, "f32"))
+show tensor_dtype(tensor([1.1], null, "bf16"))
+show to_fixed(tensor_to_list(tensor([1.1], null, "bf16"))[0], 4)
 show len(x)
 for row in x {
   show len(row)
@@ -38,7 +40,7 @@ show x == y
     let mut cmd = Command::cargo_bin("cortex").unwrap();
     cmd.args(["run", file.to_str().unwrap()]);
     cmd.assert().success().stdout(
-        "tensor\n[2, 2]\n2\nf64\n[[19.0, 22.0], [43.0, 50.0]]\n[[2.0, 3.0], [4.0, 5.0]]\n[[11.0, 22.0], [13.0, 24.0]]\n[1.0, 2.0, 3.0, 4.0]\n[[1.0, 3.0], [2.0, 4.0]]\n[4.0, 6.0]\n[[1.0, 2.0]]\n[[3.0, 4.0]]\n[[0.0, 2.0]]\ntensor(shape=[2], dtype=f64, data=[1.0, 2.0])\n3.0\n[1, 2]\nf32\n2\n2\n2\ntrue\nfalse\n",
+        "tensor\n[2, 2]\n2\nf64\n[[19.0, 22.0], [43.0, 50.0]]\n[[2.0, 3.0], [4.0, 5.0]]\n[[11.0, 22.0], [13.0, 24.0]]\n[1.0, 2.0, 3.0, 4.0]\n[[1.0, 3.0], [2.0, 4.0]]\n[4.0, 6.0]\n[[1.0, 2.0]]\n[[3.0, 4.0]]\n[[0.0, 2.0]]\ntensor(shape=[2], dtype=f64, data=[1.0, 2.0])\n3.0\n[1, 2]\nf32\nbf16\n1.1016\n2\n2\n2\ntrue\nfalse\n",
     );
 }
 

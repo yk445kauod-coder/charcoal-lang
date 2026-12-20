@@ -254,8 +254,8 @@ RSCode editor is **not implemented**.
 
 ## Tensors, autograd and neural networks
 
-Cortex has a native dense tensor type with `f64`/`f32`/`i64` dtypes, shape
-checks, broadcasting, matrix multiplication, slicing, convolution and
+Cortex has a native dense tensor type with `f64`/`f32`/`bf16`/`i64` dtypes,
+shape checks, broadcasting, matrix multiplication, slicing, convolution and
 reverse-mode autograd. Differentiable leaves are created with
 `tensor(value, shape, dtype, true)`; `tensor_grad(loss, leaf)` returns the
 gradient of any composed expression.
@@ -274,7 +274,8 @@ nn_apply_grad(model, grads, 0.1)
 
 Layers include Linear, Conv2d, ReLU, LayerNorm, Embedding, single-head
 attention and Sequential. Training helpers cover no-grad scopes, warmup,
-cosine/step schedules and gradient clipping. See
+cosine/step schedules, loss scaling and gradient clipping, and
+`nn_apply_grad` can clip the global gradient norm in the same step. See
 [`docs/STANDARD_LIBRARY.md`](docs/STANDARD_LIBRARY.md).
 
 ## AI runtime

@@ -20,6 +20,7 @@ pub fn set_no_grad(value: bool) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DType {
+    BF16,
     F32,
     F64,
     I64,
@@ -28,6 +29,7 @@ pub enum DType {
 impl DType {
     pub fn parse(name: &str) -> Option<Self> {
         match name.to_ascii_lowercase().as_str() {
+            "bf16" | "bfloat16" => Some(Self::BF16),
             "f32" | "float32" => Some(Self::F32),
             "f64" | "float64" | "float" => Some(Self::F64),
             "i64" | "int64" | "int" => Some(Self::I64),
@@ -37,6 +39,7 @@ impl DType {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::BF16 => "bf16",
             Self::F32 => "f32",
             Self::F64 => "f64",
             Self::I64 => "i64",
@@ -1110,8 +1113,18 @@ fn expand_sum(grad: &Tensor, shape: &[usize], axis: Option<usize>) -> Tensor {
     Tensor::new(data, shape.to_vec(), grad.dtype()).unwrap_or_else(|_| grad.clone())
 }
 
+fn round_bf16(value: f64) -> f64 {
+    if !value.is_finite() {
+        return value;
+    }
+    let bits = (value as f32).to_bits();
+    let rounded = bits.wrapping_add(0x7fff + ((bits >> 16) & 1)) & 0xffff_0000;
+    f64::from(f32::from_bits(rounded))
+}
+
 fn cast(value: f64, dtype: DType) -> f64 {
     match dtype {
+        DType::BF16 => round_bf16(value),
         DType::F32 => f64::from(value as f32),
         DType::F64 => value,
         DType::I64 => value.trunc(),
@@ -1122,6 +1135,7 @@ fn promote(left: DType, right: DType) -> DType {
     match (left, right) {
         (DType::F64, _) | (_, DType::F64) => DType::F64,
         (DType::F32, _) | (_, DType::F32) => DType::F32,
+        (DType::BF16, _) | (_, DType::BF16) => DType::BF16,
         _ => DType::I64,
     }
 }

@@ -192,7 +192,7 @@ pub fn ndim(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Int(tensor.ndim() as i64))
 }
 
-/// `tensor_dtype(value)` returns `"f32"`, `"f64"` or `"i64"`.
+/// `tensor_dtype(value)` returns `"bf16"`, `"f32"`, `"f64"` or `"i64"`.
 pub fn dtype(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let tensor = tensor_arg(vm, args, 0, "tensor_dtype")?;
     Ok(vm.alloc_string(tensor.dtype().name().to_string()))

@@ -581,6 +581,7 @@ fn update_layer(
     grads: &[Value],
     cursor: &mut usize,
     lr: f64,
+    scale: f64,
 ) -> Result<(), RuntimeError> {
     let Value::Obj(id) = layer else {
         return Err(type_error(vm, "nn_apply_grad expects layers"));
@@ -609,6 +610,12 @@ fn update_layer(
             "gradient",
         )?;
         *cursor += 1;
+        let grad = if scale == 1.0 {
+            grad
+        } else {
+            grad.broadcast_binary(&Tensor::scalar(scale), "mul")
+                .map_err(|message| type_error(vm, &message))?
+        };
         let next = updated_parameter(vm, &old, &grad, lr)?;
         let value = alloc_tensor(vm, next);
         set_item(vm, id, index, value);
@@ -639,7 +646,7 @@ fn update_layer(
         }
         "sequential" => {
             for child in list_arg(vm, items[1], "sequential layers")? {
-                update_layer(vm, child, grads, cursor, lr)?;
+                update_layer(vm, child, grads, cursor, lr, scale)?;
             }
         }
         "relu" => {}
@@ -667,8 +674,31 @@ pub fn apply_grad(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             .copied()
             .ok_or_else(|| type_error(vm, "nn_apply_grad expects a learning rate"))?,
     )?;
+    let max_norm = match args.get(3) {
+        Some(Value::Null) | None => 0.0,
+        Some(Value::Int(value)) => *value as f64,
+        Some(Value::Float(value)) => *value,
+        _ => return Err(type_error(vm, "nn_apply_grad max_norm must be a number")),
+    };
+    if max_norm < 0.0 {
+        return Err(type_error(
+            vm,
+            "nn_apply_grad max_norm must be non-negative",
+        ));
+    }
+    let mut total = 0.0;
+    for value in &grads {
+        let grad = tensor_at(vm, *value, "nn_apply_grad")?;
+        total += grad.data().iter().map(|value| value * value).sum::<f64>();
+    }
+    let norm = total.sqrt();
+    let scale = if max_norm > 0.0 && norm > max_norm {
+        max_norm / norm
+    } else {
+        1.0
+    };
     let mut cursor = 0;
-    update_layer(vm, layer, &grads, &mut cursor, lr)?;
+    update_layer(vm, layer, &grads, &mut cursor, lr, scale)?;
     Ok(layer)
 }
 

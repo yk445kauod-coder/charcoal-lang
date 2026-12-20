@@ -1,6 +1,6 @@
 //! Training helpers: no-grad scopes, learning-rate schedules and clipping.
 
-use cortex_vm::{Object, RuntimeError, Tensor, Value, Vm};
+use cortex_vm::{NativeValue, Object, RuntimeError, Tensor, Value, Vm};
 
 use crate::type_error;
 
@@ -92,6 +92,48 @@ pub fn warmup_cosine(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
         base * 0.5 * (1.0 + (std::f64::consts::PI * progress).cos())
     };
     Ok(Value::Float(rate.max(0.0)))
+}
+
+/// `loss_scale(loss, factor)` multiplies a loss before backward.
+pub fn loss_scale(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let loss = tensor_at(
+        vm,
+        args.first()
+            .copied()
+            .ok_or_else(|| type_error(vm, "loss_scale expects a tensor"))?,
+        "loss_scale",
+    )?;
+    let factor = number_arg(vm, args, 1, "loss_scale")?;
+    if factor <= 0.0 {
+        return Err(type_error(vm, "loss_scale factor must be positive"));
+    }
+    let scaled = loss
+        .broadcast_binary(&Tensor::scalar(factor), "mul")
+        .map_err(|message| type_error(vm, &message))?;
+    Ok(vm.alloc_object_value(Object::Native(NativeValue::new("tensor", scaled))))
+}
+
+/// `loss_unscale(grads, factor)` divides scaled gradients before clipping.
+pub fn loss_unscale(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let grads = tensor_list(
+        vm,
+        args.first()
+            .copied()
+            .ok_or_else(|| type_error(vm, "loss_unscale expects gradients"))?,
+        "loss_unscale",
+    )?;
+    let factor = number_arg(vm, args, 1, "loss_unscale")?;
+    if factor <= 0.0 {
+        return Err(type_error(vm, "loss_unscale factor must be positive"));
+    }
+    let mut items = Vec::with_capacity(grads.len());
+    for grad in &grads {
+        let unscaled = grad
+            .broadcast_binary(&Tensor::scalar(factor), "div")
+            .map_err(|message| type_error(vm, &message))?;
+        items.push(vm.alloc_object_value(Object::Native(NativeValue::new("tensor", unscaled))));
+    }
+    Ok(vm.alloc_object_value(Object::List(items)))
 }
 
 fn scale_tensor(vm: &mut Vm, tensor: &Tensor, scale: f64) -> Value {

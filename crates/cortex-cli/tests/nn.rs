@@ -85,3 +85,26 @@ show len(nn_parameters(layer))
         "[2, 2, 1]\n[[[-4.0], [-4.0]], [[-4.0], [-4.0]]]\n[[[[12.0]], [[16.0]]], [[[24.0]], [[28.0]]]]\n[2, 2, 2]\n2\n",
     ));
 }
+
+#[test]
+fn apply_grad_clips_by_global_norm() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("clip.cortex");
+    std::fs::write(
+        &file,
+        r#"set m to nn_linear(1, 1, false, 1)
+set before to tensor_get(nn_parameters(m)[0], [0, 0])
+set x to tensor([[1]], null, null, true)
+set y to tensor([[100]])
+set loss to tensor_sum((nn_forward(m, x) - y) * (nn_forward(m, x) - y))
+set g to tensor_grad(loss, nn_parameters(m)[0])
+nn_apply_grad(m, [g], 1.0, 1.0)
+set after to tensor_get(nn_parameters(m)[0], [0, 0])
+show abs(after - before) <= 1.0001
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert().success().stdout(predicate::eq("true\n"));
+}
