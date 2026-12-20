@@ -595,6 +595,21 @@ fn is_http_token(text: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
 }
 
+fn is_reserved_request_header(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    matches!(
+        name.as_str(),
+        "host"
+            | "content-length"
+            | "transfer-encoding"
+            | "connection"
+            | "te"
+            | "trailer"
+            | "upgrade"
+            | "keep-alive"
+    ) || name.starts_with("proxy-")
+}
+
 fn client_request(
     method: &str,
     url: &str,
@@ -605,6 +620,35 @@ fn client_request(
         return Err(format!("invalid HTTP method '{method}'"));
     }
     let parsed = parse_client_url(url)?;
+    let mut request = format!(
+        "{method} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nUser-Agent: cortex/4\r\n",
+        parsed.path, parsed.host_header
+    );
+    for (name, value) in headers {
+        if !is_http_token(name) {
+            return Err(format!("invalid HTTP header name '{name}'"));
+        }
+        if is_reserved_request_header(name) {
+            return Err(format!(
+                "HTTP header '{name}' is managed by the client and cannot be overridden"
+            ));
+        }
+        if value
+            .chars()
+            .any(|ch| ch == '\r' || ch == '\n' || (ch.is_control() && ch != '\t'))
+        {
+            return Err("HTTP header value contains a control character".to_string());
+        }
+        request.push_str(name);
+        request.push_str(": ");
+        request.push_str(value);
+        request.push_str("\r\n");
+    }
+    if (method != "GET" && method != "HEAD") || !body.is_empty() {
+        request.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    request.push_str("\r\n");
+    request.push_str(body);
     let address = (parsed.host.as_str(), parsed.port)
         .to_socket_addrs()
         .map_err(|error| format!("could not resolve {}: {error}", parsed.host))?
@@ -618,34 +662,6 @@ fn client_request(
     stream
         .set_write_timeout(Some(CLIENT_TIMEOUT))
         .map_err(|error| format!("could not set the write timeout: {error}"))?;
-    let mut request = format!(
-        "{method} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nUser-Agent: cortex/4\r\n",
-        parsed.path, parsed.host_header
-    );
-    let mut has_length = false;
-    for (name, value) in headers {
-        if !is_http_token(name) {
-            return Err(format!("invalid HTTP header name '{name}'"));
-        }
-        if value
-            .chars()
-            .any(|ch| ch == '\r' || ch == '\n' || (ch.is_control() && ch != '\t'))
-        {
-            return Err("HTTP header value contains a control character".to_string());
-        }
-        if name.eq_ignore_ascii_case("content-length") {
-            has_length = true;
-        }
-        request.push_str(name);
-        request.push_str(": ");
-        request.push_str(value);
-        request.push_str("\r\n");
-    }
-    if !has_length && (method != "GET" && method != "HEAD" || !body.is_empty()) {
-        request.push_str(&format!("Content-Length: {}\r\n", body.len()));
-    }
-    request.push_str("\r\n");
-    request.push_str(body);
     stream
         .write_all(request.as_bytes())
         .map_err(|error| format!("could not send the request: {error}"))?;
@@ -970,6 +986,46 @@ mod tests {
         assert!(request.starts_with("POST /echo HTTP/1.1\r\n"), "{request}");
         assert!(request.contains("Content-Type: text/plain\r\n"));
         assert!(request.ends_with("\r\n\r\nhello"), "{request}");
+    }
+
+    #[test]
+    fn client_rejects_reserved_request_headers() {
+        for name in [
+            "Host",
+            "content-length",
+            "Transfer-Encoding",
+            "Connection",
+            "TE",
+            "Trailer",
+            "Upgrade",
+            "Keep-Alive",
+            "Proxy-Authorization",
+        ] {
+            let headers = vec![(name.to_string(), "x".to_string())];
+            let Err(error) = client_request("POST", "http://127.0.0.1:1/", &headers, "x") else {
+                panic!("{name} was accepted");
+            };
+            assert!(error.contains("managed by the client"), "{name}: {error}");
+        }
+    }
+
+    #[test]
+    fn client_emits_one_host_and_content_length() {
+        let (port, server) = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+        let headers = vec![("X-Test".to_string(), "1".to_string())];
+        let response = client_request(
+            "POST",
+            &format!("http://127.0.0.1:{port}/echo"),
+            &headers,
+            "abc",
+        )
+        .unwrap();
+        assert_eq!(response.body, "ok");
+        let request = String::from_utf8(server.join().unwrap()).unwrap();
+        assert_eq!(request.matches("Host: ").count(), 1, "{request}");
+        assert_eq!(request.matches("Content-Length: ").count(), 1, "{request}");
+        assert!(request.contains("Content-Length: 3\r\n"), "{request}");
+        assert!(request.contains("X-Test: 1\r\n"), "{request}");
     }
 
     #[test]

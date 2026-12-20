@@ -300,7 +300,9 @@ The native runtime can make blocking HTTP/1.1 requests:
   `text/plain; charset=utf-8`.
 - `http_request(method, url[, headers][, body])` returns a dictionary with
   `status` (integer), `headers` (dictionary) and `body` (string) for any status
-  code. `headers` must map strings to strings.
+  code. `headers` must map strings to strings. The client owns `Host`,
+  `Content-Length`, `Transfer-Encoding`, `Connection`, `TE`, `Trailer`,
+  `Upgrade`, `Keep-Alive` and `Proxy-*`; supplying any of them is `CTX302`.
 
 ```cortex
 show http_get("http://127.0.0.1:8080/health")
