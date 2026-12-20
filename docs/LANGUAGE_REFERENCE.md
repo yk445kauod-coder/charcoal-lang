@@ -125,6 +125,9 @@ show name
 input name
 pass
 
+Unpacking requires the number of values to match the number of targets;
+a mismatch is `CTX302` (for example, `a, b = [1, 2, 3]`).
+
 if condition {
   show "yes"
 } else {

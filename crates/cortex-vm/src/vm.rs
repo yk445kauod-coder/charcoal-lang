@@ -1995,6 +1995,28 @@ impl Vm {
                 let object = self.pop()?;
                 self.set_index(object, index, value)?;
             }
+            Op::UnpackCheck(expected) => {
+                let value = self.pop()?;
+                let found = match value {
+                    Value::Obj(id) => match self.heap.get(id) {
+                        Object::List(items) => Some(items.len()),
+                        Object::Str(text) => Some(text.chars().count()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let Some(found) = found else {
+                    return Err(self.type_error("unpacking expects a list or string"));
+                };
+                if found != expected as usize {
+                    return Err(self.error(
+                        "CTX302",
+                        format!("unpacking expected {expected} values, got {found}"),
+                        format!("التفكيك يتوقع {expected} قيمة لكنه وجد {found}"),
+                    ));
+                }
+                self.stack.push(value);
+            }
             Op::GetProp(name) => {
                 let object = self.pop()?;
                 let name = self.prop_name(function, name)?;

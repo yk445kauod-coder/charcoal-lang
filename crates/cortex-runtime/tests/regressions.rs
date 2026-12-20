@@ -1201,6 +1201,25 @@ show str(f(1, 2))
 }
 
 #[test]
+fn unpacking_requires_matching_length() {
+    for source in [
+        "a, b = [1, 2, 3]\n",
+        "a, b, c = [1, 2]\n",
+        "a, b = \"abc\"\n",
+    ] {
+        let errors = run_source(source, "unpack").unwrap_err();
+        assert_eq!(errors[0].code, "CTX302", "{source:?}");
+        assert!(
+            errors[0].message_en.contains("expected"),
+            "unexpected message: {}",
+            errors[0].message_en
+        );
+    }
+    let result = run_source("set a, b to [1, 2]\nshow str(a + b)\n", "unpack").unwrap();
+    assert_eq!(result.output, "3\n");
+}
+
+#[test]
 fn non_trailing_defaults_are_rejected() {
     for source in [
         "func f a=1 b {\n  return b\n}\n",

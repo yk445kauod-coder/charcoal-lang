@@ -374,6 +374,12 @@ fn step(
             state.stack -= 3;
             successors.push((fallthrough, state.clone()));
         }
+        Op::UnpackCheck(_) => {
+            if state.stack == 0 {
+                return fail("stack underflow");
+            }
+            successors.push((fallthrough, state.clone()));
+        }
         Op::GetProp(_) => {
             if state.stack == 0 {
                 return fail("stack underflow");

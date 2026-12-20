@@ -67,6 +67,7 @@ pub enum Op {
     MakeDict(u16),
     Index,
     SetIndex,
+    UnpackCheck(u16),
     GetProp(u32),
     SetProp(u32),
     Show,

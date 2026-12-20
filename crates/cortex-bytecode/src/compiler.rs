@@ -785,9 +785,13 @@ impl<'a> Compiler<'a> {
                 };
                 if top {
                     ctx.emit(Op::SetGlobal(temp_index));
+                    ctx.emit(Op::GetGlobal(temp_index));
                 } else {
                     ctx.emit(Op::SetLocal(temp_index as u16));
+                    ctx.emit(Op::GetLocal(temp_index as u16));
                 }
+                ctx.emit(Op::UnpackCheck(targets.len() as u16));
+                ctx.emit(Op::Pop);
                 for (position, target) in targets.iter().enumerate() {
                     match target {
                         Expr::Ident(_) => {
