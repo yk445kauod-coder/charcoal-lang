@@ -260,11 +260,17 @@ fn decode(
                 unreachable!("alloc returns an object")
             };
             register(refs, object_id(value)?, placeholder)?;
-            let entries = array_field(value, "v")?
-                .iter()
-                .map(|item| Ok((decode(vm, item, refs, depth + 1)?, Value::Null)))
-                .collect::<Result<Vec<_>, String>>()?;
-            *vm.heap_get_mut(id) = Object::Set(DictValue::new(entries));
+            let mut set = DictValue::new(Vec::new());
+            for item in array_field(value, "v")? {
+                let key = decode(vm, item, refs, depth + 1)?;
+                set.insert(
+                    key,
+                    Value::Bool(true),
+                    |key| vm.hash_key(key),
+                    |left, right| vm.keys_equal(left, right),
+                );
+            }
+            *vm.heap_get_mut(id) = Object::Set(set);
             Ok(placeholder)
         }
         "instance" => {

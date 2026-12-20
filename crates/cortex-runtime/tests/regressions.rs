@@ -1201,6 +1201,20 @@ show str(f(1, 2))
 }
 
 #[test]
+fn deserialized_sets_deduplicate_elements() {
+    let result = run_source(
+        r#"s = deserialize("{\"$\":\"set\",\"v\":[{\"$\":\"int\",\"v\":1},{\"$\":\"int\",\"v\":1}]}")
+show str(len(s))
+t = deserialize("{\"$\":\"set\",\"v\":[{\"$\":\"list\",\"v\":[]},{\"$\":\"list\",\"v\":[]}]}")
+show str(len(t))
+"#,
+        "set-deserialize",
+    )
+    .unwrap();
+    assert_eq!(result.output, "1\n1\n");
+}
+
+#[test]
 fn set_operations_accept_lists_and_sets() {
     let result = run_source(
         r#"show {1, 2}.union([2, 3])
