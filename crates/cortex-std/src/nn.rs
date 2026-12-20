@@ -69,10 +69,10 @@ fn list_value(vm: &mut Vm, items: Vec<Value>) -> Value {
 }
 
 fn set_item(vm: &mut Vm, id: ObjId, index: usize, value: Value) {
-    if let Object::List(items) = vm.heap_get_mut(id) {
-        if index < items.len() {
-            items[index] = value;
-        }
+    if let Object::List(items) = vm.heap_get_mut(id)
+        && index < items.len()
+    {
+        items[index] = value;
     }
 }
 
@@ -339,8 +339,8 @@ fn parameter_tensors(vm: &Vm, layer: Value, out: &mut Vec<Tensor>) -> Result<(),
         }
         "attention" => {
             require_len(vm, &items, 10, "attention")?;
-            for index in 2..10 {
-                out.push(tensor_at(vm, items[index], "attention parameter")?);
+            for item in &items[2..10] {
+                out.push(tensor_at(vm, *item, "attention parameter")?);
             }
         }
         "sequential" => {
@@ -449,8 +449,8 @@ fn attention_forward(vm: &Vm, items: &[Value], x: &Tensor) -> Result<Tensor, Run
         _ => return Err(type_error(vm, "invalid attention layer")),
     };
     let mut parameters = Vec::with_capacity(8);
-    for index in 2..10 {
-        parameters.push(tensor_at(vm, items[index], "attention")?);
+    for item in &items[2..10] {
+        parameters.push(tensor_at(vm, *item, "attention")?);
     }
     let q = x
         .matmul(&parameters[0])

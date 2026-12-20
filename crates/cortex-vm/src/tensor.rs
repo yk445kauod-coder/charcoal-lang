@@ -258,7 +258,7 @@ impl Tensor {
             }
         }
         if let Some(index) = missing {
-            if known == 0 || self.numel() % known != 0 {
+            if known == 0 || !self.numel().is_multiple_of(known) {
                 return Err(format!(
                     "cannot reshape {} values into {:?}",
                     self.numel(),
@@ -562,10 +562,10 @@ impl Tensor {
                 weight.shape
             ));
         }
-        if let Some(bias) = bias {
-            if bias.shape() != [outputs] {
-                return Err(format!("conv2d bias must have {outputs} values"));
-            }
+        if let Some(bias) = bias
+            && bias.shape() != [outputs]
+        {
+            return Err(format!("conv2d bias must have {outputs} values"));
         }
         if stride == 0 {
             return Err("conv2d stride must be positive".to_string());
@@ -1129,7 +1129,7 @@ fn promote(left: DType, right: DType) -> DType {
 fn broadcast_shape(left: &[usize], right: &[usize]) -> Result<Vec<usize>, String> {
     let rank = left.len().max(right.len());
     let mut shape = vec![1; rank];
-    for position in 0..rank {
+    for (position, slot) in shape.iter_mut().enumerate() {
         let left_dim = left
             .len()
             .checked_sub(rank - position)
@@ -1144,7 +1144,7 @@ fn broadcast_shape(left: &[usize], right: &[usize]) -> Result<Vec<usize>, String
                 left, right
             ));
         }
-        shape[position] = left_dim.max(right_dim);
+        *slot = left_dim.max(right_dim);
     }
     Ok(shape)
 }
