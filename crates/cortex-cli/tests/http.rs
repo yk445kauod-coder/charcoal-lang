@@ -241,7 +241,7 @@ fn http_listen_accepts_error_handler_and_request_limit_together() {
 func log_error message {{
   show "handler error: " + message
 }}
-http_listen("127.0.0.1:{port}", handle, log_error, 4)
+http_listen("127.0.0.1:{port}", handle, log_error, 3)
 "#
         ),
     )
@@ -274,7 +274,7 @@ http_listen("127.0.0.1:{port}", handle, log_error, 4)
         }
         assert!(
             Instant::now() < deadline,
-            "server did not stop after 4 requests"
+            "server did not stop after 3 requests"
         );
         std::thread::sleep(Duration::from_millis(50));
     };
