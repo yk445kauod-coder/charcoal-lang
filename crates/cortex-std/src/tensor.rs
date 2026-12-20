@@ -2,7 +2,11 @@
 
 use cortex_vm::{DType, NativeValue, Object, RuntimeError, Tensor, Value, Vm};
 
+use crate::math::next_random;
 use crate::{text_arg, type_error};
+
+const MAX_POOL_PARAM: usize = 4096;
+const MAX_TENSOR_ELEMENTS: usize = 64 * 1024 * 1024;
 
 fn tensor_error(vm: &Vm, message: impl Into<String>) -> RuntimeError {
     vm.runtime_error("CTX302", message.into(), "خطأ في Tensor")
@@ -82,7 +86,7 @@ fn dtype_arg(vm: &Vm, value: Value) -> Result<DType, RuntimeError> {
     DType::parse(&name).ok_or_else(|| {
         tensor_error(
             vm,
-            format!("unknown tensor dtype '{name}'; use f32, f64 or i64"),
+            format!("unknown tensor dtype '{name}'; use bf16, f32, f64 or i64"),
         )
     })
 }
@@ -313,6 +317,260 @@ pub fn conv2d(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     };
     let result = input
         .conv2d(&weight, bias.as_ref(), stride, padding)
+        .map_err(|message| tensor_error(vm, message))?;
+    Ok(alloc(vm, result))
+}
+
+fn number_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<f64, RuntimeError> {
+    args.get(index)
+        .copied()
+        .ok_or_else(|| type_error(vm, &format!("{name} expects a number")))
+        .and_then(|value| number(vm, value))
+}
+
+fn positive_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<usize, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Int(value)) if *value > 0 => usize::try_from(*value)
+            .ok()
+            .filter(|value| *value <= MAX_POOL_PARAM)
+            .ok_or_else(|| type_error(vm, &format!("{name} must be at most {MAX_POOL_PARAM}"))),
+        Some(Value::Null) | None => Ok(1),
+        _ => Err(type_error(
+            vm,
+            &format!("{name} must be a positive integer"),
+        )),
+    }
+}
+
+fn padding_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<usize, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Int(value)) if *value >= 0 => usize::try_from(*value)
+            .ok()
+            .filter(|value| *value <= MAX_POOL_PARAM)
+            .ok_or_else(|| type_error(vm, &format!("{name} must be at most {MAX_POOL_PARAM}"))),
+        Some(Value::Null) | None => Ok(0),
+        _ => Err(type_error(
+            vm,
+            &format!("{name} must be a non-negative integer"),
+        )),
+    }
+}
+
+fn bool_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<bool, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Bool(value)) => Ok(*value),
+        Some(Value::Null) | None => Ok(false),
+        _ => Err(type_error(vm, &format!("{name} must be a boolean"))),
+    }
+}
+
+fn as_tensor(vm: &Vm, value: Value, _name: &str) -> Result<Tensor, RuntimeError> {
+    if let Value::Obj(id) = value
+        && let Object::Native(native) = vm.heap_get(id)
+        && let Some(tensor) = native.downcast_ref::<Tensor>()
+    {
+        return Ok(tensor.clone());
+    }
+    let mut data = Vec::new();
+    let shape = flatten(vm, value, &mut data)?;
+    Tensor::new(data, shape, DType::F64).map_err(|message| tensor_error(vm, message))
+}
+
+/// `tensor_sigmoid(value)` applies the logistic function.
+pub fn sigmoid(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_sigmoid")?;
+    Ok(alloc(vm, tensor.sigmoid()))
+}
+
+/// `tensor_tanh(value)` applies the hyperbolic tangent.
+pub fn tanh(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_tanh")?;
+    Ok(alloc(vm, tensor.tanh()))
+}
+
+/// `tensor_gelu(value)` applies the tanh approximation of GELU.
+pub fn gelu(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_gelu")?;
+    Ok(alloc(vm, tensor.gelu()))
+}
+
+/// `tensor_silu(value)` applies `x * sigmoid(x)`.
+pub fn silu(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_silu")?;
+    Ok(alloc(vm, tensor.silu()))
+}
+
+/// `tensor_max_pool2d(input[, kernel][, stride][, padding])` pools `[H, W, C]`.
+pub fn max_pool2d(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_max_pool2d")?;
+    let kernel = positive_arg(vm, args, 1, "tensor_max_pool2d kernel")?;
+    let stride = positive_arg(vm, args, 2, "tensor_max_pool2d stride")?;
+    let padding = padding_arg(vm, args, 3, "tensor_max_pool2d padding")?;
+    let result = tensor
+        .max_pool2d(kernel, stride, padding)
+        .map_err(|message| tensor_error(vm, message))?;
+    Ok(alloc(vm, result))
+}
+
+/// `tensor_avg_pool2d(input[, kernel][, stride][, padding])` pools `[H, W, C]`.
+pub fn avg_pool2d(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_avg_pool2d")?;
+    let kernel = positive_arg(vm, args, 1, "tensor_avg_pool2d kernel")?;
+    let stride = positive_arg(vm, args, 2, "tensor_avg_pool2d stride")?;
+    let padding = padding_arg(vm, args, 3, "tensor_avg_pool2d padding")?;
+    let result = tensor
+        .avg_pool2d(kernel, stride, padding)
+        .map_err(|message| tensor_error(vm, message))?;
+    Ok(alloc(vm, result))
+}
+
+/// `tensor_dropout(value, probability[, training])` zeroes elements in training.
+pub fn dropout(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_dropout")?;
+    let probability = number_arg(vm, args, 1, "tensor_dropout")?;
+    if !(0.0..1.0).contains(&probability) {
+        return Err(type_error(
+            vm,
+            "tensor_dropout probability must be in [0, 1)",
+        ));
+    }
+    let training = bool_arg(vm, args, 2, "tensor_dropout training")?;
+    if !training || probability == 0.0 {
+        return Ok(alloc(vm, tensor));
+    }
+    let keep = 1.0 - probability;
+    let mask: Vec<f64> = tensor
+        .data()
+        .iter()
+        .map(|_| {
+            let draw = (next_random() >> 11) as f64 / (1u64 << 53) as f64;
+            if draw < probability { 0.0 } else { 1.0 / keep }
+        })
+        .collect();
+    let mask = Tensor::new(mask, tensor.shape().to_vec(), tensor.dtype())
+        .map_err(|message| tensor_error(vm, message))?;
+    let result = tensor
+        .broadcast_binary(&mask, "mul")
+        .map_err(|message| tensor_error(vm, message))?;
+    Ok(alloc(vm, result))
+}
+
+/// `tensor_masked_fill(value, mask, fill)` fills positions where mask is non-zero.
+pub fn masked_fill(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let tensor = tensor_arg(vm, args, 0, "tensor_masked_fill")?;
+    let mask = as_tensor(
+        vm,
+        args.get(1)
+            .copied()
+            .ok_or_else(|| type_error(vm, "tensor_masked_fill expects a mask"))?,
+        "tensor_masked_fill",
+    )?;
+    if mask.shape() != tensor.shape() {
+        return Err(tensor_error(vm, "tensor_masked_fill mask shape must match"));
+    }
+    let fill = number_arg(vm, args, 2, "tensor_masked_fill")?;
+    let mask = mask.with_dtype(tensor.dtype());
+    let keep = Tensor::scalar(1.0)
+        .broadcast_binary(&mask, "sub")
+        .map_err(|message| tensor_error(vm, message))?;
+    let left = tensor
+        .broadcast_binary(&keep, "mul")
+        .map_err(|message| tensor_error(vm, message))?;
+    let right = mask
+        .broadcast_binary(&Tensor::scalar(fill), "mul")
+        .map_err(|message| tensor_error(vm, message))?;
+    let result = left
+        .broadcast_binary(&right, "add")
+        .map_err(|message| tensor_error(vm, message))?;
+    Ok(alloc(vm, result))
+}
+
+/// `tensor_one_hot(indices, classes)` builds a `[N, classes]` float tensor.
+pub fn one_hot(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let indices = as_tensor(
+        vm,
+        args.first()
+            .copied()
+            .ok_or_else(|| type_error(vm, "tensor_one_hot expects indices"))?,
+        "tensor_one_hot",
+    )?;
+    let classes = match args.get(1) {
+        Some(Value::Int(value)) if *value > 0 => *value as usize,
+        _ => return Err(type_error(vm, "tensor_one_hot classes must be positive")),
+    };
+    let count = indices.numel();
+    let total = count
+        .checked_mul(classes)
+        .filter(|total| *total <= MAX_TENSOR_ELEMENTS)
+        .ok_or_else(|| tensor_error(vm, "tensor_one_hot output is too large"))?;
+    let mut data = vec![0.0; total];
+    for (row, value) in indices.data().iter().enumerate() {
+        let index = *value as isize;
+        if index < 0 || index as usize >= classes {
+            return Err(tensor_error(vm, "tensor_one_hot index is out of range"));
+        }
+        data[row * classes + index as usize] = 1.0;
+    }
+    let result = Tensor::new(data, vec![count, classes], DType::F64)
+        .map_err(|message| tensor_error(vm, message))?;
+    Ok(alloc(vm, result))
+}
+
+/// `tensor_scaled_dot_product_attention(q, k, v[, mask][, causal])`.
+pub fn scaled_dot_product_attention(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let q = tensor_arg(vm, args, 0, "tensor_attention")?;
+    let k = tensor_arg(vm, args, 1, "tensor_attention")?;
+    let v = tensor_arg(vm, args, 2, "tensor_attention")?;
+    if q.ndim() != 2 || k.ndim() != 2 || v.ndim() != 2 {
+        return Err(tensor_error(vm, "tensor_attention expects [T, D] tensors"));
+    }
+    let (rows, depth) = (q.shape()[0], q.shape()[1]);
+    if depth == 0 {
+        return Err(tensor_error(vm, "tensor_attention depth must be positive"));
+    }
+    if k.shape()[1] != depth || k.shape()[0] != v.shape()[0] {
+        return Err(tensor_error(
+            vm,
+            "tensor_attention expects q [Tq, D], k [Tk, D] and v [Tk, Dv]",
+        ));
+    }
+    let columns = k.shape()[0];
+    rows.checked_mul(columns)
+        .filter(|count| *count <= MAX_TENSOR_ELEMENTS)
+        .ok_or_else(|| tensor_error(vm, "tensor_attention scores are too large"))?;
+    let mut scores = q
+        .matmul(&k.transpose())
+        .map_err(|message| tensor_error(vm, message))?;
+    let scale = 1.0 / (depth as f64).sqrt();
+    scores = scores
+        .broadcast_binary(&Tensor::scalar(scale), "mul")
+        .map_err(|message| tensor_error(vm, message))?;
+    let causal = bool_arg(vm, args, 4, "tensor_attention causal")?;
+    if let Some(Value::Null) | None = args.get(3) {
+        if causal {
+            let mut mask = Vec::with_capacity(rows * columns);
+            for row in 0..rows {
+                for column in 0..columns {
+                    mask.push(if column <= row { 0.0 } else { -1e30 });
+                }
+            }
+            let mask = Tensor::new(mask, vec![rows, columns], DType::F64)
+                .map_err(|message| tensor_error(vm, message))?;
+            scores = scores
+                .broadcast_binary(&mask, "add")
+                .map_err(|message| tensor_error(vm, message))?;
+        }
+    } else {
+        let mask = as_tensor(vm, args[3], "tensor_attention")?;
+        scores = scores
+            .broadcast_binary(&mask, "add")
+            .map_err(|message| tensor_error(vm, message))?;
+    }
+    let probabilities = scores
+        .softmax(1)
+        .map_err(|message| tensor_error(vm, message))?;
+    let result = probabilities
+        .matmul(&v)
         .map_err(|message| tensor_error(vm, message))?;
     Ok(alloc(vm, result))
 }

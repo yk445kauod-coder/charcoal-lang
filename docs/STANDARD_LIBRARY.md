@@ -415,12 +415,22 @@ show x[[1, 0]]                  # 3.0
 | `tensor(value[, shape][, dtype])` | Build a tensor from nested lists, or reshape/copy an existing tensor |
 | `tensor_shape(value)` | Dimensions as a list of integers |
 | `tensor_ndim(value)` | Number of axes |
-| `tensor_dtype(value)` | `"f32"`, `"f64"` or `"i64"` |
+| `tensor_dtype(value)` | `"bf16"`, `"f32"`, `"f64"` or `"i64"` |
 | `tensor_to_list(value)` | Nested lists, with `i64` values as integers |
 | `tensor_reshape(value, shape)` | Reshaped copy; one `-1` is allowed |
 | `tensor_transpose(value[, axes])` | Reverse axes, or apply an explicit permutation |
 | `tensor_matmul(left, right)` | Matrix/vector product; same as `left @ right` |
 | `tensor_relu(value)` | Elementwise `max(0, x)` |
+| `tensor_sigmoid(value)` | Logistic function |
+| `tensor_tanh(value)` | Hyperbolic tangent |
+| `tensor_gelu(value)` | GELU (tanh approximation) |
+| `tensor_silu(value)` | `x * sigmoid(x)` |
+| `tensor_max_pool2d(input[, kernel][, stride][, padding])` | Max pooling over `[H, W, C]` |
+| `tensor_avg_pool2d(input[, kernel][, stride][, padding])` | Average pooling over `[H, W, C]` |
+| `tensor_dropout(value, probability[, training])` | Inverted dropout with a training flag |
+| `tensor_masked_fill(value, mask, fill)` | Replace positions where `mask` is non-zero |
+| `tensor_one_hot(indices, classes)` | Build a `[N, classes]` one-hot tensor |
+| `tensor_attention(q, k, v[, mask][, causal])` | Scaled dot-product attention for `[T, D]` tensors |
 | `tensor_sum(value[, axis])` | Sum every element, or reduce one axis |
 | `tensor_astype(value, dtype)` | Convert the stored element type |
 | `tensor_get(value, indices)` | One scalar or a sub-tensor; same as `value[indices]` |

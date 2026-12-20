@@ -273,7 +273,9 @@ nn_apply_grad(model, grads, 0.1)
 ```
 
 Layers include Linear, Conv2d, ReLU, LayerNorm, Embedding, single-head
-attention and Sequential. Training helpers cover no-grad scopes, warmup,
+attention and Sequential. Functional helpers add sigmoid, tanh, GELU, SiLU,
+max/average pooling, dropout, masked fill, one-hot encoding and scaled
+dot-product attention. Training helpers cover no-grad scopes, warmup,
 cosine/step schedules, loss scaling and gradient clipping, and
 `nn_apply_grad` can clip the global gradient norm in the same step. See
 [`docs/STANDARD_LIBRARY.md`](docs/STANDARD_LIBRARY.md).

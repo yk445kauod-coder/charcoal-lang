@@ -57,15 +57,33 @@ enum NodeOp {
     Pow,
     MatMul,
     Relu,
+    Sigmoid,
+    Tanh,
+    Gelu,
+    Silu,
+    MaxPool2d {
+        indices: Vec<usize>,
+    },
+    AvgPool2d {
+        kernel: usize,
+        stride: usize,
+        padding: usize,
+    },
     Sum(Option<usize>),
     Reshape,
     Transpose,
     Permute(Vec<usize>),
-    Slice { axis: usize, start: usize },
+    Slice {
+        axis: usize,
+        start: usize,
+    },
     Astype,
     Gather(Vec<usize>),
     Softmax(usize),
-    Conv2d { stride: usize, padding: usize },
+    Conv2d {
+        stride: usize,
+        padding: usize,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -84,6 +102,7 @@ pub struct Tensor {
 
 const MAX_DIMS: usize = 8;
 const MAX_ELEMENTS: usize = 64 * 1024 * 1024;
+const MAX_POOL_PARAM: usize = 4096;
 
 impl PartialEq for Tensor {
     fn eq(&self, other: &Self) -> bool {
@@ -464,6 +483,173 @@ impl Tensor {
             node: None,
         };
         result.record(NodeOp::Relu, vec![self.clone()])
+    }
+
+    pub fn sigmoid(&self) -> Self {
+        let result = Self {
+            data: self.data.iter().map(|value| sigmoid(*value)).collect(),
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+            node: None,
+        };
+        result.record(NodeOp::Sigmoid, vec![self.clone()])
+    }
+
+    pub fn tanh(&self) -> Self {
+        let result = Self {
+            data: self.data.iter().map(|value| value.tanh()).collect(),
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+            node: None,
+        };
+        result.record(NodeOp::Tanh, vec![self.clone()])
+    }
+
+    pub fn gelu(&self) -> Self {
+        let result = Self {
+            data: self.data.iter().map(|value| gelu(*value)).collect(),
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+            node: None,
+        };
+        result.record(NodeOp::Gelu, vec![self.clone()])
+    }
+
+    pub fn silu(&self) -> Self {
+        let result = Self {
+            data: self
+                .data
+                .iter()
+                .map(|value| value * sigmoid(*value))
+                .collect(),
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+            node: None,
+        };
+        result.record(NodeOp::Silu, vec![self.clone()])
+    }
+
+    fn pool_geometry(
+        &self,
+        kernel: usize,
+        stride: usize,
+        padding: usize,
+        name: &str,
+    ) -> Result<(usize, usize, usize, usize, usize), String> {
+        if self.ndim() != 3 {
+            return Err(format!("{name} expects input [H, W, C]"));
+        }
+        if kernel == 0 || stride == 0 {
+            return Err(format!("{name} kernel and stride must be positive"));
+        }
+        if kernel > MAX_POOL_PARAM || stride > MAX_POOL_PARAM || padding > MAX_POOL_PARAM {
+            return Err(format!("{name} kernel, stride and padding are too large"));
+        }
+        let (height, width, channels) = (self.shape[0], self.shape[1], self.shape[2]);
+        let doubled = padding
+            .checked_mul(2)
+            .ok_or_else(|| format!("{name} padding is too large"))?;
+        let padded_height = height
+            .checked_add(doubled)
+            .ok_or_else(|| format!("{name} input is too large"))?;
+        let padded_width = width
+            .checked_add(doubled)
+            .ok_or_else(|| format!("{name} input is too large"))?;
+        if padded_height < kernel || padded_width < kernel {
+            return Err(format!(
+                "{name} kernel {kernel} is larger than the padded input {padded_height}x{padded_width}"
+            ));
+        }
+        let out_height = (padded_height - kernel) / stride + 1;
+        let out_width = (padded_width - kernel) / stride + 1;
+        let count = out_height
+            .checked_mul(out_width)
+            .and_then(|value| value.checked_mul(channels))
+            .ok_or_else(|| format!("{name} output is too large"))?;
+        if count > MAX_ELEMENTS {
+            return Err(format!(
+                "{name} output exceeds the {MAX_ELEMENTS} element limit"
+            ));
+        }
+        Ok((height, width, channels, out_height, out_width))
+    }
+
+    pub fn max_pool2d(&self, kernel: usize, stride: usize, padding: usize) -> Result<Self, String> {
+        let (height, width, channels, out_height, out_width) =
+            self.pool_geometry(kernel, stride, padding, "max_pool2d")?;
+        let mut data = Vec::with_capacity(out_height * out_width * channels);
+        let mut indices = Vec::with_capacity(out_height * out_width * channels);
+        for out_y in 0..out_height {
+            for out_x in 0..out_width {
+                for channel in 0..channels {
+                    let mut best = f64::NEG_INFINITY;
+                    let mut best_index = usize::MAX;
+                    for kernel_y in 0..kernel {
+                        let input_y = out_y * stride + kernel_y;
+                        if input_y < padding || input_y >= height + padding {
+                            continue;
+                        }
+                        for kernel_x in 0..kernel {
+                            let input_x = out_x * stride + kernel_x;
+                            if input_x < padding || input_x >= width + padding {
+                                continue;
+                            }
+                            let index = ((input_y - padding) * width + (input_x - padding))
+                                * channels
+                                + channel;
+                            if self.data[index] > best {
+                                best = self.data[index];
+                                best_index = index;
+                            }
+                        }
+                    }
+                    data.push(if best_index == usize::MAX { 0.0 } else { best });
+                    indices.push(best_index);
+                }
+            }
+        }
+        let result = Self::new(data, vec![out_height, out_width, channels], self.dtype)?;
+        Ok(result.record(NodeOp::MaxPool2d { indices }, vec![self.clone()]))
+    }
+
+    pub fn avg_pool2d(&self, kernel: usize, stride: usize, padding: usize) -> Result<Self, String> {
+        let (height, width, channels, out_height, out_width) =
+            self.pool_geometry(kernel, stride, padding, "avg_pool2d")?;
+        let divisor = (kernel * kernel) as f64;
+        let mut data = Vec::with_capacity(out_height * out_width * channels);
+        for out_y in 0..out_height {
+            for out_x in 0..out_width {
+                for channel in 0..channels {
+                    let mut total = 0.0;
+                    for kernel_y in 0..kernel {
+                        let input_y = out_y * stride + kernel_y;
+                        if input_y < padding || input_y >= height + padding {
+                            continue;
+                        }
+                        for kernel_x in 0..kernel {
+                            let input_x = out_x * stride + kernel_x;
+                            if input_x < padding || input_x >= width + padding {
+                                continue;
+                            }
+                            let index = ((input_y - padding) * width + (input_x - padding))
+                                * channels
+                                + channel;
+                            total += self.data[index];
+                        }
+                    }
+                    data.push(total / divisor);
+                }
+            }
+        }
+        let result = Self::new(data, vec![out_height, out_width, channels], self.dtype)?;
+        Ok(result.record(
+            NodeOp::AvgPool2d {
+                kernel,
+                stride,
+                padding,
+            },
+            vec![self.clone()],
+        ))
     }
 
     pub fn sum(&self, axis: Option<usize>) -> Result<Self, String> {
@@ -894,6 +1080,65 @@ impl Node {
                         .unwrap_or_else(|_| grad.clone()),
                 ]
             }
+            NodeOp::Sigmoid => vec![elementwise_grad(grad, &self.parents[0], sigmoid_derivative)],
+            NodeOp::Tanh => vec![elementwise_grad(grad, &self.parents[0], tanh_derivative)],
+            NodeOp::Gelu => vec![elementwise_grad(grad, &self.parents[0], gelu_derivative)],
+            NodeOp::Silu => vec![elementwise_grad(grad, &self.parents[0], silu_derivative)],
+            NodeOp::MaxPool2d { indices, .. } => {
+                let parent = &self.parents[0];
+                let mut data = vec![0.0; parent.numel()];
+                for (output, index) in indices.iter().enumerate() {
+                    if *index != usize::MAX {
+                        data[*index] += grad.data()[output];
+                    }
+                }
+                vec![
+                    Tensor::new(data, parent.shape().to_vec(), parent.dtype())
+                        .unwrap_or_else(|_| grad.clone()),
+                ]
+            }
+            NodeOp::AvgPool2d {
+                kernel,
+                stride,
+                padding,
+            } => {
+                let parent = &self.parents[0];
+                let (height, width, channels) =
+                    (parent.shape()[0], parent.shape()[1], parent.shape()[2]);
+                let (out_height, out_width) = (grad.shape()[0], grad.shape()[1]);
+                let divisor = (*kernel * *kernel) as f64;
+                let mut data = vec![0.0; parent.numel()];
+                for out_y in 0..out_height {
+                    for out_x in 0..out_width {
+                        for channel in 0..channels {
+                            let value = grad.data()
+                                [(out_y * out_width + out_x) * channels + channel]
+                                / divisor;
+                            for kernel_y in 0..*kernel {
+                                let input_y = out_y * *stride + kernel_y;
+                                if input_y < *padding || input_y >= height + *padding {
+                                    continue;
+                                }
+                                for kernel_x in 0..*kernel {
+                                    let input_x = out_x * *stride + kernel_x;
+                                    if input_x < *padding || input_x >= width + *padding {
+                                        continue;
+                                    }
+                                    let index = ((input_y - *padding) * width
+                                        + (input_x - *padding))
+                                        * channels
+                                        + channel;
+                                    data[index] += value;
+                                }
+                            }
+                        }
+                    }
+                }
+                vec![
+                    Tensor::new(data, parent.shape().to_vec(), parent.dtype())
+                        .unwrap_or_else(|_| grad.clone()),
+                ]
+            }
             NodeOp::Sum(axis) => vec![expand_sum(grad, self.parents[0].shape(), *axis)],
             NodeOp::Reshape => vec![
                 grad.reshape_raw(
@@ -1120,6 +1365,47 @@ fn round_bf16(value: f64) -> f64 {
     let bits = (value as f32).to_bits();
     let rounded = bits.wrapping_add(0x7fff + ((bits >> 16) & 1)) & 0xffff_0000;
     f64::from(f32::from_bits(rounded))
+}
+
+fn sigmoid(value: f64) -> f64 {
+    1.0 / (1.0 + (-value).exp())
+}
+
+fn sigmoid_derivative(value: f64) -> f64 {
+    let output = sigmoid(value);
+    output * (1.0 - output)
+}
+
+fn tanh_derivative(value: f64) -> f64 {
+    let output = value.tanh();
+    1.0 - output * output
+}
+
+fn gelu(value: f64) -> f64 {
+    let inner = (2.0 / std::f64::consts::PI).sqrt() * (value + 0.044715 * value.powi(3));
+    0.5 * value * (1.0 + inner.tanh())
+}
+
+fn gelu_derivative(value: f64) -> f64 {
+    let scale = (2.0 / std::f64::consts::PI).sqrt();
+    let inner = scale * (value + 0.044715 * value.powi(3));
+    let tanh = inner.tanh();
+    0.5 * (1.0 + tanh)
+        + 0.5 * value * (1.0 - tanh * tanh) * scale * (1.0 + 0.134145 * value * value)
+}
+
+fn silu_derivative(value: f64) -> f64 {
+    let sigmoid = sigmoid(value);
+    sigmoid * (1.0 + value * (1.0 - sigmoid))
+}
+
+fn elementwise_grad(grad: &Tensor, parent: &Tensor, derivative: fn(f64) -> f64) -> Tensor {
+    let mut data = Vec::with_capacity(parent.numel());
+    for value in parent.data() {
+        let slope = derivative(*value);
+        data.extend(grad.data().iter().map(|value| value * slope));
+    }
+    Tensor::new(data, parent.shape().to_vec(), parent.dtype()).unwrap_or_else(|_| grad.clone())
 }
 
 fn cast(value: f64, dtype: DType) -> f64 {
