@@ -1,0 +1,101 @@
+# kafka 0.1.0 — data
+# category: data
+# Kafka via the Confluent REST Proxy v2/v3 JSON API.
+
+func kafka_config base_url topic {
+  set base to base_url
+  while ends_with(base, "/") {
+    set base to slice(base, 0, len(base) - 1)
+  }
+  return {"base_url": base, "topic": topic}
+}
+
+func kafka_url config path {
+  return config["base_url"] + path
+}
+
+func kafka_json_headers {
+  return {"Content-Type": "application/vnd.kafka.json.v2+json", "Accept": "application/vnd.kafka.v2+json, application/json"}
+}
+
+func kafka_produce config records {
+  set body to json_stringify({"records": records})
+  set response to http_request("POST", kafka_url(config, "/topics/" + config["topic"]), kafka_json_headers(), body)
+  set result to {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "offsets": [], "error": ""}
+  if result["ok"] {
+    set parsed to json_parse(response["body"])
+    set result["offsets"] to get(parsed, "offsets", [])
+  } else {
+    set result["error"] to response["body"]
+  }
+  return result
+}
+
+func kafka_produce_one config key value {
+  return kafka_produce(config, [{"key": key, "value": value}])
+}
+
+func kafka_produce_json config key value {
+  return kafka_produce(config, [{"key": key, "value": json_parse(value)}])
+}
+
+func kafka_consumer_create config group instance format {
+  set body to {"name": instance, "format": format, "auto.offset.reset": get(config, "offset_reset", "earliest")}
+  set response to http_request("POST", kafka_url(config, "/consumers/" + group), kafka_json_headers(), json_stringify(body))
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "body": response["body"]}
+}
+
+func kafka_consumer_subscribe config group instance topics {
+  set response to http_request("POST", kafka_url(config, "/consumers/" + group + "/instances/" + instance + "/subscription"), kafka_json_headers(), json_stringify({"topics": topics}))
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "body": response["body"]}
+}
+
+func kafka_consumer_poll config group instance timeout_ms {
+  set path to "/consumers/" + group + "/instances/" + instance + "/records?timeout=" + str(timeout_ms)
+  set response to http_request("GET", kafka_url(config, path), {"Accept": "application/vnd.kafka.json.v2+json, application/json"}, "")
+  set records to []
+  if response["status"] >= 200 and response["status"] < 300 and trim(response["body"]) != "" {
+    set records to kafka_records(json_parse(response["body"]))
+  }
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "records": records, "error": get(response, "body", "")}
+}
+
+func kafka_records payload {
+  set out to []
+  for each item in payload {
+    set out to push(out, {"topic": get(item, "topic", ""), "key": get(item, "key", null), "value": get(item, "value", null), "partition": get(item, "partition", 0), "offset": get(item, "offset", 0)})
+  }
+  return out
+}
+
+func kafka_consumer_commit config group instance offsets {
+  set body to {"offsets": offsets}
+  set response to http_request("POST", kafka_url(config, "/consumers/" + group + "/instances/" + instance + "/offsets"), kafka_json_headers(), json_stringify(body))
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "body": response["body"]}
+}
+
+func kafka_consumer_delete config group instance {
+  set response to http_request("DELETE", kafka_url(config, "/consumers/" + group + "/instances/" + instance), kafka_json_headers(), "")
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"]}
+}
+
+func kafka_topics config {
+  set response to http_request("GET", kafka_url(config, "/topics"), {"Accept": "application/vnd.kafka.v2+json, application/json"}, "")
+  if response["status"] >= 200 and response["status"] < 300 {
+    return json_parse(response["body"])
+  }
+  return []
+}
+
+func kafka_health config {
+  set response to http_request("GET", kafka_url(config, "/topics"), {"Accept": "application/json"}, "")
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"]}
+}
+
+func kafka_offsets_from response {
+  set out to []
+  for each item in get(response, "offsets", []) {
+    set out to push(out, {"partition": get(item, "partition", 0), "offset": get(item, "offset", 0), "error_code": get(item, "error_code", null), "error": get(item, "error", "")})
+  }
+  return out
+}

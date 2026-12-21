@@ -1,0 +1,103 @@
+# distributed 0.1.0 — data
+# category: data
+# Reliable queues with retries, dead letters, workers and HTTP transport.
+
+func distributed_queue name retries {
+  return {"name": name, "retries": retries, "messages": [], "dead": [], "processed": 0, "failed": 0}
+}
+
+func distributed_enqueue queue payload {
+  set message to {"id": str(now_ms()) + "-" + str(len(queue["messages"])), "payload": payload, "attempts": 0, "error": ""}
+  set queue["messages"] to push(queue["messages"], message)
+  return message
+}
+
+func distributed_dequeue queue {
+  if len(queue["messages"]) == 0 {
+    return null
+  }
+  set message to queue["messages"][0]
+  set queue["messages"] to slice(queue["messages"], 1, len(queue["messages"]))
+  return message
+}
+
+func distributed_ack queue message {
+  set queue["processed"] to queue["processed"] + 1
+  return true
+}
+
+func distributed_nack queue message error {
+  set message["attempts"] to message["attempts"] + 1
+  set message["error"] to error
+  if message["attempts"] >= queue["retries"] {
+    set queue["dead"] to push(queue["dead"], message)
+    set queue["failed"] to queue["failed"] + 1
+  } else {
+    set queue["messages"] to push(queue["messages"], message)
+  }
+  return message["attempts"] >= queue["retries"]
+}
+
+func distributed_worker queue handler limit {
+  set handled to 0
+  while handled < limit {
+    set message to distributed_dequeue(queue)
+    if message == null {
+      break
+    }
+    set outcome to null
+    try {
+      set outcome to handler(message["payload"])
+    } catch err {
+      distributed_nack(queue, message, str(err))
+      set handled to handled + 1
+      continue
+    }
+    if type(outcome) is "dict" and get(outcome, "ok", true) == false {
+      distributed_nack(queue, message, get(outcome, "error", "handler failed"))
+    } else {
+      distributed_ack(queue, message)
+    }
+    set handled to handled + 1
+  }
+  return {"handled": handled, "pending": len(queue["messages"]), "dead": len(queue["dead"])}
+}
+
+func distributed_dead_letters queue {
+  return queue["dead"]
+}
+
+func distributed_requeue_dead queue {
+  set count to len(queue["dead"])
+  for each message in queue["dead"] {
+    set message["attempts"] to 0
+    set queue["messages"] to push(queue["messages"], message)
+  }
+  set queue["dead"] to []
+  return count
+}
+
+func distributed_stats queue {
+  return {"name": queue["name"], "pending": len(queue["messages"]), "dead": len(queue["dead"]), "processed": queue["processed"], "failed": queue["failed"]}
+}
+
+func distributed_publish_http url payload {
+  set response to http_post(url, json_stringify(payload), "application/json")
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "body": response["body"]}
+}
+
+func distributed_retry_delay attempts base {
+  return base * pow(2, attempts - 1)
+}
+
+func distributed_idempotency_key prefix payload {
+  return prefix + ":" + sha256(json_stringify(payload))
+}
+
+func distributed_dedupe seen key {
+  if has_key(seen, key) {
+    return false
+  }
+  set seen[key] to now_ms()
+  return true
+}

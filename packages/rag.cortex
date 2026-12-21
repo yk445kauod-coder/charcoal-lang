@@ -1,0 +1,127 @@
+# rag 0.1.0 — agent
+# category: agent
+# Retrieval-augmented generation: chunking, lexical index, retrieval and prompts.
+
+func rag_chunk text size overlap {
+  set out to []
+  set start to 0
+  while start < len(text) {
+    set finish to min(start + size, len(text))
+    set out to push(out, {"id": str(len(out)), "text": slice(text, start, finish)})
+    if finish == len(text) {
+      break
+    }
+    set start to finish - overlap
+    if start < 0 {
+      set start to 0
+    }
+  }
+  return out
+}
+
+func rag_terms text {
+  set out to []
+  for each word in words(lower(text)) {
+    if len(word) > 2 {
+      set out to push(out, word)
+    }
+  }
+  return out
+}
+
+func rag_index documents {
+  set chunks to []
+  set terms to []
+  set i to 0
+  for each document in documents {
+    set doc_chunks to rag_chunk(document, 800, 100)
+    for each chunk in doc_chunks {
+      set chunk["id"] to str(i)
+      set chunk["source"] to "doc-" + str(i)
+      set chunk["terms"] to rag_terms(chunk["text"])
+      set chunks to push(chunks, chunk)
+      for each term in chunk["terms"] {
+        set terms to push(terms, term)
+      }
+      set i to i + 1
+    }
+  }
+  return {"chunks": chunks, "df": rag_document_frequency(chunks), "total": len(chunks)}
+}
+
+func rag_document_frequency chunks {
+  set df to {}
+  for each chunk in chunks {
+    set seen to {}
+    for each term in chunk["terms"] {
+      if not has_key(seen, term) {
+        set seen[term] to true
+        set df[term] to get(df, term, 0) + 1
+      }
+    }
+  }
+  return df
+}
+
+func rag_score index chunk query_terms {
+  set score to 0.0
+  set text to lower(chunk["text"])
+  for each term in query_terms {
+    if contains(text, term) {
+      set idf to log((index["total"] + 1.0) / (get(index["df"], term, 0) + 0.5))
+      set score to score + idf
+    }
+  }
+  return score
+}
+
+func rag_compare left right {
+  return right["score"] - left["score"]
+}
+
+func rag_retrieve index query k {
+  set query_terms to rag_terms(query)
+  set scored to []
+  for each chunk in index["chunks"] {
+    set scored to push(scored, {"id": chunk["id"], "source": chunk["source"], "text": chunk["text"], "score": rag_score(index, chunk, query_terms)})
+  }
+  set scored to sort_by(scored, rag_compare)
+  set out to []
+  for each item in scored {
+    if len(out) < k and item["score"] > 0 {
+      set out to push(out, item)
+    }
+  }
+  return out
+}
+
+func rag_context results {
+  set parts to []
+  for each item in results {
+    set parts to push(parts, "[" + item["source"] + "] " + item["text"])
+  }
+  return join(parts, "\n\n")
+}
+
+func rag_prompt query results {
+  set context to rag_context(results)
+  return "Answer the question using only the context below. If the answer is not in the context, say you do not know.\n\nContext:\n" + context + "\n\nQuestion: " + query + "\nAnswer:"
+}
+
+func rag_citations results {
+  set out to []
+  for each item in results {
+    set out to push(out, {"source": item["source"], "score": item["score"]})
+  }
+  return out
+}
+
+func rag_evaluate results expected {
+  set found to 0
+  for each item in results {
+    if contains(lower(item["text"]), lower(expected)) {
+      set found to found + 1
+    }
+  }
+  return {"retrieved": len(results), "matching": found, "hit": found > 0}
+}

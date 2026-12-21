@@ -39,3 +39,43 @@ time_basic	0.1.0	time	أساسيات الوقت	Basic time
 ui	0.1.0	graphics	عناصر واجهة	UI widgets
 validate_core	0.1.0	validate	تحقق أساسي	Core validation
 web_url	0.1.0	web	عناوين URL	URLs
+models	0.1.0	validate	نماذج وتحقق مخططات	Pydantic-style models and schemas
+graph	0.1.0	data	رسوم بيانية وخوارزميات	Attributed graphs and algorithms
+auth	0.1.0	security	JWT وOAuth2 وملفات الجلسات	JWT, OAuth2, cookies and password hashing
+nlp	0.1.0	ai	تحليل لغوي وTF-IDF	Tokenization, TF-IDF, sentiment and classifiers
+markdown	0.1.0	text	Markdown إلى HTML	Markdown rendering, TOC and plain text
+tracing	0.1.0	observability	تتبع وقياس وأحداث	Spans, structured logs and OTLP export
+redis	0.1.0	data	عميل Redis RESP	Redis RESP2 client and queues
+kafka	0.1.0	data	Kafka عبر REST Proxy	Kafka REST Proxy producer and consumer
+distributed	0.1.0	data	طوابير موثوقة وإعادة محاولة	Reliable queues, retries and dead letters
+cache	0.1.0	data	ذاكرة مؤقتة ومعدلات	TTL/LRU cache, rate limiting and locks
+tasks	0.1.0	data	مهام غير متزامنة	Task queue with retries, schedules and results
+metrics	0.1.0	observability	مقاييس Prometheus	Prometheus metrics and Sentry events
+scrape	0.1.0	web	استخراج صفحات الويب	HTML extraction and bounded crawling
+graphql	0.1.0	web	عميل GraphQL	GraphQL over HTTP client
+sse	0.1.0	web	أحداث الخادم	Server-Sent Events parser
+webapp	0.1.0	web	إطار ويب خفيف	Router, middleware and JSON responses
+vector	0.1.0	agent	متجهات محلية	Local embeddings and vector search
+rag	0.1.0	agent	استرجاع وتوليد	Chunking, retrieval and RAG prompts
+mcp	0.1.0	agent	عميل MCP	Model Context Protocol JSON-RPC client
+a2a	0.1.0	agent	عميل A2A	Agent2Agent JSON-RPC client
+guardrails	0.1.0	agent	حواجز أمان	Prompt injection, PII and output checks
+httpclient	0.1.0	web	عميل HTTP بجلسات	Sessions, cookies, auth, retries and multipart
+tui	0.1.0	tooling	واجهة طرفية	ANSI styling, boxes, tables and progress
+mermaid	0.1.0	visualization	مخططات Mermaid	Mermaid diagram source generation
+svgchart	0.1.0	visualization	رسوم SVG	Dependency-free SVG charts
+quantum	0.1.0	scientific	محاكي كمي	Statevector quantum circuit simulator
+geo	0.1.0	scientific	جغرافيا مكانية	Distances, polygons, geohash and GeoJSON
+algorithms	0.1.0	computer-science	خوارزميات كلاسيكية	Sorting, search, graphs and DP
+docs	0.1.0	tooling	توليد التوثيق	Markdown API docs from Cortex source
+serialization	0.1.0	data	تسلسل البيانات	YAML subset and MessagePack binary encoding
+statistics	0.1.0	scientific	إحصاء وصفي	Descriptive statistics and distributions
+testing	0.1.0	tooling	اختبارات وتوكيدات	Assertions, suites and property checks
+prompt	0.1.0	agent	قوالب ومحاذاة	Prompt templates and evaluation
+workflow	0.1.0	automation	مهام مترابطة	Dependency-aware workflow graphs
+security	0.1.0	security	أمن وترميز	Ciphers, encodings and password strength
+hpc	0.1.0	scientific	حوسبة عالية الأداء	Chunking, collectives and checkpoints
+design	0.1.0	design	رموز تصميم	Design tokens, grids and contrast
+pdf	0.1.0	documents	توليد PDF	Minimal PDF generation
+db	0.1.0	data	قاعدة بيانات في الذاكرة	In-memory tables, joins and SQL/CSV helpers
+benchmark	0.1.0	tooling	قياس الأداء	Wall-clock benchmarks and comparisons

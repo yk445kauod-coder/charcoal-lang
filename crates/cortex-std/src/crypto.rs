@@ -93,6 +93,98 @@ pub fn hmac_sha256(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(vm.alloc_string(hex(&mac.finalize().into_bytes())))
 }
 
+pub fn pbkdf2_sha256(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let password = text_arg(vm, args, 0, "pbkdf2_sha256")?;
+    let salt = text_arg(vm, args, 1, "pbkdf2_sha256")?;
+    let iterations = match args.get(2) {
+        Some(Value::Int(value)) if (1..=1_000_000).contains(value) => *value as u32,
+        Some(Value::Int(_)) => {
+            return Err(vm.runtime_error(
+                "CTX302",
+                "pbkdf2_sha256 iterations must be between 1 and 1000000",
+                "عدد تكرارات pbkdf2_sha256 يجب أن يكون بين 1 و1000000",
+            ));
+        }
+        _ => {
+            return Err(type_error(
+                vm,
+                "pbkdf2_sha256 expects an integer iteration count",
+            ));
+        }
+    };
+    let length = match args.get(3) {
+        Some(Value::Int(value)) if (1..=64).contains(value) => *value as usize,
+        Some(Value::Int(_)) => {
+            return Err(vm.runtime_error(
+                "CTX302",
+                "pbkdf2_sha256 length must be between 1 and 64",
+                "طول pbkdf2_sha256 يجب أن يكون بين 1 و64",
+            ));
+        }
+        _ => return Err(type_error(vm, "pbkdf2_sha256 expects an output length")),
+    };
+    let salt = decode_hex(vm, &salt, "pbkdf2_sha256")?;
+    let mut output = Vec::with_capacity(length);
+    let mut block = 1u32;
+    while output.len() < length {
+        let mut mac = Hmac::<Sha256>::new_from_slice(password.as_bytes()).map_err(|_| {
+            vm.runtime_error(
+                "CTX302",
+                "pbkdf2_sha256 key is invalid",
+                "مفتاح pbkdf2_sha256 غير صالح",
+            )
+        })?;
+        mac.update(&salt);
+        mac.update(&block.to_be_bytes());
+        let mut u: [u8; 32] = mac.finalize().into_bytes().into();
+        let mut t = u;
+        for _ in 1..iterations {
+            let mut mac = Hmac::<Sha256>::new_from_slice(password.as_bytes()).map_err(|_| {
+                vm.runtime_error(
+                    "CTX302",
+                    "pbkdf2_sha256 key is invalid",
+                    "مفتاح pbkdf2_sha256 غير صالح",
+                )
+            })?;
+            mac.update(&u);
+            u = mac.finalize().into_bytes().into();
+            for (left, right) in t.iter_mut().zip(u.iter()) {
+                *left ^= *right;
+            }
+        }
+        output.extend_from_slice(&t);
+        block += 1;
+    }
+    output.truncate(length);
+    Ok(vm.alloc_string(hex(&output)))
+}
+
+fn decode_hex(vm: &Vm, text: &str, name: &str) -> Result<Vec<u8>, RuntimeError> {
+    let text = text.trim();
+    let chars: Vec<char> = text.chars().collect();
+    if !chars.len().is_multiple_of(2) {
+        return Err(type_error(
+            vm,
+            &format!("{name} expects an even number of hex digits"),
+        ));
+    }
+    let mut bytes = Vec::with_capacity(chars.len() / 2);
+    for pair in chars.chunks(2) {
+        let high = pair[0].to_digit(16);
+        let low = pair[1].to_digit(16);
+        match (high, low) {
+            (Some(high), Some(low)) => bytes.push((high * 16 + low) as u8),
+            _ => {
+                return Err(type_error(
+                    vm,
+                    &format!("{name} found an invalid hex digit"),
+                ));
+            }
+        }
+    }
+    Ok(bytes)
+}
+
 pub fn secure_compare(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let left = text_arg(vm, args, 0, "secure_compare")?;
     let right = text_arg(vm, args, 1, "secure_compare")?;

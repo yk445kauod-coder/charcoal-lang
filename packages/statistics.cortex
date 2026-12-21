@@ -1,0 +1,188 @@
+# statistics 0.1.0 — scientific
+# category: scientific
+# Descriptive statistics, distributions, correlation and linear regression.
+
+func statistics_sum values {
+  set total to 0.0
+  for each value in values {
+    set total to total + value
+  }
+  return total
+}
+
+func statistics_mean values {
+  if len(values) == 0 {
+    return 0.0
+  }
+  return statistics_sum(values) / len(values)
+}
+
+func statistics_median values {
+  if len(values) == 0 {
+    return 0.0
+  }
+  set sorted to sort(values)
+  set mid to int(len(sorted) / 2)
+  if len(sorted) % 2 == 0 {
+    return (sorted[mid - 1] + sorted[mid]) / 2.0
+  }
+  return sorted[mid]
+}
+
+func statistics_mode values {
+  set counts to {}
+  for each value in values {
+    set counts[str(value)] to get(counts, str(value), 0) + 1
+  }
+  set best to null
+  set best_count to 0
+  for key in counts {
+    if counts[key] > best_count {
+      set best to key
+      set best_count to counts[key]
+    }
+  }
+  return best
+}
+
+func statistics_variance values {
+  if len(values) < 2 {
+    return 0.0
+  }
+  set mean to statistics_mean(values)
+  set total to 0.0
+  for each value in values {
+    set total to total + (value - mean) * (value - mean)
+  }
+  return total / (len(values) - 1)
+}
+
+func statistics_stddev values {
+  return sqrt(statistics_variance(values))
+}
+
+func statistics_percentile values percent {
+  if len(values) == 0 {
+    return 0.0
+  }
+  set sorted to sort(values)
+  set index to (len(sorted) - 1) * percent / 100.0
+  set low to int(floor(index))
+  set high to int(ceil(index))
+  if low == high {
+    return sorted[low]
+  }
+  return sorted[low] + (sorted[high] - sorted[low]) * (index - low)
+}
+
+func statistics_zscore value mean stddev {
+  if stddev == 0 {
+    return 0.0
+  }
+  return (value - mean) / stddev
+}
+
+func statistics_correlation left right {
+  set n to min(len(left), len(right))
+  if n < 2 {
+    return 0.0
+  }
+  set mean_left to statistics_mean(slice(left, 0, n))
+  set mean_right to statistics_mean(slice(right, 0, n))
+  set numerator to 0.0
+  set left_sq to 0.0
+  set right_sq to 0.0
+  for i from 0 to n - 1 {
+    set dl to left[i] - mean_left
+    set dr to right[i] - mean_right
+    set numerator to numerator + dl * dr
+    set left_sq to left_sq + dl * dl
+    set right_sq to right_sq + dr * dr
+  }
+  if left_sq == 0 or right_sq == 0 {
+    return 0.0
+  }
+  return numerator / sqrt(left_sq * right_sq)
+}
+
+func statistics_linear_regression xs ys {
+  set n to min(len(xs), len(ys))
+  set mean_x to statistics_mean(slice(xs, 0, n))
+  set mean_y to statistics_mean(slice(ys, 0, n))
+  set numerator to 0.0
+  set denominator to 0.0
+  for i from 0 to n - 1 {
+    set numerator to numerator + (xs[i] - mean_x) * (ys[i] - mean_y)
+    set denominator to denominator + (xs[i] - mean_x) * (xs[i] - mean_x)
+  }
+  set slope to 0.0
+  if denominator != 0 {
+    set slope to numerator / denominator
+  }
+  return {"slope": slope, "intercept": mean_y - slope * mean_x}
+}
+
+func statistics_normal_pdf x mean stddev {
+  if stddev == 0 {
+    return 0.0
+  }
+  set z to (x - mean) / stddev
+  return exp(-0.5 * z * z) / (stddev * sqrt(2.0 * 3.141592653589793))
+}
+
+func statistics_erf x {
+  set sign to 1.0
+  if x < 0 {
+    set sign to -1.0
+    set x to -x
+  }
+  set t to 1.0 / (1.0 + 0.3275911 * x)
+  set y to 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x)
+  return sign * y
+}
+
+func statistics_normal_cdf x mean stddev {
+  if stddev == 0 {
+    return 0.0
+  }
+  return 0.5 * (1.0 + statistics_erf((x - mean) / (stddev * sqrt(2.0))))
+}
+
+func statistics_histogram values bins {
+  if len(values) == 0 or bins <= 0 {
+    return []
+  }
+  set low to values[0]
+  set high to values[0]
+  for each value in values {
+    if value < low { set low to value }
+    if value > high { set high to value }
+  }
+  if high == low {
+    set high to low + 1.0
+  }
+  set width to (high - low) / bins
+  set out to []
+  for i from 0 to bins - 1 {
+    set out to push(out, {"low": low + i * width, "high": low + (i + 1) * width, "count": 0})
+  }
+  for each value in values {
+    set index to int((value - low) / width)
+    if index >= bins { set index to bins - 1 }
+    set out[index]["count"] to out[index]["count"] + 1
+  }
+  return out
+}
+
+func statistics_summary values {
+  if len(values) == 0 {
+    return {"count": 0, "mean": 0.0, "median": 0.0, "stddev": 0.0, "min": 0.0, "max": 0.0}
+  }
+  set low to values[0]
+  set high to values[0]
+  for each value in values {
+    if value < low { set low to value }
+    if value > high { set high to value }
+  }
+  return {"count": len(values), "mean": statistics_mean(values), "median": statistics_median(values), "stddev": statistics_stddev(values), "min": low, "max": high}
+}

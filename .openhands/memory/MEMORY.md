@@ -662,3 +662,26 @@
   Gemini/Vertex chat calls; `base_url` supports proxies/tests; no Bedrock SigV4.
 - Full workspace is 741 tests. Limit cargo/test parallelism to 2 on the 15 GiB
   host; default parallelism triggered an OOM restart.
+
+## Package catalog 80/1000 (2026-12-19)
+- Catalog now has **80 packages / 1000 exported functions**. Behavior cases live in
+  `packages/behavior.tsv`; `catalog_packages_have_behavior_cases` (cli.rs) runs every
+  case and takes ~3 min. `cortex pkg` tests check catalog/file parity and disjoint
+  top-level exports.
+- New package families: httpclient, tui, mermaid, svgchart, quantum, geo, algorithms,
+  docs, serialization, statistics, testing, prompt, workflow, security, hpc, design,
+  pdf, db, benchmark (plus cache/tasks/metrics/scrape/graphql/sse/webapp/vector/rag/
+  mcp/a2a/guardrails from the earlier batch).
+- Pure-Cortex package gotchas: `fn`, `match`, `from`, `method`, `path` (as a param)
+  and `input` are reserved; lambdas are `lambda x: expr` (not `func ()`). `type("items")`
+  wrongly returns `function` for string literals that match builtin names, so use
+  `str(value)` fallbacks in serializers. `replace` is regex-based; use
+  `replace_literal` for braces. List concat is `concat(a,b)`, not `+`. `min`/`max`
+  take two args. `has_key(dict,key)` is membership. `hex_encode`/`hex_decode` are
+  UTF-8 text, not byte arrays. `for i from a to b` only ascends; reverse loops need
+  `while`. `http_listen` handlers receive `{method,path,query,headers,body,...}`.
+- `serialization` implements a YAML subset + MessagePack (hex) manually; `pdf`
+  writes a minimal PDF with xref; `db` is an in-memory table engine; `design` is the
+  UI-token package (existing `ui` is canvas widgets).
+- Verify packages with `/tmp/cortex-target/debug/cortex check packages/*.cortex`;
+  build/test with `CARGO_TARGET_DIR=/tmp/cortex-target CARGO_INCREMENTAL=0`.

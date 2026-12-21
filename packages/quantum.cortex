@@ -1,0 +1,193 @@
+# quantum 0.1.0 — scientific
+# category: scientific
+# Statevector quantum circuit simulator with common gates and measurement.
+
+func quantum_complex re im {
+  return {"re": re, "im": im}
+}
+
+func quantum_zero qubits {
+  set size to 1
+  for i from 0 to qubits - 1 {
+    set size to size * 2
+  }
+  set out to []
+  for i from 0 to size - 1 {
+    if i == 0 {
+      set out to push(out, quantum_complex(1.0, 0.0))
+    } else {
+      set out to push(out, quantum_complex(0.0, 0.0))
+    }
+  }
+  return out
+}
+
+func quantum_mul left right {
+  return quantum_complex(left["re"] * right["re"] - left["im"] * right["im"], left["re"] * right["im"] + left["im"] * right["re"])
+}
+
+func quantum_add left right {
+  return quantum_complex(left["re"] + right["re"], left["im"] + right["im"])
+}
+
+func quantum_scale value factor {
+  return quantum_complex(value["re"] * factor, value["im"] * factor)
+}
+
+func quantum_bit index bit {
+  return floor(index / pow(2, bit)) % 2
+}
+
+func quantum_single state qubit matrix {
+  set size to len(state)
+  set out to []
+  for i from 0 to size - 1 {
+    set out to push(out, quantum_complex(0.0, 0.0))
+  }
+  for i from 0 to size - 1 {
+    if quantum_bit(i, qubit) == 0 {
+      set j to i + int(pow(2, qubit))
+      set a to state[i]
+      set b to state[j]
+      set out[i] to quantum_add(quantum_scale(a, matrix[0]), quantum_scale(b, matrix[1]))
+      set out[j] to quantum_add(quantum_scale(a, matrix[2]), quantum_scale(b, matrix[3]))
+    }
+  }
+  return out
+}
+
+func quantum_x state qubit {
+  return quantum_single(state, qubit, [0.0, 1.0, 1.0, 0.0])
+}
+
+func quantum_y state qubit {
+  return quantum_single(state, qubit, [0.0, -1.0, 1.0, 0.0])
+}
+
+func quantum_z state qubit {
+  return quantum_single(state, qubit, [1.0, 0.0, 0.0, -1.0])
+}
+
+func quantum_h state qubit {
+  set s to 1.0 / sqrt(2.0)
+  return quantum_single(state, qubit, [s, s, s, -s])
+}
+
+func quantum_rx state qubit angle {
+  set c to cos(angle / 2.0)
+  set s to sin(angle / 2.0)
+  return quantum_single(state, qubit, [c, -s, -s, c])
+}
+
+func quantum_ry state qubit angle {
+  set c to cos(angle / 2.0)
+  set s to sin(angle / 2.0)
+  return quantum_single(state, qubit, [c, -s, s, c])
+}
+
+func quantum_rz state qubit angle {
+  set c to cos(angle / 2.0)
+  set s to sin(angle / 2.0)
+  set out to []
+  for i from 0 to len(state) - 1 {
+    if quantum_bit(i, qubit) == 0 {
+      set out to push(out, quantum_complex(state[i]["re"] * c, state[i]["im"] * c))
+    } else {
+      set out to push(out, quantum_complex(state[i]["re"] * c + state[i]["im"] * s, state[i]["im"] * c - state[i]["re"] * s))
+    }
+  }
+  return out
+}
+
+func quantum_cnot state control target {
+  set out to []
+  for i from 0 to len(state) - 1 {
+    set out to push(out, state[i])
+  }
+  for i from 0 to len(state) - 1 {
+    if quantum_bit(i, control) == 1 and quantum_bit(i, target) == 0 {
+      set j to i + int(pow(2, target))
+      set out[i] to state[j]
+      set out[j] to state[i]
+    }
+  }
+  return out
+}
+
+func quantum_run qubits gates {
+  set state to quantum_zero(qubits)
+  for each gate in gates {
+    set name to lower(gate["gate"])
+    set qubit to get(gate, "qubit", 0)
+    if name == "x" {
+      set state to quantum_x(state, qubit)
+    } else {
+      if name == "y" {
+        set state to quantum_y(state, qubit)
+      } else {
+        if name == "z" {
+          set state to quantum_z(state, qubit)
+        } else {
+          if name == "h" {
+            set state to quantum_h(state, qubit)
+          } else {
+            if name == "rx" {
+              set state to quantum_rx(state, qubit, get(gate, "angle", 0.0))
+            } else {
+              if name == "ry" {
+                set state to quantum_ry(state, qubit, get(gate, "angle", 0.0))
+              } else {
+                if name == "rz" {
+                  set state to quantum_rz(state, qubit, get(gate, "angle", 0.0))
+                } else {
+                  if name == "cnot" {
+                    set state to quantum_cnot(state, qubit, get(gate, "target", qubit + 1))
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return state
+}
+
+func quantum_probabilities state {
+  set out to []
+  for i from 0 to len(state) - 1 {
+    set out to push(out, state[i]["re"] * state[i]["re"] + state[i]["im"] * state[i]["im"])
+  }
+  return out
+}
+
+func quantum_measure state {
+  set probabilities to quantum_probabilities(state)
+  set roll to random()
+  set total to 0.0
+  for i from 0 to len(probabilities) - 1 {
+    set total to total + probabilities[i]
+    if roll <= total {
+      return i
+    }
+  }
+  return len(probabilities) - 1
+}
+
+func quantum_bitstring index qubits {
+  set out to ""
+  for offset from 0 to qubits - 1 {
+    set out to out + str(quantum_bit(index, qubits - 1 - offset))
+  }
+  return out
+}
+
+func quantum_histogram state shots {
+  set counts to {}
+  for i from 0 to shots - 1 {
+    set result to quantum_bitstring(quantum_measure(state), int(log(len(state)) / log(2)))
+    set counts[result] to get(counts, result, 0) + 1
+  }
+  return counts
+}

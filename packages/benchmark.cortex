@@ -1,0 +1,92 @@
+# benchmark 0.1.0 — tooling
+# category: tooling
+# Wall-clock benchmarking helpers with warmup, comparison and reporting.
+
+func benchmark_run handler iterations {
+  set started to now_ms()
+  for i from 0 to iterations - 1 {
+    handler(i)
+  }
+  set elapsed to now_ms() - started
+  return {"iterations": iterations, "ms": elapsed, "per_iteration": elapsed / max(iterations, 1)}
+}
+
+func benchmark_warmup handler iterations {
+  for i from 0 to iterations - 1 {
+    handler(i)
+  }
+  return true
+}
+
+func benchmark_compare first second iterations {
+  benchmark_warmup(first, min(iterations, 10))
+  benchmark_warmup(second, min(iterations, 10))
+  set a to benchmark_run(first, iterations)
+  set b to benchmark_run(second, iterations)
+  set winner to "tie"
+  if a["per_iteration"] < b["per_iteration"] { set winner to "first" }
+  if b["per_iteration"] < a["per_iteration"] { set winner to "second" }
+  return {"first": a, "second": b, "winner": winner}
+}
+
+func benchmark_report result {
+  return str(result["iterations"]) + " iterations in " + str(result["ms"]) + "ms (" + str(result["per_iteration"]) + "ms each)"
+}
+
+func benchmark_throughput result units {
+  if result["ms"] == 0 {
+    return 0.0
+  }
+  return units * 1000.0 / result["ms"]
+}
+
+func benchmark_median samples {
+  if len(samples) == 0 {
+    return 0.0
+  }
+  set sorted to sort(samples)
+  set middle to int(len(sorted) / 2)
+  if len(sorted) % 2 == 0 {
+    return (sorted[middle - 1] + sorted[middle]) / 2.0
+  }
+  return sorted[middle]
+}
+
+func benchmark_percentile samples percent {
+  if len(samples) == 0 {
+    return 0.0
+  }
+  set sorted to sort(samples)
+  set index to int((len(sorted) - 1) * percent / 100.0)
+  return sorted[index]
+}
+
+func benchmark_samples handler iterations runs {
+  set out to []
+  for run from 0 to runs - 1 {
+    set out to push(out, benchmark_run(handler, iterations)["ms"])
+  }
+  return out
+}
+
+func benchmark_assert result max_ms {
+  if result["per_iteration"] > max_ms {
+    throw "benchmark exceeded " + str(max_ms) + "ms per iteration"
+  }
+  return true
+}
+
+func benchmark_score result budget_ms {
+  if budget_ms <= 0 {
+    return 0.0
+  }
+  set score to 100.0 * (1.0 - result["per_iteration"] / budget_ms)
+  return max(score, 0.0)
+}
+
+func benchmark_format_ms milliseconds {
+  if milliseconds < 1.0 {
+    return str(int(milliseconds * 1000)) + "us"
+  }
+  return str(milliseconds) + "ms"
+}

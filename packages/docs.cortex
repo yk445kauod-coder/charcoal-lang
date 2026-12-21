@@ -1,0 +1,95 @@
+# docs 0.1.0 — tooling
+# category: tooling
+# Generate Markdown API documentation and tables of contents from Cortex source.
+
+func docs_extract_functions source {
+  set out to []
+  set pending to []
+  for each line in lines(source) {
+    set text to trim(line)
+    if starts_with(text, "#") {
+      set pending to push(pending, trim(slice(text, 1, len(text))))
+    } else {
+      if starts_with(text, "func ") {
+        set open to index_of(text, "(")
+        set close to index_of(text, ")")
+        if open > 0 and close > open {
+          set name to trim(slice(text, 5, open))
+          set params to trim(slice(text, open + 1, close))
+          set out to push(out, {"name": name, "params": params, "doc": join(pending, " ")})
+        }
+        set pending to []
+      } else {
+        if text != "" {
+          set pending to []
+        }
+      }
+    }
+  }
+  return out
+}
+
+func docs_signature name params {
+  if params == "" {
+    return name + "()"
+  }
+  set parts to []
+  for each part in split(params, ",") {
+    set item to trim(part)
+    if starts_with(item, "...") {
+      set item to slice(item, 3, len(item)) + "..."
+    }
+    set parts to push(parts, item)
+  }
+  return name + "(" + join(parts, ", ") + ")"
+}
+
+func docs_generate source title {
+  set functions to docs_extract_functions(source)
+  set out to "# " + title + "\n\n"
+  set out to out + "Generated API reference.\n\n"
+  for each item in functions {
+    set out to out + "## `" + docs_signature(item["name"], item["params"]) + "`\n\n"
+    if item["doc"] != "" {
+      set out to out + item["doc"] + "\n\n"
+    }
+  }
+  return out
+}
+
+func docs_toc source {
+  set functions to docs_extract_functions(source)
+  set out to "## Functions\n\n"
+  for each item in functions {
+    set out to out + "- [" + docs_signature(item["name"], item["params"]) + "](#" + lower(item["name"]) + ")\n"
+  }
+  return out
+}
+
+func docs_readme name description source install {
+  set out to "# " + name + "\n\n" + description + "\n\n"
+  if install != "" {
+    set out to out + "## Install\n\n```\n" + install + "\n```\n\n"
+  }
+  set out to out + docs_toc(source) + "\n"
+  set out to out + docs_generate(source, "API")
+  return out
+}
+
+func docs_function_names source {
+  set out to []
+  for each item in docs_extract_functions(source) {
+    set out to push(out, item["name"])
+  }
+  return out
+}
+
+func docs_missing_docs source {
+  set out to []
+  for each item in docs_extract_functions(source) {
+    if item["doc"] == "" {
+      set out to push(out, item["name"])
+    }
+  }
+  return out
+}

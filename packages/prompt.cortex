@@ -1,0 +1,119 @@
+# prompt 0.1.0 — agent
+# category: agent
+# Prompt templates, chat messages, evaluation metrics and few-shot datasets.
+
+func prompt_render template variables {
+  set out to template
+  for key in variables {
+    set out to replace_literal(out, "{{" + key + "}}", str(variables[key]))
+    set out to replace_literal(out, "{" + key + "}", str(variables[key]))
+  }
+  return out
+}
+
+func prompt_message role content {
+  return {"role": role, "content": content}
+}
+
+func prompt_messages system user {
+  set out to []
+  if system != "" {
+    set out to push(out, prompt_message("system", system))
+  }
+  set out to push(out, prompt_message("user", user))
+  return out
+}
+
+func prompt_assistant messages content {
+  return push(messages, prompt_message("assistant", content))
+}
+
+func prompt_estimate_tokens text {
+  return int(len(text) / 4.0) + 1
+}
+
+func prompt_levenshtein left right {
+  set previous to []
+  for j from 0 to len(right) {
+    set previous to push(previous, j)
+  }
+  for i from 1 to len(left) {
+    set current to [i]
+    for j from 1 to len(right) {
+      set cost to 1
+      if char_at(left, i - 1) == char_at(right, j - 1) {
+        set cost to 0
+      }
+      set current to push(current, min(min(previous[j] + 1, current[j - 1] + 1), previous[j - 1] + cost))
+    }
+    set previous to current
+  }
+  return previous[len(right)]
+}
+
+func prompt_eval_exact output expected {
+  return trim(output) == trim(expected)
+}
+
+func prompt_eval_contains output expected {
+  return contains(lower(output), lower(expected))
+}
+
+func prompt_eval_similarity output expected {
+  set distance to prompt_levenshtein(lower(output), lower(expected))
+  set length to max(len(output), len(expected))
+  if length == 0 {
+    return 1.0
+  }
+  return 1.0 - distance / length
+}
+
+func prompt_eval output expected threshold {
+  set score to prompt_eval_similarity(output, expected)
+  return {"score": score, "pass": score >= threshold, "exact": prompt_eval_exact(output, expected), "contains": prompt_eval_contains(output, expected)}
+}
+
+func prompt_dataset examples {
+  set out to []
+  for each example in examples {
+    set out to push(out, {"input": example["input"], "expected": get(example, "expected", "")})
+  }
+  return out
+}
+
+func prompt_few_shot system examples question {
+  set out to "Examples:\n"
+  for each example in examples {
+    set out to out + "Input: " + example["input"] + "\nOutput: " + example["expected"] + "\n\n"
+  }
+  set out to out + "Input: " + question + "\nOutput:"
+  return prompt_messages(system, out)
+}
+
+func prompt_json_schema fields {
+  set properties to {}
+  set required to []
+  for key in fields {
+    set properties[key] to {"type": fields[key]}
+    set required to push(required, key)
+  }
+  return {"type": "object", "properties": properties, "required": required}
+}
+
+func prompt_parse_json text {
+  set start to index_of(text, "{")
+  set end to -1
+  set i to len(text) - 1
+  while i >= 0 {
+    if char_at(text, i) == "}" {
+      set end to i
+      set i to -1
+    } else {
+      set i to i - 1
+    }
+  }
+  if start < 0 or end <= start {
+    throw "no JSON object in output"
+  }
+  return json_parse(slice(text, start, end + 1))
+}

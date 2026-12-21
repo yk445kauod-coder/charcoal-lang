@@ -1,0 +1,135 @@
+# metrics 0.1.0 — observability
+# category: observability
+# Prometheus counters/gauges/histograms plus Sentry-style events.
+
+func metrics_registry {
+  return {"metrics": {}}
+}
+
+func metrics_register reg name kind help buckets {
+  set reg["metrics"][name] to {"name": name, "kind": kind, "help": help, "values": {}, "buckets": buckets}
+  return reg["metrics"][name]
+}
+
+func metrics_counter reg name help {
+  return metrics_register(reg, name, "counter", help, [])
+}
+
+func metrics_gauge reg name help {
+  return metrics_register(reg, name, "gauge", help, [])
+}
+
+func metrics_histogram reg name help buckets {
+  return metrics_register(reg, name, "histogram", help, buckets)
+}
+
+func metrics_label_key labels {
+  if labels == null or len(labels) == 0 {
+    return ""
+  }
+  set parts to []
+  for key in labels {
+    set parts to push(parts, key + "=\"" + str(labels[key]) + "\"")
+  }
+  return join(parts, ",")
+}
+
+func metrics_inc metric labels delta {
+  set key to metrics_label_key(labels)
+  set metric["values"][key] to get(metric["values"], key, 0) + delta
+  return metric["values"][key]
+}
+
+func metrics_set metric labels value {
+  set metric["values"][metrics_label_key(labels)] to value
+  return value
+}
+
+func metrics_observe metric labels value {
+  set key to metrics_label_key(labels)
+  if not has_key(metric["values"], key) {
+    set counts to []
+    for each bucket in metric["buckets"] {
+      set counts to push(counts, 0)
+    }
+    set metric["values"][key] to {"counts": counts, "sum": 0.0, "count": 0}
+  }
+  set entry to metric["values"][key]
+  set i to 0
+  set placed to false
+  while i < len(metric["buckets"]) and not placed {
+    if value <= metric["buckets"][i] {
+      set entry["counts"][i] to entry["counts"][i] + 1
+      set placed to true
+    }
+    set i to i + 1
+  }
+  set entry["sum"] to entry["sum"] + value
+  set entry["count"] to entry["count"] + 1
+  return entry
+}
+
+func metrics_render_value name kind key value {
+  if kind == "counter" or kind == "gauge" {
+    if key == "" {
+      return name + " " + str(value) + "\n"
+    }
+    return name + "{" + key + "} " + str(value) + "\n"
+  }
+  return ""
+}
+
+func metrics_render_histogram name key entry buckets {
+  set out to ""
+  set cumulative to 0
+  for i from 0 to len(buckets) - 1 {
+    set cumulative to cumulative + entry["counts"][i]
+    set labels to key
+    if labels != "" {
+      set labels to labels + ","
+    }
+    set out to out + name + "_bucket{" + labels + "le=\"" + str(buckets[i]) + "\"} " + str(cumulative) + "\n"
+  }
+  set labels to key
+  if labels != "" {
+    set labels to labels + ","
+  }
+  set out to out + name + "_bucket{" + labels + "le=\"+Inf\"} " + str(entry["count"]) + "\n"
+  if key == "" {
+    set out to out + name + "_sum " + str(entry["sum"]) + "\n"
+    set out to out + name + "_count " + str(entry["count"]) + "\n"
+  } else {
+    set out to out + name + "_sum{" + key + "} " + str(entry["sum"]) + "\n"
+    set out to out + name + "_count{" + key + "} " + str(entry["count"]) + "\n"
+  }
+  return out
+}
+
+func metrics_render reg {
+  set out to ""
+  for name in reg["metrics"] {
+    set metric to reg["metrics"][name]
+    set out to out + "# HELP " + name + " " + metric["help"] + "\n"
+    set out to out + "# TYPE " + name + " " + metric["kind"] + "\n"
+    for key in metric["values"] {
+      if metric["kind"] == "histogram" {
+        set out to out + metrics_render_histogram(name, key, metric["values"][key], metric["buckets"])
+      } else {
+        set out to out + metrics_render_value(name, metric["kind"], key, metric["values"][key])
+      }
+    }
+  }
+  return out
+}
+
+func metrics_sentry_event level message extra {
+  return {"event_id": uuid(), "timestamp": now_s(), "level": level, "message": message, "extra": extra, "platform": "cortex"}
+}
+
+func metrics_summary reg {
+  set out to {}
+  for name in reg["metrics"] {
+    set out[name] to len(reg["metrics"][name]["values"])
+  }
+  return out
+}

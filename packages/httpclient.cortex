@@ -1,0 +1,157 @@
+# httpclient 0.1.0 — web
+# category: web
+# Session-oriented HTTP client with cookies, auth, retries and multipart bodies.
+
+func httpclient_session {
+  return {"headers": {"User-Agent": "CortexHTTP/0.1"}, "cookies": {}, "retries": 2, "backoff_ms": 100}
+}
+
+func httpclient_set_header session name value {
+  set session["headers"][name] to value
+  return session
+}
+
+func httpclient_set_basic session user password {
+  set session["headers"]["Authorization"] to "Basic " + base64_encode(user + ":" + password)
+  return session
+}
+
+func httpclient_set_bearer session token {
+  set session["headers"]["Authorization"] to "Bearer " + token
+  return session
+}
+
+func httpclient_set_cookie session name value {
+  set session["cookies"][name] to value
+  return session
+}
+
+func httpclient_cookie_header session {
+  set parts to []
+  for name in session["cookies"] {
+    set parts to push(parts, name + "=" + session["cookies"][name])
+  }
+  return join(parts, "; ")
+}
+
+func httpclient_header headers name {
+  for key in headers {
+    if lower(key) == lower(name) {
+      return headers[key]
+    }
+  }
+  return ""
+}
+
+func httpclient_store_cookies session response {
+  set raw to httpclient_header(response["headers"], "set-cookie")
+  if raw == "" {
+    return session
+  }
+  for each part in split(raw, ",") {
+    set item to trim(part)
+    set semi to index_of(item, ";")
+    if semi > 0 {
+      set item to slice(item, 0, semi)
+    }
+    set eq to index_of(item, "=")
+    if eq > 0 {
+      set session["cookies"][slice(item, 0, eq)] to slice(item, eq + 1, len(item))
+    }
+  }
+  return session
+}
+
+func httpclient_request session verb url body extra_headers {
+  set headers to {}
+  for key in session["headers"] {
+    set headers[key] to session["headers"][key]
+  }
+  for key in extra_headers {
+    set headers[key] to extra_headers[key]
+  }
+  set cookie to httpclient_cookie_header(session)
+  if cookie != "" {
+    set headers["Cookie"] to cookie
+  }
+  set attempts to 0
+  set response to null
+  while attempts <= session["retries"] {
+    set response to http_request(verb, url, headers, body)
+    httpclient_store_cookies(session, response)
+    if response["status"] < 500 and response["status"] != 429 {
+      return response
+    }
+    set attempts to attempts + 1
+    if attempts <= session["retries"] {
+      sleep(session["backoff_ms"] * attempts / 1000.0)
+    }
+  }
+  return response
+}
+
+func httpclient_get session url {
+  return httpclient_request(session, "GET", url, "", {})
+}
+
+func httpclient_post session url body {
+  return httpclient_request(session, "POST", url, body, {"Content-Type": "text/plain; charset=utf-8"})
+}
+
+func httpclient_post_json session url value {
+  return httpclient_request(session, "POST", url, json_stringify(value), {"Content-Type": "application/json"})
+}
+
+func httpclient_put_json session url value {
+  return httpclient_request(session, "PUT", url, json_stringify(value), {"Content-Type": "application/json"})
+}
+
+func httpclient_delete session url {
+  return httpclient_request(session, "DELETE", url, "", {})
+}
+
+func httpclient_json response {
+  if trim(response["body"]) == "" {
+    return null
+  }
+  return json_parse(response["body"])
+}
+
+func httpclient_form fields {
+  set parts to []
+  for key in fields {
+    set parts to push(parts, replace(url_encode(key), "%20", "+") + "=" + replace(url_encode(str(fields[key])), "%20", "+"))
+  }
+  return join(parts, "&")
+}
+
+func httpclient_multipart fields files {
+  set boundary to "----Cortex" + replace(uuid(), "-", "")
+  set body to ""
+  for key in fields {
+    set body to body + "--" + boundary + "\r\n"
+    set body to body + "Content-Disposition: form-data; name=\"" + key + "\"\r\n\r\n"
+    set body to body + str(fields[key]) + "\r\n"
+  }
+  for key in files {
+    set body to body + "--" + boundary + "\r\n"
+    set body to body + "Content-Disposition: form-data; name=\"" + key + "\"; filename=\"" + get(files[key], "filename", key) + "\"\r\n"
+    set body to body + "Content-Type: " + get(files[key], "content_type", "application/octet-stream") + "\r\n\r\n"
+    set body to body + get(files[key], "content", "") + "\r\n"
+  }
+  set body to body + "--" + boundary + "--\r\n"
+  return {"body": body, "content_type": "multipart/form-data; boundary=" + boundary}
+}
+
+func httpclient_post_form session url fields {
+  return httpclient_request(session, "POST", url, httpclient_form(fields), {"Content-Type": "application/x-www-form-urlencoded"})
+}
+
+func httpclient_post_multipart session url fields files {
+  set payload to httpclient_multipart(fields, files)
+  return httpclient_request(session, "POST", url, payload["body"], {"Content-Type": payload["content_type"]})
+}
+
+func httpclient_ok response {
+  return response["status"] >= 200 and response["status"] < 300
+}

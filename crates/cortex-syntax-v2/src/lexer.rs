@@ -562,25 +562,77 @@ impl Lexer<'_> {
 }
 
 fn decode_string(text: &str) -> String {
+    let inner = &text[1..text.len().saturating_sub(1)];
+    let chars: Vec<char> = inner.chars().collect();
     let mut value = String::new();
-    let mut chars = text[1..text.len().saturating_sub(1)].chars();
-    while let Some(ch) = chars.next() {
+    let mut index = 0;
+    while index < chars.len() {
+        let ch = chars[index];
         if ch != '\\' {
             value.push(ch);
+            index += 1;
             continue;
         }
-        match chars.next() {
-            Some('n') => value.push('\n'),
-            Some('t') => value.push('\t'),
-            Some('r') => value.push('\r'),
-            Some('\\') => value.push('\\'),
-            Some('"') => value.push('"'),
-            Some('\'') => value.push('\''),
-            Some(other) => value.push(other),
-            None => value.push('\\'),
+        index += 1;
+        let Some(escaped) = chars.get(index).copied() else {
+            value.push('\\');
+            break;
+        };
+        match escaped {
+            'n' => value.push('\n'),
+            't' => value.push('\t'),
+            'r' => value.push('\r'),
+            '0' => value.push('\0'),
+            'a' => value.push('\u{07}'),
+            '\\' => value.push('\\'),
+            '"' => value.push('"'),
+            '\'' => value.push('\''),
+            'x' => {
+                if let Some(ch) = hex_chars(&chars, index + 1, 2) {
+                    value.push(ch);
+                    index += 2;
+                } else {
+                    value.push('x');
+                }
+            }
+            'u' => {
+                if chars.get(index + 1) == Some(&'{') {
+                    let close = chars[index + 2..].iter().position(|ch| *ch == '}');
+                    if let Some(close) = close {
+                        if let Some(ch) = hex_chars(&chars, index + 2, close) {
+                            value.push(ch);
+                            index += close + 2;
+                        } else {
+                            value.push('u');
+                        }
+                    } else {
+                        value.push('u');
+                    }
+                } else if let Some(ch) = hex_chars(&chars, index + 1, 4) {
+                    value.push(ch);
+                    index += 4;
+                } else {
+                    value.push('u');
+                }
+            }
+            other => value.push(other),
         }
+        index += 1;
     }
     value
+}
+
+fn hex_chars(chars: &[char], start: usize, count: usize) -> Option<char> {
+    let digits: Option<Vec<u32>> = chars
+        .get(start..start + count)?
+        .iter()
+        .map(|ch| ch.to_digit(16))
+        .collect();
+    char::from_u32(
+        digits?
+            .into_iter()
+            .fold(0, |value, digit| value * 16 + digit),
+    )
 }
 
 fn measure_indent(line: &str) -> (usize, usize, bool) {
@@ -664,4 +716,16 @@ fn keyword(text: &str) -> Option<Keyword> {
         "loop" => Keyword::Loop,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_string;
+
+    #[test]
+    fn decodes_escapes_like_the_legacy_lexer() {
+        assert_eq!(decode_string(r#""\u001b[0m""#), "\u{1b}[0m");
+        assert_eq!(decode_string(r#""\u{1F600}""#), "\u{1F600}");
+        assert_eq!(decode_string(r#""\x41\a\0""#), "A\u{07}\0");
+    }
 }

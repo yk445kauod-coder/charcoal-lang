@@ -1,0 +1,156 @@
+# geo 0.1.0 — scientific
+# category: scientific
+# Geographic distances, bearings, polygons, bounding boxes and GeoJSON.
+
+func geo_radians degrees {
+  return degrees * 3.141592653589793 / 180.0
+}
+
+func geo_degrees radians {
+  return radians * 180.0 / 3.141592653589793
+}
+
+func geo_haversine lat1 lon1 lat2 lon2 {
+  set radius to 6371.0088
+  set dlat to geo_radians(lat2 - lat1)
+  set dlon to geo_radians(lon2 - lon1)
+  set a to sin(dlat / 2.0) * sin(dlat / 2.0) + cos(geo_radians(lat1)) * cos(geo_radians(lat2)) * sin(dlon / 2.0) * sin(dlon / 2.0)
+  return radius * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+}
+
+func geo_bearing lat1 lon1 lat2 lon2 {
+  set dlon to geo_radians(lon2 - lon1)
+  set y to sin(dlon) * cos(geo_radians(lat2))
+  set x to cos(geo_radians(lat1)) * sin(geo_radians(lat2)) - sin(geo_radians(lat1)) * cos(geo_radians(lat2)) * cos(dlon)
+  return (geo_degrees(atan2(y, x)) + 360.0) % 360.0
+}
+
+func geo_destination lat lon bearing distance_km {
+  set radius to 6371.0088
+  set angular to distance_km / radius
+  set lat1 to geo_radians(lat)
+  set lon1 to geo_radians(lon)
+  set brng to geo_radians(bearing)
+  set lat2 to asin(sin(lat1) * cos(angular) + cos(lat1) * sin(angular) * cos(brng))
+  set lon2 to lon1 + atan2(sin(brng) * sin(angular) * cos(lat1), cos(angular) - sin(lat1) * sin(lat2))
+  return {"lat": geo_degrees(lat2), "lon": (geo_degrees(lon2) + 540.0) % 360.0 - 180.0}
+}
+
+func geo_bbox points {
+  set min_lat to points[0]["lat"]
+  set max_lat to points[0]["lat"]
+  set min_lon to points[0]["lon"]
+  set max_lon to points[0]["lon"]
+  for each point in points {
+    if point["lat"] < min_lat { set min_lat to point["lat"] }
+    if point["lat"] > max_lat { set max_lat to point["lat"] }
+    if point["lon"] < min_lon { set min_lon to point["lon"] }
+    if point["lon"] > max_lon { set max_lon to point["lon"] }
+  }
+  return {"min_lat": min_lat, "min_lon": min_lon, "max_lat": max_lat, "max_lon": max_lon}
+}
+
+func geo_point_in_polygon point polygon {
+  set inside to false
+  set j to len(polygon) - 1
+  for i from 0 to len(polygon) - 1 {
+    set xi to polygon[i]["lon"]
+    set yi to polygon[i]["lat"]
+    set xj to polygon[j]["lon"]
+    set yj to polygon[j]["lat"]
+    if ((yi > point["lat"]) != (yj > point["lat"])) and (point["lon"] < (xj - xi) * (point["lat"] - yi) / (yj - yi) + xi) {
+      set inside to not inside
+    }
+    set j to i
+  }
+  return inside
+}
+
+func geo_geohash_encode lat lon precision {
+  set alphabet to "0123456789bcdefghjkmnpqrstuvwxyz"
+  set lat_low to -90.0
+  set lat_high to 90.0
+  set lon_low to -180.0
+  set lon_high to 180.0
+  set out to ""
+  set bits to 0
+  set value to 0
+  set even to true
+  while len(out) < precision {
+    if even {
+      set mid to (lon_low + lon_high) / 2.0
+      if lon >= mid {
+        set value to value * 2 + 1
+        set lon_low to mid
+      } else {
+        set value to value * 2
+        set lon_high to mid
+      }
+    } else {
+      set mid to (lat_low + lat_high) / 2.0
+      if lat >= mid {
+        set value to value * 2 + 1
+        set lat_low to mid
+      } else {
+        set value to value * 2
+        set lat_high to mid
+      }
+    }
+    set even to not even
+    set bits to bits + 1
+    if bits == 5 {
+      set out to out + char_at(alphabet, value)
+      set bits to 0
+      set value to 0
+    }
+  }
+  return out
+}
+
+func geo_geohash_decode hash {
+  set alphabet to "0123456789bcdefghjkmnpqrstuvwxyz"
+  set lat_low to -90.0
+  set lat_high to 90.0
+  set lon_low to -180.0
+  set lon_high to 180.0
+  set even to true
+  for each ch in chars(hash) {
+    set value to index_of(alphabet, ch)
+    for offset from 0 to 4 {
+      set bit to 4 - offset
+      set mask to pow(2, bit)
+      if even {
+        set mid to (lon_low + lon_high) / 2.0
+        if value >= mask {
+          set lon_low to mid
+          set value to value - mask
+        } else {
+          set lon_high to mid
+        }
+      } else {
+        set mid to (lat_low + lat_high) / 2.0
+        if value >= mask {
+          set lat_low to mid
+          set value to value - mask
+        } else {
+          set lat_high to mid
+        }
+      }
+      set even to not even
+    }
+  }
+  return {"lat": (lat_low + lat_high) / 2.0, "lon": (lon_low + lon_high) / 2.0}
+}
+
+func geo_geojson_feature lat lon properties {
+  return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": properties}
+}
+
+func geo_geojson_collection features {
+  return {"type": "FeatureCollection", "features": features}
+}
+
+func geo_parse_point text {
+  set parts to split(text, ",")
+  return {"lat": float(trim(parts[0])), "lon": float(trim(parts[1]))}
+}

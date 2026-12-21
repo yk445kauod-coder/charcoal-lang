@@ -1,0 +1,220 @@
+# markdown 0.1.0 — text
+# category: text
+# CommonMark-style headings, lists, code, quotes, links, tables, TOC and plain text.
+
+func markdown_slug text {
+  set out to lower(trim(text))
+  set out to replace(out, "[^\\p{L}\\p{N}]+", "-")
+  while starts_with(out, "-") {
+    set out to slice(out, 1, len(out))
+  }
+  while ends_with(out, "-") {
+    set out to slice(out, 0, len(out) - 1)
+  }
+  return out
+}
+
+func markdown_inline text {
+  set out to html_escape(text)
+  set out to replace(out, "`([^`]+)`", "<code>$1</code>")
+  set out to replace(out, "\\[([^\\]]+)\\]\\(([^)]+)\\)", "<a href=\"$2\">$1</a>")
+  set out to replace(out, "\\*\\*([^*]+)\\*\\*", "<strong>$1</strong>")
+  set out to replace(out, "~~([^~]+)~~", "<del>$1</del>")
+  set out to replace(out, "\\*([^*]+)\\*", "<em>$1</em>")
+  return out
+}
+
+func markdown_is_heading line {
+  if starts_with(line, "###### ") {
+    return 6
+  }
+  if starts_with(line, "##### ") {
+    return 5
+  }
+  if starts_with(line, "#### ") {
+    return 4
+  }
+  if starts_with(line, "### ") {
+    return 3
+  }
+  if starts_with(line, "## ") {
+    return 2
+  }
+  if starts_with(line, "# ") {
+    return 1
+  }
+  return 0
+}
+
+func markdown_heading level text {
+  set tag to "h" + str(level)
+  return "<" + tag + ">" + markdown_inline(text) + "</" + tag + ">"
+}
+
+func markdown_render text {
+  set lines to split(text, "\n")
+  set out to ""
+  set i to 0
+  while i < len(lines) {
+    set line to lines[i]
+    if starts_with(trim(line), "```") {
+      set language to trim(slice(trim(line), 3, len(trim(line))))
+      set code to ""
+      set i to i + 1
+      while i < len(lines) and not starts_with(trim(lines[i]), "```") {
+        if code != "" {
+          set code to code + "\n"
+        }
+        set code to code + lines[i]
+        set i to i + 1
+      }
+      if language != "" {
+        set out to out + "<pre><code class=\"language-" + html_escape(language) + "\">" + html_escape(code) + "</code></pre>\n"
+      } else {
+        set out to out + "<pre><code>" + html_escape(code) + "</code></pre>\n"
+      }
+      set i to i + 1
+      continue
+    }
+    set level to markdown_is_heading(line)
+    if level > 0 {
+      set out to out + markdown_heading(level, slice(line, level + 1, len(line))) + "\n"
+      set i to i + 1
+      continue
+    }
+    if trim(line) == "" {
+      set i to i + 1
+      continue
+    }
+    if trim(line) == "---" or trim(line) == "***" {
+      set out to out + "<hr>\n"
+      set i to i + 1
+      continue
+    }
+    if starts_with(trim(line), "- ") or starts_with(trim(line), "* ") {
+      set out to out + "<ul>\n"
+      while i < len(lines) and (starts_with(trim(lines[i]), "- ") or starts_with(trim(lines[i]), "* ")) {
+        set item to slice(trim(lines[i]), 2, len(trim(lines[i])))
+        set out to out + "<li>" + markdown_inline(item) + "</li>\n"
+        set i to i + 1
+      }
+      set out to out + "</ul>\n"
+      continue
+    }
+    set numbered to matches(trim(line), "^[0-9]+[.] ")
+    if numbered {
+      set out to out + "<ol>\n"
+      while i < len(lines) and matches(trim(lines[i]), "^[0-9]+[.] ") {
+        set item to trim(lines[i])
+        set dot to index_of(item, ". ")
+        set out to out + "<li>" + markdown_inline(slice(item, dot + 2, len(item))) + "</li>\n"
+        set i to i + 1
+      }
+      set out to out + "</ol>\n"
+      continue
+    }
+    if starts_with(trim(line), "> ") {
+      set quote to ""
+      while i < len(lines) and starts_with(trim(lines[i]), "> ") {
+        if quote != "" {
+          set quote to quote + " "
+        }
+        set quote to quote + slice(trim(lines[i]), 2, len(trim(lines[i])))
+        set i to i + 1
+      }
+      set out to out + "<blockquote>" + markdown_inline(quote) + "</blockquote>\n"
+      continue
+    }
+    if contains(line, "|") and i + 1 < len(lines) and matches(trim(lines[i + 1]), "^[|: -]+$") {
+      set out to out + markdown_table(lines, i)
+      while i < len(lines) and contains(lines[i], "|") and trim(lines[i]) != "" {
+        set i to i + 1
+      }
+      continue
+    }
+    set paragraph to trim(line)
+    set i to i + 1
+    while i < len(lines) and trim(lines[i]) != "" and markdown_is_heading(lines[i]) == 0 and not starts_with(trim(lines[i]), "```") {
+      set paragraph to paragraph + " " + trim(lines[i])
+      set i to i + 1
+    }
+    set out to out + "<p>" + markdown_inline(paragraph) + "</p>\n"
+  }
+  return out
+}
+
+func markdown_cells line {
+  set text to trim(line)
+  if starts_with(text, "|") {
+    set text to slice(text, 1, len(text))
+  }
+  if ends_with(text, "|") {
+    set text to slice(text, 0, len(text) - 1)
+  }
+  set out to []
+  for each cell in split(text, "|") {
+    set out to push(out, trim(cell))
+  }
+  return out
+}
+
+func markdown_table lines start {
+  set header to markdown_cells(lines[start])
+  set out to "<table>\n<thead><tr>"
+  for each cell in header {
+    set out to out + "<th>" + markdown_inline(cell) + "</th>"
+  }
+  set out to out + "</tr></thead>\n<tbody>\n"
+  set i to start + 2
+  while i < len(lines) and contains(lines[i], "|") and trim(lines[i]) != "" {
+    set out to out + "<tr>"
+    for each cell in markdown_cells(lines[i]) {
+      set out to out + "<td>" + markdown_inline(cell) + "</td>"
+    }
+    set out to out + "</tr>\n"
+    set i to i + 1
+  }
+  return out + "</tbody>\n</table>\n"
+}
+
+func markdown_toc text {
+  set out to []
+  for each line in split(text, "\n") {
+    set level to markdown_is_heading(line)
+    if level > 0 {
+      set title to slice(line, level + 1, len(line))
+      set out to push(out, {"level": level, "text": title, "slug": markdown_slug(title)})
+    }
+  }
+  return out
+}
+
+func markdown_toc_html text {
+  set out to "<nav class=\"toc\">\n"
+  for each item in markdown_toc(text) {
+    set out to out + "<a class=\"toc-level-" + str(item["level"]) + "\" href=\"#" + item["slug"] + "\">" + html_escape(item["text"]) + "</a>\n"
+  }
+  return out + "</nav>\n"
+}
+
+func markdown_strip text {
+  set out to text
+  set out to replace(out, "(?s)```.*?```", "")
+  set out to replace(out, "`([^`]+)`", "$1")
+  set out to replace(out, "!\\[([^\\]]*)\\]\\([^)]*\\)", "$1")
+  set out to replace(out, "\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
+  set out to replace(out, "(?m)^#{1,6}\\s*", "")
+  set out to replace(out, "(?m)^\\s*[-*+]\\s+", "")
+  set out to replace(out, "(?m)^\\s*[0-9]+[.]\\s+", "")
+  set out to replace(out, "(?m)^>\\s*", "")
+  set out to replace(out, "\\*\\*([^*]+)\\*\\*", "$1")
+  set out to replace(out, "~~([^~]+)~~", "$1")
+  set out to replace(out, "\\*([^*]+)\\*", "$1")
+  set out to replace(out, "_([^_]+)_", "$1")
+  set out to replace(out, "\\n{3,}", "\n\n")
+  return trim(out)
+}
+
+func markdown_render_document title body {
+  return "<!doctype html>\n<html lang=\"ar\" dir=\"auto\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>" + html_escape(title) + "</title>\n</head>\n<body>\n<article>\n" + markdown_render(body) + "</article>\n</body>\n</html>\n"
+}

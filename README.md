@@ -451,7 +451,7 @@ problems panel can jump to `packages/mathx.cortex:12` directly.
 
 ## Package manager
 
-Cortex ships with a bundled catalog of **38 packages** and **364 documented functions**.
+Cortex ships with a bundled catalog of **80 packages** and **1000 documented functions**.
 Packages are normal `.cortex` modules, so installing one is just copying its source into
 `packages/` and recording it in `cortex.toml`.
 
@@ -473,8 +473,8 @@ regenerates `cortex.lock` with a version and BLAKE3 checksum for every dependenc
 `cortex pkg verify` re-hashes installed package files and fails on tampering or a
 stale lockfile.
 The catalog covers text, lists, math, statistics, algorithms, data, validation, encoding,
-time, web, AI, robotics, games, finance, geometry, matrices, probability, IO, crypto and
-system helpers. Remote registries are also supported: an `index.json` points at package
+time, web, AI, agents, automation, security, design, documents, databases, quantum and
+scientific computing, visualization, testing and system helpers. Remote registries are also supported: an `index.json` points at package
 archives, and every download is size-limited and checked against its BLAKE3 checksum.
 
 ## Frameworks

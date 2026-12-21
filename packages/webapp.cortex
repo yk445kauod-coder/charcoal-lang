@@ -1,0 +1,179 @@
+# webapp 0.1.0 — web
+# category: web
+# Lightweight HTTP router, middleware, JSON responses, cookies and static files.
+
+set webapp_active to null
+
+func webapp_new {
+  return {"routes": [], "middleware": []}
+}
+
+func webapp_route app verb path handler {
+  set app["routes"] to push(app["routes"], {"method": upper(verb), "path": path, "handler": handler})
+  return app
+}
+
+func webapp_get app path handler {
+  return webapp_route(app, "GET", path, handler)
+}
+
+func webapp_post app path handler {
+  return webapp_route(app, "POST", path, handler)
+}
+
+func webapp_put app path handler {
+  return webapp_route(app, "PUT", path, handler)
+}
+
+func webapp_delete app path handler {
+  return webapp_route(app, "DELETE", path, handler)
+}
+
+func webapp_use app middleware {
+  set app["middleware"] to push(app["middleware"], middleware)
+  return app
+}
+
+func webapp_split path {
+  set text to trim(path)
+  while starts_with(text, "/") {
+    set text to slice(text, 1, len(text))
+  }
+  while ends_with(text, "/") {
+    set text to slice(text, 0, len(text) - 1)
+  }
+  set out to []
+  for each part in split(text, "/") {
+    if part != "" {
+      set out to push(out, part)
+    }
+  }
+  return out
+}
+
+func webapp_match_route route verb path {
+  if route["method"] != verb and route["method"] != "*" {
+    return null
+  }
+  set want to webapp_split(route["path"])
+  set have to webapp_split(path)
+  if len(want) != len(have) {
+    return null
+  }
+  set params to {}
+  for i from 0 to len(want) - 1 {
+    if starts_with(want[i], ":") {
+      set params[slice(want[i], 1, len(want[i]))] to have[i]
+    } else {
+      if want[i] != have[i] {
+        return null
+      }
+    }
+  }
+  return params
+}
+
+func webapp_find app verb path {
+  for each route in app["routes"] {
+    set params to webapp_match_route(route, verb, path)
+    if params != null {
+      return {"route": route, "params": params}
+    }
+  }
+  return null
+}
+
+func webapp_response status body headers {
+  return {"status": status, "body": body, "headers": headers}
+}
+
+func webapp_json value status {
+  return {"status": status, "body": json_stringify(value), "headers": {"Content-Type": "application/json; charset=utf-8"}}
+}
+
+func webapp_html body status {
+  return {"status": status, "body": body, "headers": {"Content-Type": "text/html; charset=utf-8"}}
+}
+
+func webapp_redirect location status {
+  return {"status": status, "body": "", "headers": {"Location": location}}
+}
+
+func webapp_not_found {
+  return webapp_json({"error": "not found"}, 404)
+}
+
+func webapp_dispatch app request {
+  set matched to webapp_find(app, request["method"], request["path"])
+  if matched == null {
+    return webapp_not_found()
+  }
+  set request["params"] to matched["params"]
+  for each middleware in app["middleware"] {
+    set result to middleware(request)
+    if result != null {
+      return result
+    }
+  }
+  return matched["route"]["handler"](request)
+}
+
+func webapp_cookie name value max_age path {
+  set cookie to name + "=" + url_encode(value) + "; Path=" + path + "; HttpOnly; SameSite=Lax"
+  if max_age > 0 {
+    set cookie to cookie + "; Max-Age=" + str(max_age)
+  }
+  return cookie
+}
+
+func webapp_parse_cookies headers {
+  set out to {}
+  set raw to get(headers, "cookie", "")
+  for each part in split(raw, ";") {
+    set item to trim(part)
+    set eq to index_of(item, "=")
+    if eq > 0 {
+      set out[slice(item, 0, eq)] to url_decode(slice(item, eq + 1, len(item)))
+    }
+  }
+  return out
+}
+
+func webapp_query_string query {
+  set out to {}
+  for each part in split(query, "&") {
+    if part != "" {
+      set eq to index_of(part, "=")
+      if eq < 0 {
+        set out[url_decode(part)] to ""
+      } else {
+        set out[url_decode(slice(part, 0, eq))] to url_decode(slice(part, eq + 1, len(part)))
+      }
+    }
+  }
+  return out
+}
+
+func webapp_static root request {
+  set path to request["path"]
+  if contains(path, "..") {
+    return webapp_json({"error": "forbidden"}, 403)
+  }
+  set file to root + path
+  if not file_exists(file) {
+    return webapp_not_found()
+  }
+  return {"status": 200, "body": read_file(file), "headers": {"Content-Type": "application/octet-stream"}}
+}
+
+func webapp_handle request {
+  if webapp_active == null {
+    return webapp_not_found()
+  }
+  return webapp_dispatch(webapp_active, request)
+}
+
+func webapp_serve bind app max_requests {
+  set webapp_active to app
+  return http_listen(bind, webapp_handle, {"max_requests": max_requests})
+}

@@ -1,0 +1,112 @@
+# a2a 0.1.0 — agent
+# category: agent
+# Agent2Agent JSON-RPC client: agent cards, task send/get/cancel and artifacts.
+
+func a2a_request verb params id {
+  return {"jsonrpc": "2.0", "id": id, "method": verb, "params": params}
+}
+
+func a2a_http endpoint payload token {
+  set headers to {"Content-Type": "application/json", "Accept": "application/json"}
+  if token != "" {
+    set headers["Authorization"] to "Bearer " + token
+  }
+  set response to http_request("POST", endpoint, headers, json_stringify(payload))
+  set parsed to null
+  if trim(response["body"]) != "" {
+    try {
+      set parsed to json_parse(response["body"])
+    } catch err {
+      set parsed to null
+    }
+  }
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "json": parsed, "body": response["body"]}
+}
+
+func a2a_agent_card base_url token {
+  set headers to {"Accept": "application/json"}
+  if token != "" {
+    set headers["Authorization"] to "Bearer " + token
+  }
+  set response to http_request("GET", base_url + "/.well-known/agent-card.json", headers, "")
+  set card to null
+  if response["status"] >= 200 and response["status"] < 300 {
+    set card to json_parse(response["body"])
+  }
+  return {"ok": card != null, "status": response["status"], "card": card}
+}
+
+func a2a_text_part text {
+  return {"kind": "text", "text": text}
+}
+
+func a2a_message role parts message_id {
+  return {"role": role, "parts": parts, "messageId": message_id}
+}
+
+func a2a_send endpoint message context_id token {
+  set params to {"message": message}
+  if context_id != "" {
+    set params["contextId"] to context_id
+  }
+  return a2a_http(endpoint, a2a_request("message/send", params, 1), token)
+}
+
+func a2a_stream endpoint message context_id token {
+  set params to {"message": message}
+  if context_id != "" {
+    set params["contextId"] to context_id
+  }
+  return a2a_http(endpoint, a2a_request("message/stream", params, 2), token)
+}
+
+func a2a_get_task endpoint task_id token {
+  return a2a_http(endpoint, a2a_request("tasks/get", {"id": task_id}, 3), token)
+}
+
+func a2a_cancel_task endpoint task_id token {
+  return a2a_http(endpoint, a2a_request("tasks/cancel", {"id": task_id}, 4), token)
+}
+
+func a2a_result response {
+  if response["json"] == null {
+    return null
+  }
+  return get(response["json"], "result", null)
+}
+
+func a2a_task_state result {
+  if result == null {
+    return ""
+  }
+  return get(get(result, "status", {}), "state", "")
+}
+
+func a2a_task_text result {
+  set out to ""
+  for each artifact in get(result, "artifacts", []) {
+    for each part in get(artifact, "parts", []) {
+      if get(part, "kind", "") == "text" {
+        if out != "" {
+          set out to out + "\n"
+        }
+        set out to out + get(part, "text", "")
+      }
+    }
+  }
+  return out
+}
+
+func a2a_history_text result {
+  set out to []
+  for each message in get(result, "history", []) {
+    set text to ""
+    for each part in get(message, "parts", []) {
+      if get(part, "kind", "") == "text" {
+        set text to text + get(part, "text", "")
+      }
+    }
+    set out to push(out, {"role": get(message, "role", ""), "text": text})
+  }
+  return out
+}

@@ -72,7 +72,7 @@ A missing or invalid import is a project error (`MissingModule` or
 ## Packages
 
 The bundled catalog is compiled into the `cortex-pkg` crate. The catalog
-contains 36 packages with metadata, versions and exported functions. Package
+contains 80 packages with metadata, versions and exported functions. Package
 source is installed as `packages/<name>.cortex`; `cortex pkg info` shows the
 exported names.
 

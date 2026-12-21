@@ -1,0 +1,434 @@
+# models 0.1.0 — validate
+# category: validate
+# Pydantic-style schema validation, coercion, JSON Schema and settings.
+
+func models_schema fields {
+  return {"fields": fields, "extra": "ignore"}
+}
+
+func models_schema_with fields extra {
+  return {"fields": fields, "extra": extra}
+}
+
+func models_error path message {
+  return {"path": path, "message": message}
+}
+
+func models_join path key {
+  if path == "" {
+    return key
+  }
+  return path + "." + key
+}
+
+func models_index path index {
+  return path + "[" + str(index) + "]"
+}
+
+func models_is_int value {
+  return type(value) is "int"
+}
+
+func models_is_number value {
+  set t to type(value)
+  return t is "int" or t is "float"
+}
+
+func models_int value coerce {
+  if models_is_int(value) {
+    return {"ok": true, "value": value}
+  }
+  if coerce and type(value) is "float" and floor(value) == value {
+    return {"ok": true, "value": int(value)}
+  }
+  if coerce and type(value) is "str" {
+    if is_number(value) and floor(to_number(value)) == to_number(value) {
+      return {"ok": true, "value": int(to_number(value))}
+    }
+  }
+  return {"ok": false}
+}
+
+func models_float value coerce {
+  if models_is_number(value) {
+    return {"ok": true, "value": float(value)}
+  }
+  if coerce and type(value) is "str" and is_number(value) {
+    return {"ok": true, "value": to_number(value)}
+  }
+  return {"ok": false}
+}
+
+func models_bool value coerce {
+  if type(value) is "bool" {
+    return {"ok": true, "value": value}
+  }
+  if coerce and type(value) is "int" and (value == 0 or value == 1) {
+    return {"ok": true, "value": value == 1}
+  }
+  if coerce and type(value) is "str" {
+    set low to lower(trim(value))
+    if low == "true" or low == "1" or low == "yes" or low == "on" {
+      return {"ok": true, "value": true}
+    }
+    if low == "false" or low == "0" or low == "no" or low == "off" {
+      return {"ok": true, "value": false}
+    }
+  }
+  return {"ok": false}
+}
+
+func models_str value coerce {
+  if type(value) is "str" {
+    return {"ok": true, "value": value}
+  }
+  if coerce and (models_is_number(value) or type(value) is "bool") {
+    return {"ok": true, "value": str(value)}
+  }
+  return {"ok": false}
+}
+
+func models_coerce scalar value coerce {
+  if scalar == "any" {
+    return {"ok": true, "value": value}
+  }
+  if scalar == "str" {
+    return models_str(value, coerce)
+  }
+  if scalar == "int" {
+    return models_int(value, coerce)
+  }
+  if scalar == "float" {
+    return models_float(value, coerce)
+  }
+  if scalar == "bool" {
+    return models_bool(value, coerce)
+  }
+  if scalar == "dict" {
+    if type(value) is "dict" {
+      return {"ok": true, "value": value}
+    }
+    return {"ok": false}
+  }
+  if scalar == "list" {
+    if type(value) is "list" {
+      return {"ok": true, "value": value}
+    }
+    return {"ok": false}
+  }
+  return {"ok": false}
+}
+
+func models_constraints spec value path {
+  set errors to []
+  set min_length to get(spec, "min_length", null)
+  if min_length != null and len(value) < min_length {
+    set errors to push(errors, models_error(path, "must have at least " + str(min_length) + " characters"))
+  }
+  set max_length to get(spec, "max_length", null)
+  if max_length != null and len(value) > max_length {
+    set errors to push(errors, models_error(path, "must have at most " + str(max_length) + " characters"))
+  }
+  set min_items to get(spec, "min_items", null)
+  if min_items != null and len(value) < min_items {
+    set errors to push(errors, models_error(path, "must have at least " + str(min_items) + " items"))
+  }
+  set max_items to get(spec, "max_items", null)
+  if max_items != null and len(value) > max_items {
+    set errors to push(errors, models_error(path, "must have at most " + str(max_items) + " items"))
+  }
+  set pattern to get(spec, "pattern", null)
+  if pattern != null and type(value) is "str" and not matches(value, pattern) {
+    set errors to push(errors, models_error(path, "does not match pattern " + pattern))
+  }
+  if models_is_number(value) {
+    set ge to get(spec, "ge", null)
+    if ge != null and value < ge {
+      set errors to push(errors, models_error(path, "must be >= " + str(ge)))
+    }
+    set le to get(spec, "le", null)
+    if le != null and value > le {
+      set errors to push(errors, models_error(path, "must be <= " + str(le)))
+    }
+    set gt to get(spec, "gt", null)
+    if gt != null and value <= gt {
+      set errors to push(errors, models_error(path, "must be > " + str(gt)))
+    }
+    set lt to get(spec, "lt", null)
+    if lt != null and value >= lt {
+      set errors to push(errors, models_error(path, "must be < " + str(lt)))
+    }
+  }
+  set options to get(spec, "enum", null)
+  if options != null and not contains(options, value) {
+    set errors to push(errors, models_error(path, "must be one of " + json_stringify(options)))
+  }
+  if get(spec, "unique_items", false) and type(value) is "list" and len(unique(value)) != len(value) {
+    set errors to push(errors, models_error(path, "items must be unique"))
+  }
+  return errors
+}
+
+func models_validate_value spec value path {
+  set coerce to get(spec, "coerce", true)
+  set scalar to get(spec, "type", "any")
+  set result to {"ok": false, "value": null, "errors": []}
+  if scalar == "list" {
+    if not (type(value) is "list") {
+      set result["errors"] to [models_error(path, "expected a list")]
+      return result
+    }
+    set items to get(spec, "items", null)
+    set out to []
+    set errors to []
+    if items != null {
+      set i to 0
+      for each item in value {
+        set child to models_validate_value(items, item, models_index(path, i))
+        if child["ok"] {
+          set out to push(out, child["value"])
+        } else {
+          set errors to concat(errors, child["errors"])
+        }
+        set i to i + 1
+      }
+    } else {
+      set out to deepcopy(value)
+    }
+    set result["value"] to out
+    set result["errors"] to concat(errors, models_constraints(spec, out, path))
+    set result["ok"] to len(result["errors"]) == 0
+    return result
+  }
+  if scalar == "dict" and get(spec, "fields", null) != null {
+    set nested to models_schema_with(get(spec, "fields", {}), get(spec, "extra", "ignore"))
+    return models_validate_at(nested, value, path)
+  }
+  set types to get(spec, "types", null)
+  if types != null {
+    set errors to []
+    for each candidate in types {
+      set trial to models_coerce(candidate, value, coerce)
+      if trial["ok"] {
+        set result["ok"] to true
+        set result["value"] to trial["value"]
+        return result
+      }
+    }
+    set result["errors"] to [models_error(path, "expected one of " + json_stringify(types))]
+    return result
+  }
+  set converted to models_coerce(scalar, value, coerce)
+  if not converted["ok"] {
+    set result["errors"] to [models_error(path, "expected " + scalar + ", got " + type(value))]
+    return result
+  }
+  set result["value"] to converted["value"]
+  set result["errors"] to models_constraints(spec, converted["value"], path)
+  set result["ok"] to len(result["errors"]) == 0
+  return result
+}
+
+func models_validate schema data {
+  return models_validate_at(schema, data, "")
+}
+
+func models_validate_at schema data prefix {
+  if not (type(data) is "dict") {
+    return {"ok": false, "value": null, "errors": [models_error(prefix, "expected an object")]}
+  }
+  set fields to get(schema, "fields", {})
+  set extra to get(schema, "extra", "ignore")
+  set out to {}
+  set errors to []
+  for key in fields {
+    set spec to fields[key]
+    set alias to get(spec, "alias", key)
+    set present to has_key(data, alias)
+    if not present and has_key(data, key) {
+      set alias to key
+      set present to true
+    }
+    set optional to get(spec, "optional", false) or get(spec, "default", null) != null
+    if not present {
+      if get(spec, "default", null) != null {
+        set out[key] to deepcopy(spec["default"])
+      } else {
+        if not optional {
+          set errors to push(errors, models_error(models_join(prefix, key), "field is required"))
+        }
+      }
+      continue
+    }
+    set child to models_validate_value(spec, data[alias], models_join(prefix, key))
+    if child["ok"] {
+      set out[key] to child["value"]
+    } else {
+      set errors to concat(errors, child["errors"])
+    }
+  }
+  for key in data {
+    set known to has_key(fields, key)
+    if not known {
+      for field in fields {
+        if get(fields[field], "alias", field) == key {
+          set known to true
+        }
+      }
+    }
+    if not known {
+      if extra == "forbid" {
+        set errors to push(errors, models_error(models_join(prefix, key), "unexpected field"))
+      }
+      if extra == "allow" {
+        set out[key] to deepcopy(data[key])
+      }
+    }
+  }
+  return {"ok": len(errors) == 0, "value": out, "errors": errors}
+}
+
+func models_validate_json schema text {
+  return models_validate(schema, json_parse(text))
+}
+
+func models_dump model {
+  return deepcopy(model)
+}
+
+func models_dump_json model {
+  return json_stringify(model)
+}
+
+func models_error_summary result {
+  set lines to []
+  for each error in result["errors"] {
+    set where to error["path"]
+    if where == "" {
+      set where to "<root>"
+    }
+    set lines to push(lines, where + ": " + error["message"])
+  }
+  return join(lines, "\n")
+}
+
+func models_json_type spec {
+  set scalar to get(spec, "type", "any")
+  if scalar == "str" {
+    return "string"
+  }
+  if scalar == "int" {
+    return "integer"
+  }
+  if scalar == "float" {
+    return "number"
+  }
+  if scalar == "bool" {
+    return "boolean"
+  }
+  if scalar == "list" {
+    return "array"
+  }
+  if scalar == "dict" {
+    return "object"
+  }
+  return "null"
+}
+
+func models_json_field spec {
+  set out to {"type": models_json_type(spec)}
+  if get(spec, "type", "") == "list" and get(spec, "items", null) != null {
+    set out["items"] to models_json_field(spec["items"])
+  }
+  if get(spec, "type", "") == "dict" and get(spec, "fields", null) != null {
+    set out["properties"] to models_json_properties(spec["fields"])
+    set out["required"] to models_json_required(spec["fields"])
+  }
+  for key in ["min_length", "max_length", "min_items", "max_items", "pattern", "ge", "le", "gt", "lt", "enum", "default"] {
+    if has_key(spec, key) {
+      set out[key] to spec[key]
+    }
+  }
+  if has_key(spec, "min_length") {
+    set out["minLength"] to spec["min_length"]
+    set out to without_key(out, "min_length")
+  }
+  if has_key(spec, "max_length") {
+    set out["maxLength"] to spec["max_length"]
+    set out to without_key(out, "max_length")
+  }
+  if has_key(spec, "min_items") {
+    set out["minItems"] to spec["min_items"]
+    set out to without_key(out, "min_items")
+  }
+  if has_key(spec, "max_items") {
+    set out["maxItems"] to spec["max_items"]
+    set out to without_key(out, "max_items")
+  }
+  if has_key(spec, "unique_items") {
+    set out["uniqueItems"] to spec["unique_items"]
+    set out to without_key(out, "unique_items")
+  }
+  return out
+}
+
+func models_json_properties fields {
+  set out to {}
+  for key in fields {
+    set out[key] to models_json_field(fields[key])
+  }
+  return out
+}
+
+func models_json_required fields {
+  set out to []
+  for key in fields {
+    set spec to fields[key]
+    if not get(spec, "optional", false) and get(spec, "default", null) == null {
+      set out to push(out, key)
+    }
+  }
+  return out
+}
+
+func models_json_schema schema {
+  set fields to get(schema, "fields", {})
+  return {"type": "object", "properties": models_json_properties(fields), "required": models_json_required(fields), "additionalProperties": get(schema, "extra", "ignore") == "allow"}
+}
+
+func models_env_name prefix key {
+  set name to upper(key)
+  set out to ""
+  for each ch in chars(name) {
+    if is_alpha(ch) or is_digit(ch) {
+      set out to out + ch
+    } else {
+      set out to out + "_"
+    }
+  }
+  if prefix == "" {
+    return out
+  }
+  return upper(prefix) + "_" + out
+}
+
+func models_settings schema prefix file {
+  set data to {}
+  if file != null and file != "" and file_exists(file) {
+    set data to json_parse(read_file(file))
+  }
+  set fields to get(schema, "fields", {})
+  for key in fields {
+    set name to models_env_name(prefix, key)
+    set value to env(name)
+    if value != null {
+      set spec to fields[key]
+      if get(spec, "type", "str") == "list" or get(spec, "type", "dict") {
+        set data[key] to json_parse(value)
+      } else {
+        set data[key] to value
+      }
+    }
+  }
+  return models_validate(schema, data)
+}

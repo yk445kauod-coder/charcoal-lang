@@ -1,0 +1,130 @@
+# workflow 0.1.0 — automation
+# category: automation
+# Dependency-aware workflow graphs with validation, retries and DOT output.
+
+func workflow_new name {
+  return {"name": name, "nodes": {}, "edges": []}
+}
+
+func workflow_node workflow name handler {
+  set workflow["nodes"][name] to {"handler": handler, "retries": 0}
+  return workflow
+}
+
+func workflow_retry workflow name attempts {
+  if has_key(workflow["nodes"], name) {
+    set workflow["nodes"][name]["retries"] to attempts
+  }
+  return workflow
+}
+
+func workflow_edge workflow source target {
+  set workflow["edges"] to push(workflow["edges"], {"from": source, "to": target})
+  return workflow
+}
+
+func workflow_indegree workflow {
+  set degree to {}
+  for name in workflow["nodes"] {
+    set degree[name] to 0
+  }
+  for each edge in workflow["edges"] {
+    if has_key(degree, edge["to"]) {
+      set degree[edge["to"]] to degree[edge["to"]] + 1
+    }
+  }
+  return degree
+}
+
+func workflow_order workflow {
+  set degree to workflow_indegree(workflow)
+  set ready to []
+  for name in degree {
+    if degree[name] == 0 {
+      set ready to push(ready, name)
+    }
+  }
+  set order to []
+  while len(ready) > 0 {
+    set ready to sort(ready)
+    set name to ready[0]
+    set ready to slice(ready, 1, len(ready))
+    set order to push(order, name)
+    for each edge in workflow["edges"] {
+      if edge["from"] == name and has_key(degree, edge["to"]) {
+        set degree[edge["to"]] to degree[edge["to"]] - 1
+        if degree[edge["to"]] == 0 {
+          set ready to push(ready, edge["to"])
+        }
+      }
+    }
+  }
+  return order
+}
+
+func workflow_validate workflow {
+  set order to workflow_order(workflow)
+  set missing to []
+  for each edge in workflow["edges"] {
+    if not has_key(workflow["nodes"], edge["from"]) {
+      set missing to push(missing, edge["from"])
+    }
+    if not has_key(workflow["nodes"], edge["to"]) {
+      set missing to push(missing, edge["to"])
+    }
+  }
+  return {"ok": len(order) == len(workflow["nodes"]) and len(missing) == 0, "order": order, "missing": missing}
+}
+
+func workflow_run workflow context {
+  set validation to workflow_validate(workflow)
+  if not validation["ok"] {
+    throw "invalid workflow: " + str(validation["missing"])
+  }
+  set results to {}
+  set state to context
+  for each name in validation["order"] {
+    set node to workflow["nodes"][name]
+    set attempts to node["retries"] + 1
+    set done to false
+    set error to ""
+    for attempt from 1 to attempts {
+      if not done {
+        try {
+          set results[name] to node["handler"](state)
+          set done to true
+        } catch err {
+          set error to str(err)
+        }
+      }
+    }
+    if not done {
+      throw "workflow node " + name + " failed: " + error
+    }
+  }
+  return results
+}
+
+func workflow_dot workflow {
+  set out to "digraph " + workflow["name"] + " {\n"
+  for name in workflow["nodes"] {
+    set out to out + "  \"" + name + "\";\n"
+  }
+  for each edge in workflow["edges"] {
+    set out to out + "  \"" + edge["from"] + "\" -> \"" + edge["to"] + "\";\n"
+  }
+  return out + "}\n"
+}
+
+func workflow_pipeline handlers {
+  set workflow to workflow_new("pipeline")
+  set previous to null
+  for name in handlers {
+    workflow_node(workflow, name, handlers[name])
+    if previous != null {
+      workflow_edge(workflow, previous, name)
+    }
+    set previous to name
+  }
+  return workflow
+}

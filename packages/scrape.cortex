@@ -1,0 +1,182 @@
+# scrape 0.1.0 — web
+# category: web
+# HTML fetching, CSS selection, link/image/table extraction and bounded crawling.
+
+func scrape_fetch url headers {
+  set response to http_request("GET", url, headers, "")
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "body": response["body"], "headers": response["headers"]}
+}
+
+func scrape_select html selector {
+  return html_select(html, selector)
+}
+
+func scrape_text html selector {
+  return join(html_select_text(html, selector), " ")
+}
+
+func scrape_attr html selector attribute {
+  return html_select_attr(html, selector, attribute)
+}
+
+func scrape_origin url {
+  set scheme_end to index_of(url, "://")
+  if scheme_end < 0 {
+    return ""
+  }
+  set rest to slice(url, scheme_end + 3, len(url))
+  set slash to index_of(rest, "/")
+  if slash < 0 {
+    return url
+  }
+  return slice(url, 0, scheme_end + 3 + slash)
+}
+
+func scrape_resolve base href {
+  if starts_with(href, "http://") or starts_with(href, "https://") {
+    return href
+  }
+  if starts_with(href, "//") {
+    set scheme to slice(base, 0, index_of(base, "://"))
+    return scheme + ":" + href
+  }
+  set origin to scrape_origin(base)
+  if starts_with(href, "/") {
+    return origin + href
+  }
+  set without_query to base
+  set question to index_of(without_query, "?")
+  if question >= 0 {
+    set without_query to slice(without_query, 0, question)
+  }
+  set slash to index_of(reverse_text(without_query), "/")
+  if slash < 0 {
+    return origin + "/" + href
+  }
+  return slice(without_query, 0, len(without_query) - slash) + href
+}
+
+func scrape_links base html {
+  set out to []
+  for each href in html_select_attr(html, "a[href]", "href") {
+    if href != null {
+      set out to push(out, scrape_resolve(base, href))
+    }
+  }
+  return unique(out)
+}
+
+func scrape_images base html {
+  set out to []
+  for each src in html_select_attr(html, "img[src]", "src") {
+    if src != null {
+      set out to push(out, scrape_resolve(base, src))
+    }
+  }
+  return unique(out)
+}
+
+func scrape_tables html {
+  set out to []
+  for each table in html_select(html, "table") {
+    set rows to []
+    for each row in html_select(table["html"], "tr") {
+      set cells to []
+      for each cell in html_select("<table>" + row["html"] + "</table>", "td, th") {
+        set cells to push(cells, trim(cell["text"]))
+      }
+      if len(cells) > 0 {
+        set rows to push(rows, cells)
+      }
+    }
+    set out to push(out, rows)
+  }
+  return out
+}
+
+func scrape_meta html {
+  set out to {}
+  for each node in html_select(html, "meta") {
+    set name to get(node["attrs"], "name", get(node["attrs"], "property", ""))
+    if name != "" {
+      set out[name] to get(node["attrs"], "content", "")
+    }
+  }
+  return out
+}
+
+func scrape_title html {
+  set titles to html_select_text(html, "title")
+  if len(titles) == 0 {
+    return ""
+  }
+  return trim(titles[0])
+}
+
+func scrape_forms base html {
+  set out to []
+  for each form in html_select(html, "form") {
+    set action to scrape_resolve(base, get(form["attrs"], "action", ""))
+    set fields to []
+    for each field_node in html_select(form["html"], "input, textarea, select") {
+      set fields to push(fields, {"name": get(field_node["attrs"], "name", ""), "type": get(field_node["attrs"], "type", "text"), "value": get(field_node["attrs"], "value", "")})
+    }
+    set out to push(out, {"action": action, "method": upper(get(form["attrs"], "method", "get")), "fields": fields})
+  }
+  return out
+}
+
+func scrape_extract html selectors {
+  set out to {}
+  for key in selectors {
+    set selector to selectors[key]
+    set at to index_of(selector, "@")
+    if at > 0 {
+      set out[key] to scrape_attr(html, slice(selector, 0, at), slice(selector, at + 1, len(selector)))
+    } else {
+      set out[key] to scrape_text(html, selector)
+    }
+  }
+  return out
+}
+
+func scrape_crawl start max_depth limit {
+  set seen to {start: true}
+  set queue to [{"url": start, "depth": 0}]
+  set out to []
+  set head to 0
+  set origin to scrape_origin(start)
+  while head < len(queue) and len(out) < limit {
+    set item to queue[head]
+    set head to head + 1
+    set response to scrape_fetch(item["url"], {"User-Agent": "CortexScrape/0.1"})
+    set links to []
+    if response["ok"] {
+      set links to scrape_links(item["url"], response["body"])
+      set out to push(out, {"url": item["url"], "status": response["status"], "title": scrape_title(response["body"]), "links": links})
+    } else {
+      set out to push(out, {"url": item["url"], "status": response["status"], "title": "", "links": []})
+    }
+    if item["depth"] < max_depth {
+      for each link in links {
+        if not has_key(seen, link) and scrape_origin(link) == origin {
+          set seen[link] to true
+          set queue to push(queue, {"url": link, "depth": item["depth"] + 1})
+        }
+      }
+    }
+  }
+  return out
+}
+
+func scrape_json_ld html {
+  set out to []
+  for each node in html_select(html, "script[type='application/ld+json']") {
+    try {
+      set out to push(out, json_parse(node["text"]))
+    } catch err {
+      continue
+    }
+  }
+  return out
+}

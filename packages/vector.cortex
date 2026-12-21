@@ -1,0 +1,133 @@
+# vector 0.1.0 — agent
+# category: agent
+# Deterministic local embeddings and an in-memory vector store.
+
+func vector_hash_word word dim {
+  set h to 2166136261
+  for each ch in chars(word) {
+    set h to ((h * 16777619) + ord(ch)) % 4294967296
+  }
+  return h % dim
+}
+
+func vector_embed text dim {
+  set out to []
+  for i from 0 to dim - 1 {
+    set out to push(out, 0.0)
+  }
+  for each word in words(lower(text)) {
+    set out[vector_hash_word(word, dim)] to out[vector_hash_word(word, dim)] + 1.0
+  }
+  set norm to 0.0
+  for each value in out {
+    set norm to norm + value * value
+  }
+  if norm == 0.0 {
+    return out
+  }
+  set norm to sqrt(norm)
+  for i from 0 to len(out) - 1 {
+    set out[i] to out[i] / norm
+  }
+  return out
+}
+
+func vector_cosine left right {
+  set total to 0.0
+  set left_norm to 0.0
+  set right_norm to 0.0
+  for i from 0 to min(len(left), len(right)) - 1 {
+    set total to total + left[i] * right[i]
+    set left_norm to left_norm + left[i] * left[i]
+    set right_norm to right_norm + right[i] * right[i]
+  }
+  if left_norm == 0.0 or right_norm == 0.0 {
+    return 0.0
+  }
+  return total / (sqrt(left_norm) * sqrt(right_norm))
+}
+
+func vector_store dim {
+  return {"dim": dim, "items": []}
+}
+
+func vector_upsert store id text metadata {
+  set item to {"id": id, "text": text, "metadata": metadata, "embedding": vector_embed(text, store["dim"])}
+  set out to []
+  for each existing in store["items"] {
+    if existing["id"] != id {
+      set out to push(out, existing)
+    }
+  }
+  set store["items"] to push(out, item)
+  return item
+}
+
+func vector_delete store id {
+  set out to []
+  for each existing in store["items"] {
+    if existing["id"] != id {
+      set out to push(out, existing)
+    }
+  }
+  set store["items"] to out
+  return len(store["items"])
+}
+
+func vector_compare_score left right {
+  return right["score"] - left["score"]
+}
+
+func vector_search store query k {
+  set query_embedding to vector_embed(query, store["dim"])
+  set scored to []
+  for each item in store["items"] {
+    set scored to push(scored, {"id": item["id"], "text": item["text"], "metadata": item["metadata"], "score": vector_cosine(query_embedding, item["embedding"])})
+  }
+  set scored to sort_by(scored, vector_compare_score)
+  if len(scored) > k {
+    return slice(scored, 0, k)
+  }
+  return scored
+}
+
+func vector_chunk text size overlap {
+  set out to []
+  if size <= 0 {
+    return out
+  }
+  set start to 0
+  while start < len(text) {
+    set finish to min(start + size, len(text))
+    set out to push(out, slice(text, start, finish))
+    if finish == len(text) {
+      break
+    }
+    set start to finish - overlap
+    if start < 0 {
+      set start to 0
+    }
+  }
+  return out
+}
+
+func vector_index_chunks store chunks metadata {
+  set i to 0
+  for each chunk in chunks {
+    vector_upsert(store, str(i), chunk, metadata)
+    set i to i + 1
+  }
+  return len(store["items"])
+}
+
+func vector_dump store {
+  return json_stringify(store)
+}
+
+func vector_load text dim {
+  return json_parse(text)
+}
+
+func vector_size store {
+  return len(store["items"])
+}

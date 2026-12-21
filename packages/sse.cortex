@@ -1,0 +1,93 @@
+# sse 0.1.0 — web
+# category: web
+# Server-Sent Events parsing and formatting.
+
+func sse_parse text {
+  set events to []
+  set event to {"event": "message", "data": "", "id": "", "retry": null}
+  for each line in split(replace(text, "\r\n", "\n"), "\n") {
+    if line == "" {
+      if event["data"] != "" or event["id"] != "" or event["event"] != "message" {
+        set events to push(events, event)
+      }
+      set event to {"event": "message", "data": "", "id": "", "retry": null}
+      continue
+    }
+    if starts_with(line, ":") {
+      continue
+    }
+    set colon to index_of(line, ":")
+    if colon < 0 {
+      set field to line
+      set value to ""
+    } else {
+      set field to slice(line, 0, colon)
+      set value to slice(line, colon + 1, len(line))
+      if starts_with(value, " ") {
+        set value to slice(value, 1, len(value))
+      }
+    }
+    if field == "data" {
+      if event["data"] != "" {
+        set event["data"] to event["data"] + "\n"
+      }
+      set event["data"] to event["data"] + value
+    } else {
+      if field == "event" {
+        set event["event"] to value
+      } else {
+        if field == "id" {
+          set event["id"] to value
+        } else {
+          if field == "retry" {
+            set event["retry"] to int(value)
+          }
+        }
+      }
+    }
+  }
+  if event["data"] != "" or event["id"] != "" or event["event"] != "message" {
+    set events to push(events, event)
+  }
+  return events
+}
+
+func sse_format event data id retry {
+  set out to ""
+  if event != "" and event != "message" {
+    set out to out + "event: " + event + "\n"
+  }
+  for each line in split(data, "\n") {
+    set out to out + "data: " + line + "\n"
+  }
+  if id != "" {
+    set out to out + "id: " + id + "\n"
+  }
+  if retry != null {
+    set out to out + "retry: " + str(retry) + "\n"
+  }
+  return out + "\n"
+}
+
+func sse_fetch url headers {
+  set response to http_request("GET", url, headers, "")
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "events": sse_parse(response["body"]), "body": response["body"]}
+}
+
+func sse_last_event_id events {
+  set last to ""
+  for each event in events {
+    if event["id"] != "" {
+      set last to event["id"]
+    }
+  }
+  return last
+}
+
+func sse_data_events events {
+  set out to []
+  for each event in events {
+    set out to push(out, event["data"])
+  }
+  return out
+}

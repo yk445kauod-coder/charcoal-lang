@@ -48,3 +48,43 @@ llm_providers	llm_openai_parse({"choices": [{"message": {"content": "hello"}, "f
 llm_providers	llm_anthropic_parse({"content": [{"type": "text", "text": "hello"}], "stop_reason": "end_turn", "usage": {"input_tokens": 2, "output_tokens": 3}})["text"]	hello
 llm_providers	llm_cohere_parse({"message": {"content": [{"type": "text", "text": "hello"}]}, "usage": {"tokens": {"input_tokens": 2, "output_tokens": 3}}})["text"]	hello
 llm_providers	llm_gemini_parse({"candidates": [{"content": {"parts": [{"text": "hello"}]}, "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 2, "candidatesTokenCount": 3, "totalTokenCount": 5}})["text"]	hello
+models	models_validate_json(models_schema({"age": {"type": "int", "ge": 0}}), "{\"age\": 3}")["value"]["age"]	3
+graph	graph_shortest_path(graph_add_edge(graph_add_edge(graph_new(true), "a", "b", 2, {}), "b", "c", 3, {}), "a", "c")["distance"]	5
+auth	auth_jwt_verify(auth_jwt_sign({"sub": "u1", "exp": 4102444800}, "secret"), "secret", {})["ok"]	true
+nlp	nlp_tokens("Hello, عالم!")[1]["text"]	عالم
+markdown	markdown_strip("**Hi** and `code`")	Hi and code
+tracing	tracing_summary([tracing_event("info", "a", {}), tracing_event("warn", "b", {})])["total"]	2
+redis	redis_parse("$3\r\nfoo\r\n")["value"]	foo
+kafka	kafka_records([{"topic": "t", "key": "k", "value": {"n": 1}, "partition": 0, "offset": 3}])[0]["offset"]	3
+distributed	distributed_stats(distributed_queue("q", 2))["pending"]	0
+cache	cache_size(cache_new(2))	0
+tasks	tasks_stats(tasks_app("t", 2))["pending"]	0
+metrics	metrics_inc(metrics_counter(metrics_registry(), "x", "h"), {}, 2)	2
+graphql	graphql_error_messages({"errors": [{"message": "bad"}]})[0]	bad
+sse	sse_parse("data: hi\n\n")[0]["data"]	hi
+webapp	webapp_match_route({"method": "GET", "path": "/a/:id"}, "GET", "/a/7")["id"]	7
+vector	vector_cosine(vector_embed("a b", 64), vector_embed("a b", 64))	1
+rag	rag_retrieve(rag_index(["hello world"]), "hello", 1)[0]["source"]	doc-0
+mcp	mcp_tool_text({"content": [{"type": "text", "text": "ok"}]})	ok
+a2a	a2a_task_state({"status": {"state": "completed"}})	completed
+guardrails	guard_pii("mail a@b.com")["text"]	mail [EMAIL]
+httpclient	httpclient_form({"a": "b c"})	a=b+c
+tui	tui_progress(50, 4)	[██░░] 50%
+mermaid	mermaid_escape("a\"b")	a#quot;b
+svgchart	svg_escape("<a>")	&lt;a&gt;
+quantum	quantum_probabilities(quantum_run(1, [{"gate": "x", "qubit": 0}]))[1]	1
+geo	geo_haversine(0, 0, 0, 0)	0
+algorithms	algorithms_binary_search([1, 2, 3], 2)	1
+docs	docs_function_names("func a(x) {\n}")[0]	a
+serialization	serialization_msgpack_decode("a568656c6c6f")	hello
+serialization	serialization_hex_encode([255, 16])	ff10
+statistics	statistics_median([1, 2, 3, 4])	2.5
+testing	testing_assert_eq(1, 1)	true
+prompt	prompt_render("Hi {name}", {"name": "Cortex"})	Hi Cortex
+workflow	workflow_order(workflow_edge(workflow_node(workflow_node(workflow_new("x"), "a", str), "b", str), "a", "b"))	["a", "b"]
+security	security_rot13("Cortex")	Pbegrk
+hpc	hpc_chunk([1, 2, 3, 4, 5], 2)	[[1, 2], [3, 4], [5]]
+design	design_breakpoint(700)	md
+pdf	pdf_is_pdf(pdf_document("T", ["hi"]))	true
+db	db_count(db_insert(db_table("t", {"id": "INT"}), {"id": 1}))	1
+benchmark	benchmark_format_ms(0.5)	500us

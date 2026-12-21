@@ -37,6 +37,90 @@ pub fn hex_decode(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         .map_err(|_| type_error(vm, "hex_decode produced invalid UTF-8"))
 }
 
+fn hex_bytes(text: &str) -> Result<Vec<u8>, String> {
+    let text = text.trim();
+    let chars: Vec<char> = text.chars().collect();
+    if !chars.len().is_multiple_of(2) {
+        return Err("expected an even number of hex digits".to_string());
+    }
+    let mut bytes = Vec::with_capacity(chars.len() / 2);
+    for pair in chars.chunks(2) {
+        let high = pair[0].to_digit(16);
+        let low = pair[1].to_digit(16);
+        match (high, low) {
+            (Some(high), Some(low)) => bytes.push((high * 16 + low) as u8),
+            _ => return Err("found an invalid hex digit".to_string()),
+        }
+    }
+    Ok(bytes)
+}
+
+fn base64url(bytes: &[u8]) -> String {
+    let mut output = String::new();
+    for chunk in bytes.chunks(3) {
+        let first = chunk[0];
+        let second = chunk.get(1).copied().unwrap_or(0);
+        let third = chunk.get(2).copied().unwrap_or(0);
+        output.push(BASE64[(first >> 2) as usize] as char);
+        output.push(BASE64[(((first & 0x03) << 4) | (second >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            output.push(BASE64[(((second & 0x0f) << 2) | (third >> 6)) as usize] as char);
+        }
+        if chunk.len() > 2 {
+            output.push(BASE64[(third & 0x3f) as usize] as char);
+        }
+    }
+    output.replace('+', "-").replace('/', "_")
+}
+
+pub fn base64url_encode_hex(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "base64url_encode_hex")?;
+    let bytes = hex_bytes(&text).map_err(|error| type_error(vm, &error))?;
+    Ok(vm.alloc_string(base64url(&bytes)))
+}
+
+pub fn base64url_decode_hex(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let text = text_arg(vm, args, 0, "base64url_decode_hex")?;
+    let normalized = text.trim().replace('-', "+").replace('_', "/");
+    let padded = match normalized.len() % 4 {
+        0 => normalized,
+        2 => normalized + "==",
+        3 => normalized + "=",
+        _ => return Err(type_error(vm, "base64url_decode_hex has an invalid length")),
+    };
+    let clean: Vec<char> = padded.chars().filter(|ch| *ch != '=').collect();
+    let mut bytes = Vec::new();
+    for chunk in clean.chunks(4) {
+        if chunk.len() == 1 {
+            return Err(type_error(
+                vm,
+                "base64url_decode_hex expects complete groups of characters",
+            ));
+        }
+        let mut values = [0u8; 4];
+        for (index, ch) in chunk.iter().enumerate() {
+            values[index] = base64_value(*ch)
+                .ok_or_else(|| type_error(vm, "base64url_decode_hex found an invalid character"))?;
+        }
+        bytes.push((values[0] << 2) | (values[1] >> 4));
+        if chunk.len() > 2 {
+            bytes.push((values[1] << 4) | (values[2] >> 2));
+        }
+        if chunk.len() > 3 {
+            bytes.push((values[2] << 6) | values[3]);
+        }
+    }
+    Ok(vm.alloc_string(hex_string(&bytes)))
+}
+
+fn hex_string(bytes: &[u8]) -> String {
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        output.push_str(&format!("{byte:02x}"));
+    }
+    output
+}
+
 pub fn base64_encode(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let text = text_arg(vm, args, 0, "base64_encode")?;
     let bytes = text.as_bytes();

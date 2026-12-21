@@ -1,0 +1,266 @@
+# algorithms 0.1.0 — computer-science
+# category: computer-science
+# Classic algorithms: sorting, search, graphs, dynamic programming and strings.
+
+func algorithms_merge_sort items {
+  if len(items) <= 1 {
+    return items
+  }
+  set mid to int(len(items) / 2)
+  set left to algorithms_merge_sort(slice(items, 0, mid))
+  set right to algorithms_merge_sort(slice(items, mid, len(items)))
+  set out to []
+  set i to 0
+  set j to 0
+  while i < len(left) and j < len(right) {
+    if left[i] <= right[j] {
+      set out to push(out, left[i])
+      set i to i + 1
+    } else {
+      set out to push(out, right[j])
+      set j to j + 1
+    }
+  }
+  while i < len(left) {
+    set out to push(out, left[i])
+    set i to i + 1
+  }
+  while j < len(right) {
+    set out to push(out, right[j])
+    set j to j + 1
+  }
+  return out
+}
+
+func algorithms_quick_sort items {
+  if len(items) <= 1 {
+    return items
+  }
+  set pivot to items[0]
+  set less to []
+  set equal to []
+  set greater to []
+  for each item in items {
+    if item < pivot {
+      set less to push(less, item)
+    } else {
+      if item > pivot {
+        set greater to push(greater, item)
+      } else {
+        set equal to push(equal, item)
+      }
+    }
+  }
+  return concat(concat(algorithms_quick_sort(less), equal), algorithms_quick_sort(greater))
+}
+
+func algorithms_binary_search items target {
+  set low to 0
+  set high to len(items) - 1
+  while low <= high {
+    set mid to int((low + high) / 2)
+    if items[mid] == target {
+      return mid
+    }
+    if items[mid] < target {
+      set low to mid + 1
+    } else {
+      set high to mid - 1
+    }
+  }
+  return -1
+}
+
+func algorithms_bfs graph start {
+  set seen to {start: true}
+  set queue to [start]
+  set order to []
+  while len(queue) > 0 {
+    set node to queue[0]
+    set queue to slice(queue, 1, len(queue))
+    set order to push(order, node)
+    for each neighbor in get(graph, node, []) {
+      if not has_key(seen, neighbor) {
+        set seen[neighbor] to true
+        set queue to push(queue, neighbor)
+      }
+    }
+  }
+  return order
+}
+
+func algorithms_dfs graph start {
+  set seen to {}
+  set order to []
+  algorithms_dfs_visit(graph, start, seen, order)
+  return order
+}
+
+func algorithms_dfs_visit graph node seen order {
+  if has_key(seen, node) {
+    return
+  }
+  set seen[node] to true
+  set order to push(order, node)
+  for each neighbor in get(graph, node, []) {
+    algorithms_dfs_visit(graph, neighbor, seen, order)
+  }
+}
+
+func algorithms_topological graph {
+  set indegree to {}
+  for node in graph {
+    if not has_key(indegree, node) {
+      set indegree[node] to 0
+    }
+    for each neighbor in graph[node] {
+      set indegree[neighbor] to get(indegree, neighbor, 0) + 1
+    }
+  }
+  set queue to []
+  for node in indegree {
+    if indegree[node] == 0 {
+      set queue to push(queue, node)
+    }
+  }
+  set order to []
+  while len(queue) > 0 {
+    set node to queue[0]
+    set queue to slice(queue, 1, len(queue))
+    set order to push(order, node)
+    for each neighbor in get(graph, node, []) {
+      set indegree[neighbor] to indegree[neighbor] - 1
+      if indegree[neighbor] == 0 {
+        set queue to push(queue, neighbor)
+      }
+    }
+  }
+  return order
+}
+
+func algorithms_lcs left right {
+  set table to []
+  for i from 0 to len(left) {
+    set row to []
+    for j from 0 to len(right) {
+      set row to push(row, 0)
+    }
+    set table to push(table, row)
+  }
+  for i from 1 to len(left) {
+    for j from 1 to len(right) {
+      if left[i - 1] == right[j - 1] {
+        set table[i][j] to table[i - 1][j - 1] + 1
+      } else {
+        set table[i][j] to max(table[i - 1][j], table[i][j - 1])
+      }
+    }
+  }
+  set out to ""
+  set i to len(left)
+  set j to len(right)
+  while i > 0 and j > 0 {
+    if left[i - 1] == right[j - 1] {
+      set out to left[i - 1] + out
+      set i to i - 1
+      set j to j - 1
+    } else {
+      if table[i - 1][j] >= table[i][j - 1] {
+        set i to i - 1
+      } else {
+        set j to j - 1
+      }
+    }
+  }
+  return out
+}
+
+func algorithms_edit_distance left right {
+  set previous to []
+  for j from 0 to len(right) {
+    set previous to push(previous, j)
+  }
+  for i from 1 to len(left) {
+    set current to [i]
+    for j from 1 to len(right) {
+      set cost to 0
+      if left[i - 1] != right[j - 1] {
+        set cost to 1
+      }
+      set current to push(current, min(min(previous[j] + 1, current[j - 1] + 1), previous[j - 1] + cost))
+    }
+    set previous to current
+  }
+  return previous[len(right)]
+}
+
+func algorithms_knapsack weights values capacity {
+  set dp to []
+  for i from 0 to capacity {
+    set dp to push(dp, 0)
+  }
+  for i from 0 to len(weights) - 1 {
+    for offset from 0 to capacity - weights[i] {
+      set w to capacity - offset
+      set dp[w] to max(dp[w], dp[w - weights[i]] + values[i])
+    }
+  }
+  return dp[capacity]
+}
+
+func algorithms_kmp_search text pattern {
+  set out to []
+  if len(pattern) == 0 {
+    return out
+  }
+  set prefix to [0]
+  set k to 0
+  for i from 1 to len(pattern) - 1 {
+    while k > 0 and pattern[i] != pattern[k] {
+      set k to prefix[k - 1]
+    }
+    if pattern[i] == pattern[k] {
+      set k to k + 1
+    }
+    set prefix to push(prefix, k)
+  }
+  set k to 0
+  for i from 0 to len(text) - 1 {
+    while k > 0 and text[i] != pattern[k] {
+      set k to prefix[k - 1]
+    }
+    if text[i] == pattern[k] {
+      set k to k + 1
+    }
+    if k == len(pattern) {
+      set out to push(out, i - len(pattern) + 1)
+      set k to prefix[k - 1]
+    }
+  }
+  return out
+}
+
+func algorithms_union_find n {
+  set parent to []
+  for i from 0 to n - 1 {
+    set parent to push(parent, i)
+  }
+  return parent
+}
+
+func algorithms_union_find_find parent node {
+  set current to node
+  while parent[current] != current {
+    set current to parent[current]
+  }
+  return current
+}
+
+func algorithms_union_find_union parent left right {
+  set a to algorithms_union_find_find(parent, left)
+  set b to algorithms_union_find_find(parent, right)
+  if a != b {
+    set parent[b] to a
+  }
+  return parent
+}

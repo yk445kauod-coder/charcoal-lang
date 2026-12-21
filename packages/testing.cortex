@@ -1,0 +1,102 @@
+# testing 0.1.0 — tooling
+# category: tooling
+# Assertions, test suites, reports and simple property checks.
+
+func testing_suite name {
+  return {"name": name, "cases": []}
+}
+
+func testing_case suite name handler {
+  set suite["cases"] to push(suite["cases"], {"name": name, "fn": handler})
+  return suite
+}
+
+func testing_assert condition message {
+  if not condition {
+    throw message
+  }
+  return true
+}
+
+func testing_assert_eq actual expected {
+  if actual != expected {
+    throw "expected " + str(expected) + ", got " + str(actual)
+  }
+  return true
+}
+
+func testing_assert_close actual expected tolerance {
+  if abs(actual - expected) > tolerance {
+    throw "expected " + str(expected) + " +/- " + str(tolerance) + ", got " + str(actual)
+  }
+  return true
+}
+
+func testing_assert_contains text part {
+  if not contains(text, part) {
+    throw "expected text to contain " + part
+  }
+  return true
+}
+
+func testing_expect_error handler {
+  try {
+    handler()
+  } catch err {
+    return true
+  }
+  throw "expected an error"
+}
+
+func testing_run suite {
+  set results to []
+  for each case in suite["cases"] {
+    set started to now_ms()
+    set passed to true
+    set error to ""
+    try {
+      case["fn"]()
+    } catch err {
+      set passed to false
+      set error to str(err)
+    }
+    set results to push(results, {"name": case["name"], "passed": passed, "error": error, "ms": now_ms() - started})
+  }
+  return results
+}
+
+func testing_report results {
+  set passed to 0
+  for each result in results {
+    if result["passed"] {
+      set passed to passed + 1
+    }
+  }
+  set lines to []
+  for each result in results {
+    if result["passed"] {
+      set lines to push(lines, "ok   " + result["name"])
+    } else {
+      set lines to push(lines, "FAIL " + result["name"] + ": " + result["error"])
+    }
+  }
+  set lines to push(lines, str(passed) + "/" + str(len(results)) + " passed")
+  return join(lines, "\n")
+}
+
+func testing_property cases handler {
+  for i from 0 to cases - 1 {
+    if not handler(i) {
+      throw "property failed at case " + str(i)
+    }
+  }
+  return true
+}
+
+func testing_random_list count low high {
+  set out to []
+  for i from 0 to count - 1 {
+    set out to push(out, random_int(low, high))
+  }
+  return out
+}

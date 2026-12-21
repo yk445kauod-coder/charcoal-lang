@@ -1,0 +1,64 @@
+# pdf 0.1.0 — documents
+# category: documents
+# Minimal PDF generation with text pages, escaping and metadata.
+
+func pdf_escape text {
+  set out to replace_literal(text, "\\", "\\\\")
+  set out to replace_literal(out, "(", "\\(")
+  set out to replace_literal(out, ")", "\\)")
+  return out
+}
+
+func pdf_text content x y size {
+  return "BT /F1 " + str(size) + " Tf " + str(x) + " " + str(y) + " Td (" + pdf_escape(content) + ") Tj ET\n"
+}
+
+func pdf_text_page lines {
+  set stream to ""
+  set y to 760
+  for each line in lines {
+    set stream to stream + pdf_text(line, 72, y, 12)
+    set y to y - 18
+  }
+  return stream
+}
+
+func pdf_document title lines {
+  set content to pdf_text_page(lines)
+  set objects to []
+  set objects to push(objects, "<< /Type /Catalog /Pages 2 0 R >>")
+  set objects to push(objects, "<< /Type /Pages /Kids [4 0 R] /Count 1 >>")
+  set objects to push(objects, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+  set objects to push(objects, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>")
+  set objects to push(objects, "<< /Length " + str(len(content)) + " >>\nstream\n" + content + "endstream")
+  set out to "%PDF-1.4\n"
+  set offsets to []
+  for i from 0 to len(objects) - 1 {
+    set offsets to push(offsets, len(out))
+    set out to out + str(i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n"
+  }
+  set xref to len(out)
+  set out to out + "xref\n0 " + str(len(objects) + 1) + "\n0000000000 65535 f \n"
+  for each offset in offsets {
+    set digits to str(offset)
+    while len(digits) < 10 {
+      set digits to "0" + digits
+    }
+    set out to out + digits + " 00000 n \n"
+  }
+  set out to out + "trailer\n<< /Size " + str(len(objects) + 1) + " /Root 1 0 R /Info << /Title (" + pdf_escape(title) + ") >> >>\nstartxref\n" + str(xref) + "\n%%EOF\n"
+  return out
+}
+
+func pdf_save path title lines {
+  write_file(path, pdf_document(title, lines))
+  return path
+}
+
+func pdf_size document {
+  return len(document)
+}
+
+func pdf_is_pdf document {
+  return starts_with(document, "%PDF-")
+}

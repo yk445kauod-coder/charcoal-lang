@@ -1,0 +1,111 @@
+# hpc 0.1.0 — scientific
+# category: scientific
+# Chunking, map-reduce, collectives, checkpoints and simple scheduling.
+
+func hpc_chunk items size {
+  set out to []
+  if size <= 0 {
+    return out
+  }
+  set index to 0
+  while index < len(items) {
+    set out to push(out, slice(items, index, min(index + size, len(items))))
+    set index to index + size
+  }
+  return out
+}
+
+func hpc_map items mapper {
+  set out to []
+  for each item in items {
+    set out to push(out, mapper(item))
+  }
+  return out
+}
+
+func hpc_reduce items reducer initial {
+  set value to initial
+  for each item in items {
+    set value to reducer(value, item)
+  }
+  return value
+}
+
+func hpc_map_reduce items mapper reducer initial {
+  return hpc_reduce(hpc_map(items, mapper), reducer, initial)
+}
+
+func hpc_allreduce values operation {
+  if len(values) == 0 {
+    return 0
+  }
+  set out to values[0]
+  for i from 1 to len(values) - 1 {
+    if operation == "sum" {
+      set out to out + values[i]
+    } else {
+      if operation == "min" {
+        set out to min(out, values[i])
+      } else {
+        if operation == "max" {
+          set out to max(out, values[i])
+        } else {
+          set out to out * values[i]
+        }
+      }
+    }
+  }
+  return out
+}
+
+func hpc_broadcast value ranks {
+  set out to []
+  for i from 0 to ranks - 1 {
+    set out to push(out, value)
+  }
+  return out
+}
+
+func hpc_schedule tasks workers {
+  set out to []
+  for i from 0 to workers - 1 {
+    set out to push(out, [])
+  }
+  for i from 0 to len(tasks) - 1 {
+    set out[i % workers] to push(out[i % workers], tasks[i])
+  }
+  return out
+}
+
+func hpc_checkpoint state {
+  set text to json_stringify(state)
+  return {"state": text, "sha256": sha256(text), "size": len(text)}
+}
+
+func hpc_restore checkpoint {
+  return json_parse(checkpoint["state"])
+}
+
+func hpc_benchmark handler iterations {
+  set started to now_ms()
+  for i from 0 to iterations - 1 {
+    handler(i)
+  }
+  set elapsed to now_ms() - started
+  return {"iterations": iterations, "ms": elapsed, "per_iteration": elapsed / max(iterations, 1)}
+}
+
+func hpc_rank index size {
+  return index % size
+}
+
+func hpc_partition items ranks {
+  set out to []
+  for i from 0 to ranks - 1 {
+    set out to push(out, [])
+  }
+  for i from 0 to len(items) - 1 {
+    set out[i % ranks] to push(out[i % ranks], items[i])
+  }
+  return out
+}

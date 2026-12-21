@@ -1,0 +1,124 @@
+# mcp 0.1.0 — agent
+# category: agent
+# Model Context Protocol JSON-RPC client over the Streamable HTTP transport.
+
+func mcp_request verb params id {
+  return {"jsonrpc": "2.0", "id": id, "method": verb, "params": params}
+}
+
+func mcp_notification verb params {
+  return {"jsonrpc": "2.0", "method": verb, "params": params}
+}
+
+func mcp_response id result {
+  return {"jsonrpc": "2.0", "id": id, "result": result}
+}
+
+func mcp_error id code message data {
+  return {"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message, "data": data}}
+}
+
+func mcp_http endpoint payload session {
+  set headers to {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+  if session != "" {
+    set headers["Mcp-Session-Id"] to session
+  }
+  set response to http_request("POST", endpoint, headers, json_stringify(payload))
+  set parsed to null
+  if trim(response["body"]) != "" {
+    try {
+      set parsed to json_parse(response["body"])
+    } catch err {
+      set parsed to null
+    }
+  }
+  return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "json": parsed, "body": response["body"], "session": get(response["headers"], "mcp-session-id", session)}
+}
+
+func mcp_initialize endpoint client version session {
+  set params to {"protocolVersion": version, "capabilities": {}, "clientInfo": {"name": client, "version": "0.1.0"}}
+  return mcp_http(endpoint, mcp_request("initialize", params, 1), session)
+}
+
+func mcp_initialized endpoint session {
+  return mcp_http(endpoint, mcp_notification("notifications/initialized", {}), session)
+}
+
+func mcp_list_tools endpoint session {
+  return mcp_http(endpoint, mcp_request("tools/list", {}, 2), session)
+}
+
+func mcp_call_tool endpoint name arguments session {
+  return mcp_http(endpoint, mcp_request("tools/call", {"name": name, "arguments": arguments}, 3), session)
+}
+
+func mcp_list_resources endpoint session {
+  return mcp_http(endpoint, mcp_request("resources/list", {}, 4), session)
+}
+
+func mcp_read_resource endpoint uri session {
+  return mcp_http(endpoint, mcp_request("resources/read", {"uri": uri}, 5), session)
+}
+
+func mcp_list_prompts endpoint session {
+  return mcp_http(endpoint, mcp_request("prompts/list", {}, 6), session)
+}
+
+func mcp_get_prompt endpoint name arguments session {
+  return mcp_http(endpoint, mcp_request("prompts/get", {"name": name, "arguments": arguments}, 7), session)
+}
+
+func mcp_result response {
+  if response["json"] == null {
+    return null
+  }
+  return get(response["json"], "result", null)
+}
+
+func mcp_errors response {
+  if response["json"] == null {
+    return []
+  }
+  return get(response["json"], "error", null)
+}
+
+func mcp_tool_text result {
+  set out to ""
+  for each item in get(result, "content", []) {
+    if get(item, "type", "") == "text" {
+      if out != "" {
+        set out to out + "\n"
+      }
+      set out to out + get(item, "text", "")
+    }
+  }
+  return out
+}
+
+func mcp_tool_json result {
+  set text to mcp_tool_text(result)
+  if trim(text) == "" {
+    return null
+  }
+  try {
+    return json_parse(text)
+  } catch err {
+    return null
+  }
+}
+
+func mcp_tool_names result {
+  set out to []
+  for each tool in get(result, "tools", []) {
+    set out to push(out, get(tool, "name", ""))
+  }
+  return out
+}
+
+func mcp_resource_uris result {
+  set out to []
+  for each resource in get(result, "resources", []) {
+    set out to push(out, get(resource, "uri", ""))
+  }
+  return out
+}

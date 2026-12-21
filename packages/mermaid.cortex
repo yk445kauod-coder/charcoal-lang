@@ -1,0 +1,115 @@
+# mermaid 0.1.0 — visualization
+# category: visualization
+# Mermaid diagram source generation for flowcharts, sequences, classes, ER, state and Gantt.
+
+func mermaid_escape text {
+  return replace(str(text), "\"", "#quot;")
+}
+
+func mermaid_flowchart nodes edges direction {
+  set out to "flowchart " + direction + "\n"
+  for each node in nodes {
+    set shape to get(node, "shape", "box")
+    if shape == "round" {
+      set out to out + "  " + node["id"] + "(\"" + mermaid_escape(node["label"]) + "\")\n"
+    } else {
+      if shape == "diamond" {
+        set out to out + "  " + node["id"] + "{\"" + mermaid_escape(node["label"]) + "\"}\n"
+      } else {
+        if shape == "circle" {
+          set out to out + "  " + node["id"] + "((\"" + mermaid_escape(node["label"]) + "\"))\n"
+        } else {
+          set out to out + "  " + node["id"] + "[\"" + mermaid_escape(node["label"]) + "\"]\n"
+        }
+      }
+    }
+  }
+  for each edge in edges {
+    set arrow to get(edge, "arrow", "-->")
+    set label to get(edge, "label", "")
+    if label != "" {
+      set out to out + "  " + edge["from"] + " " + arrow + "|\"" + mermaid_escape(label) + "\"| " + edge["to"] + "\n"
+    } else {
+      set out to out + "  " + edge["from"] + " " + arrow + " " + edge["to"] + "\n"
+    }
+  }
+  return out
+}
+
+func mermaid_sequence participants messages {
+  set out to "sequenceDiagram\n"
+  for each participant in participants {
+    set out to out + "  participant " + participant["id"] + " as " + mermaid_escape(participant["label"]) + "\n"
+  }
+  for each message in messages {
+    set arrow to get(message, "arrow", "->>")
+    set out to out + "  " + message["from"] + arrow + message["to"] + ": " + mermaid_escape(message["text"]) + "\n"
+  }
+  return out
+}
+
+func mermaid_class classes relations {
+  set out to "classDiagram\n"
+  for each item in classes {
+    set out to out + "  class " + item["name"] + " {\n"
+    for each member in get(item, "members", []) {
+      set out to out + "    " + member + "\n"
+    }
+    set out to out + "  }\n"
+  }
+  for each relation in relations {
+    set out to out + "  " + relation["from"] + " " + get(relation, "arrow", "<|--") + " " + relation["to"] + "\n"
+  }
+  return out
+}
+
+func mermaid_er entities relations {
+  set out to "erDiagram\n"
+  for each entity in entities {
+    set out to out + "  " + entity["name"] + " {\n"
+    for each field in get(entity, "fields", []) {
+      set out to out + "    " + field["type"] + " " + field["name"] + "\n"
+    }
+    set out to out + "  }\n"
+  }
+  for each relation in relations {
+    set out to out + "  " + relation["from"] + " " + get(relation, "cardinality", "||--o{") + " " + relation["to"] + " : " + get(relation, "label", "") + "\n"
+  }
+  return out
+}
+
+func mermaid_state transitions {
+  set out to "stateDiagram-v2\n"
+  for each transition in transitions {
+    set out to out + "  " + transition["from"] + " --> " + transition["to"]
+    if get(transition, "label", "") != "" {
+      set out to out + " : " + transition["label"]
+    }
+    set out to out + "\n"
+  }
+  return out
+}
+
+func mermaid_gantt title tasks {
+  set out to "gantt\n  title " + title + "\n  dateFormat YYYY-MM-DD\n  axisFormat %m-%d\n"
+  for each task in tasks {
+    set out to out + "  " + task["name"] + " :" + get(task, "id", task["name"]) + ", " + task["start"] + ", " + task["end"] + "\n"
+  }
+  return out
+}
+
+func mermaid_pie title values {
+  set out to "pie title " + title + "\n"
+  for each item in values {
+    set out to out + "  \"" + mermaid_escape(item["label"]) + "\" : " + str(item["value"]) + "\n"
+  }
+  return out
+}
+
+func mermaid_mindmap root branches {
+  set out to "mindmap\n  root((" + mermaid_escape(root) + "))\n"
+  for each branch in branches {
+    set out to out + "    " + mermaid_escape(branch) + "\n"
+  }
+  return out
+}

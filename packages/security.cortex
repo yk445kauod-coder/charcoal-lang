@@ -1,0 +1,149 @@
+# security 0.1.0 — security
+# category: security
+# Classic ciphers, encodings, entropy and password strength helpers.
+
+func security_caesar text shift {
+  set out to ""
+  for each ch in chars(text) {
+    set code to ord(ch)
+    if code >= 65 and code <= 90 {
+      set out to out + chr(65 + (code - 65 + shift + 26) % 26)
+    } else {
+      if code >= 97 and code <= 122 {
+        set out to out + chr(97 + (code - 97 + shift + 26) % 26)
+      } else {
+        set out to out + ch
+      }
+    }
+  }
+  return out
+}
+
+func security_rot13 text {
+  return security_caesar(text, 13)
+}
+
+func security_xor_bytes text key {
+  set out to []
+  if len(key) == 0 {
+    return out
+  }
+  for i from 0 to len(text) - 1 {
+    set out to push(out, ord(char_at(text, i)) ^ ord(char_at(key, i % len(key))))
+  }
+  return out
+}
+
+func security_hex_bytes bytes {
+  set table to "0123456789abcdef"
+  set out to ""
+  for each value in bytes {
+    set out to out + char_at(table, int(value / 16)) + char_at(table, value % 16)
+  }
+  return out
+}
+
+func security_unhex_bytes text {
+  set table to "0123456789abcdef"
+  set out to []
+  set i to 0
+  while i + 1 < len(text) {
+    set out to push(out, index_of(table, lower(char_at(text, i))) * 16 + index_of(table, lower(char_at(text, i + 1))))
+    set i to i + 2
+  }
+  return out
+}
+
+func security_xor_hex text key {
+  return security_hex_bytes(security_xor_bytes(text, key))
+}
+
+func security_xor_decode_hex encoded key {
+  set bytes to security_unhex_bytes(encoded)
+  set out to ""
+  if len(key) == 0 {
+    return out
+  }
+  for i from 0 to len(bytes) - 1 {
+    set out to out + chr(bytes[i] ^ ord(char_at(key, i % len(key))))
+  }
+  return out
+}
+
+func security_entropy text {
+  if text == "" {
+    return 0.0
+  }
+  set counts to {}
+  for each ch in chars(text) {
+    set counts[ch] to get(counts, ch, 0) + 1
+  }
+  set entropy to 0.0
+  for ch in counts {
+    set probability to counts[ch] / len(text)
+    set entropy to entropy - probability * log(probability) / log(2.0)
+  }
+  return entropy
+}
+
+func security_password_strength password {
+  set score to 0
+  if len(password) >= 8 { set score to score + 1 }
+  if len(password) >= 12 { set score to score + 1 }
+  if matches(password, "[A-Z]") { set score to score + 1 }
+  if matches(password, "[a-z]") { set score to score + 1 }
+  if matches(password, "[0-9]") { set score to score + 1 }
+  if matches(password, "[^A-Za-z0-9]") { set score to score + 1 }
+  set label to "weak"
+  if score >= 5 { set label to "strong" }
+  else {
+    if score >= 3 { set label to "medium" }
+  }
+  return {"score": score, "label": label, "length": len(password)}
+}
+
+func security_is_hex text {
+  return matches(text, "^[0-9a-fA-F]+$") and len(text) % 2 == 0
+}
+
+func security_is_base64 text {
+  return matches(text, "^[A-Za-z0-9+/]+={0,2}$") and len(text) % 4 == 0
+}
+
+func security_decode_auto text {
+  set value to trim(text)
+  if security_is_hex(value) {
+    return hex_decode(value)
+  }
+  if security_is_base64(value) {
+    try {
+      return base64_decode(value)
+    } catch err {
+      return value
+    }
+  }
+  return value
+}
+
+func security_find_flags text {
+  set out to []
+  for each word in words(text) {
+    set token to word
+    while len(token) > 0 and contains(".,;:!?)]\"'", char_at(token, len(token) - 1)) {
+      set token to slice(token, 0, len(token) - 1)
+    }
+    set open to index_of(token, "{")
+    if open > 0 and ends_with(token, "}") {
+      set out to push(out, token)
+    }
+  }
+  return out
+}
+
+func security_constant_time_eq left right {
+  return secure_compare(left, right)
+}
+
+func security_fingerprint text {
+  return sha256(text)
+}

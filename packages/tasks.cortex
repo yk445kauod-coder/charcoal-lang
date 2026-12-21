@@ -1,0 +1,178 @@
+# tasks 0.1.0 — data
+# category: data
+# Celery-style tasks: retries, countdown, chains, groups, chords and results.
+
+func tasks_app name retries {
+  return {"name": name, "retries": retries, "pending": [], "dead": [], "scheduled": [], "results": {}, "handlers": {}, "processed": 0, "failed": 0, "sequence": 0}
+}
+
+func tasks_register app name handler {
+  set app["handlers"][name] to handler
+  return app
+}
+
+func tasks_next_id app {
+  set app["sequence"] to app["sequence"] + 1
+  return app["name"] + "-" + str(now_ms()) + "-" + str(app["sequence"])
+}
+
+func tasks_delay app name args kwargs {
+  set task_id to tasks_next_id(app)
+  set message to {"id": task_id, "task": name, "args": args, "kwargs": kwargs, "attempts": 0, "error": ""}
+  set app["pending"] to push(app["pending"], message)
+  set app["results"][task_id] to {"status": "pending", "task": name, "result": null, "error": "", "created": now_ms()}
+  return task_id
+}
+
+func tasks_apply_async app name args kwargs countdown_ms {
+  set task_id to tasks_next_id(app)
+  set app["scheduled"] to push(app["scheduled"], {"id": task_id, "task": name, "args": args, "kwargs": kwargs, "due": now_ms() + countdown_ms, "attempts": 0})
+  set app["results"][task_id] to {"status": "scheduled", "task": name, "result": null, "error": "", "created": now_ms()}
+  return task_id
+}
+
+func tasks_run_due app {
+  set now to now_ms()
+  set remaining to []
+  set count to 0
+  for each item in app["scheduled"] {
+    if item["due"] <= now {
+      set app["pending"] to push(app["pending"], {"id": item["id"], "task": item["task"], "args": item["args"], "kwargs": item["kwargs"], "attempts": item["attempts"], "error": ""})
+      set app["results"][item["id"]]["status"] to "pending"
+      set count to count + 1
+    } else {
+      set remaining to push(remaining, item)
+    }
+  }
+  set app["scheduled"] to remaining
+  return count
+}
+
+func tasks_dequeue app {
+  if len(app["pending"]) == 0 {
+    return null
+  }
+  set message to app["pending"][0]
+  set app["pending"] to slice(app["pending"], 1, len(app["pending"]))
+  return message
+}
+
+func tasks_ack app message result {
+  set app["processed"] to app["processed"] + 1
+  set app["results"][message["id"]] to {"status": "success", "task": message["task"], "result": result, "error": "", "created": get(app["results"][message["id"]], "created", now_ms()), "finished": now_ms()}
+  return true
+}
+
+func tasks_nack app message error {
+  set message["attempts"] to message["attempts"] + 1
+  set message["error"] to str(error)
+  if message["attempts"] >= app["retries"] {
+    set app["dead"] to push(app["dead"], message)
+    set app["failed"] to app["failed"] + 1
+    set app["results"][message["id"]] to {"status": "failed", "task": message["task"], "result": null, "error": str(error), "created": get(app["results"][message["id"]], "created", now_ms()), "finished": now_ms()}
+  } else {
+    set app["pending"] to push(app["pending"], message)
+    set app["results"][message["id"]]["status"] to "retrying"
+    set app["results"][message["id"]]["error"] to str(error)
+  }
+  return message["attempts"] >= app["retries"]
+}
+
+func tasks_execute app message {
+  if not has_key(app["handlers"], message["task"]) {
+    throw "unknown task: " + message["task"]
+  }
+  set handler to app["handlers"][message["task"]]
+  return handler(message["args"], message["kwargs"])
+}
+
+func tasks_worker app limit {
+  set handled to 0
+  while handled < limit {
+    set message to tasks_dequeue(app)
+    if message == null {
+      break
+    }
+    try {
+      set outcome to tasks_execute(app, message)
+      if type(outcome) is "dict" and get(outcome, "ok", true) == false {
+        tasks_nack(app, message, get(outcome, "error", "task failed"))
+      } else {
+        tasks_ack(app, message, outcome)
+      }
+    } catch err {
+      tasks_nack(app, message, err)
+    }
+    set handled to handled + 1
+  }
+  return {"handled": handled, "pending": len(app["pending"]), "dead": len(app["dead"])}
+}
+
+func tasks_result app task_id {
+  return get(app["results"], task_id, null)
+}
+
+func tasks_wait app task_id timeout_ms {
+  set deadline to now_ms() + timeout_ms
+  while now_ms() < deadline {
+    set result to tasks_result(app, task_id)
+    if result != null and (result["status"] == "success" or result["status"] == "failed") {
+      return result
+    }
+    sleep(0.01)
+  }
+  return tasks_result(app, task_id)
+}
+
+func tasks_chain app task_names {
+  set ids to []
+  for each name in task_names {
+    set ids to push(ids, tasks_delay(app, name, [], {}))
+  }
+  return ids
+}
+
+func tasks_group app task_names {
+  return tasks_chain(app, task_names)
+}
+
+func tasks_chord app task_names callback {
+  set group to tasks_chain(app, task_names)
+  return {"group": group, "callback": callback}
+}
+
+func tasks_retry_later app message delay_ms {
+  set app["scheduled"] to push(app["scheduled"], {"id": message["id"], "task": message["task"], "args": message["args"], "kwargs": message["kwargs"], "due": now_ms() + delay_ms, "attempts": message["attempts"]})
+  set app["results"][message["id"]]["status"] to "scheduled"
+  return true
+}
+
+func tasks_requeue_dead app {
+  set count to len(app["dead"])
+  for each message in app["dead"] {
+    set message["attempts"] to 0
+    set app["pending"] to push(app["pending"], message)
+    set app["results"][message["id"]]["status"] to "pending"
+  }
+  set app["dead"] to []
+  return count
+}
+
+func tasks_stats app {
+  set pending to 0
+  set success to 0
+  set failed to 0
+  for key in app["results"] {
+    set status to app["results"][key]["status"]
+    if status == "success" {
+      set success to success + 1
+    } else {
+      if status == "failed" {
+        set failed to failed + 1
+      } else {
+        set pending to pending + 1
+      }
+    }
+  }
+  return {"name": app["name"], "pending": pending, "success": success, "failed": failed, "scheduled": len(app["scheduled"]), "dead": len(app["dead"])}
+}

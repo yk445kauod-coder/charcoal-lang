@@ -1,0 +1,151 @@
+# cache 0.1.0 — data
+# category: data
+# TTL/LRU cache, rate limiting and single-flight locks.
+
+func cache_new max_entries {
+  return {"max": max_entries, "entries": {}, "order": [], "clock": 0}
+}
+
+func cache_touch cache key {
+  set cache["clock"] to cache["clock"] + 1
+  set cache["entries"][key]["used"] to cache["clock"]
+  set order to []
+  for each item in cache["order"] {
+    if item != key {
+      set order to push(order, item)
+    }
+  }
+  set cache["order"] to push(order, key)
+}
+
+func cache_evict cache {
+  while len(cache["order"]) > cache["max"] {
+    set victim to cache["order"][0]
+    set cache["order"] to slice(cache["order"], 1, len(cache["order"]))
+    set cache["entries"] to without_key(cache["entries"], victim)
+  }
+}
+
+func cache_set cache key value ttl_ms {
+  set entry to {"value": value, "expires": now_ms() + ttl_ms, "used": cache["clock"]}
+  set cache["entries"][key] to entry
+  cache_touch(cache, key)
+  cache_evict(cache)
+  return value
+}
+
+func cache_get cache key {
+  if not has_key(cache["entries"], key) {
+    return null
+  }
+  set entry to cache["entries"][key]
+  if entry["expires"] > 0 and now_ms() >= entry["expires"] {
+    set cache["entries"] to without_key(cache["entries"], key)
+    set order to []
+    for each item in cache["order"] {
+      if item != key {
+        set order to push(order, item)
+      }
+    }
+    set cache["order"] to order
+    return null
+  }
+  cache_touch(cache, key)
+  return entry["value"]
+}
+
+func cache_delete cache key {
+  set existed to has_key(cache["entries"], key)
+  set cache["entries"] to without_key(cache["entries"], key)
+  set order to []
+  for each item in cache["order"] {
+    if item != key {
+      set order to push(order, item)
+    }
+  }
+  set cache["order"] to order
+  return existed
+}
+
+func cache_clear cache {
+  set cache["entries"] to {}
+  set cache["order"] to []
+  return cache
+}
+
+func cache_size cache {
+  return len(cache["entries"])
+}
+
+func cache_memoize cache key ttl_ms compute {
+  set hit to cache_get(cache, key)
+  if hit != null {
+    return hit
+  }
+  set value to compute()
+  cache_set(cache, key, value, ttl_ms)
+  return value
+}
+
+func cache_rate_limit cache key limit window_ms {
+  set bucket_key to "rate:" + key
+  set bucket to cache_get(cache, bucket_key)
+  if bucket == null {
+    set bucket to []
+  }
+  set now to now_ms()
+  set recent to []
+  for each stamp in bucket {
+    if now - stamp < window_ms {
+      set recent to push(recent, stamp)
+    }
+  }
+  if len(recent) >= limit {
+    cache_set(cache, bucket_key, recent, window_ms)
+    return {"allowed": false, "remaining": 0, "reset_ms": window_ms - (now - recent[0])}
+  }
+  set recent to push(recent, now)
+  cache_set(cache, bucket_key, recent, window_ms)
+  return {"allowed": true, "remaining": limit - len(recent), "reset_ms": window_ms}
+}
+
+func cache_lock_acquire cache key owner ttl_ms {
+  set lock_key to "lock:" + key
+  set current to cache_get(cache, lock_key)
+  if current != null and current["owner"] != owner {
+    return {"ok": false, "owner": current["owner"], "expires": current["expires"]}
+  }
+  cache_set(cache, lock_key, {"owner": owner, "expires": now_ms() + ttl_ms}, ttl_ms)
+  return {"ok": true, "owner": owner, "expires": now_ms() + ttl_ms}
+}
+
+func cache_lock_release cache key owner {
+  set lock_key to "lock:" + key
+  set current to cache_get(cache, lock_key)
+  if current == null or current["owner"] != owner {
+    return false
+  }
+  cache_delete(cache, lock_key)
+  return true
+}
+
+func cache_lock_refresh cache key owner ttl_ms {
+  set lock_key to "lock:" + key
+  set current to cache_get(cache, lock_key)
+  if current == null or current["owner"] != owner {
+    return false
+  }
+  cache_set(cache, lock_key, {"owner": owner, "expires": now_ms() + ttl_ms}, ttl_ms)
+  return true
+}
+
+func cache_stats cache {
+  set expired to 0
+  set now to now_ms()
+  for key in cache["entries"] {
+    if cache["entries"][key]["expires"] > 0 and now >= cache["entries"][key]["expires"] {
+      set expired to expired + 1
+    }
+  }
+  return {"entries": len(cache["entries"]), "expired": expired, "capacity": cache["max"]}
+}

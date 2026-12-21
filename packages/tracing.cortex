@@ -1,0 +1,151 @@
+# tracing 0.1.0 — observability
+# category: observability
+# Spans, structured events, redaction, histograms and OTLP JSON export.
+
+func tracing_span name {
+  return {"name": name, "start": now_ms(), "end": null, "attrs": {}}
+}
+
+func tracing_span_with name attrs {
+  return {"name": name, "start": now_ms(), "end": null, "attrs": attrs}
+}
+
+func tracing_child parent name {
+  set result to tracing_span(name)
+  set result["parent"] to parent["name"]
+  return result
+}
+
+func tracing_end span {
+  set span["attrs"] to tracing_redact(span["attrs"])
+  set span["end"] to now_ms()
+  set span["duration_ms"] to span["end"] - span["start"]
+  return span
+}
+
+func tracing_timer_start label {
+  return {"label": label, "start": now_ms()}
+}
+
+func tracing_timer_stop timer {
+  set end to now_ms()
+  return {"label": timer["label"], "start": timer["start"], "end": end, "duration_ms": end - timer["start"]}
+}
+
+func tracing_secret_key key {
+  set low to lower(key)
+  return contains(low, "password") or contains(low, "passwd") or contains(low, "secret") or contains(low, "token") or contains(low, "api_key") or contains(low, "apikey") or contains(low, "authorization") or contains(low, "cookie") or contains(low, "private_key")
+}
+
+func tracing_redact value {
+  if type(value) is "dict" {
+    set out to {}
+    for key in value {
+      if tracing_secret_key(key) {
+        set out[key] to "[redacted]"
+      } else {
+        set out[key] to tracing_redact(value[key])
+      }
+    }
+    return out
+  }
+  if type(value) is "list" {
+    set out to []
+    for each item in value {
+      set out to push(out, tracing_redact(item))
+    }
+    return out
+  }
+  return value
+}
+
+func tracing_event level message fields {
+  return {"time": now_ms(), "level": upper(level), "message": message, "fields": tracing_redact(fields)}
+}
+
+func tracing_log level message {
+  return "[" + upper(level) + "] " + message
+}
+
+func tracing_json_lines events {
+  set out to ""
+  for each event in events {
+    if out != "" {
+      set out to out + "\n"
+    }
+    set out to out + json_stringify(tracing_redact(event))
+  }
+  return out
+}
+
+func tracing_span_event span name fields {
+  return {"time": now_ms(), "span": span["name"], "event": name, "fields": tracing_redact(fields)}
+}
+
+func tracing_sample rate {
+  return random() < rate
+}
+
+func tracing_histogram values buckets {
+  set counts to []
+  for each bucket in buckets {
+    set counts to push(counts, 0)
+  }
+  for each value in values {
+    set placed to false
+    set i to 0
+    while i < len(buckets) and not placed {
+      if value <= buckets[i] {
+        set counts[i] to counts[i] + 1
+        set placed to true
+      }
+      set i to i + 1
+    }
+  }
+  return {"buckets": buckets, "counts": counts}
+}
+
+func tracing_percentile values percent {
+  if len(values) == 0 {
+    return 0
+  }
+  set ordered to sort(values)
+  set index to int(floor((len(ordered) - 1) * percent / 100.0))
+  return ordered[index]
+}
+
+func tracing_otlp_attribute key value {
+  if type(value) is "bool" {
+    return {"key": key, "value": {"boolValue": value}}
+  }
+  if type(value) is "int" or type(value) is "float" {
+    return {"key": key, "value": {"doubleValue": float(value)}}
+  }
+  return {"key": key, "value": {"stringValue": str(value)}}
+}
+
+func tracing_otlp_attributes fields {
+  set out to []
+  for key in fields {
+    set out to push(out, tracing_otlp_attribute(key, fields[key]))
+  }
+  return out
+}
+
+func tracing_export_otlp spans service {
+  set out to []
+  for each span in spans {
+    set attributes to tracing_otlp_attributes(tracing_redact(get(span, "attrs", {})))
+    set out to push(out, {"traceId": get(span, "trace_id", ""), "spanId": get(span, "span_id", ""), "name": span["name"], "kind": 1, "startTimeUnixNano": str(span["start"] * 1000000), "endTimeUnixNano": str(get(span, "end", span["start"]) * 1000000), "attributes": attributes})
+  }
+  return {"resourceSpans": [{"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": service}}]}, "scopeSpans": [{"scope": {"name": "cortex-tracing"}, "spans": out}]}]}
+}
+
+func tracing_summary events {
+  set by_level to {}
+  for each event in events {
+    set level to get(event, "level", "INFO")
+    set by_level[level] to get(by_level, level, 0) + 1
+  }
+  return {"total": len(events), "by_level": by_level}
+}

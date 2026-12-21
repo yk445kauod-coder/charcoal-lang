@@ -1,0 +1,175 @@
+# redis 0.1.0 — data
+# category: data
+# Redis RESP2 client: commands, pipelining and typed replies.
+
+func redis_resp_encode parts {
+  set out to "*" + str(len(parts)) + "\r\n"
+  for each part in parts {
+    set text to str(part)
+    set out to out + "$" + str(len(text)) + "\r\n" + text + "\r\n"
+  }
+  return out
+}
+
+func redis_parse text {
+  if text == "" {
+    return {"ok": false, "error": "empty reply", "value": null, "rest": ""}
+  }
+  set kind to char_at(text, 0)
+  set end to index_of(text, "\r\n")
+  if end < 0 {
+    return {"ok": false, "error": "incomplete reply", "value": null, "rest": text}
+  }
+  set line to slice(text, 1, end)
+  set rest to slice(text, end + 2, len(text))
+  if kind == "+" {
+    return {"ok": true, "value": line, "rest": rest}
+  }
+  if kind == "-" {
+    return {"ok": false, "error": line, "value": null, "rest": rest}
+  }
+  if kind == ":" {
+    return {"ok": true, "value": int(line), "rest": rest}
+  }
+  if kind == "$" {
+    set size to int(line)
+    if size < 0 {
+      return {"ok": true, "value": null, "rest": rest}
+    }
+    if len(rest) < size + 2 {
+      return {"ok": false, "error": "incomplete bulk reply", "value": null, "rest": text}
+    }
+    return {"ok": true, "value": slice(rest, 0, size), "rest": slice(rest, size + 2, len(rest))}
+  }
+  if kind == "*" {
+    set count to int(line)
+    if count < 0 {
+      return {"ok": true, "value": null, "rest": rest}
+    }
+    set values to []
+    set cursor to rest
+    for i from 0 to count - 1 {
+      set item to redis_parse(cursor)
+      if not item["ok"] {
+        return item
+      }
+      set values to push(values, item["value"])
+      set cursor to item["rest"]
+    }
+    return {"ok": true, "value": values, "rest": cursor}
+  }
+  return {"ok": false, "error": "unknown reply type " + kind, "value": null, "rest": rest}
+}
+
+func redis_command socket parts {
+  tcp_send(socket, redis_resp_encode(parts))
+  set buffer to ""
+  set parsed to null
+  set attempts to 0
+  while attempts < 16 {
+    set buffer to buffer + tcp_recv(socket, 65536)
+    set parsed to redis_parse(buffer)
+    if parsed["ok"] or parsed["error"] != "incomplete reply" {
+      return parsed
+    }
+    set attempts to attempts + 1
+  }
+  return parsed
+}
+
+func redis_call host port parts {
+  set socket to tcp_connect(host, port)
+  set result to redis_command(socket, parts)
+  tcp_close(socket)
+  return result
+}
+
+func redis_ping host port {
+  return redis_call(host, port, ["PING"])
+}
+
+func redis_get host port key {
+  return redis_call(host, port, ["GET", key])
+}
+
+func redis_set host port key value {
+  return redis_call(host, port, ["SET", key, value])
+}
+
+func redis_setex host port key seconds value {
+  return redis_call(host, port, ["SETEX", key, seconds, value])
+}
+
+func redis_del host port keys {
+  set parts to ["DEL"]
+  for each key in keys {
+    set parts to push(parts, key)
+  }
+  return redis_call(host, port, parts)
+}
+
+func redis_incr host port key {
+  return redis_call(host, port, ["INCR", key])
+}
+
+func redis_expire host port key seconds {
+  return redis_call(host, port, ["EXPIRE", key, seconds])
+}
+
+func redis_publish host port channel message {
+  return redis_call(host, port, ["PUBLISH", channel, message])
+}
+
+func redis_push host port queue value {
+  return redis_call(host, port, ["LPUSH", queue, value])
+}
+
+func redis_pop host port queue {
+  return redis_call(host, port, ["RPOP", queue])
+}
+
+func redis_lrange host port queue start stop {
+  return redis_call(host, port, ["LRANGE", queue, start, stop])
+}
+
+func redis_hset host port key field value {
+  return redis_call(host, port, ["HSET", key, field, value])
+}
+
+func redis_hget host port key field {
+  return redis_call(host, port, ["HGET", key, field])
+}
+
+func redis_hgetall host port key {
+  return redis_call(host, port, ["HGETALL", key])
+}
+
+func redis_auth host port password {
+  return redis_call(host, port, ["AUTH", password])
+}
+
+func redis_select host port index {
+  return redis_call(host, port, ["SELECT", index])
+}
+
+func redis_pipeline host port commands {
+  set socket to tcp_connect(host, port)
+  for each command in commands {
+    tcp_send(socket, redis_resp_encode(command))
+  }
+  set replies to []
+  set buffer to ""
+  for i from 0 to len(commands) - 1 {
+    set parsed to redis_parse(buffer)
+    set attempts to 0
+    while not parsed["ok"] and (parsed["error"] == "incomplete reply" or parsed["error"] == "empty reply") and attempts < 16 {
+      set buffer to buffer + tcp_recv(socket, 65536)
+      set parsed to redis_parse(buffer)
+      set attempts to attempts + 1
+    }
+    set replies to push(replies, parsed)
+    set buffer to get(parsed, "rest", "")
+  }
+  tcp_close(socket)
+  return replies
+}

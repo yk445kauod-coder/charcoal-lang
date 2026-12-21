@@ -1,0 +1,135 @@
+# svgchart 0.1.0 — visualization
+# category: visualization
+# Dependency-free SVG bar, line, pie, scatter and sparkline charts.
+
+func svg_escape text {
+  set out to str(text)
+  set out to replace(out, "&", "&amp;")
+  set out to replace(out, "<", "&lt;")
+  set out to replace(out, ">", "&gt;")
+  return replace(out, "\"", "&quot;")
+}
+
+func svg_header width height title {
+  set out to "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width) + "\" height=\"" + str(height) + "\" viewBox=\"0 0 " + str(width) + " " + str(height) + "\">\n"
+  if title != "" {
+    set out to out + "<text x=\"" + str(width / 2) + "\" y=\"24\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"16\">" + svg_escape(title) + "</text>\n"
+  }
+  return out
+}
+
+func svg_max values {
+  set high to 0.0
+  for each item in values {
+    set value to item["value"]
+    if value > high {
+      set high to value
+    }
+  }
+  if high == 0 {
+    return 1.0
+  }
+  return high
+}
+
+func svg_bar values width height title {
+  set out to svg_header(width, height, title)
+  set top to 40
+  set left to 50
+  set chart_width to width - left - 20
+  set chart_height to height - top - 40
+  set high to svg_max(values)
+  set step to chart_width / len(values)
+  set i to 0
+  for each item in values {
+    set bar_height to item["value"] / high * chart_height
+    set x to left + i * step + step * 0.15
+    set y to top + chart_height - bar_height
+    set out to out + "<rect x=\"" + str(x) + "\" y=\"" + str(y) + "\" width=\"" + str(step * 0.7) + "\" height=\"" + str(bar_height) + "\" fill=\"#2f6fed\"/>\n"
+    set out to out + "<text x=\"" + str(x + step * 0.35) + "\" y=\"" + str(top + chart_height + 18) + "\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"11\">" + svg_escape(item["label"]) + "</text>\n"
+    set i to i + 1
+  }
+  return out + "</svg>\n"
+}
+
+func svg_line values width height title {
+  set out to svg_header(width, height, title)
+  set top to 40
+  set left to 50
+  set chart_width to width - left - 20
+  set chart_height to height - top - 40
+  set high to svg_max(values)
+  set step to chart_width / max(len(values) - 1, 1)
+  set points to []
+  set i to 0
+  for each item in values {
+    set x to left + i * step
+    set y to top + chart_height - item["value"] / high * chart_height
+    set points to push(points, str(x) + "," + str(y))
+    set i to i + 1
+  }
+  set out to out + "<polyline fill=\"none\" stroke=\"#2f6fed\" stroke-width=\"2\" points=\"" + join(points, " ") + "\"/>\n"
+  return out + "</svg>\n"
+}
+
+func svg_scatter points width height title {
+  set out to svg_header(width, height, title)
+  set top to 40
+  set left to 50
+  set chart_width to width - left - 20
+  set chart_height to height - top - 40
+  set high_x to 1.0
+  set high_y to 1.0
+  for each point in points {
+    if point["x"] > high_x { set high_x to point["x"] }
+    if point["y"] > high_y { set high_y to point["y"] }
+  }
+  set out to out
+  for each point in points {
+    set x to left + point["x"] / high_x * chart_width
+    set y to top + chart_height - point["y"] / high_y * chart_height
+    set out to out + "<circle cx=\"" + str(x) + "\" cy=\"" + str(y) + "\" r=\"4\" fill=\"#e05252\"/>\n"
+  }
+  return out + "</svg>\n"
+}
+
+func svg_pie values width height title {
+  set out to svg_header(width, height, title)
+  set total to 0.0
+  for each item in values {
+    set total to total + item["value"]
+  }
+  set colors to ["#2f6fed", "#e05252", "#39a96b", "#e0a92e", "#8b5cf6", "#0ea5e9", "#f97316"]
+  set cx to width / 2
+  set cy to height / 2 + 10
+  set radius to min(width, height) / 2 - 40
+  set angle to -90.0
+  set i to 0
+  for each item in values {
+    set share to item["value"] / total
+    set next_angle to angle + share * 360.0
+    set x1 to cx + radius * cos(angle * 3.141592653589793 / 180.0)
+    set y1 to cy + radius * sin(angle * 3.141592653589793 / 180.0)
+    set x2 to cx + radius * cos(next_angle * 3.141592653589793 / 180.0)
+    set y2 to cy + radius * sin(next_angle * 3.141592653589793 / 180.0)
+    set large to 0
+    if share > 0.5 { set large to 1 }
+    set out to out + "<path d=\"M " + str(cx) + " " + str(cy) + " L " + str(x1) + " " + str(y1) + " A " + str(radius) + " " + str(radius) + " 0 " + str(large) + " 1 " + str(x2) + " " + str(y2) + " Z\" fill=\"" + colors[i % len(colors)] + "\"/>\n"
+    set angle to next_angle
+    set i to i + 1
+  }
+  return out + "</svg>\n"
+}
+
+func svg_sparkline values width height {
+  set out to "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width) + "\" height=\"" + str(height) + "\" viewBox=\"0 0 " + str(width) + " " + str(height) + "\">\n"
+  set high to svg_max(values)
+  set step to width / max(len(values) - 1, 1)
+  set points to []
+  set i to 0
+  for each item in values {
+    set points to push(points, str(i * step) + "," + str(height - item["value"] / high * height))
+    set i to i + 1
+  }
+  return out + "<polyline fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" points=\"" + join(points, " ") + "\"/>\n</svg>\n"
+}

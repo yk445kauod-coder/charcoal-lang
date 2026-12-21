@@ -1,0 +1,292 @@
+# auth 0.1.0 — security
+# category: security
+# JWT HS256, OAuth2/PKCE helpers, cookies, CSRF and PBKDF2 password hashes.
+
+func auth_b64url_encode text {
+  set out to base64_encode(text)
+  set out to replace_literal(out, "+", "-")
+  set out to replace_literal(out, "/", "_")
+  set out to replace_literal(out, "=", "")
+  return out
+}
+
+func auth_b64url_decode text {
+  set out to replace_literal(text, "-", "+")
+  set out to replace_literal(out, "_", "/")
+  while len(out) % 4 != 0 {
+    set out to out + "="
+  }
+  return base64_decode(out)
+}
+
+func auth_json_b64 value {
+  return auth_b64url_encode(json_stringify(value))
+}
+
+func auth_hmac_b64 secret message {
+  return base64url_encode_hex(hmac_sha256(secret, message))
+}
+
+func auth_jwt_sign claims secret {
+  set header to auth_json_b64({"alg": "HS256", "typ": "JWT"})
+  set payload to auth_json_b64(claims)
+  set body to header + "." + payload
+  return body + "." + auth_hmac_b64(secret, body)
+}
+
+func auth_jwt_decode token {
+  set parts to split(token, ".")
+  if len(parts) != 3 {
+    return null
+  }
+  set payload to auth_b64url_decode(parts[1])
+  if payload == null {
+    return null
+  }
+  return json_parse(payload)
+}
+
+func auth_jwt_header token {
+  set parts to split(token, ".")
+  if len(parts) != 3 {
+    return null
+  }
+  return json_parse(auth_b64url_decode(parts[0]))
+}
+
+func auth_claim_time claims name fallback {
+  set value to get(claims, name, fallback)
+  if type(value) is "float" {
+    return int(value)
+  }
+  return value
+}
+
+func auth_audience_matches audience expected {
+  if type(audience) is "list" {
+    return contains(audience, expected)
+  }
+  return audience == expected
+}
+
+func auth_jwt_verify token secret options {
+  set parts to split(token, ".")
+  if len(parts) != 3 {
+    return {"ok": false, "claims": null, "error": "malformed token"}
+  }
+  set header to auth_jwt_header(token)
+  if header == null or get(header, "alg", "") != "HS256" {
+    return {"ok": false, "claims": null, "error": "unsupported or missing alg"}
+  }
+  set body to parts[0] + "." + parts[1]
+  set expected to auth_hmac_b64(secret, body)
+  if not secure_compare(expected, parts[2]) {
+    return {"ok": false, "claims": null, "error": "invalid signature"}
+  }
+  set claims to auth_jwt_decode(token)
+  if claims == null {
+    return {"ok": false, "claims": null, "error": "invalid payload"}
+  }
+  set now to get(options, "now", now_s())
+  set leeway to get(options, "leeway", 0)
+  set exp to get(claims, "exp", null)
+  if exp != null and now > exp + leeway {
+    return {"ok": false, "claims": claims, "error": "token expired"}
+  }
+  set nbf to get(claims, "nbf", null)
+  if nbf != null and now + leeway < nbf {
+    return {"ok": false, "claims": claims, "error": "token not yet valid"}
+  }
+  set issuer to get(options, "issuer", null)
+  if issuer != null and get(claims, "iss", null) != issuer {
+    return {"ok": false, "claims": claims, "error": "issuer mismatch"}
+  }
+  set audience to get(options, "audience", null)
+  if audience != null {
+    set actual to get(claims, "aud", null)
+    if actual == null or not auth_audience_matches(actual, audience) {
+      return {"ok": false, "claims": claims, "error": "audience mismatch"}
+    }
+  }
+  return {"ok": true, "claims": claims, "error": ""}
+}
+
+func auth_random_hex count {
+  set out to ""
+  for each byte in random_bytes(count) {
+    set out to out + hex_encode(chr(byte))
+  }
+  return out
+}
+
+func auth_pkce_verifier {
+  return auth_random_hex(32)
+}
+
+func auth_pkce_challenge verifier {
+  return base64url_encode_hex(sha256(verifier))
+}
+
+func auth_pkce_pair {
+  set verifier to auth_pkce_verifier()
+  return {"verifier": verifier, "challenge": auth_pkce_challenge(verifier), "method": "S256"}
+}
+
+func auth_query params {
+  set parts to []
+  for key in params {
+    if params[key] != null {
+      set parts to push(parts, url_encode(key) + "=" + url_encode(str(params[key])))
+    }
+  }
+  return join(parts, "&")
+}
+
+func auth_oauth2_authorize_url config state {
+  set params to {
+    "response_type": "code",
+    "client_id": config["client_id"],
+    "redirect_uri": config["redirect_uri"],
+    "scope": get(config, "scopes", ""),
+    "state": state
+  }
+  if get(config, "code_challenge", null) != null {
+    set params["code_challenge"] to config["code_challenge"]
+    set params["code_challenge_method"] to get(config, "code_challenge_method", "S256")
+  }
+  set endpoint to config["authorization_endpoint"]
+  if contains(endpoint, "?") {
+    return endpoint + "&" + auth_query(params)
+  }
+  return endpoint + "?" + auth_query(params)
+}
+
+func auth_oauth2_token_body config code verifier {
+  set params to {
+    "grant_type": "authorization_code",
+    "code": code,
+    "client_id": config["client_id"],
+    "redirect_uri": config["redirect_uri"]
+  }
+  if get(config, "client_secret", null) != null {
+    set params["client_secret"] to config["client_secret"]
+  }
+  if verifier != null and verifier != "" {
+    set params["code_verifier"] to verifier
+  }
+  return auth_query(params)
+}
+
+func auth_oauth2_token_request config code verifier {
+  set body to auth_oauth2_token_body(config, code, verifier)
+  set response to http_request("POST", config["token_endpoint"], {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"}, body)
+  set result to {"status": response["status"], "token": null, "error": ""}
+  if response["status"] >= 200 and response["status"] < 300 {
+    set result["token"] to json_parse(response["body"])
+  } else {
+    set result["error"] to response["body"]
+  }
+  return result
+}
+
+func auth_cookie_set name value options {
+  set parts to [name + "=" + value]
+  if get(options, "path", "/") != "" {
+    set parts to push(parts, "Path=" + get(options, "path", "/"))
+  }
+  if get(options, "domain", null) != null {
+    set parts to push(parts, "Domain=" + options["domain"])
+  }
+  if get(options, "max_age", null) != null {
+    set parts to push(parts, "Max-Age=" + str(options["max_age"]))
+  }
+  if get(options, "secure", true) {
+    set parts to push(parts, "Secure")
+  }
+  if get(options, "http_only", true) {
+    set parts to push(parts, "HttpOnly")
+  }
+  set same_site to get(options, "same_site", "Lax")
+  if same_site != "" {
+    set parts to push(parts, "SameSite=" + same_site)
+  }
+  return join(parts, "; ")
+}
+
+func auth_cookie_parse header {
+  set parts to split(header, ";")
+  set out to {}
+  set first to trim(parts[0])
+  set eq to index_of(first, "=")
+  if eq >= 0 {
+    set out[trim(slice(first, 0, eq))] to trim(slice(first, eq + 1, len(first)))
+  }
+  for i from 1 to len(parts) - 1 {
+    set part to trim(parts[i])
+    set eq to index_of(part, "=")
+    if eq >= 0 {
+      set out[lower(trim(slice(part, 0, eq)))] to trim(slice(part, eq + 1, len(part)))
+    }
+  }
+  return out
+}
+
+func auth_csrf_token {
+  return auth_random_hex(32)
+}
+
+func auth_csrf_verify expected actual {
+  if expected == null or actual == null or expected == "" {
+    return false
+  }
+  return secure_compare(expected, actual)
+}
+
+func auth_basic_header user password {
+  return "Basic " + base64_encode(user + ":" + password)
+}
+
+func auth_bearer_header token {
+  return "Bearer " + token
+}
+
+func auth_pbkdf2 password salt iterations {
+  return pbkdf2_sha256(password, salt, iterations, 32)
+}
+
+func auth_password_hash password {
+  set iterations to 10000
+  set salt to auth_random_hex(16)
+  set hash to auth_pbkdf2(password, salt, iterations)
+  return "pbkdf2_sha256$" + str(iterations) + "$" + salt + "$" + hash
+}
+
+func auth_password_verify password encoded {
+  set parts to split(encoded, "$")
+  if len(parts) != 4 or parts[0] != "pbkdf2_sha256" {
+    return false
+  }
+  set expected to auth_pbkdf2(password, parts[2], int(parts[1]))
+  return secure_compare(expected, parts[3])
+}
+
+func auth_has_role roles required {
+  if type(roles) is "str" {
+    return roles == required
+  }
+  return contains(roles, required)
+}
+
+func auth_rbac_allow roles policy action {
+  for role in roles {
+    if auth_has_role(get(get(policy, "deny", {}), role, []), action) {
+      return false
+    }
+  }
+  for role in roles {
+    if auth_has_role(get(get(policy, "allow", {}), role, []), action) {
+      return true
+    }
+  }
+  return false
+}

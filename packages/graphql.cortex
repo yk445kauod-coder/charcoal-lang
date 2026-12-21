@@ -1,0 +1,80 @@
+# graphql 0.1.0 — web
+# category: web
+# GraphQL over HTTP: queries, mutations, variables, introspection and errors.
+
+func graphql_headers token {
+  set headers to {"Content-Type": "application/json", "Accept": "application/json"}
+  if token != "" {
+    set headers["Authorization"] to "Bearer " + token
+  }
+  return headers
+}
+
+func graphql_request endpoint query variables token {
+  set payload to {"query": query}
+  if variables != null and len(variables) > 0 {
+    set payload["variables"] to variables
+  }
+  set response to http_request("POST", endpoint, graphql_headers(token), json_stringify(payload))
+  set parsed to null
+  if trim(response["body"]) != "" {
+    try {
+      set parsed to json_parse(response["body"])
+    } catch err {
+      set parsed to null
+    }
+  }
+  set errors to []
+  set data to null
+  if parsed != null {
+    set errors to get(parsed, "errors", [])
+    set data to get(parsed, "data", null)
+  }
+  return {"ok": response["status"] >= 200 and response["status"] < 300 and len(errors) == 0, "status": response["status"], "data": data, "errors": errors, "body": response["body"]}
+}
+
+func graphql_query endpoint query variables token {
+  return graphql_request(endpoint, "query { " + query + " }", variables, token)
+}
+
+func graphql_mutation endpoint mutation variables token {
+  return graphql_request(endpoint, "mutation { " + mutation + " }", variables, token)
+}
+
+func graphql_introspection endpoint token {
+  return graphql_query(endpoint, "__schema { queryType { name } mutationType { name } types { name kind } }", {}, token)
+}
+
+func graphql_operation name kind fields variables {
+  set header to kind + " " + name
+  if variables != null and len(variables) > 0 {
+    set names to []
+    for key in variables {
+      set names to push(names, "$" + key + ": " + variables[key])
+    }
+    set header to header + "(" + join(names, ", ") + ")"
+  }
+  return header + " { " + fields + " }"
+}
+
+func graphql_error_messages result {
+  set out to []
+  for each error in get(result, "errors", []) {
+    set out to push(out, get(error, "message", str(error)))
+  }
+  return out
+}
+
+func graphql_field path {
+  set out to ""
+  for each part in path {
+    if out != "" {
+      set out to out + " { "
+    }
+    set out to out + part
+  }
+  for i from 0 to len(path) - 1 {
+    set out to out + " }"
+  }
+  return out
+}

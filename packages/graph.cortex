@@ -1,0 +1,379 @@
+# graph 0.1.0 — data
+# category: data
+# Attributed graphs, traversal, shortest paths, centrality, DOT and SVG.
+
+func graph_new directed {
+  return {"directed": directed, "nodes": {}, "edges": []}
+}
+
+func graph_add_node g id attrs {
+  if not has_key(g["nodes"], id) {
+    set g["nodes"][id] to attrs
+  } else {
+    for key in attrs {
+      set g["nodes"][id][key] to attrs[key]
+    }
+  }
+  return g
+}
+
+func graph_add_edge g source target weight attrs {
+  graph_add_node(g, source, {})
+  graph_add_node(g, target, {})
+  set g["edges"] to push(g["edges"], {"from": source, "to": target, "weight": weight, "attrs": attrs})
+  return g
+}
+
+func graph_nodes g {
+  return keys(g["nodes"])
+}
+
+func graph_edges g {
+  return g["edges"]
+}
+
+func graph_has_node g id {
+  return has_key(g["nodes"], id)
+}
+
+func graph_neighbors g id {
+  set out to []
+  for each edge in g["edges"] {
+    if edge["from"] == id {
+      set out to push(out, edge["to"])
+    } else {
+      if not g["directed"] and edge["to"] == id {
+        set out to push(out, edge["from"])
+      }
+    }
+  }
+  return unique(out)
+}
+
+func graph_in_neighbors g id {
+  set out to []
+  for each edge in g["edges"] {
+    if edge["to"] == id {
+      set out to push(out, edge["from"])
+    } else {
+      if not g["directed"] and edge["from"] == id {
+        set out to push(out, edge["to"])
+      }
+    }
+  }
+  return unique(out)
+}
+
+func graph_weight g source target {
+  for each edge in g["edges"] {
+    if edge["from"] == source and edge["to"] == target {
+      return edge["weight"]
+    }
+    if not g["directed"] and edge["from"] == target and edge["to"] == source {
+      return edge["weight"]
+    }
+  }
+  return 1
+}
+
+func graph_bfs g start {
+  set seen to {start: true}
+  set queue to [start]
+  set order to []
+  set head to 0
+  while head < len(queue) {
+    set node to queue[head]
+    set head to head + 1
+    set order to push(order, node)
+    for each next in graph_neighbors(g, node) {
+      if not has_key(seen, next) {
+        set seen[next] to true
+        set queue to push(queue, next)
+      }
+    }
+  }
+  return order
+}
+
+func graph_dfs g start {
+  set seen to {}
+  set order to []
+  graph_dfs_visit(g, start, seen, order)
+  return order
+}
+
+func graph_dfs_visit g node seen order {
+  if has_key(seen, node) {
+    return order
+  }
+  set seen[node] to true
+  set order to push(order, node)
+  for each next in graph_neighbors(g, node) {
+    graph_dfs_visit(g, next, seen, order)
+  }
+  return order
+}
+
+func graph_shortest_path g start end {
+  set dist to {}
+  set prev to {}
+  set visited to {}
+  for node in g["nodes"] {
+    set dist[node] to 1e300
+  }
+  if not has_key(dist, start) or not has_key(dist, end) {
+    return null
+  }
+  set dist[start] to 0
+  while true {
+    set best to null
+    set best_dist to 1e300
+    for node in dist {
+      if not has_key(visited, node) and dist[node] < best_dist {
+        set best to node
+        set best_dist to dist[node]
+      }
+    }
+    if best == null {
+      break
+    }
+    set visited[best] to true
+    if best == end {
+      break
+    }
+    for each next in graph_neighbors(g, best) {
+      if has_key(visited, next) {
+        continue
+      }
+      set candidate to dist[best] + graph_weight(g, best, next)
+      if candidate < dist[next] {
+        set dist[next] to candidate
+        set prev[next] to best
+      }
+    }
+  }
+  if dist[end] >= 1e300 {
+    return null
+  }
+  set path to [end]
+  set cursor to end
+  while cursor != start {
+    set cursor to prev[cursor]
+    set path to push(path, cursor)
+  }
+  return {"distance": dist[end], "path": reverse(path)}
+}
+
+func graph_components g {
+  set seen to {}
+  set out to []
+  for node in g["nodes"] {
+    if has_key(seen, node) {
+      continue
+    }
+    set component to graph_bfs(g, node)
+    for each item in component {
+      set seen[item] to true
+    }
+    set out to push(out, component)
+  }
+  return out
+}
+
+func graph_topological_sort g {
+  if not g["directed"] {
+    return {"ok": false, "order": [], "cycle": []}
+  }
+  set indegree to {}
+  for node in g["nodes"] {
+    set indegree[node] to 0
+  }
+  for each edge in g["edges"] {
+    set indegree[edge["to"]] to indegree[edge["to"]] + 1
+  }
+  set queue to []
+  for node in indegree {
+    if indegree[node] == 0 {
+      set queue to push(queue, node)
+    }
+  }
+  set order to []
+  set head to 0
+  while head < len(queue) {
+    set node to queue[head]
+    set head to head + 1
+    set order to push(order, node)
+    for each next in graph_neighbors(g, node) {
+      set indegree[next] to indegree[next] - 1
+      if indegree[next] == 0 {
+        set queue to push(queue, next)
+      }
+    }
+  }
+  set cycle to []
+  if len(order) != len(g["nodes"]) {
+    for node in indegree {
+      if indegree[node] > 0 {
+        set cycle to push(cycle, node)
+      }
+    }
+  }
+  return {"ok": len(cycle) == 0, "order": order, "cycle": cycle}
+}
+
+func graph_has_cycle g {
+  return not graph_topological_sort(g)["ok"]
+}
+
+func graph_degree g id {
+  if g["directed"] {
+    return len(graph_neighbors(g, id)) + len(graph_in_neighbors(g, id))
+  }
+  return len(graph_neighbors(g, id))
+}
+
+func graph_degrees g {
+  set out to {}
+  for node in g["nodes"] {
+    set out[node] to graph_degree(g, node)
+  }
+  return out
+}
+
+func graph_pagerank g damping iterations {
+  set n to len(g["nodes"])
+  set rank to {}
+  if n == 0 {
+    return rank
+  }
+  for node in g["nodes"] {
+    set rank[node] to 1.0 / n
+  }
+  set step to 0
+  while step < iterations {
+    set next to {}
+    set dangling to 0.0
+    for node in g["nodes"] {
+      set next[node] to (1.0 - damping) / n
+      if len(graph_neighbors(g, node)) == 0 {
+        set dangling to dangling + rank[node]
+      }
+    }
+    for each edge in g["edges"] {
+      set source to edge["from"]
+      set target to edge["to"]
+      set out_count to len(graph_neighbors(g, source))
+      if out_count > 0 {
+        set next[target] to next[target] + damping * rank[source] / out_count
+      }
+      if not g["directed"] {
+        set reverse_count to len(graph_neighbors(g, target))
+        if reverse_count > 0 {
+          set next[source] to next[source] + damping * rank[target] / reverse_count
+        }
+      }
+    }
+    for node in next {
+      set next[node] to next[node] + damping * dangling / n
+    }
+    set rank to next
+    set step to step + 1
+  }
+  return rank
+}
+
+func graph_xml_escape text {
+  set out to replace_literal(text, "&", "&amp;")
+  set out to replace_literal(out, "<", "&lt;")
+  set out to replace_literal(out, ">", "&gt;")
+  set out to replace_literal(out, "\"", "&quot;")
+  return out
+}
+
+func graph_dot g {
+  set kind to "graph"
+  set arrow to "--"
+  if g["directed"] {
+    set kind to "digraph"
+    set arrow to "->"
+  }
+  set out to kind + " G {\n"
+  for node in g["nodes"] {
+    set out to out + "  \"" + graph_xml_escape(str(node)) + "\";\n"
+  }
+  for each edge in g["edges"] {
+    set line to "  \"" + graph_xml_escape(str(edge["from"])) + "\" " + arrow + " \"" + graph_xml_escape(str(edge["to"])) + "\""
+    if edge["weight"] != 1 {
+      set line to line + " [label=\"" + str(edge["weight"]) + "\"]"
+    }
+    set out to out + line + ";\n"
+  }
+  return out + "}\n"
+}
+
+func graph_from_dot text {
+  set directed to contains(text, "digraph")
+  set g to graph_new(directed)
+  for each raw in lines(text) {
+    set line to trim(raw)
+    if line == "" or starts_with(line, "graph ") or starts_with(line, "digraph ") or line == "}" or starts_with(line, "//") {
+      continue
+    }
+    set arrow to "--"
+    if directed {
+      set arrow to "->"
+    }
+    set pos to index_of(line, arrow)
+    if pos < 0 {
+      continue
+    }
+    set left to trim(slice(line, 0, pos))
+    set rest to trim(slice(line, pos + len(arrow), len(line)))
+    set right to rest
+    set bracket to index_of(rest, "[")
+    if bracket >= 0 {
+      set right to trim(slice(rest, 0, bracket))
+    }
+    set left to trim(replace_literal(left, "\"", ""))
+    set right to trim(replace_literal(right, "\"", ""))
+    set right to trim(replace_literal(right, ";", ""))
+    if left != "" and right != "" {
+      graph_add_edge(g, left, right, 1, {})
+    }
+  }
+  return g
+}
+
+func graph_svg g width height {
+  set nodes to graph_nodes(g)
+  set n to len(nodes)
+  set positions to {}
+  set i to 0
+  for node in nodes {
+    set angle to 2.0 * pi() * i / max(n, 1)
+    set x to width / 2.0 + (width / 3.0) * cos(angle)
+    set y to height / 2.0 + (height / 3.0) * sin(angle)
+    set positions[node] to [x, y]
+    set i to i + 1
+  }
+  set out to "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width) + "\" height=\"" + str(height) + "\">\n"
+  for each edge in g["edges"] {
+    set a to positions[edge["from"]]
+    set b to positions[edge["to"]]
+    set out to out + "<line x1=\"" + str(a[0]) + "\" y1=\"" + str(a[1]) + "\" x2=\"" + str(b[0]) + "\" y2=\"" + str(b[1]) + "\" stroke=\"#888\"/>\n"
+  }
+  for node in nodes {
+    set p to positions[node]
+    set out to out + "<circle cx=\"" + str(p[0]) + "\" cy=\"" + str(p[1]) + "\" r=\"18\" fill=\"#3b82f6\"/>\n"
+    set out to out + "<text x=\"" + str(p[0]) + "\" y=\"" + str(p[1] + 4) + "\" text-anchor=\"middle\" fill=\"white\" font-family=\"sans-serif\" font-size=\"12\">" + graph_xml_escape(str(node)) + "</text>\n"
+  }
+  return out + "</svg>\n"
+}
+
+func graph_to_json g {
+  return json_stringify(g)
+}
+
+func graph_from_json text {
+  return json_parse(text)
+}

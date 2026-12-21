@@ -1,0 +1,95 @@
+# design 0.1.0 — design
+# category: design
+# Design tokens, layout grids, contrast checks and responsive breakpoints.
+
+func design_hex_value color {
+  set text to trim(color)
+  if starts_with(text, "#") {
+    set text to slice(text, 1, len(text))
+  }
+  if len(text) == 3 {
+    set text to char_at(text, 0) + char_at(text, 0) + char_at(text, 1) + char_at(text, 1) + char_at(text, 2) + char_at(text, 2)
+  }
+  set digits to "0123456789abcdef"
+  set value to 0
+  for i from 0 to 5 {
+    set value to value * 16 + index_of(digits, lower(char_at(text, i)))
+  }
+  return value
+}
+
+func design_luminance color {
+  set value to design_hex_value(color)
+  set channels to [int(value / 65536) % 256, int(value / 256) % 256, value % 256]
+  set linear to []
+  for each channel in channels {
+    set normalized to channel / 255.0
+    if normalized <= 0.03928 {
+      set linear to push(linear, normalized / 12.92)
+    } else {
+      set linear to push(linear, pow((normalized + 0.055) / 1.055, 2.4))
+    }
+  }
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+}
+
+func design_contrast_ratio foreground background {
+  set first to design_luminance(foreground)
+  set second to design_luminance(background)
+  set lighter to max(first, second)
+  set darker to min(first, second)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+func design_accessible foreground background large {
+  set threshold to 4.5
+  if large {
+    set threshold to 3.0
+  }
+  return design_contrast_ratio(foreground, background) >= threshold
+}
+
+func design_spacing scale {
+  set out to []
+  for i from 0 to 8 {
+    set out to push(out, scale * pow(2.0, i))
+  }
+  return out
+}
+
+func design_tokens primary {
+  return {"color": {"primary": primary, "surface": "#ffffff", "text": "#111827", "muted": "#6b7280"}, "space": design_spacing(4), "radius": {"sm": 4, "md": 8, "lg": 16}, "font": {"body": 16, "heading": 32, "caption": 12}}
+}
+
+func design_theme name primary background text {
+  return {"name": name, "colors": {"primary": primary, "background": background, "text": text}, "contrast": design_contrast_ratio(text, background)}
+}
+
+func design_grid columns gap width {
+  set column_width to (width - gap * (columns - 1)) / columns
+  set out to []
+  for i from 0 to columns - 1 {
+    set out to push(out, {"index": i, "x": i * (column_width + gap), "width": column_width})
+  }
+  return out
+}
+
+func design_breakpoint width {
+  if width < 640 { return "sm" }
+  if width < 768 { return "md" }
+  if width < 1024 { return "lg" }
+  if width < 1280 { return "xl" }
+  return "2xl"
+}
+
+func design_focus_ring color width {
+  return {"outline": "2px solid " + color, "outline_offset": width, "box_shadow": "0 0 0 " + str(width) + "px " + color}
+}
+
+func design_animation duration easing {
+  return {"duration_ms": duration, "easing": easing, "css": "transition: all " + str(duration) + "ms " + easing}
+}
+
+func design_palette base {
+  return [base, "#111827", "#374151", "#6b7280", "#9ca3af", "#d1d5db", "#f3f4f6", "#ffffff"]
+}

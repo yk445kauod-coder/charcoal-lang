@@ -1,0 +1,650 @@
+# serialization 0.1.0 — data
+# category: data
+# YAML subset and MessagePack binary encoding/decoding.
+
+func serialization_indent line {
+  set i to 0
+  while i < len(line) and char_at(line, i) == " " {
+    set i to i + 1
+  }
+  return i
+}
+
+func serialization_strip_comment line {
+  set quote to ""
+  for i from 0 to len(line) - 1 {
+    set ch to char_at(line, i)
+    if ch == "\"" or ch == "'" {
+      if quote == "" {
+        set quote to ch
+      } else {
+        if quote == ch {
+          set quote to ""
+        }
+      }
+    }
+    if ch == "#" and quote == "" {
+      if i == 0 or char_at(line, i - 1) == " " {
+        return trim(slice(line, 0, i))
+      }
+    }
+  }
+  return trim(line)
+}
+
+func serialization_next_line lines index {
+  set i to index
+  while i < len(lines) {
+    set text to serialization_strip_comment(lines[i])
+    if text != "" {
+      return i
+    }
+    set i to i + 1
+  }
+  return len(lines)
+}
+
+func serialization_scalar text {
+  set value to trim(text)
+  if value == "" or value == "null" or value == "~" {
+    return null
+  }
+  if lower(value) == "true" {
+    return true
+  }
+  if lower(value) == "false" {
+    return false
+  }
+  if starts_with(value, "\"") and ends_with(value, "\"") {
+    return slice(value, 1, len(value) - 1)
+  }
+  if starts_with(value, "'") and ends_with(value, "'") {
+    return slice(value, 1, len(value) - 1)
+  }
+  if starts_with(value, "[") and ends_with(value, "]") {
+    set out to []
+    for each part in split(slice(value, 1, len(value) - 1), ",") {
+      if trim(part) != "" {
+        set out to push(out, serialization_scalar(part))
+      }
+    }
+    return out
+  }
+  if starts_with(value, "{") and ends_with(value, "}") {
+    set out to {}
+    for each part in split(slice(value, 1, len(value) - 1), ",") {
+      set colon to index_of(part, ":")
+      if colon > 0 {
+        set out[trim(slice(part, 0, colon))] to serialization_scalar(slice(part, colon + 1, len(part)))
+      }
+    }
+    return out
+  }
+  if matches(value, "^-?[0-9]+$") {
+    return int(value)
+  }
+  if matches(value, "^-?[0-9]+\\.[0-9]+$") {
+    return float(value)
+  }
+  return value
+}
+
+func serialization_is_pair text {
+  return index_of(text, ":") > 0 and not starts_with(text, "- ")
+}
+
+func serialization_parse_block lines index indent {
+  set first to serialization_next_line(lines, index)
+  if first >= len(lines) {
+    return {"value": null, "next": first}
+  }
+  set text to serialization_strip_comment(lines[first])
+  if starts_with(text, "- ") or text == "-" {
+    set out to []
+    set i to first
+    while i < len(lines) {
+      set line to serialization_strip_comment(lines[i])
+      if line == "" {
+        set i to i + 1
+        continue
+      }
+      if serialization_indent(lines[i]) != indent or (not starts_with(line, "- ") and line != "-") {
+        break
+      }
+      set rest to ""
+      if line != "-" {
+        set rest to trim(slice(line, 2, len(line)))
+      }
+      if rest == "" {
+        set nested to serialization_parse_block(lines, i + 1, serialization_indent(lines[serialization_next_line(lines, i + 1)]))
+        set out to push(out, nested["value"])
+        set i to nested["next"]
+      } else {
+        if serialization_is_pair(rest) {
+          set item to {}
+          set colon to index_of(rest, ":")
+          set key to trim(slice(rest, 0, colon))
+          set value_text to trim(slice(rest, colon + 1, len(rest)))
+          if value_text == "" {
+            set nested to serialization_parse_block(lines, i + 1, serialization_indent(lines[serialization_next_line(lines, i + 1)]))
+            set item[key] to nested["value"]
+            set i to nested["next"]
+          } else {
+            set item[key] to serialization_scalar(value_text)
+            set i to i + 1
+          }
+          set next to serialization_next_line(lines, i)
+          if next < len(lines) and serialization_indent(lines[next]) > indent {
+            set more to serialization_parse_block(lines, next, serialization_indent(lines[next]))
+            if type(more["value"]) == "dict" {
+              for more_key in more["value"] {
+                set item[more_key] to more["value"][more_key]
+              }
+            }
+            set i to more["next"]
+          }
+          set out to push(out, item)
+        } else {
+          set out to push(out, serialization_scalar(rest))
+          set i to i + 1
+        }
+      }
+    }
+    return {"value": out, "next": i}
+  }
+  set out to {}
+  set i to first
+  while i < len(lines) {
+    set line to serialization_strip_comment(lines[i])
+    if line == "" {
+      set i to i + 1
+      continue
+    }
+    if serialization_indent(lines[i]) != indent or starts_with(line, "- ") {
+      break
+    }
+    set colon to index_of(line, ":")
+    if colon < 0 {
+      set i to i + 1
+      continue
+    }
+    set key to trim(slice(line, 0, colon))
+    set value_text to trim(slice(line, colon + 1, len(line)))
+    if value_text == "" {
+      set next to serialization_next_line(lines, i + 1)
+      if next < len(lines) and serialization_indent(lines[next]) > indent {
+        set nested to serialization_parse_block(lines, next, serialization_indent(lines[next]))
+        set out[key] to nested["value"]
+        set i to nested["next"]
+      } else {
+        set out[key] to null
+        set i to i + 1
+      }
+    } else {
+      set out[key] to serialization_scalar(value_text)
+      set i to i + 1
+    }
+  }
+  return {"value": out, "next": i}
+}
+
+func serialization_yaml_parse text {
+  set lines to lines(text)
+  set first to serialization_next_line(lines, 0)
+  if first >= len(lines) {
+    return null
+  }
+  return serialization_parse_block(lines, first, serialization_indent(lines[first]))["value"]
+}
+
+func serialization_yaml_scalar value indent {
+  set kind to type(value)
+  if kind == "null" {
+    return "null"
+  }
+  if kind == "str" {
+    if contains(value, ":") or contains(value, "#") or starts_with(value, " ") or ends_with(value, " ") {
+      return "\"" + replace(value, "\"", "\\\"") + "\""
+    }
+    return value
+  }
+  return str(value)
+}
+
+func serialization_yaml_dump value {
+  set kind to type(value)
+  if kind == "dict" {
+    set out to ""
+    for key in value {
+      set item to value[key]
+      if type(item) == "dict" or type(item) == "list" {
+        set out to out + key + ":\n" + serialization_yaml_indent(item, 2) + "\n"
+      } else {
+        set out to out + key + ": " + serialization_yaml_scalar(item, 0) + "\n"
+      }
+    }
+    return out
+  }
+  if kind == "list" {
+    set out to ""
+    for each item in value {
+      if type(item) == "dict" or type(item) == "list" {
+        set out to out + "- " + trim(serialization_yaml_indent(item, 2)) + "\n"
+      } else {
+        set out to out + "- " + serialization_yaml_scalar(item, 0) + "\n"
+      }
+    }
+    return out
+  }
+  return serialization_yaml_scalar(value, 0)
+}
+
+func serialization_yaml_indent value spaces {
+  set pad to ""
+  for i from 0 to spaces - 1 {
+    set pad to pad + " "
+  }
+  set out to serialization_yaml_dump(value)
+  set parts to []
+  for each line in lines(out) {
+    set parts to push(parts, pad + line)
+  }
+  return join(parts, "\n")
+}
+
+func serialization_utf8 text {
+  set out to []
+  for each ch in chars(text) {
+    set cp to ord(ch)
+    if cp < 128 {
+      set out to push(out, cp)
+    } else {
+      if cp < 2048 {
+        set out to push(out, 192 + int(cp / 64))
+        set out to push(out, 128 + cp % 64)
+      } else {
+        if cp < 65536 {
+          set out to push(out, 224 + int(cp / 4096))
+          set out to push(out, 128 + int(cp / 64) % 64)
+          set out to push(out, 128 + cp % 64)
+        } else {
+          set out to push(out, 240 + int(cp / 262144))
+          set out to push(out, 128 + int(cp / 4096) % 64)
+          set out to push(out, 128 + int(cp / 64) % 64)
+          set out to push(out, 128 + cp % 64)
+        }
+      }
+    }
+  }
+  return out
+}
+
+func serialization_from_utf8 bytes {
+  set out to ""
+  set i to 0
+  while i < len(bytes) {
+    set b to bytes[i]
+    if b < 128 {
+      set out to out + chr(b)
+      set i to i + 1
+    } else {
+      if b < 224 {
+        set out to out + chr((b % 32) * 64 + bytes[i + 1] % 64)
+        set i to i + 2
+      } else {
+        if b < 240 {
+          set out to out + chr((b % 16) * 4096 + (bytes[i + 1] % 64) * 64 + bytes[i + 2] % 64)
+          set i to i + 3
+        } else {
+          set out to out + chr((b % 8) * 262144 + (bytes[i + 1] % 64) * 4096 + (bytes[i + 2] % 64) * 64 + bytes[i + 3] % 64)
+          set i to i + 4
+        }
+      }
+    }
+  }
+  return out
+}
+
+func serialization_hex_encode bytes {
+  set table to "0123456789abcdef"
+  set out to ""
+  for each b in bytes {
+    set out to out + char_at(table, int(b / 16)) + char_at(table, b % 16)
+  }
+  return out
+}
+
+func serialization_hex_decode text {
+  set out to []
+  set i to 0
+  while i + 1 < len(text) {
+    set high to index_of("0123456789abcdef", lower(char_at(text, i)))
+    set low to index_of("0123456789abcdef", lower(char_at(text, i + 1)))
+    if high < 0 or low < 0 {
+      return out
+    }
+    set out to push(out, high * 16 + low)
+    set i to i + 2
+  }
+  return out
+}
+
+func serialization_u16 value {
+  return [int(value / 256) % 256, value % 256]
+}
+
+func serialization_u32 value {
+  return [int(value / 16777216) % 256, int(value / 65536) % 256, int(value / 256) % 256, value % 256]
+}
+
+func serialization_u64 value {
+  return [int(value / 72057594037927936) % 256, int(value / 281474976710656) % 256, int(value / 1099511627776) % 256, int(value / 4294967296) % 256, int(value / 16777216) % 256, int(value / 65536) % 256, int(value / 256) % 256, value % 256]
+}
+
+func serialization_float_bytes value {
+  set negative to value < 0.0
+  set absolute to abs(value)
+  if absolute == 0.0 {
+    return [0, 0, 0, 0, 0, 0, 0, 0]
+  }
+  set exponent to int(floor(log(absolute) / log(2.0)))
+  if exponent < -1022 {
+    set exponent to -1022
+  }
+  if exponent > 1023 {
+    set exponent to 1023
+  }
+  set fraction to int((absolute / pow(2.0, exponent) - 1.0) * 4503599627370496.0)
+  set bits to (exponent + 1023) * 4503599627370496 + fraction
+  set out to []
+  for i from 0 to 7 {
+    set shift to pow(2.0, (7 - i) * 8)
+    set out to push(out, int(bits / shift) % 256)
+  }
+  if negative {
+    set out[0] to out[0] + 128
+  }
+  return out
+}
+
+func serialization_msgpack_encode value {
+  set kind to type(value)
+  if kind == "function" {
+    set kind to "str"
+    set value to str(value)
+  }
+  if kind == "null" {
+    return [192]
+  }
+  if kind == "bool" {
+    if value {
+      return [195]
+    }
+    return [194]
+  }
+  if kind == "str" {
+    set bytes to serialization_utf8(value)
+    set out to []
+    if len(bytes) < 32 {
+      set out to push(out, 160 + len(bytes))
+    } else {
+      if len(bytes) < 256 {
+        set out to push(out, 217)
+        set out to push(out, len(bytes))
+      } else {
+        if len(bytes) < 65536 {
+          set out to push(out, 218)
+          set out to concat(out, serialization_u16(len(bytes)))
+        } else {
+          set out to push(out, 219)
+          set out to concat(out, serialization_u32(len(bytes)))
+        }
+      }
+    }
+    return concat(out, bytes)
+  }
+  if kind == "int" {
+    if value >= 0 and value <= 127 {
+      return [value]
+    }
+    if value < 0 and value >= -32 {
+      return [256 + value]
+    }
+    if value >= 0 and value <= 255 {
+      return [204, value]
+    }
+    if value >= 0 and value <= 65535 {
+      return concat([205], serialization_u16(value))
+    }
+    if value >= 0 and value <= 4294967295 {
+      return concat([206], serialization_u32(value))
+    }
+    if value >= 0 {
+      return concat([207], serialization_u64(value))
+    }
+    if value >= -128 {
+      return [208, 256 + value]
+    }
+    if value >= -32768 {
+      return concat([209], serialization_u16(65536 + value))
+    }
+    if value >= -2147483648 {
+      return concat([210], serialization_u32(4294967296 + value))
+    }
+    return concat([211], serialization_u64(9223372036854775807 + value + 1))
+  }
+  if kind == "float" {
+    return concat([203], serialization_float_bytes(value))
+  }
+  if kind == "list" {
+    set out to []
+    if len(value) < 16 {
+      set out to push(out, 144 + len(value))
+    } else {
+      if len(value) < 65536 {
+        set out to push(out, 220)
+        set out to concat(out, serialization_u16(len(value)))
+      } else {
+        set out to push(out, 221)
+        set out to concat(out, serialization_u32(len(value)))
+      }
+    }
+    for each item in value {
+      set out to concat(out, serialization_msgpack_encode(item))
+    }
+    return out
+  }
+  if kind == "dict" {
+    set out to []
+    set count to len(value)
+    if count < 16 {
+      set out to push(out, 128 + count)
+    } else {
+      if count < 65536 {
+        set out to push(out, 222)
+        set out to concat(out, serialization_u16(count))
+      } else {
+        set out to push(out, 223)
+        set out to concat(out, serialization_u32(count))
+      }
+    }
+    for key in value {
+      set out to concat(out, serialization_msgpack_encode(key))
+      set out to concat(out, serialization_msgpack_encode(value[key]))
+    }
+    return out
+  }
+  return [192]
+}
+
+func serialization_msgpack_hex value {
+  return serialization_hex_encode(serialization_msgpack_encode(value))
+}
+
+func serialization_mp_need cursor count {
+  if cursor["pos"] + count > len(cursor["bytes"]) {
+    throw "truncated msgpack"
+  }
+}
+
+func serialization_mp_uint cursor count {
+  set value to 0
+  for i from 0 to count - 1 {
+    set value to value * 256 + cursor["bytes"][cursor["pos"] + i]
+  }
+  set cursor["pos"] to cursor["pos"] + count
+  return value
+}
+
+func serialization_mp_read cursor {
+  serialization_mp_need(cursor, 1)
+  set tag to cursor["bytes"][cursor["pos"]]
+  set cursor["pos"] to cursor["pos"] + 1
+  if tag <= 127 {
+    return tag
+  }
+  if tag >= 224 {
+    return tag - 256
+  }
+  if tag >= 160 and tag <= 191 {
+    set length to tag - 160
+    serialization_mp_need(cursor, length)
+    set bytes to slice(cursor["bytes"], cursor["pos"], cursor["pos"] + length)
+    set cursor["pos"] to cursor["pos"] + length
+    return serialization_from_utf8(bytes)
+  }
+  if tag >= 144 and tag <= 159 {
+    set out to []
+    for i from 0 to tag - 144 - 1 {
+      set out to push(out, serialization_mp_read(cursor))
+    }
+    return out
+  }
+  if tag >= 128 and tag <= 143 {
+    set out to {}
+    for i from 0 to tag - 128 - 1 {
+      set key to serialization_mp_read(cursor)
+      set out[str(key)] to serialization_mp_read(cursor)
+    }
+    return out
+  }
+  if tag == 192 {
+    return null
+  }
+  if tag == 194 {
+    return false
+  }
+  if tag == 195 {
+    return true
+  }
+  if tag == 204 {
+    return serialization_mp_uint(cursor, 1)
+  }
+  if tag == 205 {
+    return serialization_mp_uint(cursor, 2)
+  }
+  if tag == 206 {
+    return serialization_mp_uint(cursor, 4)
+  }
+  if tag == 207 {
+    return serialization_mp_uint(cursor, 8)
+  }
+  if tag == 208 {
+    set value to serialization_mp_uint(cursor, 1)
+    if value >= 128 {
+      return value - 256
+    }
+    return value
+  }
+  if tag == 209 {
+    set value to serialization_mp_uint(cursor, 2)
+    if value >= 32768 {
+      return value - 65536
+    }
+    return value
+  }
+  if tag == 210 {
+    set value to serialization_mp_uint(cursor, 4)
+    if value >= 2147483648 {
+      return value - 4294967296
+    }
+    return value
+  }
+  if tag == 211 {
+    return serialization_mp_uint(cursor, 8)
+  }
+  if tag == 203 {
+    serialization_mp_need(cursor, 8)
+    set bytes to slice(cursor["bytes"], cursor["pos"], cursor["pos"] + 8)
+    set cursor["pos"] to cursor["pos"] + 8
+    set sign to 1.0
+    if bytes[0] >= 128 {
+      set sign to -1.0
+      set bytes[0] to bytes[0] - 128
+    }
+    set exponent to bytes[0] * 16 + int(bytes[1] / 16) - 1023
+    set fraction to (bytes[1] % 16) * 281474976710656.0
+    for i from 2 to 7 {
+      set fraction to fraction + bytes[i] * pow(256.0, 7 - i)
+    }
+    return sign * (1.0 + fraction / 4503599627370496.0) * pow(2.0, exponent)
+  }
+  if tag == 217 {
+    set length to serialization_mp_uint(cursor, 1)
+    set bytes to slice(cursor["bytes"], cursor["pos"], cursor["pos"] + length)
+    set cursor["pos"] to cursor["pos"] + length
+    return serialization_from_utf8(bytes)
+  }
+  if tag == 218 {
+    set length to serialization_mp_uint(cursor, 2)
+    set bytes to slice(cursor["bytes"], cursor["pos"], cursor["pos"] + length)
+    set cursor["pos"] to cursor["pos"] + length
+    return serialization_from_utf8(bytes)
+  }
+  if tag == 219 {
+    set length to serialization_mp_uint(cursor, 4)
+    set bytes to slice(cursor["bytes"], cursor["pos"], cursor["pos"] + length)
+    set cursor["pos"] to cursor["pos"] + length
+    return serialization_from_utf8(bytes)
+  }
+  if tag == 220 {
+    set length to serialization_mp_uint(cursor, 2)
+    set out to []
+    for i from 0 to length - 1 {
+      set out to push(out, serialization_mp_read(cursor))
+    }
+    return out
+  }
+  if tag == 221 {
+    set length to serialization_mp_uint(cursor, 4)
+    set out to []
+    for i from 0 to length - 1 {
+      set out to push(out, serialization_mp_read(cursor))
+    }
+    return out
+  }
+  if tag == 222 {
+    set length to serialization_mp_uint(cursor, 2)
+    set out to {}
+    for i from 0 to length - 1 {
+      set key to serialization_mp_read(cursor)
+      set out[str(key)] to serialization_mp_read(cursor)
+    }
+    return out
+  }
+  if tag == 223 {
+    set length to serialization_mp_uint(cursor, 4)
+    set out to {}
+    for i from 0 to length - 1 {
+      set key to serialization_mp_read(cursor)
+      set out[str(key)] to serialization_mp_read(cursor)
+    }
+    return out
+  }
+  throw "unsupported msgpack tag " + str(tag)
+}
+
+func serialization_msgpack_decode text {
+  set cursor to {"bytes": serialization_hex_decode(text), "pos": 0}
+  return serialization_mp_read(cursor)
+}

@@ -1,0 +1,162 @@
+# tui 0.1.0 — tooling
+# category: tooling
+# ANSI terminal styling, boxes, tables, progress bars and matrix frames.
+
+func tui_style text fg bg bold underline {
+  set codes to []
+  if fg >= 0 {
+    set codes to push(codes, "38;5;" + str(fg))
+  }
+  if bg >= 0 {
+    set codes to push(codes, "48;5;" + str(bg))
+  }
+  if bold {
+    set codes to push(codes, "1")
+  }
+  if underline {
+    set codes to push(codes, "4")
+  }
+  if len(codes) == 0 {
+    return text
+  }
+  return "\u001b[" + join(codes, ";") + "m" + text + "\u001b[0m"
+}
+
+func tui_color text fg {
+  return tui_style(text, fg, -1, false, false)
+}
+
+func tui_bold text {
+  return "\u001b[1m" + text + "\u001b[0m"
+}
+
+func tui_clear {
+  return "\u001b[2J\u001b[H"
+}
+
+func tui_move row col {
+  return "\u001b[" + str(row) + ";" + str(col) + "H"
+}
+
+func tui_hide_cursor {
+  return "\u001b[?25l"
+}
+
+func tui_show_cursor {
+  return "\u001b[?25h"
+}
+
+func tui_repeat text count {
+  set out to ""
+  for i from 0 to count - 1 {
+    set out to out + text
+  }
+  return out
+}
+
+func tui_pad text width {
+  set out to text
+  while len(out) < width {
+    set out to out + " "
+  }
+  return out
+}
+
+func tui_box title lines width {
+  set inner to width - 2
+  set out to "┌" + tui_repeat("─", inner) + "┐\n"
+  if title != "" {
+    set out to out + "│ " + tui_pad(title, inner - 1) + "│\n"
+    set out to out + "├" + tui_repeat("─", inner) + "┤\n"
+  }
+  for each line in lines {
+    set out to out + "│ " + tui_pad(line, inner - 1) + "│\n"
+  }
+  return out + "└" + tui_repeat("─", inner) + "┘"
+}
+
+func tui_table headers rows widths {
+  set out to ""
+  set header to ""
+  for i from 0 to len(headers) - 1 {
+    set header to header + tui_pad(headers[i], widths[i]) + " "
+  }
+  set out to out + trim(header) + "\n"
+  set total to 0
+  for each width in widths {
+    set total to total + width + 1
+  }
+  set out to out + tui_repeat("─", total - 1) + "\n"
+  for each row in rows {
+    set line to ""
+    for i from 0 to len(row) - 1 {
+      set line to line + tui_pad(str(row[i]), widths[i]) + " "
+    }
+    set out to out + trim(line) + "\n"
+  }
+  return trim(out)
+}
+
+func tui_progress percent width {
+  set filled to int(floor(percent / 100.0 * width))
+  if filled < 0 {
+    set filled to 0
+  }
+  if filled > width {
+    set filled to width
+  }
+  return "[" + tui_repeat("█", filled) + tui_repeat("░", width - filled) + "] " + str(percent) + "%"
+}
+
+func tui_spinner frame {
+  set frames to ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+  return frames[frame % len(frames)]
+}
+
+func tui_bar value maximum width {
+  if maximum <= 0 {
+    return ""
+  }
+  set filled to int(floor(value / maximum * width))
+  return tui_repeat("▇", filled)
+}
+
+func tui_rainbow text {
+  set colors to [196, 202, 208, 214, 220, 226, 190, 154, 118, 82, 46, 47, 48, 49, 50, 51, 45, 39, 33, 27, 21, 57, 93, 129, 165, 201]
+  set out to ""
+  set i to 0
+  for each ch in chars(text) {
+    set out to out + tui_color(ch, colors[i % len(colors)])
+    set i to i + 1
+  }
+  return out
+}
+
+func tui_cmatrix_frame width height charset {
+  set out to ""
+  for row from 0 to height - 1 {
+    for col from 0 to width - 1 {
+      if random() < 0.12 {
+        set out to out + tui_color(charset[random_int(0, len(charset) - 1)], 46)
+      } else {
+        if random() < 0.06 {
+          set out to out + tui_color(charset[random_int(0, len(charset) - 1)], 82)
+        } else {
+          set out to out + " "
+        }
+      }
+    }
+    if row < height - 1 {
+      set out to out + "\n"
+    }
+  }
+  return out
+}
+
+func tui_center text width {
+  set padding to int(floor((width - len(text)) / 2.0))
+  if padding < 0 {
+    set padding to 0
+  }
+  return tui_repeat(" ", padding) + text
+}
