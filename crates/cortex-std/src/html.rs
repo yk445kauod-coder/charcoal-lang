@@ -19,6 +19,7 @@ fn check_size(vm: &Vm, html: &str) -> Result<(), RuntimeError> {
     Ok(())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn selector_error(vm: &Vm, selector: &str, error: impl std::fmt::Display) -> RuntimeError {
     vm.runtime_error(
         "CTX316",
