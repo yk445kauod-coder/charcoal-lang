@@ -379,7 +379,7 @@ On `wasm32` the host queues lines with the `cortex_push_input` export;
 **LIMITATION:** on `wasm32` there is no system clock; `now_ms()` and `now_s()`
 return `0` instead of panicking. Measure elapsed time from the host.
 
-The package catalog contains 80 packages with 1000 exported functions. A
+The package catalog contains 100 packages with 1204 exported functions. A
 package is a normal `.cortex` module installed into `packages/`.
 
 **LIMITATION:** not every function has a written contract and edge-case test.

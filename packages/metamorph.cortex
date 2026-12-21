@@ -1,0 +1,73 @@
+# metamorph 0.1.0 — computer-science
+# category: computer-science
+# Finite state machines with guarded transitions and graph export.
+
+func metamorph_new initial {
+  return {"state": initial, "transitions": []}
+}
+
+func metamorph_add machine source event target guard {
+  set transition to {"source": source, "event": event, "target": target, "guard": guard}
+  set machine["transitions"] to push(machine["transitions"], transition)
+  return machine
+}
+
+func metamorph_find machine event {
+  for each transition in machine["transitions"] {
+    if transition["source"] == machine["state"] and transition["event"] == event {
+      if transition["guard"] == null or transition["guard"](machine) {
+        return transition
+      }
+    }
+  }
+  return null
+}
+
+func metamorph_can machine event {
+  return metamorph_find(machine, event) != null
+}
+
+func metamorph_fire machine event {
+  set transition to metamorph_find(machine, event)
+  if transition == null {
+    throw "no transition for " + event + " from " + machine["state"]
+  }
+  set machine["state"] to transition["target"]
+  return machine
+}
+
+func metamorph_available machine {
+  set out to []
+  for each transition in machine["transitions"] {
+    if transition["source"] == machine["state"] {
+      set out to push(out, transition["event"])
+    }
+  }
+  return unique(out)
+}
+
+func metamorph_path machine events {
+  set states to [machine["state"]]
+  for each event in events {
+    metamorph_fire(machine, event)
+    set states to push(states, machine["state"])
+  }
+  return states
+}
+
+func metamorph_is_final machine finals {
+  return contains(finals, machine["state"])
+}
+
+func metamorph_reset machine initial {
+  set machine["state"] to initial
+  return machine
+}
+
+func metamorph_to_dot machine {
+  set out to "digraph fsm {\n"
+  for each transition in machine["transitions"] {
+    set out to out + "  \"" + transition["source"] + "\" -> \"" + transition["target"] + "\" [label=\"" + transition["event"] + "\"];\n"
+  }
+  return out + "}\n"
+}

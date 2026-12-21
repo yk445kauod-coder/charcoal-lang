@@ -1,0 +1,70 @@
+# reagent 0.1.0 — scientific
+# category: scientific
+# Molar mass, pH, dilution and ideal-gas calculations.
+
+func reagent_mass symbol {
+  set masses to {"H": 1.008, "He": 4.0026, "Li": 6.94, "C": 12.011, "N": 14.007, "O": 15.999, "F": 18.998, "Na": 22.99, "Mg": 24.305, "Al": 26.982, "Si": 28.085, "P": 30.974, "S": 32.06, "Cl": 35.45, "K": 39.098, "Ca": 40.078, "Fe": 55.845, "Cu": 63.546, "Zn": 65.38, "Ag": 107.868, "I": 126.904, "Au": 196.967, "Hg": 200.592, "Pb": 207.2}
+  return get(masses, symbol, 0.0)
+}
+
+func reagent_molar_mass formula {
+  set total to 0.0
+  set index to 0
+  while index < len(formula) {
+    set ch to char_at(formula, index)
+    if is_alpha(ch) and upper(ch) == ch {
+      set symbol to ch
+      set index to index + 1
+      while index < len(formula) and is_alpha(char_at(formula, index)) and lower(char_at(formula, index)) == char_at(formula, index) {
+        set symbol to symbol + char_at(formula, index)
+        set index to index + 1
+      }
+      set digits to ""
+      while index < len(formula) and is_digit(char_at(formula, index)) {
+        set digits to digits + char_at(formula, index)
+        set index to index + 1
+      }
+      set count to 1
+      if digits != "" {
+        set count to int(digits)
+      }
+      set total to total + reagent_mass(symbol) * count
+    } else {
+      set index to index + 1
+    }
+  }
+  return total
+}
+
+func reagent_ph concentration {
+  if concentration <= 0 { throw "concentration must be positive" }
+  return 0.0 - log10(concentration)
+}
+
+func reagent_poh concentration {
+  return 14.0 - reagent_ph(concentration)
+}
+
+func reagent_dilution initial_concentration initial_volume final_volume {
+  if final_volume == 0 { throw "final volume must not be zero" }
+  return initial_concentration * initial_volume / final_volume
+}
+
+func reagent_moles mass molar_mass {
+  if molar_mass == 0 { throw "molar mass must not be zero" }
+  return mass / molar_mass
+}
+
+func reagent_molarity moles volume_liters {
+  if volume_liters == 0 { throw "volume must not be zero" }
+  return moles / volume_liters
+}
+
+func reagent_percent_yield actual theoretical {
+  if theoretical == 0 { throw "theoretical yield must not be zero" }
+  return actual / theoretical * 100.0
+}
+
+func reagent_ideal_gas pressure volume temperature {
+  return pressure * volume / (0.082057 * temperature)
+}

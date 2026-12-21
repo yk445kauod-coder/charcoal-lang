@@ -1,0 +1,154 @@
+# prism 0.1.0 — graphics
+# category: graphics
+# Hex/RGB/HSL conversion, mixing, palettes and WCAG contrast.
+
+func prism_hex_digit value {
+  set table to "0123456789abcdef"
+  return char_at(table, int(value / 16)) + char_at(table, value % 16)
+}
+
+func prism_clamp value {
+  return min(max(value, 0), 255)
+}
+
+func prism_parse hex {
+  set text to lower(trim(hex))
+  if starts_with(text, "#") {
+    set text to slice(text, 1, len(text))
+  }
+  if len(text) == 3 {
+    set text to char_at(text, 0) + char_at(text, 0) + char_at(text, 1) + char_at(text, 1) + char_at(text, 2) + char_at(text, 2)
+  }
+  set table to "0123456789abcdef"
+  set red to index_of(table, char_at(text, 0)) * 16 + index_of(table, char_at(text, 1))
+  set green to index_of(table, char_at(text, 2)) * 16 + index_of(table, char_at(text, 3))
+  set blue to index_of(table, char_at(text, 4)) * 16 + index_of(table, char_at(text, 5))
+  return {"r": red, "g": green, "b": blue}
+}
+
+func prism_hex red green blue {
+  return "#" + prism_hex_digit(prism_clamp(int(red))) + prism_hex_digit(prism_clamp(int(green))) + prism_hex_digit(prism_clamp(int(blue)))
+}
+
+func prism_hsl hex {
+  set rgb to prism_parse(hex)
+  set r to rgb["r"] / 255.0
+  set g to rgb["g"] / 255.0
+  set b to rgb["b"] / 255.0
+  set maximum to max(r, max(g, b))
+  set minimum to min(r, min(g, b))
+  set lightness to (maximum + minimum) / 2.0
+  set hue to 0.0
+  set saturation to 0.0
+  if maximum != minimum {
+    set delta to maximum - minimum
+    if lightness > 0.5 {
+      set saturation to delta / (2.0 - maximum - minimum)
+    } else {
+      set saturation to delta / (maximum + minimum)
+    }
+    if maximum == r {
+      set hue to (g - b) / delta
+      if g < b {
+        set hue to hue + 6.0
+      }
+    } else {
+      if maximum == g {
+        set hue to (b - r) / delta + 2.0
+      } else {
+        set hue to (r - g) / delta + 4.0
+      }
+    }
+    set hue to hue * 60.0
+  }
+  return {"h": hue, "s": saturation * 100.0, "l": lightness * 100.0}
+}
+
+func prism_from_hsl hue saturation lightness {
+  set s to saturation / 100.0
+  set l to lightness / 100.0
+  set c to (1.0 - abs(2.0 * l - 1.0)) * s
+  set x to c * (1.0 - abs((hue / 60.0) % 2.0 - 1.0))
+  set m to l - c / 2.0
+  set r to 0.0
+  set g to 0.0
+  set b to 0.0
+  if hue < 60.0 {
+    set r to c
+    set g to x
+  } else {
+    if hue < 120.0 {
+      set r to x
+      set g to c
+    } else {
+      if hue < 180.0 {
+        set g to c
+        set b to x
+      } else {
+        if hue < 240.0 {
+          set g to x
+          set b to c
+        } else {
+          if hue < 300.0 {
+            set r to x
+            set b to c
+          } else {
+            set r to c
+            set b to x
+          }
+        }
+      }
+    }
+  }
+  return prism_hex((r + m) * 255.0, (g + m) * 255.0, (b + m) * 255.0)
+}
+
+func prism_mix first second ratio {
+  set a to prism_parse(first)
+  set b to prism_parse(second)
+  return prism_hex(a["r"] + (b["r"] - a["r"]) * ratio, a["g"] + (b["g"] - a["g"]) * ratio, a["b"] + (b["b"] - a["b"]) * ratio)
+}
+
+func prism_lighten hex amount {
+  set hsl to prism_hsl(hex)
+  return prism_from_hsl(hsl["h"], hsl["s"], min(hsl["l"] + amount, 100.0))
+}
+
+func prism_darken hex amount {
+  set hsl to prism_hsl(hex)
+  return prism_from_hsl(hsl["h"], hsl["s"], max(hsl["l"] - amount, 0.0))
+}
+
+func prism_luminance hex {
+  set rgb to prism_parse(hex)
+  set channels to [rgb["r"], rgb["g"], rgb["b"]]
+  set linear to []
+  for each channel in channels {
+    set normalized to channel / 255.0
+    if normalized <= 0.03928 {
+      set linear to push(linear, normalized / 12.92)
+    } else {
+      set linear to push(linear, pow((normalized + 0.055) / 1.055, 2.4))
+    }
+  }
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+}
+
+func prism_contrast first second {
+  set a to prism_luminance(first)
+  set b to prism_luminance(second)
+  return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+}
+
+func prism_palette base count {
+  set out to []
+  for i from 0 to count - 1 {
+    set amount to -30.0 + 60.0 * i / max(count - 1, 1)
+    if amount < 0 {
+      set out to push(out, prism_darken(base, 0 - amount))
+    } else {
+      set out to push(out, prism_lighten(base, amount))
+    }
+  }
+  return out
+}

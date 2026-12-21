@@ -1,0 +1,50 @@
+# impulse 0.1.0 — scientific
+# category: scientific
+# Classical mechanics: motion, energy, momentum and projectiles.
+
+func impulse_velocity distance time {
+  if time == 0 { throw "time must not be zero" }
+  return distance / time
+}
+
+func impulse_acceleration initial final time {
+  if time == 0 { throw "time must not be zero" }
+  return (final - initial) / time
+}
+
+func impulse_projectile speed angle {
+  set radians to angle * pi() / 180.0
+  set vertical to speed * sin(radians)
+  set horizontal to speed * cos(radians)
+  set flight to 2.0 * vertical / 9.81
+  return {"range": horizontal * flight, "max_height": pow(vertical, 2) / (2.0 * 9.81), "time": flight}
+}
+
+func impulse_kinetic_energy mass velocity {
+  return 0.5 * mass * pow(velocity, 2)
+}
+
+func impulse_potential_energy mass height {
+  return mass * 9.81 * height
+}
+
+func impulse_force mass acceleration {
+  return mass * acceleration
+}
+
+func impulse_momentum mass velocity {
+  return mass * velocity
+}
+
+func impulse_work force distance {
+  return force * distance
+}
+
+func impulse_power work time {
+  if time == 0 { throw "time must not be zero" }
+  return work / time
+}
+
+func impulse_escape_velocity mass radius {
+  return sqrt(2.0 * 6.674e-11 * mass / radius)
+}

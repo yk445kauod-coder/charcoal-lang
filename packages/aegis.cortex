@@ -1,0 +1,82 @@
+# aegis 0.1.0 — system
+# category: system
+# Retry, backoff, circuit breaker and bulkhead helpers.
+
+func aegis_backoff attempt base factor cap {
+  set delay to base * pow(factor, attempt - 1)
+  return int(min(delay, cap))
+}
+
+func aegis_retry handler attempts {
+  set last_error to ""
+  for attempt from 1 to attempts {
+    try {
+      return {"ok": true, "value": handler(), "attempts": attempt, "error": ""}
+    } catch error {
+      set last_error to str(error)
+    }
+  }
+  return {"ok": false, "value": null, "attempts": attempts, "error": last_error}
+}
+
+func aegis_circuit_new threshold reset_ms {
+  return {"state": "closed", "failures": 0, "threshold": threshold, "reset_ms": reset_ms, "opened": 0}
+}
+
+func aegis_circuit_record circuit success now {
+  if success {
+    set circuit["failures"] to 0
+    set circuit["state"] to "closed"
+  } else {
+    set circuit["failures"] to circuit["failures"] + 1
+    if circuit["failures"] >= circuit["threshold"] {
+      set circuit["state"] to "open"
+      set circuit["opened"] to now
+    }
+  }
+  return circuit
+}
+
+func aegis_circuit_allow circuit now {
+  if circuit["state"] == "closed" {
+    return true
+  }
+  if circuit["state"] == "half" {
+    return true
+  }
+  if now - circuit["opened"] >= circuit["reset_ms"] {
+    set circuit["state"] to "half"
+    return true
+  }
+  return false
+}
+
+func aegis_circuit_state circuit {
+  return circuit["state"]
+}
+
+func aegis_bulkhead items limit {
+  set out to []
+  set index to 0
+  while index < len(items) {
+    set out to push(out, slice(items, index, min(index + limit, len(items))))
+    set index to index + limit
+  }
+  return out
+}
+
+func aegis_fallback handler fallback {
+  try {
+    return handler()
+  } catch error {
+    return fallback()
+  }
+}
+
+func aegis_timeout started budget now {
+  return now - started > budget
+}
+
+func aegis_jitter milliseconds seed {
+  return int(random_int(0, max(milliseconds, 1))) + seed * 0
+}

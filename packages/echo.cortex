@@ -1,0 +1,82 @@
+# echo 0.1.0 — scientific
+# category: scientific
+# Note frequencies, MIDI conversion, WAV headers and envelope helpers.
+
+func echo_note_to_midi note {
+  set names to {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+  set letter to upper(char_at(note, 0))
+  set accidental to 0
+  set octave_at to 1
+  if len(note) > 1 and (char_at(note, 1) == "#" or char_at(note, 1) == "b") {
+    if char_at(note, 1) == "#" {
+      set accidental to 1
+    } else {
+      set accidental to -1
+    }
+    set octave_at to 2
+  }
+  return (int(slice(note, octave_at, len(note))) + 1) * 12 + names[letter] + accidental
+}
+
+func echo_note_frequency note {
+  return echo_midi_to_freq(echo_note_to_midi(note))
+}
+
+func echo_midi_to_freq midi {
+  return 440.0 * pow(2.0, (midi - 69) / 12.0)
+}
+
+func echo_freq_to_midi frequency {
+  return 69.0 + 12.0 * log(frequency / 440.0) / log(2.0)
+}
+
+func echo_db_to_gain decibels {
+  return pow(10.0, decibels / 20.0)
+}
+
+func echo_gain_to_db gain {
+  return 20.0 * log(gain) / log(10.0)
+}
+
+func echo_u32le value {
+  set out to ""
+  set table to "0123456789abcdef"
+  for shift in [0, 8, 16, 24] {
+    set byte to int(value / pow(2.0, shift)) % 256
+    set out to out + char_at(table, int(byte / 16)) + char_at(table, byte % 16)
+  }
+  return out
+}
+
+func echo_u16le value {
+  set table to "0123456789abcdef"
+  set low to value % 256
+  set high to int(value / 256) % 256
+  return char_at(table, int(low / 16)) + char_at(table, low % 16) + char_at(table, int(high / 16)) + char_at(table, high % 16)
+}
+
+func echo_wav_header sample_count sample_rate channels {
+  set data_size to sample_count * channels * 2
+  return "52494646" + echo_u32le(36 + data_size) + "57415645" + "666d7420" + "10000000" + "0100" + echo_u16le(channels) + echo_u32le(sample_rate) + echo_u32le(sample_rate * channels * 2) + echo_u16le(channels * 2) + "1000" + "64617461" + echo_u32le(data_size)
+}
+
+func echo_clip sample {
+  return min(max(sample, -1.0), 1.0)
+}
+
+func echo_pan left right position {
+  return {"left": left * (1.0 - position), "right": right * position}
+}
+
+func echo_envelope time attack decay sustain release duration {
+  if time < attack {
+    return time / attack
+  }
+  if time < attack + decay {
+    return 1.0 - (1.0 - sustain) * (time - attack) / decay
+  }
+  if time < duration - release {
+    return sustain
+  }
+  return max(sustain * (duration - time) / release, 0.0)
+}

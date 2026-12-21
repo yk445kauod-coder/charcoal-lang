@@ -88,3 +88,23 @@ design	design_breakpoint(700)	md
 pdf	pdf_is_pdf(pdf_document("T", ["hi"]))	true
 db	db_count(db_insert(db_table("t", {"id": "INT"}), {"id": 1}))	1
 benchmark	benchmark_format_ms(0.5)	500us
+tandem	tandem_peek(tandem_push(tandem_new(), 7))	7
+kairos	kairos_parse_interval("2h")	7200
+metamorph	metamorph_fire(metamorph_add(metamorph_new("idle"), "idle", "start", "running", null), "start")["state"]	running
+verdict	verdict_evaluate(verdict_add(verdict_new("x"), "adult", lambda c: c["age"] >= 18, lambda c: "ok"), {"age": 20})	["ok"]
+blueprint	blueprint_is_valid({"type": "object", "required": ["x"]}, {"x": 1})	true
+argus	argus_flag(argus_parse(["--count", "3"], {"count": "int"}), "count")	3
+keystone	keystone_get(keystone_set(keystone_new(), "db.host", "localhost"), "db.host", "")	localhost
+aegis	aegis_backoff(2, 100, 2, 1000)	200
+polyglot	polyglot_translate(polyglot_catalog([{"locale": "en", "messages": {"hi": "Hello {name}"}}]), "en", "hi", {"name": "Cortex"})	Hello Cortex
+tally	tally_format(tally_parse("12.34", "USD"), "en_US")	$12.34
+gauge	gauge_convert(1, "km", "m")	1000.0
+almanac	almanac_days_in_month(2024, 2)	29
+prism	prism_hex(255, 0, 0)	#ff0000
+lens	lens_fit(1920, 1080, 800, 800)["width"]	800
+echo	echo_note_frequency("A4")	440.0
+cadenza	cadenza_transpose("C4", 2)	D4
+impulse	impulse_kinetic_energy(2, 3)	9.0
+reagent	reagent_molar_mass("H2O")	18.015
+helix	helix_complement("ATGC")	TACG
+nova	nova_julian_day(2000, 1, 1)	2451545

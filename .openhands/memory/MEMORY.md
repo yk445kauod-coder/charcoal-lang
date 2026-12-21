@@ -685,3 +685,20 @@
   UI-token package (existing `ui` is canvas widgets).
 - Verify packages with `/tmp/cortex-target/debug/cortex check packages/*.cortex`;
   build/test with `CARGO_TARGET_DIR=/tmp/cortex-target CARGO_INCREMENTAL=0`.
+
+## Package catalog 100 / naming (2026-12-19)
+- Catalog is now **100 packages / 1204 exported functions**; docs updated.
+- New 20 packages use varied evocative Latin/English names, not a single prefix
+  family and never Arabic/Franco: `tandem` (queue), `kairos` (scheduler),
+  `metamorph` (FSM), `verdict` (rules), `blueprint` (schema), `argus` (CLI),
+  `keystone` (settings), `aegis` (resilience), `polyglot` (i18n), `tally`
+  (money), `gauge` (units), `almanac` (calendar), `prism` (color), `lens`
+  (image), `echo` (audio), `cadenza` (music), `impulse` (physics),
+  `reagent` (chemistry), `helix` (bio), `nova` (astro). Avoid `kosmos`/`cosmos`.
+- Package function prefix equals package name (`tandem_peek`, `kairos_...`).
+- Language gotchas hit while writing these: `is_number` only accepts strings
+  (use `type(v)` -> `int`/`float`); `pi` is `pi()`; bool * number is a runtime
+  error (branch instead); `type("items")` returns `function`.
+- Environment reset once during this work: Rust toolchain was gone; reinstall
+  with rustup (stable 1.100.1), then rebuild with
+  `CARGO_TARGET_DIR=/tmp/cortex-target CARGO_INCREMENTAL=0`.

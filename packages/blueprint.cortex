@@ -1,0 +1,126 @@
+# blueprint 0.1.0 — validate
+# category: validate
+# JSON-schema-style validation for objects, arrays and scalar constraints.
+
+func blueprint_type_of value {
+  set kind to type(value)
+  if kind == "int" or kind == "float" { return "number" }
+  if kind == "bool" or kind == "boolean" { return "boolean" }
+  if kind == "list" { return "array" }
+  if kind == "dict" { return "object" }
+  if kind == "null" { return "null" }
+  if kind == "function" { return "function" }
+  return "string"
+}
+
+func blueprint_validate schema value {
+  set errors to []
+  if has_key(schema, "type") and blueprint_type_of(value) != schema["type"] {
+    set errors to push(errors, "expected " + schema["type"] + ", got " + blueprint_type_of(value))
+    return errors
+  }
+  if has_key(schema, "enum") and not contains(schema["enum"], value) {
+    set errors to push(errors, "value is not in enum")
+  }
+  if blueprint_type_of(value) == "number" {
+    if has_key(schema, "minimum") and value < schema["minimum"] {
+      set errors to push(errors, "value is below minimum")
+    }
+    if has_key(schema, "maximum") and value > schema["maximum"] {
+      set errors to push(errors, "value is above maximum")
+    }
+  }
+  if blueprint_type_of(value) == "string" {
+    if has_key(schema, "minLength") and len(value) < schema["minLength"] {
+      set errors to push(errors, "string is too short")
+    }
+    if has_key(schema, "maxLength") and len(value) > schema["maxLength"] {
+      set errors to push(errors, "string is too long")
+    }
+    if has_key(schema, "pattern") and not matches(value, schema["pattern"]) {
+      set errors to push(errors, "string does not match pattern")
+    }
+  }
+  if blueprint_type_of(value) == "array" {
+    if has_key(schema, "minItems") and len(value) < schema["minItems"] {
+      set errors to push(errors, "array has too few items")
+    }
+    if has_key(schema, "maxItems") and len(value) > schema["maxItems"] {
+      set errors to push(errors, "array has too many items")
+    }
+    if has_key(schema, "items") {
+      for i from 0 to len(value) - 1 {
+        for each error in blueprint_validate(schema["items"], value[i]) {
+          set errors to push(errors, "[" + str(i) + "] " + error)
+        }
+      }
+    }
+  }
+  if blueprint_type_of(value) == "object" {
+    if has_key(schema, "required") {
+      for each key in schema["required"] {
+        if not has_key(value, key) {
+          set errors to push(errors, "missing required field " + key)
+        }
+      }
+    }
+    if has_key(schema, "properties") {
+      for key in schema["properties"] {
+        if has_key(value, key) {
+          for each error in blueprint_validate(schema["properties"][key], value[key]) {
+            set errors to push(errors, key + ": " + error)
+          }
+        }
+      }
+    }
+  }
+  return errors
+}
+
+func blueprint_is_valid schema value {
+  return len(blueprint_validate(schema, value)) == 0
+}
+
+func blueprint_errors schema value {
+  return blueprint_validate(schema, value)
+}
+
+func blueprint_object properties {
+  return {"type": "object", "properties": properties}
+}
+
+func blueprint_array items {
+  return {"type": "array", "items": items}
+}
+
+func blueprint_required fields {
+  return {"type": "object", "required": fields}
+}
+
+func blueprint_enum values {
+  return {"enum": values}
+}
+
+func blueprint_merge first second {
+  set out to deepcopy(first)
+  for key in second {
+    if has_key(out, key) and blueprint_type_of(out[key]) == "object" and blueprint_type_of(second[key]) == "object" {
+      set out[key] to blueprint_merge(out[key], second[key])
+    } else {
+      set out[key] to second[key]
+    }
+  }
+  return out
+}
+
+func blueprint_defaults schema value {
+  set out to deepcopy(value)
+  if has_key(schema, "properties") and blueprint_type_of(out) == "object" {
+    for key in schema["properties"] {
+      if not has_key(out, key) and has_key(schema["properties"][key], "default") {
+        set out[key] to schema["properties"][key]["default"]
+      }
+    }
+  }
+  return out
+}

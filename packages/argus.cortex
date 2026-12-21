@@ -1,0 +1,121 @@
+# argus 0.1.0 — tooling
+# category: tooling
+# Command-line flag parsing, usage text and shell-like argument splitting.
+
+func argus_parse arguments spec {
+  set flags to {}
+  set positional to []
+  set errors to []
+  set index to 0
+  while index < len(arguments) {
+    set argument to arguments[index]
+    if starts_with(argument, "--") {
+      set body to slice(argument, 2, len(argument))
+      set name to body
+      set inline to null
+      if contains(body, "=") {
+        set split_at to index_of(body, "=")
+        set name to slice(body, 0, split_at)
+        set inline to slice(body, split_at + 1, len(body))
+      }
+      set kind to get(spec, name, "string")
+      if kind == "bool" {
+        if inline == null {
+          set flags[name] to true
+        } else {
+          set flags[name] to inline == "true" or inline == "1"
+        }
+      } else {
+        if inline == null {
+          if index + 1 >= len(arguments) {
+            set errors to push(errors, "missing value for --" + name)
+          } else {
+            set index to index + 1
+            set inline to arguments[index]
+          }
+        }
+        if inline != null {
+          if kind == "int" {
+            set flags[name] to int(inline)
+          } else {
+            if kind == "float" {
+              set flags[name] to to_number(inline)
+            } else {
+              set flags[name] to inline
+            }
+          }
+        }
+      }
+    } else {
+      set positional to push(positional, argument)
+    }
+    set index to index + 1
+  }
+  return {"flags": flags, "positional": positional, "errors": errors}
+}
+
+func argus_flag result name {
+  return get(result["flags"], name, null)
+}
+
+func argus_has result name {
+  return has_key(result["flags"], name)
+}
+
+func argus_positional result {
+  return result["positional"]
+}
+
+func argus_errors result {
+  return result["errors"]
+}
+
+func argus_require result names {
+  set missing to []
+  for each name in names {
+    if not has_key(result["flags"], name) {
+      set missing to push(missing, name)
+    }
+  }
+  return missing
+}
+
+func argus_usage program spec {
+  set out to "Usage: " + program + " [options]\n"
+  for name in spec {
+    set out to out + "  --" + name + " <" + spec[name] + ">\n"
+  }
+  return out
+}
+
+func argus_split_command command {
+  set out to []
+  set current to ""
+  set quote to ""
+  for each ch in chars(command) {
+    if quote != "" {
+      if ch == quote {
+        set quote to ""
+      } else {
+        set current to current + ch
+      }
+    } else {
+      if ch == "\"" or ch == "'" {
+        set quote to ch
+      } else {
+        if ch == " " {
+          if current != "" {
+            set out to push(out, current)
+            set current to ""
+          }
+        } else {
+          set current to current + ch
+        }
+      }
+    }
+  }
+  if current != "" {
+    set out to push(out, current)
+  }
+  return out
+}

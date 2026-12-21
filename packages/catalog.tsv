@@ -79,3 +79,23 @@ design	0.1.0	design	رموز تصميم	Design tokens, grids and contrast
 pdf	0.1.0	documents	توليد PDF	Minimal PDF generation
 db	0.1.0	data	قاعدة بيانات في الذاكرة	In-memory tables, joins and SQL/CSV helpers
 benchmark	0.1.0	tooling	قياس الأداء	Wall-clock benchmarks and comparisons
+tandem	0.1.0	data	طوابير FIFO وأولويات وحلقات محدودة	FIFO, priority queues and ring buffers
+kairos	0.1.0	automation	جدولة زمنية وفترات	cron-style scheduling and intervals
+metamorph	0.1.0	computer-science	آلات حالات وانتقالات محروسة	guarded finite state machines
+verdict	0.1.0	automation	محرك قواعد وسياسات	forward-chaining rule engine
+blueprint	0.1.0	validate	تحقق من مخططات البيانات	JSON-schema-style contracts
+argus	0.1.0	tooling	تحليل وسائط سطر الأوامر	CLI flag parsing and usage text
+keystone	0.1.0	system	إعدادات متعددة الطبقات	layered dotted-key settings
+aegis	0.1.0	system	إعادة المحاولة وقواطع الدائرة	retry, backoff and circuit breakers
+polyglot	0.1.0	text	ترجمة وجمع وأرقام محلية	translation catalogs, plurals and RTL
+tally	0.1.0	finance	حسابات نقدية دقيقة	exact minor-unit money arithmetic
+gauge	0.1.0	scientific	تحويل وحدات وقياسات	length, mass, temperature and byte units
+almanac	0.1.0	time	تقويم ميلادي وحسابات أيام	Gregorian dates, weekdays and Easter
+prism	0.1.0	graphics	ألوان Hex وRGB وHSL	hex/RGB/HSL colors and contrast
+lens	0.1.0	graphics	أبعاد صور وهندسة قص	image headers, fit and crop geometry
+echo	0.1.0	scientific	ترددات نوتات وترويسات WAV	note frequencies, MIDI and WAV headers
+cadenza	0.1.0	creative	سلالم وأنغام وترانسبوز	musical scales, chords and transposition
+impulse	0.1.0	scientific	حركة وقوى وطاقة	classical motion, forces and energy
+reagent	0.1.0	scientific	كتل مولية وحموضة	molar mass, pH and dilution
+helix	0.1.0	scientific	DNA وRNA وترجمة كودونات	DNA/RNA transforms and translation
+nova	0.1.0	scientific	أيام يوليانية وقمر وأبراج	Julian days, moon phase and zodiac

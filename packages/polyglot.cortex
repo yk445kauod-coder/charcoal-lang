@@ -1,0 +1,95 @@
+# polyglot 0.1.0 — text
+# category: text
+# Translation catalogs, pluralization, RTL detection and number formatting.
+
+func polyglot_catalog entries {
+  set catalog to {}
+  for each entry in entries {
+    set locale to entry["locale"]
+    if not has_key(catalog, locale) {
+      set catalog[locale] to {}
+    }
+    for key in entry["messages"] {
+      set catalog[locale][key] to entry["messages"][key]
+    }
+  }
+  return catalog
+}
+
+func polyglot_translate catalog locale key params {
+  set messages to get(catalog, locale, get(catalog, "en", {}))
+  set text to get(messages, key, key)
+  for name in params {
+    set text to replace_literal(text, "{" + name + "}", str(params[name]))
+  }
+  return text
+}
+
+func polyglot_plural count one other {
+  if count == 1 {
+    return replace_literal(one, "{count}", str(count))
+  }
+  return replace_literal(other, "{count}", str(count))
+}
+
+func polyglot_is_rtl locale {
+  return contains(["ar", "he", "fa", "ur", "ps", "sd", "yi"], lower(locale))
+}
+
+func polyglot_direction locale {
+  if polyglot_is_rtl(locale) {
+    return "rtl"
+  }
+  return "ltr"
+}
+
+func polyglot_format_number value locale {
+  set text to str(value)
+  set negative to starts_with(text, "-")
+  if negative {
+    set text to slice(text, 1, len(text))
+  }
+  set parts to split(text, ".")
+  set whole to parts[0]
+  set grouped to ""
+  set count to 0
+  set index to len(whole) - 1
+  while index >= 0 {
+    set grouped to char_at(whole, index) + grouped
+    set count to count + 1
+    if count % 3 == 0 and index > 0 {
+      if locale == "ar" {
+        set grouped to "٬" + grouped
+      } else {
+        set grouped to "," + grouped
+      }
+    }
+    set index to index - 1
+  }
+  if len(parts) > 1 {
+    if locale == "ar" {
+      set grouped to grouped + "٫" + parts[1]
+    } else {
+      set grouped to grouped + "." + parts[1]
+    }
+  }
+  if negative {
+    return "-" + grouped
+  }
+  return grouped
+}
+
+func polyglot_locales catalog {
+  return keys(catalog)
+}
+
+func polyglot_missing catalog locale expected {
+  set messages to get(catalog, locale, {})
+  set out to []
+  for each key in expected {
+    if not has_key(messages, key) {
+      set out to push(out, key)
+    }
+  }
+  return out
+}

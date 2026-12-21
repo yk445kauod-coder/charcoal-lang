@@ -1,0 +1,106 @@
+# keystone 0.1.0 — system
+# category: system
+# Layered configuration with dotted keys, deep merge and env export.
+
+func keystone_new {
+  return {}
+}
+
+func keystone_set config key value {
+  set parts to split(key, ".")
+  set node to config
+  for i from 0 to len(parts) - 2 {
+    set part to parts[i]
+    if not has_key(node, part) or type(node[part]) != "dict" {
+      set node[part] to {}
+    }
+    set node to node[part]
+  }
+  set node[parts[len(parts) - 1]] to value
+  return config
+}
+
+func keystone_get config key default {
+  set node to config
+  for each part in split(key, ".") {
+    if type(node) != "dict" or not has_key(node, part) {
+      return default
+    }
+    set node to node[part]
+  }
+  return node
+}
+
+func keystone_has config key {
+  set marker to {"found": false}
+  set node to config
+  for each part in split(key, ".") {
+    if type(node) != "dict" or not has_key(node, part) {
+      return false
+    }
+    set node to node[part]
+  }
+  return true
+}
+
+func keystone_merge base override {
+  set out to deepcopy(base)
+  for key in override {
+    if has_key(out, key) and type(out[key]) == "dict" and type(override[key]) == "dict" {
+      set out[key] to keystone_merge(out[key], override[key])
+    } else {
+      set out[key] to override[key]
+    }
+  }
+  return out
+}
+
+func keystone_unset config key {
+  set parts to split(key, ".")
+  set node to config
+  for i from 0 to len(parts) - 2 {
+    if type(node) != "dict" or not has_key(node, parts[i]) {
+      return config
+    }
+    set node to node[parts[i]]
+  }
+  remove_key(node, parts[len(parts) - 1])
+  return config
+}
+
+func keystone_from_pairs pairs {
+  set config to keystone_new()
+  for each pair in pairs {
+    keystone_set(config, pair["key"], pair["value"])
+  }
+  return config
+}
+
+func keystone_flatten config prefix {
+  set out to {}
+  for key in config {
+    set full to key
+    if prefix != "" {
+      set full to prefix + "." + key
+    }
+    if type(config[key]) == "dict" {
+      set nested to keystone_flatten(config[key], full)
+      for nested_key in nested {
+        set out[nested_key] to nested[nested_key]
+      }
+    } else {
+      set out[full] to config[key]
+    }
+  }
+  return out
+}
+
+func keystone_to_env config prefix {
+  set out to []
+  set flat to keystone_flatten(config, "")
+  for key in flat {
+    set name to upper(replace_literal(replace_literal(key, ".", "_"), "-", "_"))
+    set out to push(out, prefix + name + "=" + str(flat[key]))
+  }
+  return out
+}

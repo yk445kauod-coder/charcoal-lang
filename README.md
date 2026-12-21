@@ -451,7 +451,7 @@ problems panel can jump to `packages/mathx.cortex:12` directly.
 
 ## Package manager
 
-Cortex ships with a bundled catalog of **80 packages** and **1000 documented functions**.
+Cortex ships with a bundled catalog of **100 packages** and **1204 documented functions**.
 Packages are normal `.cortex` modules, so installing one is just copying its source into
 `packages/` and recording it in `cortex.toml`.
 

@@ -1,0 +1,88 @@
+# helix 0.1.0 — scientific
+# category: scientific
+# DNA/RNA transforms, GC content, codons and protein translation.
+
+func helix_complement dna {
+  set out to ""
+  for each base in chars(upper(dna)) {
+    if base == "A" { set out to out + "T" }
+    else {
+      if base == "T" { set out to out + "A" }
+      else {
+        if base == "C" { set out to out + "G" }
+        else {
+          if base == "G" { set out to out + "C" }
+          else { set out to out + base }
+        }
+      }
+    }
+  }
+  return out
+}
+
+func helix_transcribe dna {
+  return replace_literal(helix_complement(helix_complement(dna)), "T", "U")
+}
+
+func helix_reverse_complement dna {
+  return reverse_text(helix_complement(dna))
+}
+
+func helix_gc_content dna {
+  if len(dna) == 0 { return 0.0 }
+  set count to 0
+  for each base in chars(upper(dna)) {
+    if base == "G" or base == "C" {
+      set count to count + 1
+    }
+  }
+  return count * 100.0 / len(dna)
+}
+
+func helix_codon_table {
+  set raw to "TTT F TTC F TTA L TTG L TCT S TCC S TCA S TCG S TAT Y TAC Y TAA * TAG * TGT C TGC C TGA * TGG W CTT L CTC L CTA L CTG L CCT P CCC P CCA P CCG P CAT H CAC H CAA Q CAG Q CGT R CGC R CGA R CGG R ATT I ATC I ATA I ATG M ACT T ACC T ACA T ACG T AAT N AAC N AAA K AAG K AGT S AGC S AGA R AGG R GTT V GTC V GTA V GTG V GCT A GCC A GCA A GCG A GAT D GAC D GAA E GAG E GGT G GGC G GGA G GGG G"
+  set tokens to split(raw, " ")
+  set table to {}
+  set index to 0
+  while index + 1 < len(tokens) {
+    set table[tokens[index]] to tokens[index + 1]
+    set index to index + 2
+  }
+  return table
+}
+
+func helix_codon sequence {
+  set table to helix_codon_table()
+  return get(table, upper(sequence), "?")
+}
+
+func helix_translate dna {
+  set table to helix_codon_table()
+  set protein to ""
+  set index to 0
+  while index + 3 <= len(dna) {
+    set amino to get(table, upper(slice(dna, index, index + 3)), "?")
+    if amino == "*" {
+      set index to len(dna)
+    } else {
+      set protein to protein + amino
+      set index to index + 3
+    }
+  }
+  return protein
+}
+
+func helix_validate_dna dna {
+  return matches(upper(dna), "^[ATCG]+$")
+}
+
+func helix_hamming first second {
+  if len(first) != len(second) { throw "sequences must have equal length" }
+  set distance to 0
+  for i from 0 to len(first) - 1 {
+    if char_at(first, i) != char_at(second, i) {
+      set distance to distance + 1
+    }
+  }
+  return distance
+}

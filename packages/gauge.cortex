@@ -1,0 +1,86 @@
+# gauge 0.1.0 — scientific
+# category: scientific
+# Unit conversion for length, mass, temperature, speed and bytes.
+
+func gauge_length value source target {
+  set factors to {"mm": 0.001, "cm": 0.01, "m": 1.0, "km": 1000.0, "in": 0.0254, "ft": 0.3048, "yd": 0.9144, "mi": 1609.344}
+  if not has_key(factors, source) or not has_key(factors, target) {
+    throw "unknown length unit"
+  }
+  return value * factors[source] / factors[target]
+}
+
+func gauge_mass value source target {
+  set factors to {"mg": 0.000001, "g": 0.001, "kg": 1.0, "t": 1000.0, "lb": 0.45359237, "oz": 0.028349523125}
+  if not has_key(factors, source) or not has_key(factors, target) {
+    throw "unknown mass unit"
+  }
+  return value * factors[source] / factors[target]
+}
+
+func gauge_temperature value source target {
+  set celsius to value
+  if source == "f" or source == "F" {
+    set celsius to (value - 32.0) * 5.0 / 9.0
+  } else {
+    if source == "k" or source == "K" {
+      set celsius to value - 273.15
+    }
+  }
+  if target == "f" or target == "F" {
+    return celsius * 9.0 / 5.0 + 32.0
+  }
+  if target == "k" or target == "K" {
+    return celsius + 273.15
+  }
+  return celsius
+}
+
+func gauge_speed value source target {
+  set factors to {"m/s": 1.0, "km/h": 0.2777777778, "mph": 0.44704, "knot": 0.5144444444}
+  if not has_key(factors, source) or not has_key(factors, target) {
+    throw "unknown speed unit"
+  }
+  return value * factors[source] / factors[target]
+}
+
+func gauge_convert value source target {
+  set kind to get({"mm": "length", "cm": "length", "m": "length", "km": "length", "in": "length", "ft": "length", "yd": "length", "mi": "length", "mg": "mass", "g": "mass", "kg": "mass", "t": "mass", "lb": "mass", "oz": "mass", "c": "temp", "f": "temp", "k": "temp", "m/s": "speed", "km/h": "speed", "mph": "speed", "knot": "speed"}, lower(source), "")
+  if kind == "length" { return gauge_length(value, lower(source), lower(target)) }
+  if kind == "mass" { return gauge_mass(value, lower(source), lower(target)) }
+  if kind == "temp" { return gauge_temperature(value, lower(source), lower(target)) }
+  if kind == "speed" { return gauge_speed(value, lower(source), lower(target)) }
+  throw "unknown unit " + source
+}
+
+func gauge_bytes value {
+  set units to ["B", "KB", "MB", "GB", "TB", "PB"]
+  set amount to value
+  set index to 0
+  while amount >= 1000.0 and index < len(units) - 1 {
+    set amount to amount / 1000.0
+    set index to index + 1
+  }
+  return to_fixed(amount, 2) + " " + units[index]
+}
+
+func gauge_parse_bytes text {
+  set value to trim(upper(text))
+  set factors to {"B": 1, "KB": 1000, "MB": 1000000, "GB": 1000000000, "TB": 1000000000000, "KIB": 1024, "MIB": 1048576, "GIB": 1073741824}
+  set unit to "B"
+  for candidate in ["KIB", "MIB", "GIB", "TB", "GB", "MB", "KB", "B"] {
+    if ends_with(value, candidate) {
+      set unit to candidate
+      set value to trim(slice(value, 0, len(value) - len(candidate)))
+    }
+  }
+  return to_number(value) * factors[unit]
+}
+
+func gauge_format value unit {
+  return to_fixed(value, 3) + " " + unit
+}
+
+func gauge_speed_ms value {
+  return gauge_speed(value, "km/h", "m/s")
+}

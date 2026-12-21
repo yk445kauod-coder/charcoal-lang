@@ -1,0 +1,81 @@
+# lens 0.1.0 — graphics
+# category: graphics
+# Image header parsing, fit/crop geometry and SVG placeholders.
+
+func lens_byte hex index {
+  set table to "0123456789abcdef"
+  set text to lower(hex)
+  return index_of(table, char_at(text, index * 2)) * 16 + index_of(table, char_at(text, index * 2 + 1))
+}
+
+func lens_u16be hex index {
+  return lens_byte(hex, index) * 256 + lens_byte(hex, index + 1)
+}
+
+func lens_u16le hex index {
+  return lens_byte(hex, index) + lens_byte(hex, index + 1) * 256
+}
+
+func lens_u32be hex index {
+  return lens_byte(hex, index) * 16777216 + lens_byte(hex, index + 1) * 65536 + lens_byte(hex, index + 2) * 256 + lens_byte(hex, index + 3)
+}
+
+func lens_u32le hex index {
+  return lens_byte(hex, index) + lens_byte(hex, index + 1) * 256 + lens_byte(hex, index + 2) * 65536 + lens_byte(hex, index + 3) * 16777216
+}
+
+func lens_png_size hex {
+  return {"width": lens_u32be(hex, 16), "height": lens_u32be(hex, 20)}
+}
+
+func lens_gif_size hex {
+  return {"width": lens_u16le(hex, 6), "height": lens_u16le(hex, 8)}
+}
+
+func lens_bmp_size hex {
+  return {"width": lens_u32le(hex, 18), "height": lens_u32le(hex, 22)}
+}
+
+func lens_jpeg_size hex {
+  set index to 2
+  while index + 8 < len(hex) / 2 {
+    if lens_byte(hex, index) == 255 {
+      set marker to lens_byte(hex, index + 1)
+      if marker >= 192 and marker <= 195 {
+        return {"width": lens_u16be(hex, index + 7), "height": lens_u16be(hex, index + 5)}
+      }
+      set length to lens_u16be(hex, index + 2)
+      set index to index + 2 + length
+    } else {
+      set index to index + 1
+    }
+  }
+  return {"width": 0, "height": 0}
+}
+
+func lens_fit width height max_width max_height {
+  set scale to min(max_width / width, max_height / height)
+  return {"width": int(width * scale), "height": int(height * scale)}
+}
+
+func lens_cover width height max_width max_height {
+  set scale to max(max_width / width, max_height / height)
+  return {"width": int(width * scale), "height": int(height * scale)}
+}
+
+func lens_crop_box width height x y crop_width crop_height {
+  return {"x": min(max(x, 0), width), "y": min(max(y, 0), height), "width": min(crop_width, width - x), "height": min(crop_height, height - y)}
+}
+
+func lens_aspect width height {
+  set divisor to gcd(width, height)
+  return str(int(width / divisor)) + ":" + str(int(height / divisor))
+}
+
+func lens_data_uri mime hex {
+  return "data:" + mime + ";base64," + base64_encode(hex)
+}
+
+func lens_svg_placeholder width height color {
+  return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width) + "\" height=\"" + str(height) + "\"><rect width=\"100%\" height=\"100%\" fill=\"" + color + "\"/></svg>"
+}

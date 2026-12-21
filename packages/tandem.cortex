@@ -1,0 +1,78 @@
+# tandem 0.1.0 — data
+# category: data
+# FIFO, LIFO, priority queues and fixed-size ring buffers.
+
+func tandem_new {
+  return []
+}
+
+func tandem_push queue value {
+  return push(queue, value)
+}
+
+func tandem_pop queue {
+  if len(queue) == 0 {
+    return {"value": null, "queue": []}
+  }
+  return {"value": queue[0], "queue": slice(queue, 1, len(queue))}
+}
+
+func tandem_peek queue {
+  if len(queue) == 0 {
+    return null
+  }
+  return queue[0]
+}
+
+func tandem_rotate queue {
+  if len(queue) < 2 {
+    return copy(queue)
+  }
+  return concat(slice(queue, 1, len(queue)), [queue[0]])
+}
+
+func tandem_stack_new {
+  return []
+}
+
+func tandem_stack_push stack value {
+  return push(stack, value)
+}
+
+func tandem_stack_pop stack {
+  if len(stack) == 0 {
+    return {"value": null, "stack": []}
+  }
+  return {"value": stack[len(stack) - 1], "stack": slice(stack, 0, len(stack) - 1)}
+}
+
+func tandem_priority_push queue value priority {
+  set item to {"value": value, "priority": priority}
+  set out to push(queue, item)
+  return sort_by(out, lambda a, b: b["priority"] - a["priority"])
+}
+
+func tandem_priority_pop queue {
+  if len(queue) == 0 {
+    return {"value": null, "queue": []}
+  }
+  return {"value": queue[0]["value"], "queue": slice(queue, 1, len(queue))}
+}
+
+func tandem_ring buffer value capacity {
+  set out to push(buffer, value)
+  while len(out) > capacity {
+    set out to slice(out, 1, len(out))
+  }
+  return out
+}
+
+func tandem_batch queue size {
+  set out to []
+  set index to 0
+  while index < len(queue) {
+    set out to push(out, slice(queue, index, min(index + size, len(queue))))
+    set index to index + size
+  }
+  return out
+}

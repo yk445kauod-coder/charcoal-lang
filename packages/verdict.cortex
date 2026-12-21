@@ -1,0 +1,64 @@
+# verdict 0.1.0 — automation
+# category: automation
+# Forward-chaining rule engine with predicates, actions and explanations.
+
+func verdict_new name {
+  return {"name": name, "rules": []}
+}
+
+func verdict_add engine id predicate action {
+  set engine["rules"] to push(engine["rules"], {"id": id, "predicate": predicate, "action": action})
+  return engine
+}
+
+func verdict_matches engine context {
+  set out to []
+  for each rule in engine["rules"] {
+    if rule["predicate"](context) {
+      set out to push(out, rule["id"])
+    }
+  }
+  return out
+}
+
+func verdict_evaluate engine context {
+  set out to []
+  for each rule in engine["rules"] {
+    if rule["predicate"](context) {
+      set out to push(out, rule["action"](context))
+    }
+  }
+  return out
+}
+
+func verdict_first engine context {
+  for each rule in engine["rules"] {
+    if rule["predicate"](context) {
+      return rule["action"](context)
+    }
+  }
+  return null
+}
+
+func verdict_remove engine id {
+  set out to []
+  for each rule in engine["rules"] {
+    if rule["id"] != id {
+      set out to push(out, rule)
+    }
+  }
+  set engine["rules"] to out
+  return engine
+}
+
+func verdict_count engine {
+  return len(engine["rules"])
+}
+
+func verdict_explain engine context {
+  set out to []
+  for each rule in engine["rules"] {
+    set out to push(out, {"id": rule["id"], "matched": rule["predicate"](context)})
+  }
+  return out
+}

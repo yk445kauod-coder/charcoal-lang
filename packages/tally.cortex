@@ -1,0 +1,129 @@
+# tally 0.1.0 — finance
+# category: finance
+# Exact minor-unit money arithmetic and locale formatting.
+
+func tally_symbol currency {
+  set symbols to {"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "SAR": "﷼", "AED": "د.إ", "EGP": "E£", "KWD": "د.ك"}
+  return get(symbols, upper(currency), upper(currency))
+}
+
+func tally_zero currency {
+  return {"minor": 0, "currency": upper(currency)}
+}
+
+func tally_from_minor minor currency {
+  return {"minor": int(minor), "currency": upper(currency)}
+}
+
+func tally_parse text currency {
+  set clean to replace_literal(trim(text), ",", "")
+  set negative to starts_with(clean, "-")
+  if negative {
+    set clean to slice(clean, 1, len(clean))
+  }
+  set parts to split(clean, ".")
+  set whole to int(parts[0])
+  set cents to 0
+  if len(parts) > 1 {
+    set fraction to parts[1]
+    while len(fraction) < 2 {
+      set fraction to fraction + "0"
+    }
+    set cents to int(slice(fraction, 0, 2))
+  }
+  set minor to whole * 100 + cents
+  if negative {
+    set minor to 0 - minor
+  }
+  return tally_from_minor(minor, currency)
+}
+
+func tally_add first second {
+  if first["currency"] != second["currency"] {
+    throw "currency mismatch: " + first["currency"] + " and " + second["currency"]
+  }
+  return tally_from_minor(first["minor"] + second["minor"], first["currency"])
+}
+
+func tally_subtract first second {
+  if first["currency"] != second["currency"] {
+    throw "currency mismatch"
+  }
+  return tally_from_minor(first["minor"] - second["minor"], first["currency"])
+}
+
+func tally_multiply money factor {
+  set value to money["minor"] * factor
+  if value >= 0 {
+    return tally_from_minor(int(value + 0.5), money["currency"])
+  }
+  return tally_from_minor(int(value - 0.5), money["currency"])
+}
+
+func tally_allocate money ratios {
+  set total to 0
+  for each ratio in ratios {
+    set total to total + ratio
+  }
+  set out to []
+  set used to 0
+  for i from 0 to len(ratios) - 1 {
+    set share to int(money["minor"] * ratios[i] / total)
+    if i == len(ratios) - 1 {
+      set share to money["minor"] - used
+    }
+    set used to used + share
+    set out to push(out, tally_from_minor(share, money["currency"]))
+  }
+  return out
+}
+
+func tally_group value locale {
+  set text to str(value)
+  set grouped to ""
+  set count to 0
+  set index to len(text) - 1
+  while index >= 0 {
+    set grouped to char_at(text, index) + grouped
+    set count to count + 1
+    if count % 3 == 0 and index > 0 {
+      if locale == "ar" {
+        set grouped to "٬" + grouped
+      } else {
+        set grouped to "," + grouped
+      }
+    }
+    set index to index - 1
+  }
+  return grouped
+}
+
+func tally_format money locale {
+  set minor to money["minor"]
+  set negative to minor < 0
+  if negative {
+    set minor to 0 - minor
+  }
+  set whole to str(int(minor / 100))
+  set cents to str(minor % 100)
+  while len(cents) < 2 {
+    set cents to "0" + cents
+  }
+  set amount to tally_group(int(whole), locale) + "." + cents
+  set symbol to tally_symbol(money["currency"])
+  if negative {
+    set amount to "-" + amount
+  }
+  if locale == "ar" {
+    return amount + " " + symbol
+  }
+  return symbol + amount
+}
+
+func tally_convert money rate target {
+  return tally_from_minor(int(money["minor"] * rate + 0.5), target)
+}
+
+func tally_is_negative money {
+  return money["minor"] < 0
+}

@@ -1,0 +1,64 @@
+# nova 0.1.0 — scientific
+# category: scientific
+# Julian days, moon phase, zodiac signs and solar geometry.
+
+func nova_julian_day year month day {
+  set a to int((14 - month) / 12)
+  set y to year + 4800 - a
+  set m to month + 12 * a - 3
+  return day + int((153 * m + 2) / 5) + 365 * y + int(y / 4) - int(y / 100) + int(y / 400) - 32045
+}
+
+func nova_moon_name phase {
+  if phase < 0.03 or phase >= 0.97 { return "new" }
+  if phase < 0.22 { return "waxing crescent" }
+  if phase < 0.28 { return "first quarter" }
+  if phase < 0.47 { return "waxing gibbous" }
+  if phase < 0.53 { return "full" }
+  if phase < 0.72 { return "waning gibbous" }
+  if phase < 0.78 { return "last quarter" }
+  return "waning crescent"
+}
+
+func nova_moon_phase year month day {
+  set days to nova_julian_day(year, month, day) - 2451550.1
+  set phase to (days % 29.53058867) / 29.53058867
+  if phase < 0 { set phase to phase + 1.0 }
+  return {"phase": phase, "name": nova_moon_name(phase), "illumination": (1.0 - cos(phase * 2.0 * pi())) / 2.0}
+}
+
+func nova_zodiac month day {
+  set signs to [{"start": [1, 20], "name": "Capricorn"}, {"start": [2, 19], "name": "Aquarius"}, {"start": [3, 21], "name": "Pisces"}, {"start": [4, 20], "name": "Aries"}, {"start": [5, 21], "name": "Taurus"}, {"start": [6, 21], "name": "Gemini"}, {"start": [7, 23], "name": "Cancer"}, {"start": [8, 23], "name": "Leo"}, {"start": [9, 23], "name": "Virgo"}, {"start": [10, 23], "name": "Libra"}, {"start": [11, 22], "name": "Scorpio"}, {"start": [12, 22], "name": "Sagittarius"}]
+  set current to "Capricorn"
+  for each sign in signs {
+    if month > sign["start"][0] or (month == sign["start"][0] and day >= sign["start"][1]) {
+      set current to sign["name"]
+    }
+  }
+  return current
+}
+
+func nova_sun_declination day_of_year {
+  return 23.44 * sin(2.0 * pi() * (day_of_year - 81) / 365.0)
+}
+
+func nova_day_length latitude day_of_year {
+  set declination to nova_sun_declination(day_of_year) * pi() / 180.0
+  set lat to latitude * pi() / 180.0
+  set value to -tan(lat) * tan(declination)
+  set value to min(max(value, -1.0), 1.0)
+  return 24.0 * acos(value) / pi()
+}
+
+func nova_planet_gravity planet {
+  set gravity to {"mercury": 3.7, "venus": 8.87, "earth": 9.81, "mars": 3.71, "jupiter": 24.79, "saturn": 10.44, "uranus": 8.69, "neptune": 11.15, "moon": 1.62}
+  return get(gravity, lower(planet), 0.0)
+}
+
+func nova_escape_velocity mass radius {
+  return sqrt(2.0 * 6.674e-11 * mass / radius)
+}
+
+func nova_au_to_km astronomical_units {
+  return astronomical_units * 149597870.7
+}

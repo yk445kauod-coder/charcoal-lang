@@ -1,0 +1,91 @@
+# kairos 0.1.0 — automation
+# category: automation
+# Interval and cron-style task scheduling without background threads.
+
+func kairos_new name {
+  return {"name": name, "tasks": []}
+}
+
+func kairos_every scheduler name interval handler {
+  set task to {"name": name, "interval": interval, "handler": handler, "last": 0}
+  set scheduler["tasks"] to push(scheduler["tasks"], task)
+  return scheduler
+}
+
+func kairos_due scheduler now {
+  set out to []
+  for each task in scheduler["tasks"] {
+    if task["last"] == 0 or now - task["last"] >= task["interval"] {
+      set out to push(out, task["name"])
+    }
+  }
+  return out
+}
+
+func kairos_tick scheduler now {
+  set results to []
+  for each task in scheduler["tasks"] {
+    if task["last"] == 0 or now - task["last"] >= task["interval"] {
+      set results to push(results, {"task": task["name"], "result": task["handler"]()})
+      set task["last"] to now
+    }
+  }
+  return results
+}
+
+func kairos_parse_interval text {
+  set value to trim(lower(text))
+  set unit to char_at(value, len(value) - 1)
+  set number to int(slice(value, 0, len(value) - 1))
+  if unit == "s" { return number }
+  if unit == "m" { return number * 60 }
+  if unit == "h" { return number * 3600 }
+  if unit == "d" { return number * 86400 }
+  return int(value)
+}
+
+func kairos_format_interval seconds {
+  if seconds % 86400 == 0 { return str(seconds / 86400) + "d" }
+  if seconds % 3600 == 0 { return str(seconds / 3600) + "h" }
+  if seconds % 60 == 0 { return str(seconds / 60) + "m" }
+  return str(seconds) + "s"
+}
+
+func kairos_field_matches field value {
+  if field == "*" {
+    return true
+  }
+  if starts_with(field, "*/") {
+    set step to int(slice(field, 2, len(field)))
+    return value % step == 0
+  }
+  for each part in split(field, ",") {
+    if int(part) == value {
+      return true
+    }
+  }
+  return false
+}
+
+func kairos_cron_matches expression minute hour day month weekday {
+  set fields to split(trim(expression), " ")
+  if len(fields) != 5 {
+    return false
+  }
+  return kairos_field_matches(fields[0], minute) and kairos_field_matches(fields[1], hour) and kairos_field_matches(fields[2], day) and kairos_field_matches(fields[3], month) and kairos_field_matches(fields[4], weekday)
+}
+
+func kairos_remove scheduler name {
+  set out to []
+  for each task in scheduler["tasks"] {
+    if task["name"] != name {
+      set out to push(out, task)
+    }
+  }
+  set scheduler["tasks"] to out
+  return scheduler
+}
+
+func kairos_count scheduler {
+  return len(scheduler["tasks"])
+}
