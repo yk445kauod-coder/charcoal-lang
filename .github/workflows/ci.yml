@@ -203,6 +203,10 @@ jobs:
           node-version: 24
       - id: chrome
         uses: browser-actions/setup-chrome@v1
+      # The browser target runs bytecode inside the bundled wasm runtime, so the
+      # runtime must be rebuilt whenever the bytecode format changes.
+      - run: rustup target add wasm32-unknown-unknown
+      - run: bash scripts/build-wasm-runtime.sh
       - run: cargo build -p cortex-cli --bin cortex
       - run: node scripts/e2e-web-fetch.mjs --cortex target/debug/cortex --chrome "${{ steps.chrome.outputs.chrome-path }}"
   ide-e2e:

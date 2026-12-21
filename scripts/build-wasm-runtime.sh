@@ -7,7 +7,7 @@ cd "$ROOT"
 rustup target add wasm32-unknown-unknown >/dev/null
 cargo build -p cortex-wasm --target wasm32-unknown-unknown --release
 
-cp target/wasm32-unknown-unknown/release/cortex_wasm.wasm \
+cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/cortex_wasm.wasm" \
   crates/cortex-web/assets/cortex_wasm.wasm
 
 echo "WASM runtime: crates/cortex-web/assets/cortex_wasm.wasm"
