@@ -652,3 +652,13 @@
   snapshots. Catalog has 39 packages and behavior tests must be added for each.
 - `--sandbox` confines canvas/log/network paths; `run_process` remains disabled
   under sandbox (no PTY/namespace backend yet).
+
+## Templates, HTML, providers (2026-12-19)
+- `template_render*` natives use `minijinja`; `template_render_dir` confines
+  `extends`/`include` to a canonical root. Source 4 MiB/output 16 MiB; CTX315.
+- `html_select*`/`html_text` use `scraper` CSS selectors; 16 MiB input; CTX316.
+  `scraper` is non-wasm only (wasm returns CTX311).
+- `packages/llm_providers.cortex` normalizes OpenAI/Mistral/Anthropic/Cohere/
+  Gemini/Vertex chat calls; `base_url` supports proxies/tests; no Bedrock SigV4.
+- Full workspace is 741 tests. Limit cargo/test parallelism to 2 on the 15 GiB
+  host; default parallelism triggered an OOM restart.
