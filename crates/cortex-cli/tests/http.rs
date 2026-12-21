@@ -311,6 +311,8 @@ fn http_client_natives_call_a_server() {
                 }
                 Err(error) => panic!("accept failed: {error}"),
             };
+            // macOS accepts inherit O_NONBLOCK from the listener; Linux does not.
+            stream.set_nonblocking(false).unwrap();
             stream
                 .set_read_timeout(Some(Duration::from_secs(5)))
                 .unwrap();
