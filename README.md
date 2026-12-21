@@ -1,10 +1,8 @@
 # Cortex
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="ide/public/logo-wordmark-dark.svg">
-    <img src="ide/public/logo-wordmark.svg" alt="Cortex" width="360">
-  </picture>
+  <img src="ide/public/logo-wordmark.svg#gh-light-mode-only" alt="Cortex" width="360">
+  <img src="ide/public/logo-wordmark-dark.svg#gh-dark-mode-only" alt="Cortex" width="360">
 </p>
 
 <p align="center">
