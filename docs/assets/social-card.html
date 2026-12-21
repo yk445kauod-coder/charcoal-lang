@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 1280px; height: 640px; overflow: hidden;
+    background: radial-gradient(120% 140% at 12% 0%, #1d1a16 0%, #0b0b0d 55%, #08080a 100%);
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    color: #f4efe7; display: flex; align-items: center;
+  }
+  .wrap { padding: 0 72px; display: flex; gap: 56px; align-items: center; width: 100%; }
+  .copy { flex: 0 0 500px; }
+  .mark { display: flex; align-items: center; gap: 14px; margin-bottom: 34px; }
+  .mark img { height: 40px; }
+  h1 { font-size: 56px; line-height: 1.02; letter-spacing: -0.03em; font-weight: 800; }
+  h1 span { color: #f0a03c; display: block; }
+  p { margin-top: 22px; font-size: 21px; line-height: 1.45; color: #b7b0a6; }
+  .chips { display: flex; gap: 10px; margin-top: 30px; flex-wrap: wrap; }
+  .chips span {
+    font-size: 15px; padding: 7px 14px; border-radius: 999px;
+    border: 1px solid #2f2a24; color: #cfc7bb; background: #14120f;
+  }
+  .shot {
+    flex: 1; border-radius: 14px; overflow: hidden; border: 1px solid #2b2621;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55);
+  }
+  .shot img { display: block; width: 100%; }
+  .url { position: absolute; bottom: 34px; left: 72px; font-size: 16px; color: #6f675d; letter-spacing: .01em; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="copy">
+      <div class="mark"><img src="../logo-wordmark-dark.svg" alt="Cortex"></div>
+      <h1>A small language.<span>A Rust VM. Runs in your browser.</span></h1>
+      <p>Bytecode compiler, tracing GC, LSP and DAP, bilingual diagnostics — one readable language for desktop, server and WebAssembly.</p>
+      <div class="chips"><span>Rust</span><span>WebAssembly</span><span>LSP</span><span>DAP</span><span>Bilingual</span></div>
+    </div>
+    <div class="shot"><img src="playground-chart.png" alt=""></div>
+  </div>
+  <div class="url">github.com/yk445kauod-coder/cortex</div>
+</body>
+</html>

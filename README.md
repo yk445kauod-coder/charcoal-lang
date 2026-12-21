@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/cortex-tour.gif" alt="Cortex playground, IDE, REPL and canvas examples" width="900">
+  <img src="docs/assets/cortex-tour.gif" alt="Cortex playground running the hello, classes, chart and Arabic examples" width="900">
 </p>
 
 ## What is Cortex?
@@ -75,6 +75,14 @@ The [playground](https://yk445kauod-coder.github.io/cortex/playground/) compiles
 runs Cortex entirely in the page with WebAssembly. Edit the source, press
 **Run** (or `Ctrl` + `Enter`), and see real output, errors, canvas graphics and
 HTTP calls. Nothing is uploaded.
+
+<p align="center">
+  <img src="docs/assets/playground-hello.png" alt="Hello World running in the playground, with English and Arabic output" width="880">
+</p>
+<p align="center">
+  <img src="docs/assets/playground-chart.png" alt="The canvas chart example drawing bars in the playground" width="430">
+  <img src="docs/assets/playground-arabic.png" alt="Arabic source and Arabic diagnostics in the playground" width="430">
+</p>
 
 ### Install
 
@@ -233,10 +241,6 @@ assistant. Start it with:
 ```bash
 cortex-ide
 ```
-
-<p align="center">
-  <img src="docs/assets/ide-welcome.png" alt="Cortex IDE welcome screen" width="900">
-</p>
 
 The language server provides diagnostics, completion, definition, hover,
 references, rename, formatting, semantic tokens and quick fixes. The debug
