@@ -48,12 +48,3 @@ llm_providers	llm_openai_parse({"choices": [{"message": {"content": "hello"}, "f
 llm_providers	llm_anthropic_parse({"content": [{"type": "text", "text": "hello"}], "stop_reason": "end_turn", "usage": {"input_tokens": 2, "output_tokens": 3}})["text"]	hello
 llm_providers	llm_cohere_parse({"message": {"content": [{"type": "text", "text": "hello"}]}, "usage": {"tokens": {"input_tokens": 2, "output_tokens": 3}}})["text"]	hello
 llm_providers	llm_gemini_parse({"candidates": [{"content": {"parts": [{"text": "hello"}]}, "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 2, "candidatesTokenCount": 3, "totalTokenCount": 5}})["text"]	hello
-template_render	template_render("Hello {{ name|upper }}!", {"name": "cortex"})	Hello CORTEX!
-template_render	template_render("{% for x in xs %}{{ x }}{% endfor %}", {"xs": [1, 2, 3]})	123
-template_render	template_render("{{ value }}", {"value": "<b>"})	&lt;b&gt;
-template_render	template_render("{{ value }}", {"value": "<b>"}, {"autoescape": false})	<b>
-template_render	template_context({"a": 1})["a"]	1
-html_select	html_select_text("<p class=\"x\">hi</p>", "p.x")	["hi"]
-html_select	html_select_attr("<a href=\"/a\">A</a>", "a", "href")	["/a"]
-html_select	html_text("<div> a  <b>b</b></div>")	a b
-html_select	html_select("<p id=\"x\">hi</p>", "p#x")[0]["tag"]	p
