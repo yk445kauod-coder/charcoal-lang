@@ -99,7 +99,7 @@ impl HfClient {
     fn get_json(&self, url: &str) -> Result<Value> {
         let mut request = self.agent.get(url).set(
             "User-Agent",
-            "cortex-ai/4.0 (+https://github.com/yk445kauod-coder/charcoal-lang)",
+            "cortex-ai/4.0 (+https://github.com/yk445kauod-coder/cortex)",
         );
         if let Some(token) = &self.token {
             request = request.set("Authorization", &format!("Bearer {token}"));
@@ -458,7 +458,7 @@ impl HfClient {
     fn download_file(&self, url: &str, destination: &Path, remaining: u64) -> Result<u64> {
         let mut request = self.agent.get(url).set(
             "User-Agent",
-            "cortex-ai/4.0 (+https://github.com/yk445kauod-coder/charcoal-lang)",
+            "cortex-ai/4.0 (+https://github.com/yk445kauod-coder/cortex)",
         );
         if let Some(token) = &self.token {
             request = request.set("Authorization", &format!("Bearer {token}"));

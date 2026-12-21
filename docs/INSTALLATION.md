@@ -33,7 +33,7 @@ Each asset has a matching `.sha256` file.
 ### Linux and macOS
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/cortex/main/scripts/install.sh \
   | bash -s -- --add-to-path
 ```
 
@@ -66,7 +66,7 @@ installer verifies the SHA-256 checksum, installs under
 PATH.
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/cortex/main/scripts/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
 ```
 
@@ -89,8 +89,8 @@ API and `gh release download`.
 ## Build the CLI
 
 ```bash
-git clone https://github.com/yk445kauod-coder/charcoal-lang.git
-cd charcoal-lang
+git clone https://github.com/yk445kauod-coder/cortex.git
+cd cortex
 cargo build --release -p cortex-cli --bins
 ```
 

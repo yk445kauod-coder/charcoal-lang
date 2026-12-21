@@ -75,7 +75,7 @@ Code-OSS branding kit, Neovim and Sublime Text.
 
 | Old | New |
 | --- | --- |
-| `charcoal-lang` | `cortex-lang` |
+| `cortex` | `cortex-lang` |
 | `charcoal-*` crate/package prefix | `cortex-*` |
 | `charcoal-syntax` | `cortex-syntax` |
 | `charcoal-semantic` | `cortex-semantic` |
@@ -150,8 +150,8 @@ deprecation warning; the runtime must not keep two names forever.
 | language id `charcoal` | `cortex` |
 | file association `*.coal` | `*.cortex` |
 | grammar scope `source.charcoal` | `source.cortex` |
-| extension id `charcoal-lang.charcoal-language` | `cortex-lang.cortex-language` |
-| publisher `charcoal-lang` | `cortex-lang` |
+| extension id `cortex.cortexuage` | `cortex-lang.cortex-language` |
+| publisher `cortex` | `cortex-lang` |
 | DAP type `charcoal` | `cortex` |
 | MIME type `text/x-charcoal` | `text/x-cortex` |
 | syntax file `charcoal.tmLanguage.json` | `cortex.tmLanguage.json` |
@@ -165,8 +165,8 @@ logo.
 | Old | New |
 | --- | --- |
 | ASCII banner `CHARCOAL` | `CORTEX` |
-| `https://github.com/yk445kauod-coder/charcoal-lang` | `https://github.com/cortex-lang/cortex-lang` (owner decision) |
-| `https://yk445kauod-coder.github.io/charcoal-lang/` | `https://cortex-lang.dev/` or `https://cortexlang.org/` |
+| `https://github.com/yk445kauod-coder/cortex` | `https://github.com/cortex-lang/cortex-lang` (owner decision) |
+| `https://yk445kauod-coder.github.io/cortex/` | `https://cortex-lang.dev/` or `https://cortexlang.org/` |
 | `raw.githubusercontent.com/.../charcoal-signing.pub` | `.../cortex-signing.pub` |
 | Docker image `charcoal` | `cortex` |
 | Homebrew formula `charcoal` | `cortex` |

@@ -1,6 +1,6 @@
 # Deploy the docs and playground
 
-Live at <https://yk445kauod-coder.github.io/charcoal-lang/> (playground at
+Live at <https://yk445kauod-coder.github.io/cortex/> (playground at
 `/playground/`). Pages is enabled with **Build and deployment → GitHub Actions**.
 
 The static site lives in `docs/`: the landing page, the WebAssembly playground
@@ -17,7 +17,7 @@ Pages is already enabled for this repository. To recreate it elsewhere:
 
 The workflow is `.github/workflows/pages.yml`. It builds nothing: the site is
 already static. It uploads `docs/` and deploys it to
-`https://yk445kauod-coder.github.io/charcoal-lang/`.
+`https://yk445kauod-coder.github.io/cortex/`.
 
 ## Playground assets
 

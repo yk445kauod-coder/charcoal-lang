@@ -8,18 +8,18 @@
 </p>
 
 <p align="center">
-  <strong>An Arabic-first programming language with a Rust VM, a tracing GC, a desktop IDE, LSP/DAP and a browser playground.</strong>
+  <strong>A general-purpose programming language with a Rust bytecode VM, a tracing GC, a desktop IDE, LSP/DAP and a browser playground. Arabic and English source, first-class.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/yk445kauod-coder/charcoal-lang/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yk445kauod-coder/charcoal-lang/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/yk445kauod-coder/charcoal-lang/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yk445kauod-coder/charcoal-lang?display_name=tag&sort=semver"></a>
+  <a href="https://github.com/yk445kauod-coder/cortex/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yk445kauod-coder/cortex/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/yk445kauod-coder/cortex/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yk445kauod-coder/cortex?display_name=tag&sort=semver"></a>
   <a href="LICENSE"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg"></a>
-  <a href="https://yk445kauod-coder.github.io/charcoal-lang/playground/"><img alt="Browser playground" src="https://img.shields.io/badge/playground-live-f0a24a"></a>
+  <a href="https://yk445kauod-coder.github.io/cortex/playground/"><img alt="Browser playground" src="https://img.shields.io/badge/playground-live-f0a24a"></a>
 </p>
 
 <p align="center">
-  <a href="https://yk445kauod-coder.github.io/charcoal-lang/playground/"><strong>▶ Try Cortex in your browser</strong></a>
+  <a href="https://yk445kauod-coder.github.io/cortex/playground/"><strong>▶ Try Cortex in your browser</strong></a>
   &nbsp;·&nbsp;
   <a href="#install">Install</a>
   &nbsp;·&nbsp;
@@ -27,7 +27,7 @@
   &nbsp;·&nbsp;
   <a href="examples/">Examples</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/yk445kauod-coder/charcoal-lang/releases/latest">Releases</a>
+  <a href="https://github.com/yk445kauod-coder/cortex/releases/latest">Releases</a>
 </p>
 
 <p align="center">
@@ -36,7 +36,8 @@
 
 ## What is Cortex?
 
-Cortex is an Arabic-first general-purpose language for production systems.
+Cortex is a general-purpose programming language for production systems, with Arabic and
+English as equal source languages.
 It combines Arabic and English source, a Rust bytecode VM, and a toolchain
 that runs on the desktop, the server and the browser. It has:
 
@@ -72,7 +73,7 @@ its own grammar, bytecode format and standard library.
 
 ### Browser playground
 
-The [playground](https://yk445kauod-coder.github.io/charcoal-lang/playground/) compiles and
+The [playground](https://yk445kauod-coder.github.io/cortex/playground/) compiles and
 runs Cortex entirely in the page with WebAssembly. Edit the source, press
 **Run** (or `Ctrl` + `Enter`), and see real output, errors, canvas graphics and
 HTTP calls. Nothing is uploaded.
@@ -82,27 +83,27 @@ HTTP calls. Nothing is uploaded.
 Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/cortex/main/scripts/install.sh \
   | bash -s -- --add-to-path
 ```
 
 Windows PowerShell:
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/charcoal-lang/main/scripts/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/yk445kauod-coder/cortex/main/scripts/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AddToPath
 ```
 
 The installers verify the archive SHA-256 **and** its Ed25519 signature against
 the pinned public key in `scripts/cortex-signing.pub`. Pass
 `--version 4.2.6` (or `-Version 4.2.6`) to pin a release. Prebuilt archives are
-on the [releases page](https://github.com/yk445kauod-coder/charcoal-lang/releases/latest).
+on the [releases page](https://github.com/yk445kauod-coder/cortex/releases/latest).
 
 ### Build from source
 
 ```bash
-git clone https://github.com/yk445kauod-coder/charcoal-lang
-cd charcoal-lang
+git clone https://github.com/yk445kauod-coder/cortex
+cd cortex
 cargo build --release -p cortex-cli --bin cortex
 ./target/release/cortex --version
 ```
@@ -153,7 +154,7 @@ nested directories, and accept a project directory as well as a file.
 
 ## Why Cortex?
 
-- **Arabic-first, not Arabic-only.** Arabic identifiers, strings, diagnostics
+- **Arabic is not an afterthought.** Arabic identifiers, strings and diagnostics
   and right-to-left examples work naturally; English syntax is equally valid.
 - **Errors that teach.** Instead of `unexpected token`, Cortex says what it
   expected, where, in both languages, with a hint.
@@ -351,7 +352,7 @@ Cortex لغة برمجة عربية أولاً، مكتوبة بلغة Rust، م
 - أمثلة جاهزة للتشغيل في المتصفح من دون تثبيت.
 - ترخيص مزدوج MIT / Apache-2.0.
 
-جرّب [الملعب في المتصفح](https://yk445kauod-coder.github.io/charcoal-lang/playground/)،
+جرّب [الملعب في المتصفح](https://yk445kauod-coder.github.io/cortex/playground/)،
 أو ابدأ من [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
 
 </div>

@@ -1,6 +1,6 @@
-# Contributing to CharCoal
+# Contributing to Cortex
 
-Thanks for helping. CharCoal is an Arabic-first programming language: a Rust bytecode VM,
+Thanks for helping. Cortex is a programming language with a Rust bytecode VM,
 tracing GC, IDE, LSP/DAP and a browser playground.
 
 ## Before you start

@@ -41,7 +41,7 @@ fixtures, migration code, historical changelog entries and the migration guide.
 
 The full table is in `docs/CORTEX_TRANSFORMATION.md`. Summary:
 
-- repository `charcoal-lang` → `cortex-lang`;
+- repository `cortex` → `cortex-lang`;
 - crates `charcoal-*` → `cortex-*`;
 - binary `charcoal` → `cortex`;
 - `.coal` → `.cortex`, `.coalc` → `.cortexc`;
@@ -78,7 +78,7 @@ No new benchmarks. Baseline numbers from `docs/PRODUCTION_READINESS.md`:
 
 No Cortex release exists. The last CharCoal release remains:
 
-<https://github.com/yk445kauod-coder/charcoal-lang/releases/tag/v3.2.4>
+<https://github.com/yk445kauod-coder/cortex/releases/tag/v3.2.4>
 
 It has Linux x86_64/aarch64, macOS arm64/x86_64 and Windows x86_64 archives,
 checksums, Ed25519 signatures and `charcoal-signing.pub`.
@@ -90,7 +90,7 @@ Not run. The tool does not exist yet.
 ## Screenshots
 
 None. There is no Cortex UI to screenshot. The existing CharCoal playground is
-still at <https://yk445kauod-coder.github.io/charcoal-lang/playground/>.
+still at <https://yk445kauod-coder.github.io/cortex/playground/>.
 
 ## Known limitations and open risks
 

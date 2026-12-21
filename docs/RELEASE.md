@@ -40,7 +40,7 @@ at `Require signing key`; that is intentional.
 ```bash
 mkdir -p /tmp/cortex-assets
 GH_TOKEN="$GITHUB_TOKEN" gh release download vX.Y.Z \
-  --repo yk445kauod-coder/charcoal-lang \
+  --repo yk445kauod-coder/cortex \
   --pattern '*.tar.gz' --pattern '*.tar.gz.sig' \
   --pattern '*.tar.gz.sha256' --pattern 'cortex-signing.pub' \
   --dir /tmp/cortex-assets
