@@ -6,6 +6,8 @@ use crate::text_arg;
 
 const MAX_HTML_BYTES: usize = 16 * 1024 * 1024;
 
+type NodeMatch = (String, Vec<(String, String)>, String, String);
+
 fn check_size(vm: &Vm, html: &str) -> Result<(), RuntimeError> {
     if html.len() > MAX_HTML_BYTES {
         return Err(vm.runtime_error(
@@ -26,11 +28,7 @@ fn selector_error(vm: &Vm, selector: &str, error: impl std::fmt::Display) -> Run
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn matches(
-    vm: &mut Vm,
-    html: &str,
-    selector: &str,
-) -> Result<Vec<(String, Vec<(String, String)>, String, String)>, RuntimeError> {
+fn matches(vm: &mut Vm, html: &str, selector: &str) -> Result<Vec<NodeMatch>, RuntimeError> {
     use scraper::{Html, Selector};
     check_size(vm, html)?;
     let document = Html::parse_document(html);
@@ -54,11 +52,7 @@ fn matches(
 }
 
 #[cfg(target_arch = "wasm32")]
-fn matches(
-    vm: &mut Vm,
-    _html: &str,
-    _selector: &str,
-) -> Result<Vec<(String, Vec<(String, String)>, String, String)>, RuntimeError> {
+fn matches(vm: &mut Vm, _html: &str, _selector: &str) -> Result<Vec<NodeMatch>, RuntimeError> {
     Err(vm.runtime_error(
         "CTX311",
         "HTML parsing is not available on wasm",
