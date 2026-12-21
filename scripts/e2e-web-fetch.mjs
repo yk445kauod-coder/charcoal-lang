@@ -284,7 +284,9 @@ try {
     ),
     del: build('del', `web_request("DELETE", "/echo", "{}", "", 1000, "on_ok", "on_err")\n` + handlers),
     patch: build('patch', `web_request("PATCH", "/echo", "{}", "", 1000, "on_ok", "on_err")\n` + handlers),
-    timeout: build('timeout', `web_request("GET", "/slow", "{}", "", 100, "on_ok", "on_err")\n` + handlers),
+    // 400 ms, not 100: on a loaded runner the browser can spend longer than that
+    // starting the fetch, and the request then never reaches the server to be counted.
+    timeout: build('timeout', `web_request("GET", "/slow", "{}", "", 400, "on_ok", "on_err")\n` + handlers),
     status500: build('status500', `web_request("GET", "/error", "{}", "", 1000, "on_ok", "on_err")\n` + handlers),
     corsPost: build('corsPost', `web_post("http://127.0.0.1:${corsPort}/echo", "cross", "on_ok", "on_err")\n` + handlers),
     proxyPost: build(
