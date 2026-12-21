@@ -15,15 +15,18 @@ Pages is already enabled for this repository. To recreate it elsewhere:
 2. Under **Build and deployment**, choose **GitHub Actions**.
 3. Run the **Pages** workflow manually, or push a change under `docs/`.
 
-The workflow is `.github/workflows/pages.yml`. It builds nothing: the site is
-already static. It uploads `docs/` and deploys it to
-`https://yk445kauod-coder.github.io/cortex/`.
+The workflow is `.github/workflows/pages.yml`. It rebuilds the WebAssembly
+runtime from the commit being deployed, copies it over
+`docs/playground/cortex.wasm`, uploads `docs/` and deploys it to
+`https://yk445kauod-coder.github.io/cortex/`. Nothing else is built: the site is
+static.
 
 ## Playground assets
 
 `docs/playground/cortex.wasm` is a release build of `cortex-wasm` with the
-`cortex_run_source` entry point. Rebuild it after VM, compiler or stdlib
-changes:
+`cortex_run_source` entry point. Pages rebuilds it on every deploy, so the
+committed copy only matters for local previews. Refresh it after VM, compiler
+or stdlib changes:
 
 ```bash
 rustup target add wasm32-unknown-unknown

@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - 'docs/**'
+      - 'crates/cortex-wasm/**'
+      - 'crates/cortex-web/**'
+      - 'scripts/build-wasm-runtime.sh'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -23,6 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Ship a runtime built from this commit instead of a stale checked-in wasm.
+      - run: bash scripts/build-wasm-runtime.sh
+      - run: cp crates/cortex-web/assets/cortex_wasm.wasm docs/playground/cortex.wasm
       - uses: actions/configure-pages@v5
         with:
           enablement: true

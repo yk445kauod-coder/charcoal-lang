@@ -109,6 +109,16 @@ function bind(root) {
 }
 
 const env = {
+  js_random_bytes(out, cap) {
+    if (!globalThis.crypto || !crypto.getRandomValues) return 0;
+    let offset = 0;
+    while (offset < cap) {
+      const size = Math.min(cap - offset, 65536);
+      crypto.getRandomValues(new Uint8Array(memory.buffer, out + offset, size));
+      offset += size;
+    }
+    return cap;
+  },
   js_web_render(pointer, length) {
     app.innerHTML = str(pointer, length);
     appWrap.hidden = false;

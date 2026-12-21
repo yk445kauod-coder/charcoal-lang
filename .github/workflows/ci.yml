@@ -209,6 +209,10 @@ jobs:
       - run: bash scripts/build-wasm-runtime.sh
       - run: cargo build -p cortex-cli --bin cortex
       - run: node scripts/e2e-web-fetch.mjs --cortex target/debug/cortex --chrome "${{ steps.chrome.outputs.chrome-path }}"
+      # The playground ships the same runtime to GitHub Pages, so build it and
+      # run every bundled example against the artifact the site serves.
+      - run: cp crates/cortex-web/assets/cortex_wasm.wasm docs/playground/cortex.wasm
+      - run: node scripts/e2e-playground.mjs --chrome "${{ steps.chrome.outputs.chrome-path }}"
   ide-e2e:
     runs-on: ubuntu-latest
     steps:
