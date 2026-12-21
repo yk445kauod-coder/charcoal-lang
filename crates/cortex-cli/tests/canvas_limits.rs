@@ -25,7 +25,7 @@ try {{
 }}
 show canvas_image_resize(id, 8, 8) >= 0
 "#,
-            image = image.display()
+            image = image.display().to_string().replace('\\', "\\\\")
         ),
     )
     .unwrap();

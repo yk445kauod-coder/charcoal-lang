@@ -4031,8 +4031,8 @@ fn sandbox_blocks_canvas_logs_and_network_escapes() {
         &script,
         format!(
             "canvas_new(2, 2)\ntry {{ canvas_save(\"{}\") }} catch e {{ show error_code(e) }}\ntry {{ log_to_file(\"{}\") }} catch e {{ show error_code(e) }}\ntry {{ http_get(\"http://127.0.0.1:1/\") }} catch e {{ show error_code(e) }}\ntry {{ tcp_connect(\"127.0.0.1\", 1) }} catch e {{ show error_code(e) }}\n",
-            image.display(),
-            log.display()
+            image.display().to_string().replace('\\', "\\\\"),
+            log.display().to_string().replace('\\', "\\\\")
         ),
     )
     .unwrap();
