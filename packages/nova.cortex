@@ -1,5 +1,7 @@
 # nova 0.1.0 — scientific
 # category: scientific
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Julian days, moon phase, zodiac signs and solar geometry.
 
 func nova_julian_day year month day {

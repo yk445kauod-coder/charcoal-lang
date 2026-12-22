@@ -1,5 +1,7 @@
 # ai_metrics 0.2.0 — ai
 # category: ai
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Classification and regression metrics.
 
 func ai_metrics_accuracy predicted actual {

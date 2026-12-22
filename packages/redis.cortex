@@ -2,11 +2,65 @@
 # category: data
 # Redis RESP2 client: commands, pipelining and typed replies.
 
+func redis_utf8_len text {
+  set total to 0
+  for each ch in chars(text) {
+    set code to ord(ch)
+    if code < 128 {
+      set total to total + 1
+    } else {
+      if code < 2048 {
+        set total to total + 2
+      } else {
+        if code < 65536 {
+          set total to total + 3
+        } else {
+          set total to total + 4
+        }
+      }
+    }
+  }
+  return total
+}
+
+func redis_parse_int text {
+  if not is_number(text) {
+    return null
+  }
+  return int(text)
+}
+
+func redis_take_bytes text count {
+  if count < 0 {
+    return {"ok": false, "error": "negative bulk length", "value": null, "rest": text}
+  }
+  set out to ""
+  set used to 0
+  set i to 0
+  while i < len(text) and used < count {
+    set ch to char_at(text, i)
+    set size to redis_utf8_len(ch)
+    if used + size > count {
+      return {"ok": false, "error": "bulk reply splits a UTF-8 character", "value": null, "rest": text}
+    }
+    set out to out + ch
+    set used to used + size
+    set i to i + 1
+  }
+  if used < count {
+    return {"ok": false, "error": "incomplete bulk reply", "value": null, "rest": text}
+  }
+  if i + 1 >= len(text) or char_at(text, i) != "\r" or char_at(text, i + 1) != "\n" {
+    return {"ok": false, "error": "malformed bulk reply", "value": null, "rest": text}
+  }
+  return {"ok": true, "value": out, "rest": slice(text, i + 2, len(text))}
+}
+
 func redis_resp_encode parts {
   set out to "*" + str(len(parts)) + "\r\n"
   for each part in parts {
     set text to str(part)
-    set out to out + "$" + str(len(text)) + "\r\n" + text + "\r\n"
+    set out to out + "$" + str(redis_utf8_len(text)) + "\r\n" + text + "\r\n"
   }
   return out
 }
@@ -29,20 +83,27 @@ func redis_parse text {
     return {"ok": false, "error": line, "value": null, "rest": rest}
   }
   if kind == ":" {
-    return {"ok": true, "value": int(line), "rest": rest}
+    set value to redis_parse_int(line)
+    if value == null {
+      return {"ok": false, "error": "malformed integer reply", "value": null, "rest": text}
+    }
+    return {"ok": true, "value": value, "rest": rest}
   }
   if kind == "$" {
-    set size to int(line)
+    set size to redis_parse_int(line)
+    if size == null {
+      return {"ok": false, "error": "malformed bulk length", "value": null, "rest": text}
+    }
     if size < 0 {
       return {"ok": true, "value": null, "rest": rest}
     }
-    if len(rest) < size + 2 {
-      return {"ok": false, "error": "incomplete bulk reply", "value": null, "rest": text}
-    }
-    return {"ok": true, "value": slice(rest, 0, size), "rest": slice(rest, size + 2, len(rest))}
+    return redis_take_bytes(rest, size)
   }
   if kind == "*" {
-    set count to int(line)
+    set count to redis_parse_int(line)
+    if count == null {
+      return {"ok": false, "error": "malformed array length", "value": null, "rest": text}
+    }
     if count < 0 {
       return {"ok": true, "value": null, "rest": rest}
     }
@@ -69,7 +130,7 @@ func redis_command socket parts {
   while attempts < 16 {
     set buffer to buffer + tcp_recv(socket, 65536)
     set parsed to redis_parse(buffer)
-    if parsed["ok"] or parsed["error"] != "incomplete reply" {
+    if parsed["ok"] or (parsed["error"] != "incomplete reply" and parsed["error"] != "incomplete bulk reply" and parsed["error"] != "empty reply") {
       return parsed
     }
     set attempts to attempts + 1
@@ -162,7 +223,7 @@ func redis_pipeline host port commands {
   for i from 0 to len(commands) - 1 {
     set parsed to redis_parse(buffer)
     set attempts to 0
-    while not parsed["ok"] and (parsed["error"] == "incomplete reply" or parsed["error"] == "empty reply") and attempts < 16 {
+    while not parsed["ok"] and (parsed["error"] == "incomplete reply" or parsed["error"] == "incomplete bulk reply" or parsed["error"] == "empty reply") and attempts < 16 {
       set buffer to buffer + tcp_recv(socket, 65536)
       set parsed to redis_parse(buffer)
       set attempts to attempts + 1

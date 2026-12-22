@@ -1,5 +1,7 @@
 # sse 0.1.0 — web
 # category: web
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Server-Sent Events parsing and formatting.
 
 func sse_parse text {

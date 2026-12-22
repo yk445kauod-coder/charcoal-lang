@@ -3,6 +3,9 @@
 # Deterministic local embeddings and an in-memory vector store.
 
 func vector_hash_word word dim {
+  if dim <= 0 {
+    throw "vector_hash_word: dim must be positive"
+  }
   set h to 2166136261
   for each ch in chars(word) {
     set h to ((h * 16777619) + ord(ch)) % 4294967296
@@ -11,6 +14,9 @@ func vector_hash_word word dim {
 }
 
 func vector_embed text dim {
+  if dim <= 0 {
+    throw "vector_embed: dim must be positive"
+  }
   set out to []
   for i from 0 to dim - 1 {
     set out to push(out, 0.0)
@@ -33,6 +39,9 @@ func vector_embed text dim {
 }
 
 func vector_cosine left right {
+  if len(left) != len(right) {
+    throw "vector_cosine: vectors must have the same dimension"
+  }
   set total to 0.0
   set left_norm to 0.0
   set right_norm to 0.0
@@ -48,6 +57,9 @@ func vector_cosine left right {
 }
 
 func vector_store dim {
+  if dim <= 0 {
+    throw "vector_store: dim must be positive"
+  }
   return {"dim": dim, "items": []}
 }
 
@@ -79,6 +91,12 @@ func vector_compare_score left right {
 }
 
 func vector_search store query k {
+  if k < 0 {
+    throw "vector_search: k must not be negative"
+  }
+  if k == 0 {
+    return []
+  }
   set query_embedding to vector_embed(query, store["dim"])
   set scored to []
   for each item in store["items"] {
@@ -93,8 +111,8 @@ func vector_search store query k {
 
 func vector_chunk text size overlap {
   set out to []
-  if size <= 0 {
-    return out
+  if size <= 0 or overlap < 0 or overlap >= size {
+    throw "vector_chunk: size must be positive and 0 <= overlap < size"
   }
   set start to 0
   while start < len(text) {
@@ -125,7 +143,20 @@ func vector_dump store {
 }
 
 func vector_load text dim {
-  return json_parse(text)
+  if dim <= 0 {
+    throw "vector_load: dim must be positive"
+  }
+  set store to json_parse(text)
+  if type(store) != "dict" or not has_key(store, "items") {
+    throw "vector_load: expected a vector store object"
+  }
+  for each item in store["items"] {
+    if type(item) != "dict" or not has_key(item, "embedding") or len(item["embedding"]) != dim {
+      throw "vector_load: embedding dimension does not match"
+    }
+  }
+  set store["dim"] to dim
+  return store
 }
 
 func vector_size store {

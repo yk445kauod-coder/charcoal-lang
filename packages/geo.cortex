@@ -1,5 +1,7 @@
 # geo 0.1.0 — scientific
 # category: scientific
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Geographic distances, bearings, polygons, bounding boxes and GeoJSON.
 
 func geo_radians degrees {

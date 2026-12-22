@@ -1,5 +1,7 @@
 # validate_core 0.1.0 — validate
 # category: validate
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func validate_core_is_empty x {
   if type(x) is "str" {

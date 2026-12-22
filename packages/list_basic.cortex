@@ -1,5 +1,7 @@
 # list_basic 0.1.0 — list
 # category: list
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func list_basic_push xs v {
   return push(xs, v)

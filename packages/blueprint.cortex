@@ -1,5 +1,7 @@
 # blueprint 0.1.0 — validate
 # category: validate
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # JSON-schema-style validation for objects, arrays and scalar constraints.
 
 func blueprint_type_of value {

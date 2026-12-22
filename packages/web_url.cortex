@@ -1,33 +1,179 @@
 # web_url 0.1.0 — web
 # category: web
 
-func web_url_url_join base path {
-  if ends_with(base, "/") {
-    return base + path
+func web_url_strip_fragment value {
+  set at to index_of(value, "#")
+  if at < 0 {
+    return value
   }
-  return base + "/" + path
+  return slice(value, 0, at)
+}
+
+func web_url_origin value {
+  set at to index_of(value, "://")
+  if at < 0 {
+    return ""
+  }
+  set start to at + 3
+  set slash to index_of(slice(value, start, len(value)), "/")
+  if slash < 0 {
+    return value
+  }
+  return slice(value, 0, start + slash)
+}
+
+func web_url_normalize_path path {
+  set absolute to starts_with(path, "/")
+  set parts to split(path, "/")
+  set out to []
+  for each part in parts {
+    if part == "" or part == "." {
+      continue
+    }
+    if part == ".." {
+      if len(out) == 0 {
+        if absolute {
+          throw "web_url_url_join: path escapes the origin"
+        }
+        set out to push(out, "..")
+      } else {
+        set out to slice(out, 0, len(out) - 1)
+      }
+    } else {
+      set out to push(out, part)
+    }
+  }
+  set joined to join(out, "/")
+  if absolute {
+    return "/" + joined
+  }
+  return joined
+}
+
+func web_url_url_join base path {
+  if type(base) != "str" or type(path) != "str" {
+    throw "web_url_url_join: base and path must be strings"
+  }
+  if starts_with(path, "http://") or starts_with(path, "https://") {
+    return path
+  }
+  set clean_base to web_url_strip_fragment(base)
+  if path == "" {
+    return clean_base
+  }
+  if starts_with(path, "#") {
+    return clean_base + path
+  }
+  if starts_with(path, "?") {
+    set mark to index_of(clean_base, "?")
+    if mark >= 0 {
+      set clean_base to slice(clean_base, 0, mark)
+    }
+    return clean_base + path
+  }
+  set fragment to ""
+  set hash to index_of(path, "#")
+  if hash >= 0 {
+    set fragment to slice(path, hash, len(path))
+    set path to slice(path, 0, hash)
+  }
+  if starts_with(path, "//") {
+    set colon to index_of(clean_base, ":")
+    if colon < 0 {
+      throw "web_url_url_join: base has no scheme"
+    }
+    return slice(clean_base, 0, colon) + ":" + web_url_normalize_path(path)
+  }
+  set query to ""
+  set question to index_of(path, "?")
+  if question >= 0 {
+    set query to slice(path, question, len(path))
+    set path to slice(path, 0, question)
+  }
+  if starts_with(path, "/") {
+    return web_url_origin(clean_base) + web_url_normalize_path(path) + query + fragment
+  }
+  set without_query to clean_base
+  set qmark to index_of(without_query, "?")
+  if qmark >= 0 {
+    set without_query to slice(without_query, 0, qmark)
+  }
+  set origin to web_url_origin(without_query)
+  if origin == "" {
+    throw "web_url_url_join: invalid base URL"
+  }
+  set base_path to slice(without_query, len(origin), len(without_query))
+  set slash to -1
+  set i to len(base_path) - 1
+  while i >= 0 {
+    if char_at(base_path, i) == "/" {
+      set slash to i
+      set i to -1
+    } else {
+      set i to i - 1
+    }
+  }
+  if slash < 0 {
+    set base_path to "/"
+  } else {
+    set base_path to slice(base_path, 0, slash + 1)
+  }
+  return origin + web_url_normalize_path(base_path + path) + query + fragment
+}
+
+func web_url_encode_component value {
+  return replace_literal(url_encode(str(value)), "%20", "+")
 }
 
 func web_url_url_params base pairs {
-  set out to base
-  set first to true
-  for each pair in pairs {
-    if first {
-      set out to out + "?" + pair[0] + "=" + pair[1]
-      set first to false
+  if type(base) != "str" {
+    throw "web_url_url_params: base must be a string"
+  }
+  set fragment to ""
+  set hash to index_of(base, "#")
+  if hash >= 0 {
+    set fragment to slice(base, hash, len(base))
+    set base to slice(base, 0, hash)
+  }
+  set separator to "?"
+  if contains(base, "?") {
+    if ends_with(base, "?") or ends_with(base, "&") {
+      set separator to ""
     } else {
-      set out to out + "&" + pair[0] + "=" + pair[1]
+      set separator to "&"
     }
   }
-  return out
+  set out to base + separator
+  set first to true
+  for each pair in pairs {
+    if not first {
+      set out to out + "&"
+    }
+    set out to out + web_url_encode_component(pair[0]) + "=" + web_url_encode_component(pair[1])
+    set first to false
+  }
+  return out + fragment
 }
 
 func web_url_query_get query key {
-  set parts to split(query, "&")
-  for each part in parts {
-    set pair to split(part, "=")
-    if len(pair) is 2 and pair[0] is key {
-      return pair[1]
+  if type(query) != "str" or type(key) != "str" {
+    throw "web_url_query_get: query and key must be strings"
+  }
+  set clean to query
+  if starts_with(clean, "?") {
+    set clean to slice(clean, 1, len(clean))
+  }
+  for each part in split(clean, "&") {
+    set at to index_of(part, "=")
+    set name to part
+    set value to ""
+    if at >= 0 {
+      set name to slice(part, 0, at)
+      set value to slice(part, at + 1, len(part))
+    }
+    set decoded_name to url_decode(replace_literal(name, "+", " "))
+    if decoded_name == key {
+      return url_decode(replace_literal(value, "+", " "))
     }
   }
   return null
@@ -50,21 +196,39 @@ func web_url_method_post verb {
 }
 
 func web_url_header_get headers name {
-  return get(headers, lower(name), null)
+  for key in headers {
+    if lower(key) == lower(name) {
+      return headers[key]
+    }
+  }
+  return null
 }
 
 func web_url_header_set headers name value {
+  for key in keys(headers) {
+    if lower(key) == lower(name) {
+      remove_key(headers, key)
+    }
+  }
   set headers[lower(name)] to value
   return headers
 }
 
 func web_url_cookie_parse text {
-  set out to json_parse("{}")
-  set parts to split(text, ";")
-  for each part in parts {
-    set pair to split(trim(part), "=")
-    if len(pair) is 2 {
-      set out[pair[0]] to pair[1]
+  if type(text) != "str" or contains(text, "\r") or contains(text, "\n") {
+    throw "web_url_cookie_parse: invalid cookie header"
+  }
+  set out to {}
+  for each part in split(text, ";") {
+    set item to trim(part)
+    set at to index_of(item, "=")
+    if at > 0 {
+      set name to trim(slice(item, 0, at))
+      set value to trim(slice(item, at + 1, len(item)))
+      if starts_with(value, "\"") and ends_with(value, "\"") and len(value) >= 2 {
+        set value to slice(value, 1, len(value) - 1)
+      }
+      set out[name] to value
     }
   }
   return out

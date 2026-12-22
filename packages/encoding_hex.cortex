@@ -1,5 +1,7 @@
 # encoding_hex 0.1.0 — encoding
 # category: encoding
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func encoding_hex_hex_encode s {
   return hex_encode(s)

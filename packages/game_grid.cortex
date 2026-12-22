@@ -1,5 +1,7 @@
 # game_grid 0.1.0 — game
 # category: game
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func game_grid_grid_new rows cols value {
   set out to []

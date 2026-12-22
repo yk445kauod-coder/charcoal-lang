@@ -83,6 +83,9 @@ func a2a_task_state result {
 }
 
 func a2a_task_text result {
+  if result == null {
+    return ""
+  }
   set out to ""
   for each artifact in get(result, "artifacts", []) {
     for each part in get(artifact, "parts", []) {
@@ -98,6 +101,9 @@ func a2a_task_text result {
 }
 
 func a2a_history_text result {
+  if result == null {
+    return []
+  }
   set out to []
   for each message in get(result, "history", []) {
     set text to ""

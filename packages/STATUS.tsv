@@ -1,0 +1,101 @@
+package	status	reason
+a2a	stable	hardened in the package audit
+aegis	beta	good foundation; hardening and per-function invalid-input coverage pending
+ai_knn	experimental	thin/demo package; expand or keep experimental
+ai_linear	experimental	thin/demo package; expand or keep experimental
+ai_metrics	experimental	thin/demo package; expand or keep experimental
+ai_nlp	experimental	thin/demo package; expand or keep experimental
+ai_vector	experimental	thin/demo package; expand or keep experimental
+algo_search	beta	good foundation; hardening and per-function invalid-input coverage pending
+algorithms	beta	good foundation; hardening and per-function invalid-input coverage pending
+almanac	stable	hardened in the package audit
+argus	stable	hardened in the package audit
+auth	stable	hardened in the package audit
+benchmark	beta	good foundation; hardening and per-function invalid-input coverage pending
+blueprint	experimental	thin/demo package; expand or keep experimental
+cache	beta	good foundation; hardening and per-function invalid-input coverage pending
+cadenza	experimental	thin/demo package; expand or keep experimental
+chart	experimental	thin/demo package; expand or keep experimental
+crypto_caesar	experimental	thin/demo package; expand or keep experimental
+data_list	experimental	thin/demo package; expand or keep experimental
+db	stable	hardened in the package audit
+design	stable	hardened in the package audit
+distributed	beta	good foundation; hardening and per-function invalid-input coverage pending
+docs	experimental	thin/demo package; expand or keep experimental
+echo	experimental	thin/demo package; expand or keep experimental
+encoding_hex	experimental	thin/demo package; expand or keep experimental
+finance_basic	stable	hardened in the package audit
+game_grid	experimental	thin/demo package; expand or keep experimental
+gauge	stable	hardened in the package audit
+geo	beta	good foundation; hardening and per-function invalid-input coverage pending
+geometry_plane	experimental	thin/demo package; expand or keep experimental
+graph	beta	good foundation; hardening and per-function invalid-input coverage pending
+graphql	experimental	thin/demo package; expand or keep experimental
+guardrails	stable	hardened in the package audit
+harness	stable	hardened in the package audit
+helix	experimental	thin/demo package; expand or keep experimental
+hpc	beta	good foundation; hardening and per-function invalid-input coverage pending
+httpclient	stable	hardened in the package audit
+impulse	experimental	thin/demo package; expand or keep experimental
+io_text	stable	hardened in the package audit
+json	experimental	thin/demo package; expand or keep experimental
+kafka	beta	good foundation; hardening and per-function invalid-input coverage pending
+kairos	beta	good foundation; hardening and per-function invalid-input coverage pending
+keystone	beta	good foundation; hardening and per-function invalid-input coverage pending
+lens	stable	hardened in the package audit
+list_basic	experimental	thin/demo package; expand or keep experimental
+llm_providers	stable	hardened in the package audit
+markdown	stable	hardened in the package audit
+math_basic	experimental	thin/demo package; expand or keep experimental
+mathx	experimental	thin/demo package; expand or keep experimental
+matrix_basic	beta	good foundation; hardening and per-function invalid-input coverage pending
+matrix_stats	beta	good foundation; hardening and per-function invalid-input coverage pending
+matrix_transform	beta	good foundation; hardening and per-function invalid-input coverage pending
+mcp	beta	good foundation; hardening and per-function invalid-input coverage pending
+mermaid	experimental	thin/demo package; expand or keep experimental
+metamorph	experimental	thin/demo package; expand or keep experimental
+metrics	beta	good foundation; hardening and per-function invalid-input coverage pending
+models	stable	hardened in the package audit
+nlp	stable	hardened in the package audit
+nova	experimental	thin/demo package; expand or keep experimental
+pdf	stable	hardened in the package audit
+polyglot	beta	good foundation; hardening and per-function invalid-input coverage pending
+prism	beta	good foundation; hardening and per-function invalid-input coverage pending
+probability_basic	beta	good foundation; hardening and per-function invalid-input coverage pending
+probability_dist	beta	good foundation; hardening and per-function invalid-input coverage pending
+probability_odds	beta	good foundation; hardening and per-function invalid-input coverage pending
+probability_sampling	beta	good foundation; hardening and per-function invalid-input coverage pending
+prompt	stable	hardened in the package audit
+quantum	beta	good foundation; hardening and per-function invalid-input coverage pending
+rag	stable	hardened in the package audit
+reagent	experimental	thin/demo package; expand or keep experimental
+redis	stable	hardened in the package audit
+robot_kinematics	experimental	thin/demo package; expand or keep experimental
+robotics	experimental	thin/demo package; expand or keep experimental
+scrape	stable	hardened in the package audit
+security	stable	hardened in the package audit
+serialization	stable	hardened in the package audit
+sse	experimental	thin/demo package; expand or keep experimental
+statistics	stable	hardened in the package audit
+stats_basic	beta	good foundation; hardening and per-function invalid-input coverage pending
+stats_correlation	beta	good foundation; hardening and per-function invalid-input coverage pending
+stats_moving	beta	good foundation; hardening and per-function invalid-input coverage pending
+stats_outlier	beta	good foundation; hardening and per-function invalid-input coverage pending
+svgchart	stable	hardened in the package audit
+system_path	experimental	thin/demo package; expand or keep experimental
+tally	stable	hardened in the package audit
+tandem	beta	good foundation; hardening and per-function invalid-input coverage pending
+tasks	beta	good foundation; hardening and per-function invalid-input coverage pending
+testing	stable	hardened in the package audit
+testkit	experimental	thin/demo package; expand or keep experimental
+text_basic	experimental	thin/demo package; expand or keep experimental
+time_basic	experimental	thin/demo package; expand or keep experimental
+tracing	beta	good foundation; hardening and per-function invalid-input coverage pending
+tui	beta	good foundation; hardening and per-function invalid-input coverage pending
+ui	experimental	thin/demo package; expand or keep experimental
+validate_core	experimental	thin/demo package; expand or keep experimental
+vector	stable	hardened in the package audit
+verdict	beta	good foundation; hardening and per-function invalid-input coverage pending
+web_url	stable	hardened in the package audit
+webapp	beta	good foundation; hardening and per-function invalid-input coverage pending
+workflow	beta	good foundation; hardening and per-function invalid-input coverage pending

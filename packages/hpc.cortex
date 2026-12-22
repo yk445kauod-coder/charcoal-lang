@@ -1,5 +1,7 @@
 # hpc 0.1.0 — scientific
 # category: scientific
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Chunking, map-reduce, collectives, checkpoints and simple scheduling.
 
 func hpc_chunk items size {

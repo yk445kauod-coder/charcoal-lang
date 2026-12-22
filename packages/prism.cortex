@@ -1,5 +1,7 @@
 # prism 0.1.0 — graphics
 # category: graphics
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Hex/RGB/HSL conversion, mixing, palettes and WCAG contrast.
 
 func prism_hex_digit value {

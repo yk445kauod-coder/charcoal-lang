@@ -135,3 +135,30 @@ scrape	scrape_tables("<html><head><title> Hi </title><meta name=\"description\" 
 scrape	scrape_meta("<html><head><title> Hi </title><meta name=\"description\" content=\"d\"></head><body><a href=\"/a\">A</a><a href=\"https://x.test/b\">B</a><img src=\"i.png\"><table><tr><th>H</th></tr><tr><td> C </td></tr></table><form action=\"/go\"><input name=\"q\" type=\"text\"></form></body></html>")	{"description": "d"}
 scrape	scrape_forms("https://ex.test/base/page", "<html><head><title> Hi </title><meta name=\"description\" content=\"d\"></head><body><a href=\"/a\">A</a><a href=\"https://x.test/b\">B</a><img src=\"i.png\"><table><tr><th>H</th></tr><tr><td> C </td></tr></table><form action=\"/go\"><input name=\"q\" type=\"text\"></form></body></html>")	[{"action": "https://ex.test/go", "method": "GET", "fields": [{"name": "q", "type": "text", "value": ""}]}]
 scrape	scrape_json_ld("<script type=\"application/ld+json\">{\"a\":1}</script>")	[{"a": 1}]
+a2a	a2a_task_text(null) == ""	true
+prompt	prompt_render("{a} {b}", {"a":"{b}", "b":"X"}) == "{b} X"	true
+rag	len(rag_chunk("abcdef", 4, 0)) == 2	true
+vector	len(vector_embed("a", 8)) == 8	true
+nlp	nlp_nb_predict(nlp_nb_train(["good great", "bad awful"], ["pos", "neg"]), "good")["label"] == "pos"	true
+db	len(db_limit(db_table("t", {"a":"TEXT"}), -1)["rows"]) == 0	true
+redis	redis_parse("$2\r\né\r\n")["value"] == "é"	true
+serialization	serialization_msgpack_decode("c3") == true	true
+design	design_hex_value("#fff") == 16777215	true
+pdf	pdf_utf8_len("é") == 2	true
+finance_basic	finance_basic_loan_payment(1000, 0, 10) == 100.0	true
+tally	tally_allocate(tally_from_minor(100, "USD"), [0, 0])[0]["minor"] == 50	true
+lens	lens_data_uri("image/png", "ff00") == "data:image/png;base64,/wA="	true
+io_text	io_text_csv_parse(io_text_csv_row(["a,b", "c"]))[0] == "a,b"	true
+gauge	gauge_bytes(-1000) == "-1.00 KB"	true
+statistics	statistics_mode([1, 1, 2]) == 1	true
+auth	auth_jwt_decode("a.b.c") == null	true
+security	security_hex_bytes(security_unhex_bytes("ff00")) == "ff00"	true
+markdown	not contains(markdown_inline("[x](javascript:alert(1))"), "href")	true
+almanac	almanac_business_days(2024, 1, 8, -1)["day"] == 5	true
+argus	argus_parse(["--", "--x"], {})["positional"][0] == "--x"	true
+testing	testing_property(3, lambda i: i >= 0)	true
+models	models_validate(models_schema({"name":{"type":"str","min_length":3}}), {"name":5})["ok"] == false	true
+svgchart	contains(svg_bar([], 100, 100, ""), "</svg>")	true
+httpclient	httpclient_cookie_header(httpclient_store_cookies(httpclient_session(), {"headers":{"Set-Cookie":"a=1; Max-Age=100"}})) == "a=1"	true
+web_url	web_url_url_join("https://e.com/a/b?x=1", "../c?y=2") == "https://e.com/c?y=2"	true
+scrape	scrape_resolve("https://e.com/a/b", "../c") == "https://e.com/c"	true

@@ -1,5 +1,7 @@
 # polyglot 0.1.0 — text
 # category: text
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Translation catalogs, pluralization, RTL detection and number formatting.
 
 func polyglot_catalog entries {

@@ -122,24 +122,54 @@ func models_coerce scalar value coerce {
 func models_constraints spec value path {
   set errors to []
   set min_length to get(spec, "min_length", null)
-  if min_length != null and len(value) < min_length {
-    set errors to push(errors, models_error(path, "must have at least " + str(min_length) + " characters"))
+  if min_length != null {
+    if type(value) != "str" {
+      set errors to push(errors, models_error(path, "length constraints require a string"))
+    } else {
+      if len(value) < min_length {
+        set errors to push(errors, models_error(path, "must have at least " + str(min_length) + " characters"))
+      }
+    }
   }
   set max_length to get(spec, "max_length", null)
-  if max_length != null and len(value) > max_length {
-    set errors to push(errors, models_error(path, "must have at most " + str(max_length) + " characters"))
+  if max_length != null {
+    if type(value) != "str" {
+      set errors to push(errors, models_error(path, "length constraints require a string"))
+    } else {
+      if len(value) > max_length {
+        set errors to push(errors, models_error(path, "must have at most " + str(max_length) + " characters"))
+      }
+    }
   }
   set min_items to get(spec, "min_items", null)
-  if min_items != null and len(value) < min_items {
-    set errors to push(errors, models_error(path, "must have at least " + str(min_items) + " items"))
+  if min_items != null {
+    if type(value) != "list" {
+      set errors to push(errors, models_error(path, "item constraints require a list"))
+    } else {
+      if len(value) < min_items {
+        set errors to push(errors, models_error(path, "must have at least " + str(min_items) + " items"))
+      }
+    }
   }
   set max_items to get(spec, "max_items", null)
-  if max_items != null and len(value) > max_items {
-    set errors to push(errors, models_error(path, "must have at most " + str(max_items) + " items"))
+  if max_items != null {
+    if type(value) != "list" {
+      set errors to push(errors, models_error(path, "item constraints require a list"))
+    } else {
+      if len(value) > max_items {
+        set errors to push(errors, models_error(path, "must have at most " + str(max_items) + " items"))
+      }
+    }
   }
   set pattern to get(spec, "pattern", null)
-  if pattern != null and type(value) is "str" and not matches(value, pattern) {
-    set errors to push(errors, models_error(path, "does not match pattern " + pattern))
+  if pattern != null {
+    if type(value) != "str" {
+      set errors to push(errors, models_error(path, "pattern constraints require a string"))
+    } else {
+      if not matches(value, pattern) {
+        set errors to push(errors, models_error(path, "does not match pattern " + pattern))
+      }
+    }
   }
   if models_is_number(value) {
     set ge to get(spec, "ge", null)
@@ -170,6 +200,9 @@ func models_constraints spec value path {
 }
 
 func models_validate_value spec value path {
+  if type(spec) != "dict" {
+    return {"ok": false, "value": null, "errors": [models_error(path, "invalid field schema")]}
+  }
   set coerce to get(spec, "coerce", true)
   set scalar to get(spec, "type", "any")
   set result to {"ok": false, "value": null, "errors": []}
@@ -230,10 +263,16 @@ func models_validate_value spec value path {
 }
 
 func models_validate schema data {
+  if type(schema) != "dict" {
+    throw "models_validate: schema must be a dictionary"
+  }
   return models_validate_at(schema, data, "")
 }
 
 func models_validate_at schema data prefix {
+  if type(schema) != "dict" {
+    return {"ok": false, "value": null, "errors": [models_error(prefix, "invalid schema")]}
+  }
   if not (type(data) is "dict") {
     return {"ok": false, "value": null, "errors": [models_error(prefix, "expected an object")]}
   }

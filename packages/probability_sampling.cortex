@@ -1,5 +1,7 @@
 # probability_sampling 0.2.0 — probability
 # category: probability
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 
 func probability_sampling_factorial n {
   return factorial(n)

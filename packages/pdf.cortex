@@ -2,7 +2,31 @@
 # category: documents
 # Minimal PDF generation with text pages, escaping and metadata.
 
+func pdf_utf8_len text {
+  set total to 0
+  for each ch in chars(text) {
+    set code to ord(ch)
+    if code < 128 {
+      set total to total + 1
+    } else {
+      if code < 2048 {
+        set total to total + 2
+      } else {
+        if code < 65536 {
+          set total to total + 3
+        } else {
+          set total to total + 4
+        }
+      }
+    }
+  }
+  return total
+}
+
 func pdf_escape text {
+  if type(text) != "str" {
+    throw "pdf_escape: expected a string"
+  }
   set out to replace_literal(text, "\\", "\\\\")
   set out to replace_literal(out, "(", "\\(")
   set out to replace_literal(out, ")", "\\)")
@@ -10,10 +34,16 @@ func pdf_escape text {
 }
 
 func pdf_text content x y size {
+  if size <= 0 {
+    throw "pdf_text: font size must be positive"
+  }
   return "BT /F1 " + str(size) + " Tf " + str(x) + " " + str(y) + " Td (" + pdf_escape(content) + ") Tj ET\n"
 }
 
 func pdf_text_page lines {
+  if type(lines) != "list" {
+    throw "pdf_text_page: expected a list of lines"
+  }
   set stream to ""
   set y to 760
   for each line in lines {
@@ -30,7 +60,7 @@ func pdf_document title lines {
   set objects to push(objects, "<< /Type /Pages /Kids [4 0 R] /Count 1 >>")
   set objects to push(objects, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
   set objects to push(objects, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>")
-  set objects to push(objects, "<< /Length " + str(len(content)) + " >>\nstream\n" + content + "endstream")
+  set objects to push(objects, "<< /Length " + str(pdf_utf8_len(content)) + " >>\nstream\n" + content + "endstream")
   set out to "%PDF-1.4\n"
   set offsets to []
   for i from 0 to len(objects) - 1 {
@@ -56,9 +86,12 @@ func pdf_save path title lines {
 }
 
 func pdf_size document {
-  return len(document)
+  if type(document) != "str" or not starts_with(document, "%PDF-") {
+    throw "pdf_size: not a PDF document"
+  }
+  return pdf_utf8_len(document)
 }
 
 func pdf_is_pdf document {
-  return starts_with(document, "%PDF-")
+  return type(document) == "str" and starts_with(document, "%PDF-")
 }

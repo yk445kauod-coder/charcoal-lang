@@ -1,5 +1,7 @@
 # kafka 0.1.0 — data
 # category: data
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Kafka via the Confluent REST Proxy v2/v3 JSON API.
 
 func kafka_config base_url topic {

@@ -1,5 +1,7 @@
 # benchmark 0.1.0 — tooling
 # category: tooling
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Wall-clock benchmarking helpers with warmup, comparison and reporting.
 
 func benchmark_run handler iterations {

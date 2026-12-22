@@ -1,5 +1,7 @@
 # reagent 0.1.0 — scientific
 # category: scientific
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Molar mass, pH, dilution and ideal-gas calculations.
 
 func reagent_mass symbol {

@@ -38,17 +38,28 @@ func security_hex_bytes bytes {
   set table to "0123456789abcdef"
   set out to ""
   for each value in bytes {
+    if type(value) != "int" or value < 0 or value > 255 {
+      throw "security_hex_bytes: byte out of range"
+    }
     set out to out + char_at(table, int(value / 16)) + char_at(table, value % 16)
   }
   return out
 }
 
 func security_unhex_bytes text {
+  if type(text) != "str" or len(text) % 2 != 0 {
+    throw "security_unhex_bytes: hex input must have an even length"
+  }
   set table to "0123456789abcdef"
   set out to []
   set i to 0
   while i + 1 < len(text) {
-    set out to push(out, index_of(table, lower(char_at(text, i))) * 16 + index_of(table, lower(char_at(text, i + 1))))
+    set high to index_of(table, lower(char_at(text, i)))
+    set low to index_of(table, lower(char_at(text, i + 1)))
+    if high < 0 or low < 0 {
+      throw "security_unhex_bytes: invalid hex input"
+    }
+    set out to push(out, high * 16 + low)
     set i to i + 2
   }
   return out

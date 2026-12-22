@@ -1,5 +1,7 @@
 # ai_knn 0.2.0 — ai
 # category: ai
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # k-nearest-neighbours classification with majority vote.
 
 func ai_knn_euclidean a b {

@@ -3,7 +3,69 @@
 # Session-oriented HTTP client with cookies, auth, retries and multipart bodies.
 
 func httpclient_session {
-  return {"headers": {"User-Agent": "CortexHTTP/0.1"}, "cookies": {}, "retries": 2, "backoff_ms": 100}
+  return {"headers": {"User-Agent": "CortexHTTP/0.1"}, "cookies": {}, "cookie_attrs": {}, "retries": 2, "backoff_ms": 100}
+}
+
+func httpclient_safe_token text label {
+  if type(text) != "str" or contains(text, "\r") or contains(text, "\n") or contains(text, "\"") {
+    throw "httpclient: invalid " + label
+  }
+  return text
+}
+
+func httpclient_safe_value text label {
+  if type(text) != "str" or contains(text, "\r") or contains(text, "\n") {
+    throw "httpclient: invalid " + label
+  }
+  return text
+}
+
+func httpclient_http_date text {
+  set parts to split(trim(text), " ")
+  if len(parts) < 5 {
+    return null
+  }
+  set day_text to parts[1]
+  set month_text to parts[2]
+  set year_text to parts[3]
+  set time_text to parts[4]
+  if contains(day_text, "-") {
+    set bits to split(day_text, "-")
+    if len(bits) == 3 {
+      set day_text to bits[0]
+      set month_text to bits[1]
+      set year_text to bits[2]
+    }
+  }
+  if not is_number(day_text) or not is_number(year_text) {
+    return null
+  }
+  set months to {"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6, "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12}
+  if not has_key(months, month_text) {
+    return null
+  }
+  set clock to split(time_text, ":")
+  if len(clock) < 3 {
+    return null
+  }
+  set year to int(year_text)
+  set month to months[month_text]
+  set day to int(day_text)
+  set hour to int(clock[0])
+  set minute to int(clock[1])
+  set second to int(clock[2])
+  set y to year
+  set m to month
+  if m <= 2 {
+    set y to y - 1
+    set m to m + 12
+  }
+  set era to int(y / 400)
+  set yoe to y - era * 400
+  set doy to int((153 * (m - 3) + 2) / 5) + day - 1
+  set doe to yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
+  set days to era * 146097 + doe - 719468
+  return days * 86400 + hour * 3600 + minute * 60 + second
 }
 
 func httpclient_set_header session name value {
@@ -22,14 +84,33 @@ func httpclient_set_bearer session token {
 }
 
 func httpclient_set_cookie session name value {
+  httpclient_safe_token(name, "cookie name")
+  httpclient_safe_value(value, "cookie value")
+  if contains(value, ";") {
+    throw "httpclient: invalid cookie value"
+  }
   set session["cookies"][name] to value
   return session
 }
 
 func httpclient_cookie_header session {
   set parts to []
+  set now to now_s()
   for name in session["cookies"] {
-    set parts to push(parts, name + "=" + session["cookies"][name])
+    set keep to true
+    set attrs to get(get(session, "cookie_attrs", {}), name, {})
+    if has_key(attrs, "max_age") {
+      if now > attrs["set_at"] + attrs["max_age"] {
+        set keep to false
+      }
+    } else {
+      if has_key(attrs, "expires_at") and now > attrs["expires_at"] {
+        set keep to false
+      }
+    }
+    if keep {
+      set parts to push(parts, name + "=" + session["cookies"][name])
+    }
   }
   return join(parts, "; ")
 }
@@ -48,15 +129,63 @@ func httpclient_store_cookies session response {
   if raw == "" {
     return session
   }
-  for each part in split(raw, ",") {
-    set item to trim(part)
-    set semi to index_of(item, ";")
-    if semi > 0 {
-      set item to slice(item, 0, semi)
+  set chunks to []
+  if contains(lower(raw), "expires=") {
+    set chunks to [raw]
+  } else {
+    set chunks to split(raw, ",")
+  }
+  for each chunk in chunks {
+    set parts to split(chunk, ";")
+    set first to trim(parts[0])
+    set eq to index_of(first, "=")
+    if eq <= 0 {
+      continue
     }
-    set eq to index_of(item, "=")
-    if eq > 0 {
-      set session["cookies"][slice(item, 0, eq)] to slice(item, eq + 1, len(item))
+    set name to trim(slice(first, 0, eq))
+    set value to trim(slice(first, eq + 1, len(first)))
+    if name == "" or contains(name, "\r") or contains(name, "\n") {
+      continue
+    }
+    set attrs to {"set_at": now_s()}
+    set delete to false
+    for i from 1 to len(parts) - 1 {
+      set attr to trim(parts[i])
+      set split_at to index_of(attr, "=")
+      if split_at <= 0 {
+        continue
+      }
+      set key to lower(trim(slice(attr, 0, split_at)))
+      set attr_value to trim(slice(attr, split_at + 1, len(attr)))
+      if key == "max-age" {
+        if is_number(attr_value) {
+          set attrs["max_age"] to int(attr_value)
+          if int(attr_value) <= 0 {
+            set delete to true
+          }
+        }
+      } else {
+        if key == "expires" {
+          set stamp to httpclient_http_date(attr_value)
+          if stamp != null {
+            set attrs["expires_at"] to stamp
+            if stamp <= now_s() {
+              set delete to true
+            }
+          }
+        } else {
+          if key == "domain" or key == "path" or key == "samesite" {
+            set attrs[key] to attr_value
+          }
+        }
+      }
+    }
+    if delete {
+      remove_key(session["cookies"], name)
+      remove_key(get(session, "cookie_attrs", {}), name)
+    } else {
+      set session["cookies"][name] to value
+      set session["cookie_attrs"][name] to attrs
     }
   }
   return session
@@ -129,11 +258,16 @@ func httpclient_multipart fields files {
   set boundary to "----Cortex" + replace(uuid(), "-", "")
   set body to ""
   for key in fields {
+    httpclient_safe_token(key, "multipart field name")
+    httpclient_safe_value(str(fields[key]), "multipart field value")
     set body to body + "--" + boundary + "\r\n"
     set body to body + "Content-Disposition: form-data; name=\"" + key + "\"\r\n\r\n"
     set body to body + str(fields[key]) + "\r\n"
   }
   for key in files {
+    httpclient_safe_token(key, "multipart field name")
+    httpclient_safe_token(get(files[key], "filename", key), "multipart filename")
+    httpclient_safe_token(get(files[key], "content_type", "application/octet-stream"), "multipart content type")
     set body to body + "--" + boundary + "\r\n"
     set body to body + "Content-Disposition: form-data; name=\"" + key + "\"; filename=\"" + get(files[key], "filename", key) + "\"\r\n"
     set body to body + "Content-Type: " + get(files[key], "content_type", "application/octet-stream") + "\r\n\r\n"

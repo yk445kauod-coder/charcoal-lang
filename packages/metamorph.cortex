@@ -1,5 +1,7 @@
 # metamorph 0.1.0 — computer-science
 # category: computer-science
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Finite state machines with guarded transitions and graph export.
 
 func metamorph_new initial {

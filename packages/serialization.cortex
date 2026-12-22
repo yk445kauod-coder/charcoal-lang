@@ -189,7 +189,21 @@ func serialization_parse_block lines index indent {
 }
 
 func serialization_yaml_parse text {
+  if type(text) != "str" {
+    throw "serialization_yaml_parse: expected a string"
+  }
+  if len(text) > 1000000 {
+    throw "serialization_yaml_parse: input exceeds 1 MB"
+  }
   set lines to lines(text)
+  if len(lines) > 10000 {
+    throw "serialization_yaml_parse: too many lines"
+  }
+  for each line in lines {
+    if serialization_indent(line) > 200 {
+      throw "serialization_yaml_parse: nesting is too deep"
+    }
+  }
   set first to serialization_next_line(lines, 0)
   if first >= len(lines) {
     return null
@@ -289,13 +303,22 @@ func serialization_from_utf8 bytes {
       set i to i + 1
     } else {
       if b < 224 {
+        if i + 1 >= len(bytes) {
+          throw "serialization: truncated UTF-8 sequence"
+        }
         set out to out + chr((b % 32) * 64 + bytes[i + 1] % 64)
         set i to i + 2
       } else {
         if b < 240 {
+          if i + 2 >= len(bytes) {
+            throw "serialization: truncated UTF-8 sequence"
+          }
           set out to out + chr((b % 16) * 4096 + (bytes[i + 1] % 64) * 64 + bytes[i + 2] % 64)
           set i to i + 3
         } else {
+          if i + 3 >= len(bytes) {
+            throw "serialization: truncated UTF-8 sequence"
+          }
           set out to out + chr((b % 8) * 262144 + (bytes[i + 1] % 64) * 4096 + (bytes[i + 2] % 64) * 64 + bytes[i + 3] % 64)
           set i to i + 4
         }
@@ -315,13 +338,16 @@ func serialization_hex_encode bytes {
 }
 
 func serialization_hex_decode text {
+  if len(text) % 2 != 0 {
+    throw "serialization: odd-length hex input"
+  }
   set out to []
   set i to 0
   while i + 1 < len(text) {
     set high to index_of("0123456789abcdef", lower(char_at(text, i)))
     set low to index_of("0123456789abcdef", lower(char_at(text, i + 1)))
     if high < 0 or low < 0 {
-      return out
+      throw "serialization: invalid hex input"
     }
     set out to push(out, high * 16 + low)
     set i to i + 2
@@ -347,15 +373,30 @@ func serialization_float_bytes value {
   if absolute == 0.0 {
     return [0, 0, 0, 0, 0, 0, 0, 0]
   }
-  set exponent to int(floor(log(absolute) / log(2.0)))
-  if exponent < -1022 {
-    set exponent to -1022
+  set exponent_bits to 0
+  set fraction to 0
+  if absolute < pow(2.0, -1022.0) {
+    set fraction to int(absolute / pow(2.0, -1074.0) + 0.5)
+    if fraction >= 4503599627370496 {
+      set fraction to 0
+      set exponent_bits to 1
+    }
+  } else {
+    set exponent to int(floor(log(absolute) / log(2.0)))
+    if exponent < -1022 {
+      set exponent to -1022
+    }
+    if exponent > 1023 {
+      set exponent to 1023
+    }
+    set fraction to int((absolute / pow(2.0, exponent) - 1.0) * 4503599627370496.0 + 0.5)
+    if fraction >= 4503599627370496 {
+      set fraction to 0
+      set exponent to exponent + 1
+    }
+    set exponent_bits to exponent + 1023
   }
-  if exponent > 1023 {
-    set exponent to 1023
-  }
-  set fraction to int((absolute / pow(2.0, exponent) - 1.0) * 4503599627370496.0)
-  set bits to (exponent + 1023) * 4503599627370496 + fraction
+  set bits to exponent_bits * 4503599627370496 + fraction
   set out to []
   for i from 0 to 7 {
     set shift to pow(2.0, (7 - i) * 8)
@@ -488,6 +529,7 @@ func serialization_mp_need cursor count {
 }
 
 func serialization_mp_uint cursor count {
+  serialization_mp_need(cursor, count)
   set value to 0
   for i from 0 to count - 1 {
     set value to value * 256 + cursor["bytes"][cursor["pos"] + i]
@@ -582,27 +624,36 @@ func serialization_mp_read cursor {
       set sign to -1.0
       set bytes[0] to bytes[0] - 128
     }
-    set exponent to bytes[0] * 16 + int(bytes[1] / 16) - 1023
+    set exponent_bits to bytes[0] * 16 + int(bytes[1] / 16)
     set fraction to (bytes[1] % 16) * 281474976710656.0
     for i from 2 to 7 {
       set fraction to fraction + bytes[i] * pow(256.0, 7 - i)
     }
-    return sign * (1.0 + fraction / 4503599627370496.0) * pow(2.0, exponent)
+    if exponent_bits == 0 {
+      return sign * fraction * pow(2.0, -1074.0)
+    }
+    if exponent_bits == 2047 {
+      return sign * 1.7976931348623157e308
+    }
+    return sign * (1.0 + fraction / 4503599627370496.0) * pow(2.0, exponent_bits - 1023)
   }
   if tag == 217 {
     set length to serialization_mp_uint(cursor, 1)
+    serialization_mp_need(cursor, length)
     set bytes to slice(cursor["bytes"], cursor["pos"], cursor["pos"] + length)
     set cursor["pos"] to cursor["pos"] + length
     return serialization_from_utf8(bytes)
   }
   if tag == 218 {
     set length to serialization_mp_uint(cursor, 2)
+    serialization_mp_need(cursor, length)
     set bytes to slice(cursor["bytes"], cursor["pos"], cursor["pos"] + length)
     set cursor["pos"] to cursor["pos"] + length
     return serialization_from_utf8(bytes)
   }
   if tag == 219 {
     set length to serialization_mp_uint(cursor, 4)
+    serialization_mp_need(cursor, length)
     set bytes to slice(cursor["bytes"], cursor["pos"], cursor["pos"] + length)
     set cursor["pos"] to cursor["pos"] + length
     return serialization_from_utf8(bytes)

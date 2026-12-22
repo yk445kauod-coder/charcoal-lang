@@ -1,5 +1,7 @@
 # geometry_plane 0.1.0 — geometry
 # category: geometry
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func geometry_plane_area_rect w h {
   return w * h

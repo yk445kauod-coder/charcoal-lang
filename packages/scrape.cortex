@@ -2,7 +2,52 @@
 # category: web
 # HTML fetching, CSS selection, link/image/table extraction and bounded crawling.
 
+func scrape_host url {
+  set at to index_of(url, "://")
+  if at < 0 {
+    return ""
+  }
+  set rest to slice(url, at + 3, len(url))
+  set end to len(rest)
+  for mark in ["/", "?", "#"] {
+    set found to index_of(rest, mark)
+    if found >= 0 and found < end {
+      set end to found
+    }
+  }
+  set host to slice(rest, 0, end)
+  set colon to index_of(host, ":")
+  if colon >= 0 {
+    set host to slice(host, 0, colon)
+  }
+  return lower(host)
+}
+
+func scrape_allowed_url url {
+  set low to lower(url)
+  if not starts_with(low, "http://") and not starts_with(low, "https://") {
+    return false
+  }
+  set host to scrape_host(url)
+  if host == "" or host == "localhost" or host == "0.0.0.0" or host == "::1" {
+    return false
+  }
+  if starts_with(host, "127.") or starts_with(host, "10.") or starts_with(host, "192.168.") or starts_with(host, "169.254.") {
+    return false
+  }
+  if starts_with(host, "172.") {
+    set second to split(host, ".")
+    if len(second) > 1 and is_number(second[1]) and int(second[1]) >= 16 and int(second[1]) <= 31 {
+      return false
+    }
+  }
+  return true
+}
+
 func scrape_fetch url headers {
+  if not scrape_allowed_url(url) {
+    throw "scrape_fetch: URL is not allowed by the SSRF policy"
+  }
   set response to http_request("GET", url, headers, "")
   return {"ok": response["status"] >= 200 and response["status"] < 300, "status": response["status"], "body": response["body"], "headers": response["headers"]}
 }
@@ -32,28 +77,113 @@ func scrape_origin url {
   return slice(url, 0, scheme_end + 3 + slash)
 }
 
+func scrape_normalize_path path {
+  set absolute to starts_with(path, "/")
+  set parts to split(path, "/")
+  set out to []
+  for each part in parts {
+    if part == "" or part == "." {
+      continue
+    }
+    if part == ".." {
+      if len(out) == 0 {
+        if absolute {
+          throw "scrape_resolve: path escapes the origin"
+        }
+        set out to push(out, "..")
+      } else {
+        set out to slice(out, 0, len(out) - 1)
+      }
+    } else {
+      set out to push(out, part)
+    }
+  }
+  set joined to join(out, "/")
+  if absolute {
+    return "/" + joined
+  }
+  return joined
+}
+
 func scrape_resolve base href {
+  if type(base) != "str" or type(href) != "str" {
+    throw "scrape_resolve: base and href must be strings"
+  }
   if starts_with(href, "http://") or starts_with(href, "https://") {
     return href
+  }
+  set origin to scrape_origin(base)
+  if origin == "" {
+    throw "scrape_resolve: base must be an absolute HTTP URL"
+  }
+  if href == "" {
+    return base
   }
   if starts_with(href, "//") {
     set scheme to slice(base, 0, index_of(base, "://"))
     return scheme + ":" + href
   }
-  set origin to scrape_origin(base)
+  if starts_with(href, "?") {
+    set clean to base
+    set mark to index_of(clean, "?")
+    if mark >= 0 {
+      set clean to slice(clean, 0, mark)
+    }
+    set hash to index_of(clean, "#")
+    if hash >= 0 {
+      set clean to slice(clean, 0, hash)
+    }
+    return clean + href
+  }
+  if starts_with(href, "#") {
+    set clean to base
+    set mark to index_of(clean, "#")
+    if mark >= 0 {
+      set clean to slice(clean, 0, mark)
+    }
+    return clean + href
+  }
+  set fragment to ""
+  set hash to index_of(href, "#")
+  if hash >= 0 {
+    set fragment to slice(href, hash, len(href))
+    set href to slice(href, 0, hash)
+  }
+  set query to ""
+  set question to index_of(href, "?")
+  if question >= 0 {
+    set query to slice(href, question, len(href))
+    set href to slice(href, 0, question)
+  }
   if starts_with(href, "/") {
-    return origin + href
+    return origin + scrape_normalize_path(href) + query + fragment
   }
   set without_query to base
   set question to index_of(without_query, "?")
   if question >= 0 {
     set without_query to slice(without_query, 0, question)
   }
-  set slash to index_of(reverse_text(without_query), "/")
-  if slash < 0 {
-    return origin + "/" + href
+  set hash to index_of(without_query, "#")
+  if hash >= 0 {
+    set without_query to slice(without_query, 0, hash)
   }
-  return slice(without_query, 0, len(without_query) - slash) + href
+  set base_path to slice(without_query, len(origin), len(without_query))
+  set slash to -1
+  set i to len(base_path) - 1
+  while i >= 0 {
+    if char_at(base_path, i) == "/" {
+      set slash to i
+      set i to -1
+    } else {
+      set i to i - 1
+    }
+  }
+  if slash < 0 {
+    set base_path to "/"
+  } else {
+    set base_path to slice(base_path, 0, slash + 1)
+  }
+  return origin + scrape_normalize_path(base_path + href) + query + fragment
 }
 
 func scrape_links base html {

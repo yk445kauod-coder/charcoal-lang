@@ -1,5 +1,7 @@
 # kairos 0.1.0 — automation
 # category: automation
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Interval and cron-style task scheduling without background threads.
 
 func kairos_new name {

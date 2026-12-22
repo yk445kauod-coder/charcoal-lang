@@ -26,6 +26,12 @@ func testing_assert_eq actual expected {
 }
 
 func testing_assert_close actual expected tolerance {
+  if tolerance < 0 {
+    throw "testing_assert_close: tolerance must not be negative"
+  }
+  if actual != actual or expected != expected {
+    throw "testing_assert_close: NaN is not comparable"
+  }
   if abs(actual - expected) > tolerance {
     throw "expected " + str(expected) + " +/- " + str(tolerance) + ", got " + str(actual)
   }
@@ -85,6 +91,9 @@ func testing_report results {
 }
 
 func testing_property cases handler {
+  if type(cases) != "int" or cases < 0 {
+    throw "testing_property: cases must be a non-negative integer"
+  }
   for i from 0 to cases - 1 {
     if not handler(i) {
       throw "property failed at case " + str(i)
@@ -94,6 +103,12 @@ func testing_property cases handler {
 }
 
 func testing_random_list count low high {
+  if type(count) != "int" or count < 0 {
+    throw "testing_random_list: count must be a non-negative integer"
+  }
+  if low > high {
+    throw "testing_random_list: low must not exceed high"
+  }
   set out to []
   for i from 0 to count - 1 {
     set out to push(out, random_int(low, high))

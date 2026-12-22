@@ -1,5 +1,7 @@
 # matrix_basic 0.1.0 — matrix
 # category: matrix
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 
 func matrix_basic_rows m {
   return len(m)

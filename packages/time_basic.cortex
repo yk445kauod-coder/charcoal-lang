@@ -1,5 +1,7 @@
 # time_basic 0.1.0 — time
 # category: time
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func time_basic_seconds n {
   return n

@@ -1,4 +1,6 @@
 # testkit 0.1.0 — fluent assertion helpers.
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 func assert_ok value {
   assert(value)
   return value

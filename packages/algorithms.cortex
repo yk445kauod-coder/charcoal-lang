@@ -1,5 +1,7 @@
 # algorithms 0.1.0 — computer-science
 # category: computer-science
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Classic algorithms: sorting, search, graphs, dynamic programming and strings.
 
 func algorithms_merge_sort items {

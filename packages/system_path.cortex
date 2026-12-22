@@ -1,5 +1,7 @@
 # system_path 0.1.0 — system
 # category: system
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func system_path_path_join a b {
   if ends_with(a, "/") {

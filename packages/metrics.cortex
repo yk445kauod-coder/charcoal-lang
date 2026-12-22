@@ -1,5 +1,7 @@
 # metrics 0.1.0 — observability
 # category: observability
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Prometheus counters/gauges/histograms plus Sentry-style events.
 
 func metrics_registry {

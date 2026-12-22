@@ -7,10 +7,21 @@ func svg_escape text {
   set out to replace(out, "&", "&amp;")
   set out to replace(out, "<", "&lt;")
   set out to replace(out, ">", "&gt;")
-  return replace(out, "\"", "&quot;")
+  set out to replace(out, "\"", "&quot;")
+  return replace(out, "'", "&#39;")
+}
+
+func svg_value item {
+  set value to get(item, "value", 0)
+  if value != value or value < 0 {
+    return 0.0
+  }
+  return value
 }
 
 func svg_header width height title {
+  set width to max(width, 1)
+  set height to max(height, 1)
   set out to "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width) + "\" height=\"" + str(height) + "\" viewBox=\"0 0 " + str(width) + " " + str(height) + "\">\n"
   if title != "" {
     set out to out + "<text x=\"" + str(width / 2) + "\" y=\"24\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"16\">" + svg_escape(title) + "</text>\n"
@@ -21,7 +32,7 @@ func svg_header width height title {
 func svg_max values {
   set high to 0.0
   for each item in values {
-    set value to item["value"]
+    set value to svg_value(item)
     if value > high {
       set high to value
     }
@@ -34,6 +45,9 @@ func svg_max values {
 
 func svg_bar values width height title {
   set out to svg_header(width, height, title)
+  if len(values) == 0 {
+    return out + "</svg>\n"
+  }
   set top to 40
   set left to 50
   set chart_width to width - left - 20
@@ -42,7 +56,7 @@ func svg_bar values width height title {
   set step to chart_width / len(values)
   set i to 0
   for each item in values {
-    set bar_height to item["value"] / high * chart_height
+    set bar_height to svg_value(item) / high * chart_height
     set x to left + i * step + step * 0.15
     set y to top + chart_height - bar_height
     set out to out + "<rect x=\"" + str(x) + "\" y=\"" + str(y) + "\" width=\"" + str(step * 0.7) + "\" height=\"" + str(bar_height) + "\" fill=\"#2f6fed\"/>\n"
@@ -54,6 +68,9 @@ func svg_bar values width height title {
 
 func svg_line values width height title {
   set out to svg_header(width, height, title)
+  if len(values) == 0 {
+    return out + "</svg>\n"
+  }
   set top to 40
   set left to 50
   set chart_width to width - left - 20
@@ -64,7 +81,7 @@ func svg_line values width height title {
   set i to 0
   for each item in values {
     set x to left + i * step
-    set y to top + chart_height - item["value"] / high * chart_height
+    set y to top + chart_height - svg_value(item) / high * chart_height
     set points to push(points, str(x) + "," + str(y))
     set i to i + 1
   }
@@ -74,6 +91,9 @@ func svg_line values width height title {
 
 func svg_scatter points width height title {
   set out to svg_header(width, height, title)
+  if len(points) == 0 {
+    return out + "</svg>\n"
+  }
   set top to 40
   set left to 50
   set chart_width to width - left - 20
@@ -84,6 +104,8 @@ func svg_scatter points width height title {
     if point["x"] > high_x { set high_x to point["x"] }
     if point["y"] > high_y { set high_y to point["y"] }
   }
+  if high_x <= 0 { set high_x to 1.0 }
+  if high_y <= 0 { set high_y to 1.0 }
   set out to out
   for each point in points {
     set x to left + point["x"] / high_x * chart_width
@@ -97,7 +119,10 @@ func svg_pie values width height title {
   set out to svg_header(width, height, title)
   set total to 0.0
   for each item in values {
-    set total to total + item["value"]
+    set total to total + svg_value(item)
+  }
+  if len(values) == 0 or total <= 0 {
+    return out + "</svg>\n"
   }
   set colors to ["#2f6fed", "#e05252", "#39a96b", "#e0a92e", "#8b5cf6", "#0ea5e9", "#f97316"]
   set cx to width / 2
@@ -106,7 +131,7 @@ func svg_pie values width height title {
   set angle to -90.0
   set i to 0
   for each item in values {
-    set share to item["value"] / total
+    set share to svg_value(item) / total
     set next_angle to angle + share * 360.0
     set x1 to cx + radius * cos(angle * 3.141592653589793 / 180.0)
     set y1 to cy + radius * sin(angle * 3.141592653589793 / 180.0)
@@ -122,13 +147,18 @@ func svg_pie values width height title {
 }
 
 func svg_sparkline values width height {
+  set width to max(width, 1)
+  set height to max(height, 1)
   set out to "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width) + "\" height=\"" + str(height) + "\" viewBox=\"0 0 " + str(width) + " " + str(height) + "\">\n"
+  if len(values) == 0 {
+    return out + "</svg>\n"
+  }
   set high to svg_max(values)
   set step to width / max(len(values) - 1, 1)
   set points to []
   set i to 0
   for each item in values {
-    set points to push(points, str(i * step) + "," + str(height - item["value"] / high * height))
+    set points to push(points, str(i * step) + "," + str(height - svg_value(item) / high * height))
     set i to i + 1
   }
   return out + "<polyline fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" points=\"" + join(points, " ") + "\"/>\n</svg>\n"

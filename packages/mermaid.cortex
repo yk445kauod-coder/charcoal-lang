@@ -1,5 +1,7 @@
 # mermaid 0.1.0 — visualization
 # category: visualization
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Mermaid diagram source generation for flowcharts, sequences, classes, ER, state and Gantt.
 
 func mermaid_escape text {

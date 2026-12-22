@@ -1,5 +1,7 @@
 # stats_basic 0.1.0 — stats
 # category: stats
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 
 func stats_basic_sum xs {
   return sum_list(xs)

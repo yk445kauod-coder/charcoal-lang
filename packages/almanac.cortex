@@ -9,6 +9,9 @@ func almanac_is_leap year {
 }
 
 func almanac_days_in_month year month {
+  if month < 1 or month > 12 {
+    throw "almanac: month must be between 1 and 12"
+  }
   set days to [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
   if month == 2 and almanac_is_leap(year) {
     return 29
@@ -16,7 +19,15 @@ func almanac_days_in_month year month {
   return days[month - 1]
 }
 
+func almanac_validate year month day {
+  set total to almanac_days_in_month(year, month)
+  if day < 1 or day > total {
+    throw "almanac: day is out of range for the month"
+  }
+}
+
 func almanac_to_jdn year month day {
+  almanac_validate(year, month, day)
   set a to int((14 - month) / 12)
   set y to year + 4800 - a
   set m to month + 12 * a - 3
@@ -50,10 +61,16 @@ func almanac_diff_days first second {
 }
 
 func almanac_business_days year month day count {
+  almanac_validate(year, month, day)
   set date to {"year": year, "month": month, "day": day}
+  set step to 1
+  if count < 0 {
+    set step to -1
+    set count to 0 - count
+  }
   set added to 0
   while added < count {
-    set date to almanac_add_days(date["year"], date["month"], date["day"], 1)
+    set date to almanac_add_days(date["year"], date["month"], date["day"], step)
     set weekday to almanac_day_of_week(date["year"], date["month"], date["day"])
     if weekday != "Saturday" and weekday != "Sunday" {
       set added to added + 1
@@ -63,6 +80,7 @@ func almanac_business_days year month day count {
 }
 
 func almanac_month_grid year month {
+  almanac_days_in_month(year, month)
   set first to almanac_day_of_week(year, month, 1)
   set offset to index_of(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], first)
   set total to almanac_days_in_month(year, month)
@@ -94,12 +112,23 @@ func almanac_pad2 value {
 }
 
 func almanac_format_date year month day {
+  almanac_validate(year, month, day)
   return str(year) + "-" + almanac_pad2(month) + "-" + almanac_pad2(day)
 }
 
 func almanac_parse_date text {
+  if type(text) != "str" {
+    throw "almanac_parse_date: expected a string"
+  }
   set parts to split(trim(text), "-")
-  return {"year": int(parts[0]), "month": int(parts[1]), "day": int(parts[2])}
+  if len(parts) != 3 or not is_number(parts[0]) or not is_number(parts[1]) or not is_number(parts[2]) {
+    throw "almanac_parse_date: expected YYYY-MM-DD"
+  }
+  set year to int(parts[0])
+  set month to int(parts[1])
+  set day to int(parts[2])
+  almanac_validate(year, month, day)
+  return {"year": year, "month": month, "day": day}
 }
 
 func almanac_easter year {

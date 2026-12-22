@@ -1,4 +1,6 @@
 # json 0.1.0 — quoted JSON string helper (native json_escape).
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 func json_string text {
   return "\"" + json_escape(text) + "\""
 }

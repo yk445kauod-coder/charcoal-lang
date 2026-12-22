@@ -1,5 +1,7 @@
 # aegis 0.1.0 — system
 # category: system
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Retry, backoff, circuit breaker and bulkhead helpers.
 
 func aegis_backoff attempt base factor cap {

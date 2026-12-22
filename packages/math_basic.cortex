@@ -1,5 +1,7 @@
 # math_basic 0.1.0 — math
 # category: math
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func math_basic_add a b {
   return a + b

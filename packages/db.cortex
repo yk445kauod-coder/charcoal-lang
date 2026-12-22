@@ -16,7 +16,76 @@ func db_select table predicate {
 }
 
 func db_limit table count {
+  if count <= 0 {
+    return {"name": table["name"], "columns": table["columns"], "rows": []}
+  }
   return {"name": table["name"], "columns": table["columns"], "rows": slice(table["rows"], 0, min(count, len(table["rows"])))}
+}
+
+func db_csv_escape value {
+  set text to str(value)
+  if contains(text, ",") or contains(text, "\"") or contains(text, "\n") or contains(text, "\r") {
+    return "\"" + replace_literal(text, "\"", "\"\"") + "\""
+  }
+  return text
+}
+
+func db_csv_rows text {
+  set rows to []
+  set row to []
+  set field to ""
+  set quoted to false
+  set i to 0
+  while i < len(text) {
+    set ch to char_at(text, i)
+    if quoted {
+      if ch == "\"" {
+        if i + 1 < len(text) and char_at(text, i + 1) == "\"" {
+          set field to field + "\""
+          set i to i + 2
+          continue
+        }
+        set quoted to false
+        set i to i + 1
+        continue
+      }
+      set field to field + ch
+      set i to i + 1
+      continue
+    }
+    if ch == "\"" {
+      if field == "" {
+        set quoted to true
+      } else {
+        set field to field + ch
+      }
+    } else {
+      if ch == "," {
+        set row to push(row, field)
+        set field to ""
+      } else {
+        if ch == "\n" {
+          set row to push(row, field)
+          set rows to push(rows, row)
+          set row to []
+          set field to ""
+        } else {
+          if ch != "\r" {
+            set field to field + ch
+          }
+        }
+      }
+    }
+    set i to i + 1
+  }
+  if quoted {
+    throw "db_from_csv: unterminated quoted field"
+  }
+  if field != "" or len(row) > 0 {
+    set row to push(row, field)
+    set rows to push(rows, row)
+  }
+  return rows
 }
 
 func db_sort table column descending {
@@ -111,7 +180,7 @@ func db_to_csv table {
   for each row in table["rows"] {
     set values to []
     for key in keys(table["columns"]) {
-      set values to push(values, str(get(row, key, "")))
+      set values to push(values, db_csv_escape(get(row, key, "")))
     }
     set lines to push(lines, join(values, ","))
   }
@@ -119,22 +188,22 @@ func db_to_csv table {
 }
 
 func db_from_csv name text {
-  set lines to lines(text)
+  set rows to db_csv_rows(text)
   set columns to {}
-  if len(lines) == 0 {
+  if len(rows) == 0 {
     return db_table(name, columns)
   }
-  set headers to split(lines[0], ",")
+  set headers to rows[0]
   for each header in headers {
     set columns[trim(header)] to "TEXT"
   }
   set table to db_table(name, columns)
-  for i from 1 to len(lines) - 1 {
-    set values to split(lines[i], ",")
+  for i from 1 to len(rows) - 1 {
+    set values to rows[i]
     set row to {}
     for j from 0 to len(headers) - 1 {
       if j < len(values) {
-        set row[trim(headers[j])] to trim(values[j])
+        set row[trim(headers[j])] to values[j]
       }
     }
     db_insert(table, row)

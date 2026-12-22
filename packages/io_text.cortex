@@ -17,12 +17,67 @@ func io_text_join_lines xs {
   return join(xs, "\n")
 }
 
+func io_text_csv_escape value {
+  set text to str(value)
+  if contains(text, ",") or contains(text, "\"") or contains(text, "\n") or contains(text, "\r") {
+    return "\"" + replace_literal(text, "\"", "\"\"") + "\""
+  }
+  return text
+}
+
 func io_text_csv_row xs {
-  return join(xs, ",")
+  set out to []
+  for each value in xs {
+    set out to push(out, io_text_csv_escape(value))
+  }
+  return join(out, ",")
 }
 
 func io_text_csv_parse line {
-  return split(line, ",")
+  if type(line) != "str" {
+    throw "io_text_csv_parse: expected a string"
+  }
+  set out to []
+  set field to ""
+  set quoted to false
+  set i to 0
+  while i < len(line) {
+    set ch to char_at(line, i)
+    if quoted {
+      if ch == "\"" {
+        if i + 1 < len(line) and char_at(line, i + 1) == "\"" {
+          set field to field + "\""
+          set i to i + 2
+          continue
+        }
+        set quoted to false
+        set i to i + 1
+        continue
+      }
+      set field to field + ch
+    } else {
+      if ch == "\"" {
+        if field == "" {
+          set quoted to true
+        } else {
+          set field to field + ch
+        }
+      } else {
+        if ch == "," {
+          set out to push(out, field)
+          set field to ""
+        } else {
+          set field to field + ch
+        }
+      }
+    }
+    set i to i + 1
+  }
+  if quoted {
+    throw "io_text_csv_parse: unterminated quoted field"
+  }
+  set out to push(out, field)
+  return out
 }
 
 func io_text_tsv_row xs {
@@ -42,6 +97,9 @@ func io_text_trim_lines xs {
 }
 
 func io_text_indent text n {
+  if n < 0 {
+    throw "io_text_indent: indent must not be negative"
+  }
   set pad to repeat_text(" ", n)
   set out to []
   for each line in lines(text) {

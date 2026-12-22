@@ -1,4 +1,6 @@
 # robotics 0.1.0 — small kinematics helpers.
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 func clamp_speed speed max_speed {
   if speed is greater than max_speed {
     return max_speed

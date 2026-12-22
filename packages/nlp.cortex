@@ -292,6 +292,12 @@ func nlp_keywords text limit {
 }
 
 func nlp_nb_train docs labels {
+  if type(docs) != "list" or type(labels) != "list" or len(docs) != len(labels) {
+    throw "nlp_nb_train: docs and labels must be equal-length lists"
+  }
+  if len(docs) == 0 {
+    throw "nlp_nb_train: at least one document is required"
+  }
   set vocab to {}
   set priors to {}
   set counts to {}
@@ -317,6 +323,9 @@ func nlp_nb_train docs labels {
 }
 
 func nlp_nb_predict model text {
+  if type(model) != "dict" or not has_key(model, "priors") or not has_key(model, "counts") or not has_key(model, "totals") {
+    throw "nlp_nb_predict: invalid model"
+  }
   set words to nlp_words(lower(text))
   set scores to {}
   set vocabulary to len(model["vocab"])

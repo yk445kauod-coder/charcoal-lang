@@ -1,5 +1,7 @@
 # docs 0.1.0 — tooling
 # category: tooling
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Generate Markdown API documentation and tables of contents from Cortex source.
 
 func docs_extract_functions source {

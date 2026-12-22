@@ -1,5 +1,7 @@
 # quantum 0.1.0 — scientific
 # category: scientific
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Statevector quantum circuit simulator with common gates and measurement.
 
 func quantum_complex re im {

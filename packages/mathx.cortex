@@ -1,4 +1,6 @@
 # mathx 0.1.0 — vectors, numbers and small statistics helpers.
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 func sum values {
   set total to 0
   for each value in values {

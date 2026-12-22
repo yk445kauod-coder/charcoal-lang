@@ -1,5 +1,7 @@
 # tui 0.1.0 — tooling
 # category: tooling
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # ANSI terminal styling, boxes, tables, progress bars and matrix frames.
 
 func tui_style text fg bg bold underline {

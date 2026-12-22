@@ -39,11 +39,20 @@ func auth_jwt_decode token {
   if len(parts) != 3 {
     return null
   }
-  set payload to auth_b64url_decode(parts[1])
+  set payload to null
+  try {
+    set payload to auth_b64url_decode(parts[1])
+  } catch err {
+    return null
+  }
   if payload == null {
     return null
   }
-  return json_parse(payload)
+  try {
+    return json_parse(payload)
+  } catch err {
+    return null
+  }
 }
 
 func auth_jwt_header token {
@@ -51,7 +60,20 @@ func auth_jwt_header token {
   if len(parts) != 3 {
     return null
   }
-  return json_parse(auth_b64url_decode(parts[0]))
+  set header to null
+  try {
+    set header to auth_b64url_decode(parts[0])
+  } catch err {
+    return null
+  }
+  if header == null {
+    return null
+  }
+  try {
+    return json_parse(header)
+  } catch err {
+    return null
+  }
 }
 
 func auth_claim_time claims name fallback {
@@ -189,7 +211,29 @@ func auth_oauth2_token_request config code verifier {
   return result
 }
 
+func auth_cookie_name name {
+  if type(name) != "str" or name == "" or contains(name, "=") or contains(name, ";") or contains(name, "\r") or contains(name, "\n") {
+    throw "auth_cookie_set: invalid cookie name"
+  }
+  return name
+}
+
+func auth_cookie_value value {
+  if type(value) != "str" {
+    set value to str(value)
+  }
+  for each ch in chars(value) {
+    set code to ord(ch)
+    if ch == ";" or code < 32 or code == 127 {
+      throw "auth_cookie_set: invalid cookie value"
+    }
+  }
+  return value
+}
+
 func auth_cookie_set name value options {
+  auth_cookie_name(name)
+  auth_cookie_value(value)
   set parts to [name + "=" + value]
   if get(options, "path", "/") != "" {
     set parts to push(parts, "Path=" + get(options, "path", "/"))
@@ -199,6 +243,13 @@ func auth_cookie_set name value options {
   }
   if get(options, "max_age", null) != null {
     set parts to push(parts, "Max-Age=" + str(options["max_age"]))
+  }
+  if get(options, "expires", null) != null {
+    set expires to str(options["expires"])
+    if contains(expires, "\r") or contains(expires, "\n") or contains(expires, ";") {
+      throw "auth_cookie_set: invalid Expires value"
+    }
+    set parts to push(parts, "Expires=" + expires)
   }
   if get(options, "secure", true) {
     set parts to push(parts, "Secure")
@@ -214,6 +265,9 @@ func auth_cookie_set name value options {
 }
 
 func auth_cookie_parse header {
+  if type(header) != "str" or contains(header, "\r") or contains(header, "\n") {
+    throw "auth_cookie_parse: invalid cookie header"
+  }
   set parts to split(header, ";")
   set out to {}
   set first to trim(parts[0])

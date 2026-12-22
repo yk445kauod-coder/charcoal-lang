@@ -13,10 +13,16 @@ func finance_basic_percent_of whole p {
 }
 
 func finance_basic_compound principal rate years {
+  if years < 0 or rate <= -1 {
+    throw "finance_basic_compound: years must be non-negative and rate must be greater than -1"
+  }
   return principal * (1 + rate) ** years
 }
 
 func finance_basic_simple_interest principal rate years {
+  if years < 0 {
+    throw "finance_basic_simple_interest: years must be non-negative"
+  }
   return principal * rate * years
 }
 
@@ -40,6 +46,12 @@ func finance_basic_margin profit revenue {
 }
 
 func finance_basic_loan_payment principal rate months {
+  if months <= 0 {
+    throw "finance_basic_loan_payment: months must be positive"
+  }
+  if rate < 0 {
+    throw "finance_basic_loan_payment: rate must not be negative"
+  }
   if rate is 0 {
     return principal / months
   }
@@ -48,5 +60,8 @@ func finance_basic_loan_payment principal rate months {
 }
 
 func finance_basic_future_value present rate years {
+  if years < 0 or rate <= -1 {
+    throw "finance_basic_future_value: years must be non-negative and rate must be greater than -1"
+  }
   return present * (1 + rate) ** years
 }

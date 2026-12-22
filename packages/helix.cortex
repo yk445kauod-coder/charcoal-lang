@@ -1,5 +1,7 @@
 # helix 0.1.0 — scientific
 # category: scientific
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # DNA/RNA transforms, GC content, codons and protein translation.
 
 func helix_complement dna {

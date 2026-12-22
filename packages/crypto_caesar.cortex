@@ -1,5 +1,7 @@
 # crypto_caesar 0.1.0 — crypto
 # category: crypto
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func crypto_caesar_caesar text shift {
   set out to ""

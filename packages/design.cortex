@@ -3,9 +3,15 @@
 # Design tokens, layout grids, contrast checks and responsive breakpoints.
 
 func design_hex_value color {
+  if type(color) != "str" {
+    throw "design: color must be a string"
+  }
   set text to trim(color)
   if starts_with(text, "#") {
     set text to slice(text, 1, len(text))
+  }
+  if len(text) != 3 and len(text) != 6 {
+    throw "design: invalid hex color length"
   }
   if len(text) == 3 {
     set text to char_at(text, 0) + char_at(text, 0) + char_at(text, 1) + char_at(text, 1) + char_at(text, 2) + char_at(text, 2)
@@ -13,7 +19,11 @@ func design_hex_value color {
   set digits to "0123456789abcdef"
   set value to 0
   for i from 0 to 5 {
-    set value to value * 16 + index_of(digits, lower(char_at(text, i)))
+    set digit to index_of(digits, lower(char_at(text, i)))
+    if digit < 0 {
+      throw "design: invalid hex color"
+    }
+    set value to value * 16 + digit
   }
   return value
 }
@@ -50,6 +60,9 @@ func design_accessible foreground background large {
 }
 
 func design_spacing scale {
+  if scale < 0 {
+    throw "design_spacing: scale must not be negative"
+  }
   set out to []
   for i from 0 to 8 {
     set out to push(out, scale * pow(2.0, i))
@@ -66,7 +79,13 @@ func design_theme name primary background text {
 }
 
 func design_grid columns gap width {
+  if columns <= 0 or gap < 0 or width <= 0 {
+    throw "design_grid: columns and width must be positive and gap non-negative"
+  }
   set column_width to (width - gap * (columns - 1)) / columns
+  if column_width <= 0 {
+    throw "design_grid: gap and columns leave no room for a column"
+  }
   set out to []
   for i from 0 to columns - 1 {
     set out to push(out, {"index": i, "x": i * (column_width + gap), "width": column_width})
@@ -83,6 +102,10 @@ func design_breakpoint width {
 }
 
 func design_focus_ring color width {
+  design_hex_value(color)
+  if width < 0 {
+    throw "design_focus_ring: width must not be negative"
+  }
   return {"outline": "2px solid " + color, "outline_offset": width, "box_shadow": "0 0 0 " + str(width) + "px " + color}
 }
 
@@ -91,5 +114,6 @@ func design_animation duration easing {
 }
 
 func design_palette base {
+  design_hex_value(base)
   return [base, "#111827", "#374151", "#6b7280", "#9ca3af", "#d1d5db", "#f3f4f6", "#ffffff"]
 }

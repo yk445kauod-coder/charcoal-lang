@@ -1,5 +1,7 @@
 # robot_kinematics 0.1.0 — robot
 # category: robot
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func robot_kinematics_clamp_speed speed max_speed {
   return clamp_num(speed, 0 - max_speed, max_speed)

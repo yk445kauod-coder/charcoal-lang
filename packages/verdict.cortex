@@ -1,5 +1,7 @@
 # verdict 0.1.0 — automation
 # category: automation
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Forward-chaining rule engine with predicates, actions and explanations.
 
 func verdict_new name {

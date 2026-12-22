@@ -16,10 +16,16 @@ func tally_from_minor minor currency {
 }
 
 func tally_parse text currency {
+  if type(text) != "str" {
+    throw "tally_parse: amount must be a string"
+  }
   set clean to replace_literal(trim(text), ",", "")
   set negative to starts_with(clean, "-")
   if negative {
     set clean to slice(clean, 1, len(clean))
+  }
+  if not matches(clean, "^[0-9]+(\\.[0-9]+)?$") {
+    throw "tally_parse: invalid amount"
   }
   set parts to split(clean, ".")
   set whole to int(parts[0])
@@ -61,9 +67,22 @@ func tally_multiply money factor {
 }
 
 func tally_allocate money ratios {
+  if len(ratios) == 0 {
+    return []
+  }
   set total to 0
   for each ratio in ratios {
+    if ratio < 0 {
+      throw "tally_allocate: ratios must not be negative"
+    }
     set total to total + ratio
+  }
+  if total == 0 {
+    set total to len(ratios)
+    set ratios to []
+    for i from 0 to total - 1 {
+      set ratios to push(ratios, 1)
+    }
   }
   set out to []
   set used to 0

@@ -19,18 +19,26 @@ func gauge_mass value source target {
 }
 
 func gauge_temperature value source target {
+  set src_unit to lower(source)
+  set dest_unit to lower(target)
+  if src_unit != "c" and src_unit != "f" and src_unit != "k" {
+    throw "unknown temperature unit " + source
+  }
+  if dest_unit != "c" and dest_unit != "f" and dest_unit != "k" {
+    throw "unknown temperature unit " + target
+  }
   set celsius to value
-  if source == "f" or source == "F" {
+  if src_unit == "f" {
     set celsius to (value - 32.0) * 5.0 / 9.0
   } else {
-    if source == "k" or source == "K" {
+    if src_unit == "k" {
       set celsius to value - 273.15
     }
   }
-  if target == "f" or target == "F" {
+  if dest_unit == "f" {
     return celsius * 9.0 / 5.0 + 32.0
   }
-  if target == "k" or target == "K" {
+  if dest_unit == "k" {
     return celsius + 273.15
   }
   return celsius
@@ -56,23 +64,37 @@ func gauge_convert value source target {
 func gauge_bytes value {
   set units to ["B", "KB", "MB", "GB", "TB", "PB"]
   set amount to value
+  set negative to amount < 0
+  if negative {
+    set amount to 0 - amount
+  }
   set index to 0
   while amount >= 1000.0 and index < len(units) - 1 {
     set amount to amount / 1000.0
     set index to index + 1
   }
+  if negative {
+    return "-" + to_fixed(amount, 2) + " " + units[index]
+  }
   return to_fixed(amount, 2) + " " + units[index]
 }
 
 func gauge_parse_bytes text {
+  if type(text) != "str" {
+    throw "gauge_parse_bytes: expected a string"
+  }
   set value to trim(upper(text))
-  set factors to {"B": 1, "KB": 1000, "MB": 1000000, "GB": 1000000000, "TB": 1000000000000, "KIB": 1024, "MIB": 1048576, "GIB": 1073741824}
-  set unit to "B"
-  for candidate in ["KIB", "MIB", "GIB", "TB", "GB", "MB", "KB", "B"] {
+  set factors to {"B": 1, "KB": 1000, "MB": 1000000, "GB": 1000000000, "TB": 1000000000000, "PB": 1000000000000000, "KIB": 1024, "MIB": 1048576, "GIB": 1073741824, "TIB": 1099511627776}
+  set unit to ""
+  for candidate in ["KIB", "MIB", "GIB", "TIB", "PB", "TB", "GB", "MB", "KB", "B"] {
     if ends_with(value, candidate) {
       set unit to candidate
       set value to trim(slice(value, 0, len(value) - len(candidate)))
+      break
     }
+  }
+  if unit == "" or not is_number(value) {
+    throw "gauge_parse_bytes: invalid byte size"
   }
   return to_number(value) * factors[unit]
 }

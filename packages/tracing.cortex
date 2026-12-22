@@ -1,5 +1,7 @@
 # tracing 0.1.0 — observability
 # category: observability
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Spans, structured events, redaction, histograms and OTLP JSON export.
 
 func tracing_span name {

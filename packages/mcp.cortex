@@ -1,5 +1,7 @@
 # mcp 0.1.0 — agent
 # category: agent
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Model Context Protocol JSON-RPC client over the Streamable HTTP transport.
 
 func mcp_request verb params id {

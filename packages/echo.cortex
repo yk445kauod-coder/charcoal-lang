@@ -1,5 +1,7 @@
 # echo 0.1.0 — scientific
 # category: scientific
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Note frequencies, MIDI conversion, WAV headers and envelope helpers.
 
 func echo_note_to_midi note {

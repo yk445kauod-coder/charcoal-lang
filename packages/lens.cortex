@@ -3,9 +3,78 @@
 # Image header parsing, fit/crop geometry and SVG placeholders.
 
 func lens_byte hex index {
+  if type(hex) != "str" or index < 0 or index * 2 + 1 >= len(hex) {
+    throw "lens: truncated image header"
+  }
   set table to "0123456789abcdef"
   set text to lower(hex)
-  return index_of(table, char_at(text, index * 2)) * 16 + index_of(table, char_at(text, index * 2 + 1))
+  set high to index_of(table, char_at(text, index * 2))
+  set low to index_of(table, char_at(text, index * 2 + 1))
+  if high < 0 or low < 0 {
+    throw "lens: invalid hex image header"
+  }
+  return high * 16 + low
+}
+
+func lens_base64_hex hex {
+  if len(hex) % 2 != 0 {
+    throw "lens: odd-length hex input"
+  }
+  set alphabet to "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  set out to ""
+  set i to 0
+  while i + 5 < len(hex) {
+    set a to lens_byte(hex, int(i / 2))
+    set b to lens_byte(hex, int(i / 2) + 1)
+    set c to lens_byte(hex, int(i / 2) + 2)
+    set out to out + char_at(alphabet, int(a / 4))
+    set out to out + char_at(alphabet, (a % 4) * 16 + int(b / 16))
+    set out to out + char_at(alphabet, (b % 16) * 4 + int(c / 64))
+    set out to out + char_at(alphabet, c % 64)
+    set i to i + 6
+  }
+  if i + 3 < len(hex) {
+    set a to lens_byte(hex, int(i / 2))
+    set b to lens_byte(hex, int(i / 2) + 1)
+    set out to out + char_at(alphabet, int(a / 4))
+    set out to out + char_at(alphabet, (a % 4) * 16 + int(b / 16))
+    set out to out + char_at(alphabet, (b % 16) * 4)
+    set out to out + "="
+  } else {
+    if i + 1 < len(hex) {
+      set a to lens_byte(hex, int(i / 2))
+      set out to out + char_at(alphabet, int(a / 4))
+      set out to out + char_at(alphabet, (a % 4) * 16)
+      set out to out + "=="
+    }
+  }
+  return out
+}
+
+func lens_hex_value color {
+  if type(color) != "str" {
+    throw "lens: color must be a string"
+  }
+  set text to trim(color)
+  if starts_with(text, "#") {
+    set text to slice(text, 1, len(text))
+  }
+  if len(text) != 3 and len(text) != 6 {
+    throw "lens: invalid color"
+  }
+  if len(text) == 3 {
+    set text to char_at(text, 0) + char_at(text, 0) + char_at(text, 1) + char_at(text, 1) + char_at(text, 2) + char_at(text, 2)
+  }
+  set digits to "0123456789abcdef"
+  set value to 0
+  for i from 0 to 5 {
+    set digit to index_of(digits, lower(char_at(text, i)))
+    if digit < 0 {
+      throw "lens: invalid color"
+    }
+    set value to value * 16 + digit
+  }
+  return value
 }
 
 func lens_u16be hex index {
@@ -25,6 +94,9 @@ func lens_u32le hex index {
 }
 
 func lens_png_size hex {
+  if type(hex) != "str" or not starts_with(lower(hex), "89504e470d0a1a0a") or len(hex) < 48 {
+    throw "lens_png_size: not a PNG header"
+  }
   return {"width": lens_u32be(hex, 16), "height": lens_u32be(hex, 20)}
 }
 
@@ -54,28 +126,57 @@ func lens_jpeg_size hex {
 }
 
 func lens_fit width height max_width max_height {
+  if width <= 0 or height <= 0 or max_width <= 0 or max_height <= 0 {
+    throw "lens_fit: dimensions must be positive"
+  }
   set scale to min(max_width / width, max_height / height)
   return {"width": int(width * scale), "height": int(height * scale)}
 }
 
 func lens_cover width height max_width max_height {
+  if width <= 0 or height <= 0 or max_width <= 0 or max_height <= 0 {
+    throw "lens_cover: dimensions must be positive"
+  }
   set scale to max(max_width / width, max_height / height)
   return {"width": int(width * scale), "height": int(height * scale)}
 }
 
 func lens_crop_box width height x y crop_width crop_height {
-  return {"x": min(max(x, 0), width), "y": min(max(y, 0), height), "width": min(crop_width, width - x), "height": min(crop_height, height - y)}
+  if width <= 0 or height <= 0 or crop_width < 0 or crop_height < 0 {
+    throw "lens_crop_box: image and crop dimensions are invalid"
+  }
+  set cx to min(max(x, 0), width)
+  set cy to min(max(y, 0), height)
+  return {"x": cx, "y": cy, "width": min(crop_width, width - cx), "height": min(crop_height, height - cy)}
 }
 
 func lens_aspect width height {
+  if width <= 0 or height <= 0 {
+    throw "lens_aspect: dimensions must be positive"
+  }
   set divisor to gcd(width, height)
   return str(int(width / divisor)) + ":" + str(int(height / divisor))
 }
 
 func lens_data_uri mime hex {
-  return "data:" + mime + ";base64," + base64_encode(hex)
+  if contains(mime, "\r") or contains(mime, "\n") or contains(mime, ";") {
+    throw "lens_data_uri: invalid MIME type"
+  }
+  return "data:" + mime + ";base64," + lens_base64_hex(hex)
+}
+
+func lens_xml_escape text {
+  set out to replace_literal(str(text), "&", "&amp;")
+  set out to replace_literal(out, "<", "&lt;")
+  set out to replace_literal(out, ">", "&gt;")
+  set out to replace_literal(out, "\"", "&quot;")
+  return replace_literal(out, "'", "&#39;")
 }
 
 func lens_svg_placeholder width height color {
-  return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width) + "\" height=\"" + str(height) + "\"><rect width=\"100%\" height=\"100%\" fill=\"" + color + "\"/></svg>"
+  if width <= 0 or height <= 0 {
+    throw "lens_svg_placeholder: dimensions must be positive"
+  }
+  lens_hex_value(color)
+  return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + str(width) + "\" height=\"" + str(height) + "\"><rect width=\"100%\" height=\"100%\" fill=\"" + lens_xml_escape(color) + "\"/></svg>"
 }

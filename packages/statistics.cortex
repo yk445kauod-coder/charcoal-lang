@@ -2,7 +2,20 @@
 # category: scientific
 # Descriptive statistics, distributions, correlation and linear regression.
 
+func statistics_is_nan value {
+  return type(value) == "float" and value != value
+}
+
+func statistics_require_finite values {
+  for each value in values {
+    if statistics_is_nan(value) {
+      throw "statistics: NaN is not a valid sample"
+    }
+  }
+}
+
 func statistics_sum values {
+  statistics_require_finite(values)
   set total to 0.0
   for each value in values {
     set total to total + value
@@ -30,9 +43,13 @@ func statistics_median values {
 }
 
 func statistics_mode values {
+  statistics_require_finite(values)
   set counts to {}
+  set originals to {}
   for each value in values {
-    set counts[str(value)] to get(counts, str(value), 0) + 1
+    set key to serialize(value)
+    set counts[key] to get(counts, key, 0) + 1
+    set originals[key] to value
   }
   set best to null
   set best_count to 0
@@ -42,10 +59,14 @@ func statistics_mode values {
       set best_count to counts[key]
     }
   }
-  return best
+  if best == null {
+    return null
+  }
+  return originals[best]
 }
 
 func statistics_variance values {
+  statistics_require_finite(values)
   if len(values) < 2 {
     return 0.0
   }
@@ -62,6 +83,10 @@ func statistics_stddev values {
 }
 
 func statistics_percentile values percent {
+  if percent < 0 or percent > 100 {
+    throw "statistics_percentile: percent must be between 0 and 100"
+  }
+  statistics_require_finite(values)
   if len(values) == 0 {
     return 0.0
   }
@@ -83,6 +108,8 @@ func statistics_zscore value mean stddev {
 }
 
 func statistics_correlation left right {
+  statistics_require_finite(left)
+  statistics_require_finite(right)
   set n to min(len(left), len(right))
   if n < 2 {
     return 0.0
@@ -106,6 +133,8 @@ func statistics_correlation left right {
 }
 
 func statistics_linear_regression xs ys {
+  statistics_require_finite(xs)
+  statistics_require_finite(ys)
   set n to min(len(xs), len(ys))
   set mean_x to statistics_mean(slice(xs, 0, n))
   set mean_y to statistics_mean(slice(ys, 0, n))
@@ -149,6 +178,7 @@ func statistics_normal_cdf x mean stddev {
 }
 
 func statistics_histogram values bins {
+  statistics_require_finite(values)
   if len(values) == 0 or bins <= 0 {
     return []
   }

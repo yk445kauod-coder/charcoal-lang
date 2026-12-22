@@ -9,6 +9,13 @@ func argus_parse arguments spec {
   set index to 0
   while index < len(arguments) {
     set argument to arguments[index]
+    if argument == "--" {
+      for j from index + 1 to len(arguments) - 1 {
+        set positional to push(positional, arguments[j])
+      }
+      set index to len(arguments)
+      continue
+    }
     if starts_with(argument, "--") {
       set body to slice(argument, 2, len(argument))
       set name to body
@@ -36,10 +43,18 @@ func argus_parse arguments spec {
         }
         if inline != null {
           if kind == "int" {
-            set flags[name] to int(inline)
+            if is_number(inline) and floor(to_number(inline)) == to_number(inline) {
+              set flags[name] to int(inline)
+            } else {
+              set errors to push(errors, "invalid integer for --" + name + ": " + inline)
+            }
           } else {
             if kind == "float" {
-              set flags[name] to to_number(inline)
+              if is_number(inline) {
+                set flags[name] to to_number(inline)
+              } else {
+                set errors to push(errors, "invalid number for --" + name + ": " + inline)
+              }
             } else {
               set flags[name] to inline
             }

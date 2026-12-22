@@ -2414,6 +2414,67 @@ fn catalog_packages_have_behavior_cases() {
 }
 
 #[test]
+fn catalog_packages_reject_invalid_input() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cases = std::fs::read_to_string(root.join("packages/behavior_errors.tsv")).unwrap();
+    let catalog = std::fs::read_to_string(root.join("packages/catalog.tsv")).unwrap();
+    let packages: Vec<&str> = catalog
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.split('\t').next())
+        .collect();
+    let dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("cortex")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["new", "app"])
+        .assert()
+        .success();
+    let project = dir.path().join("app");
+    let mut installed = std::collections::HashSet::new();
+    for line in cases.lines().skip(1) {
+        let mut parts = line.splitn(3, '\t');
+        let (Some(package), Some(expression), Some(expected)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        assert!(
+            packages.contains(&package),
+            "invalid-input case for unknown package '{package}'"
+        );
+        if installed.insert(package.to_string()) {
+            Command::cargo_bin("cortex")
+                .unwrap()
+                .current_dir(&project)
+                .args(["pkg", "install", package])
+                .assert()
+                .success();
+        }
+        std::fs::write(
+            project.join("main.cortex"),
+            format!("use {package}\nshow {expression}\n"),
+        )
+        .unwrap();
+        let output = Command::cargo_bin("cortex")
+            .unwrap()
+            .current_dir(&project)
+            .args(["run", "main.cortex"])
+            .output()
+            .unwrap();
+        assert!(
+            !output.status.success(),
+            "{package}: {expression} should have failed"
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(expected),
+            "{package}: {expression} expected error containing '{expected}', got: {stderr}"
+        );
+    }
+}
+
+#[test]
 fn canvas_text_rejects_unbounded_font_sizes() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("text.cortex");

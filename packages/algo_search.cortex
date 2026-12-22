@@ -1,5 +1,7 @@
 # algo_search 0.1.0 — algo
 # category: algo
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 
 func algo_search_linear_search xs target {
   for i from 0 to len(xs) - 1 {

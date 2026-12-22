@@ -1,5 +1,7 @@
 # matrix_transform 0.2.0 — matrix
 # category: matrix
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 
 func matrix_transform_rows m {
   return len(m)

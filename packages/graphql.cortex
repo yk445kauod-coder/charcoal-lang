@@ -1,5 +1,7 @@
 # graphql 0.1.0 — web
 # category: web
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # GraphQL over HTTP: queries, mutations, variables, introspection and errors.
 
 func graphql_headers token {

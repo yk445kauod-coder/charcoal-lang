@@ -3,6 +3,9 @@
 # Retrieval-augmented generation: chunking, lexical index, retrieval and prompts.
 
 func rag_chunk text size overlap {
+  if size <= 0 or overlap < 0 or overlap >= size {
+    throw "rag_chunk: size must be positive and 0 <= overlap < size"
+  }
   set out to []
   set start to 0
   while start < len(text) {
@@ -33,11 +36,12 @@ func rag_index documents {
   set chunks to []
   set terms to []
   set i to 0
+  set doc_i to 0
   for each document in documents {
     set doc_chunks to rag_chunk(document, 800, 100)
     for each chunk in doc_chunks {
       set chunk["id"] to str(i)
-      set chunk["source"] to "doc-" + str(i)
+      set chunk["source"] to "doc-" + str(doc_i)
       set chunk["terms"] to rag_terms(chunk["text"])
       set chunks to push(chunks, chunk)
       for each term in chunk["terms"] {
@@ -45,6 +49,7 @@ func rag_index documents {
       }
       set i to i + 1
     }
+    set doc_i to doc_i + 1
   }
   return {"chunks": chunks, "df": rag_document_frequency(chunks), "total": len(chunks)}
 }
@@ -64,6 +69,9 @@ func rag_document_frequency chunks {
 }
 
 func rag_score index chunk query_terms {
+  if index["total"] == 0 {
+    return 0.0
+  }
   set score to 0.0
   set text to lower(chunk["text"])
   for each term in query_terms {
@@ -80,6 +88,9 @@ func rag_compare left right {
 }
 
 func rag_retrieve index query k {
+  if k < 0 {
+    throw "rag_retrieve: k must not be negative"
+  }
   set query_terms to rag_terms(query)
   set scored to []
   for each chunk in index["chunks"] {

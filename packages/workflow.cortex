@@ -1,5 +1,7 @@
 # workflow 0.1.0 — automation
 # category: automation
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Dependency-aware workflow graphs with validation, retries and DOT output.
 
 func workflow_new name {

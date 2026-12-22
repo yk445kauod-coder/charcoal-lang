@@ -1,5 +1,7 @@
 # text_basic 0.1.0 — text
 # category: text
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 
 func text_basic_upper s {
   return upper(s)

@@ -1,5 +1,7 @@
 # ui 0.1.0 — graphics
 # category: graphics
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Immediate-mode UI widgets drawn on the Cortex canvas. The program owns the
 # state (value/checked/click count) and passes the mouse state each frame.
 

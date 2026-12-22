@@ -1,0 +1,22 @@
+package	expression	error
+prompt	prompt_render("{x}", {})	missing variable
+rag	rag_chunk("abc", 2, 2)	size must be positive
+vector	vector_embed("a", 0)	dim must be positive
+nlp	nlp_nb_train(["a"], [])	equal-length
+db	db_from_csv("t", "a\n\"x")	unterminated quoted field
+serialization	serialization_from_utf8([195])	truncated UTF-8
+design	design_hex_value("#12")	invalid hex color length
+pdf	pdf_size("nope")	not a PDF
+finance_basic	finance_basic_loan_payment(1000, 0, 0)	months must be positive
+tally	tally_parse("abc", "USD")	invalid amount
+lens	lens_aspect(0, 0)	dimensions must be positive
+io_text	io_text_csv_parse("\"x")	unterminated quoted field
+gauge	gauge_temperature(1, "x", "c")	unknown temperature unit
+statistics	statistics_percentile([1, 2], 101)	between 0 and 100
+auth	auth_cookie_set("x", "a\r\nb", {})	invalid cookie value
+security	security_unhex_bytes("zz")	invalid hex input
+almanac	almanac_days_in_month(2024, 0)	between 1 and 12
+testing	testing_property(-1, lambda i: true)	non-negative integer
+httpclient	httpclient_multipart({"a\r\nb":"x"}, {})	invalid multipart field name
+web_url	web_url_url_join("https://e.com/a/", "../../x")	escapes the origin
+scrape	scrape_resolve("https://e.com/a/", "../../x")	escapes the origin

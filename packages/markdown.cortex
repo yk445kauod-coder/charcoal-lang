@@ -14,13 +14,71 @@ func markdown_slug text {
   return out
 }
 
+func markdown_safe_url url {
+  set value to trim(url)
+  set low to lower(value)
+  if starts_with(low, "javascript:") or starts_with(low, "vbscript:") or starts_with(low, "data:") {
+    return ""
+  }
+  if starts_with(low, "http://") or starts_with(low, "https://") or starts_with(low, "mailto:") {
+    return value
+  }
+  if starts_with(value, "/") or starts_with(value, "#") or starts_with(value, "./") or starts_with(value, "../") {
+    return value
+  }
+  if matches(low, "^[a-z][a-z0-9+.-]*:") {
+    return ""
+  }
+  return value
+}
+
 func markdown_inline text {
-  set out to html_escape(text)
+  set out to ""
+  set links to []
+  set i to 0
+  set in_code to false
+  while i < len(text) {
+    set ch to char_at(text, i)
+    if ch == "`" {
+      set in_code to not in_code
+      set out to out + ch
+      set i to i + 1
+      continue
+    }
+    if not in_code and ch == "[" {
+      set close to index_of(slice(text, i + 1, len(text)), "]")
+      if close >= 0 {
+        set after to i + 1 + close + 1
+        if after < len(text) and char_at(text, after) == "(" {
+          set finish to index_of(slice(text, after + 1, len(text)), ")")
+          if finish >= 0 {
+            set label to slice(text, i + 1, i + 1 + close)
+            set url to slice(text, after + 1, after + 1 + finish)
+            set safe to markdown_safe_url(url)
+            if safe == "" {
+              set out to out + html_escape(label)
+            } else {
+              set token to "@@MDLINK" + str(len(links)) + "@@"
+              set links to push(links, "<a href=\"" + html_escape(safe) + "\">" + html_escape(label) + "</a>")
+              set out to out + token
+            }
+            set i to after + 1 + finish + 1
+            continue
+          }
+        }
+      }
+    }
+    set out to out + ch
+    set i to i + 1
+  }
+  set out to html_escape(out)
   set out to replace(out, "`([^`]+)`", "<code>$1</code>")
-  set out to replace(out, "\\[([^\\]]+)\\]\\(([^)]+)\\)", "<a href=\"$2\">$1</a>")
   set out to replace(out, "\\*\\*([^*]+)\\*\\*", "<strong>$1</strong>")
   set out to replace(out, "~~([^~]+)~~", "<del>$1</del>")
   set out to replace(out, "\\*([^*]+)\\*", "<em>$1</em>")
+  for i from 0 to len(links) - 1 {
+    set out to replace_literal(out, "@@MDLINK" + str(i) + "@@", links[i])
+  }
   return out
 }
 

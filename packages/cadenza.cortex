@@ -1,5 +1,7 @@
 # cadenza 0.1.0 — creative
 # category: creative
+# status: experimental
+# performance: not benchmarked; treat as not a hot path until measured
 # Scales, chords, transposition and note/MIDI conversion.
 
 func cadenza_note_to_midi note {

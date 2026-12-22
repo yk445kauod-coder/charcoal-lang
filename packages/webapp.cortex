@@ -1,5 +1,7 @@
 # webapp 0.1.0 — web
 # category: web
+# status: beta
+# performance: not benchmarked; treat as not a hot path until measured
 # Lightweight HTTP router, middleware, JSON responses, cookies and static files.
 
 set webapp_active to null
