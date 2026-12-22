@@ -42,7 +42,7 @@ Functions:
 - `aegis_timeout(started budget now)`
 - `aegis_jitter(milliseconds seed)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `ai_knn` — ai — **experimental**
 
@@ -144,7 +144,7 @@ Functions:
 - `algo_search_fib(n)`
 - `algo_search_gcd(a b)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `algorithms` — computer-science — **beta**
 
@@ -166,7 +166,7 @@ Functions:
 - `algorithms_union_find_find(parent node)`
 - `algorithms_union_find_union(parent left right)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `almanac` — time — **stable**
 
@@ -262,7 +262,7 @@ Functions:
 - `benchmark_score(result budget_ms)`
 - `benchmark_format_ms(milliseconds)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `blueprint` — validate — **experimental**
 
@@ -302,7 +302,7 @@ Functions:
 - `cache_lock_refresh(cache key owner ttl_ms)`
 - `cache_stats(cache)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `cadenza` — creative — **experimental**
 
@@ -433,7 +433,7 @@ Functions:
 - `distributed_idempotency_key(prefix payload)`
 - `distributed_dedupe(seen key)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `docs` — tooling — **experimental**
 
@@ -559,7 +559,7 @@ Functions:
 - `geo_geojson_collection(features)`
 - `geo_parse_point(text)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `geometry_plane` — geometry — **experimental**
 
@@ -610,7 +610,7 @@ Functions:
 - `graph_to_json(g)`
 - `graph_from_json(text)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `graphql` — web — **experimental**
 
@@ -710,7 +710,7 @@ Functions:
 - `hpc_rank(index size)`
 - `hpc_partition(items ranks)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `httpclient` — web — **stable**
 
@@ -810,7 +810,7 @@ Functions:
 - `kafka_health(config)`
 - `kafka_offsets_from(response)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `kairos` — automation — **beta**
 
@@ -828,7 +828,7 @@ Functions:
 - `kairos_remove(scheduler name)`
 - `kairos_count(scheduler)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `keystone` — system — **beta**
 
@@ -845,7 +845,7 @@ Functions:
 - `keystone_flatten(config prefix)`
 - `keystone_to_env(config prefix)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `lens` — graphics — **stable**
 
@@ -982,7 +982,7 @@ Functions:
 - `matrix_basic_dot(a b)`
 - `matrix_basic_multiply(a b)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `matrix_stats` — matrix — **beta**
 
@@ -1005,7 +1005,7 @@ Functions:
 - `matrix_stats_col_sums(m)`
 - `matrix_stats_trace(m)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `matrix_transform` — matrix — **beta**
 
@@ -1027,7 +1027,7 @@ Functions:
 - `matrix_transform_translation(tx ty)`
 - `matrix_transform_apply(m v)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `mcp` — agent — **beta**
 
@@ -1054,7 +1054,7 @@ Functions:
 - `mcp_tool_names(result)`
 - `mcp_resource_uris(result)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `mermaid` — visualization — **experimental**
 
@@ -1111,7 +1111,7 @@ Functions:
 - `metrics_sentry_event(level message extra)`
 - `metrics_summary(reg)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `models` — validate — **stable**
 
@@ -1227,7 +1227,7 @@ Functions:
 - `polyglot_locales(catalog)`
 - `polyglot_missing(catalog locale expected)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `prism` — graphics — **beta**
 
@@ -1247,7 +1247,7 @@ Functions:
 - `prism_contrast(first second)`
 - `prism_palette(base count)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `probability_basic` — probability — **beta**
 
@@ -1266,7 +1266,7 @@ Functions:
 - `probability_basic_odds(p)`
 - `probability_basic_expected(values probabilities)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `probability_dist` — probability — **beta**
 
@@ -1288,7 +1288,7 @@ Functions:
 - `probability_dist_binomial_pmf(n k p)`
 - `probability_dist_binomial_cdf(n k p)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `probability_odds` — probability — **beta**
 
@@ -1308,7 +1308,7 @@ Functions:
 - `probability_odds_from_odds(o)`
 - `probability_odds_log_odds(p)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `probability_sampling` — probability — **beta**
 
@@ -1329,7 +1329,7 @@ Functions:
 - `probability_sampling_sample(xs n)`
 - `probability_sampling_weighted_choice(values weights)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `prompt` — agent — **stable**
 
@@ -1379,7 +1379,7 @@ Functions:
 - `quantum_bitstring(index qubits)`
 - `quantum_histogram(state shots)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `rag` — agent — **stable**
 
@@ -1612,7 +1612,7 @@ Functions:
 - `stats_basic_normalize(xs)`
 - `stats_basic_zscore(xs x)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `stats_correlation` — stats — **beta**
 
@@ -1634,7 +1634,7 @@ Functions:
 - `stats_correlation_ranks(xs)`
 - `stats_correlation_spearman(xs ys)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `stats_moving` — stats — **beta**
 
@@ -1654,7 +1654,7 @@ Functions:
 - `stats_moving_sma(xs window)`
 - `stats_moving_ema(xs alpha)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `stats_outlier` — stats — **beta**
 
@@ -1676,7 +1676,7 @@ Functions:
 - `stats_outlier_outliers(xs)`
 - `stats_outlier_zscore_outliers(xs threshold)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `svgchart` — visualization — **stable**
 
@@ -1751,7 +1751,7 @@ Functions:
 - `tandem_ring(buffer value capacity)`
 - `tandem_batch(queue size)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `tasks` — data — **beta**
 
@@ -1778,7 +1778,7 @@ Functions:
 - `tasks_requeue_dead(app)`
 - `tasks_stats(app)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `testing` — tooling — **stable**
 
@@ -1870,7 +1870,7 @@ Functions:
 - `tracing_export_otlp(spans service)`
 - `tracing_summary(events)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `tui` — tooling — **beta**
 
@@ -1895,7 +1895,7 @@ Functions:
 - `tui_cmatrix_frame(width height charset)`
 - `tui_center(text width)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `ui` — graphics — **experimental**
 
@@ -1964,7 +1964,7 @@ Functions:
 - `verdict_count(engine)`
 - `verdict_explain(engine context)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `web_url` — web — **stable**
 
@@ -2016,7 +2016,7 @@ Functions:
 - `webapp_handle(request)`
 - `webapp_serve(bind app max_requests)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
 
 ## `workflow` — automation — **beta**
 
@@ -2034,4 +2034,4 @@ Functions:
 - `workflow_dot(workflow)`
 - `workflow_pipeline(handlers)`
 
-Limits: beta; happy-path behaviour is covered by `packages/behavior.tsv`, invalid inputs are being filled in. Not a hot path unless noted in the source.
+Limits: beta. Package-level happy-path cases are in `packages/behavior.tsv`; every exported function has an arity invalid-input case in `packages/behavior_errors.tsv`. Domain-specific invalid inputs are tracked in `packages/STATUS.tsv`. Not a hot path unless noted in the source.
