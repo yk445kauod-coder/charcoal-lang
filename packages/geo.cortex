@@ -39,6 +39,9 @@ func geo_destination lat lon bearing distance_km {
 }
 
 func geo_bbox points {
+  if type(points) != "list" or len(points) == 0 {
+    throw "geo_bbox: expected a non-empty list of points"
+  }
   set min_lat to points[0]["lat"]
   set max_lat to points[0]["lat"]
   set min_lon to points[0]["lon"]
@@ -69,6 +72,15 @@ func geo_point_in_polygon point polygon {
 }
 
 func geo_geohash_encode lat lon precision {
+  if (type(lat) != "int" and type(lat) != "float") or lat < -90 or lat > 90 {
+    throw "geo_geohash_encode: latitude must be between -90 and 90"
+  }
+  if (type(lon) != "int" and type(lon) != "float") or lon < -180 or lon > 180 {
+    throw "geo_geohash_encode: longitude must be between -180 and 180"
+  }
+  if type(precision) != "int" or precision < 0 or precision > 12 {
+    throw "geo_geohash_encode: precision must be between 0 and 12"
+  }
   set alphabet to "0123456789bcdefghjkmnpqrstuvwxyz"
   set lat_low to -90.0
   set lat_high to 90.0
@@ -110,6 +122,10 @@ func geo_geohash_encode lat lon precision {
 }
 
 func geo_geohash_decode hash {
+  if type(hash) != "str" or hash == "" {
+    throw "geo_geohash_decode: expected a non-empty geohash"
+  }
+  set hash to lower(hash)
   set alphabet to "0123456789bcdefghjkmnpqrstuvwxyz"
   set lat_low to -90.0
   set lat_high to 90.0
@@ -118,6 +134,9 @@ func geo_geohash_decode hash {
   set even to true
   for each ch in chars(hash) {
     set value to index_of(alphabet, ch)
+    if value < 0 {
+      throw "geo_geohash_decode: invalid geohash character"
+    }
     for offset from 0 to 4 {
       set bit to 4 - offset
       set mask to pow(2, bit)
@@ -153,6 +172,22 @@ func geo_geojson_collection features {
 }
 
 func geo_parse_point text {
+  if type(text) != "str" {
+    throw "geo_parse_point: expected a string"
+  }
   set parts to split(text, ",")
-  return {"lat": float(trim(parts[0])), "lon": float(trim(parts[1]))}
+  if len(parts) != 2 {
+    throw "geo_parse_point: expected 'lat,lon'"
+  }
+  set lat_text to trim(parts[0])
+  set lon_text to trim(parts[1])
+  if not matches(lat_text, "^-?[0-9]+(\\.[0-9]+)?$") or not matches(lon_text, "^-?[0-9]+(\\.[0-9]+)?$") {
+    throw "geo_parse_point: coordinates must be numbers"
+  }
+  set lat to float(lat_text)
+  set lon to float(lon_text)
+  if lat < -90 or lat > 90 or lon < -180 or lon > 180 {
+    throw "geo_parse_point: coordinates are out of range"
+  }
+  return {"lat": lat, "lon": lon}
 }

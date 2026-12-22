@@ -86,7 +86,9 @@ fn version_reports_cli_and_bytecode_format() {
     cmd.args(["version", "--json"]);
     cmd.assert()
         .success()
-        .stdout(predicate::str::contains("\"bytecode_format\":6"));
+        .stdout(predicate::str::contains("\"bytecode_format\":6"))
+        .stdout(predicate::str::contains("\"catalog_revision\":"))
+        .stdout(predicate::str::contains("\"commit\":"));
 }
 
 #[test]

@@ -69,10 +69,14 @@ func a2a_cancel_task endpoint task_id token {
 }
 
 func a2a_result response {
-  if response["json"] == null {
+  set payload to get(response, "json", null)
+  if payload == null {
     return null
   }
-  return get(response["json"], "result", null)
+  if type(payload) != "dict" {
+    throw "a2a_result: json payload must be an object"
+  }
+  return get(payload, "result", null)
 }
 
 func a2a_task_state result {

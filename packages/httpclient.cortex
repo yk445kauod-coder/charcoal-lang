@@ -240,6 +240,9 @@ func httpclient_delete session url {
 }
 
 func httpclient_json response {
+  if type(response) != "dict" or not has_key(response, "body") or type(response["body"]) != "str" {
+    throw "httpclient_json: response must contain a string body"
+  }
   if trim(response["body"]) == "" {
     return null
   }

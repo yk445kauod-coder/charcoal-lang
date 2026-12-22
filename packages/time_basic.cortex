@@ -36,6 +36,9 @@ func time_basic_is_leap y {
 }
 
 func time_basic_days_in_month y m {
+  if type(m) != "int" or m < 1 or m > 12 {
+    throw "time_basic_days_in_month: month must be between 1 and 12"
+  }
   if m is 2 {
     if time_basic_is_leap(y) {
       return 29
@@ -49,6 +52,9 @@ func time_basic_days_in_month y m {
 }
 
 func time_basic_format_clock total {
+  if type(total) != "int" or total < 0 {
+    throw "time_basic_format_clock: duration must be a non-negative integer"
+  }
   set h to total // 3600
   set m to (total % 3600) // 60
   set s to total % 60

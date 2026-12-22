@@ -94,6 +94,9 @@ func design_grid columns gap width {
 }
 
 func design_breakpoint width {
+  if type(width) != "int" or width < 0 {
+    throw "design_breakpoint: width must be a non-negative integer"
+  }
   if width < 640 { return "sm" }
   if width < 768 { return "md" }
   if width < 1024 { return "lg" }

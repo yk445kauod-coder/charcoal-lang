@@ -53,7 +53,13 @@ func llm_gemini_body messages max_tokens temperature system {
 }
 
 func llm_openai_parse response {
+  if type(response) != "dict" or type(get(response, "choices", null)) != "list" or len(response["choices"]) == 0 {
+    throw "llm_openai_parse: response must contain a non-empty choices list"
+  }
   set choice to response["choices"][0]
+  if type(choice) != "dict" or type(get(choice, "message", null)) != "dict" {
+    throw "llm_openai_parse: choice must contain a message object"
+  }
   set message to choice["message"]
   set tool_calls to []
   if has_key(message, "tool_calls") {

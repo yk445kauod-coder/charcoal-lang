@@ -71,17 +71,25 @@ func mcp_get_prompt endpoint name arguments session {
 }
 
 func mcp_result response {
-  if response["json"] == null {
+  set payload to get(response, "json", null)
+  if payload == null {
     return null
   }
-  return get(response["json"], "result", null)
+  if type(payload) != "dict" {
+    throw "mcp_result: json payload must be an object"
+  }
+  return get(payload, "result", null)
 }
 
 func mcp_errors response {
-  if response["json"] == null {
+  set payload to get(response, "json", null)
+  if payload == null {
     return []
   }
-  return get(response["json"], "error", null)
+  if type(payload) != "dict" {
+    throw "mcp_errors: json payload must be an object"
+  }
+  return get(payload, "error", null)
 }
 
 func mcp_tool_text result {

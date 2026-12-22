@@ -162,3 +162,19 @@ svgchart	contains(svg_bar([], 100, 100, ""), "</svg>")	true
 httpclient	httpclient_cookie_header(httpclient_store_cookies(httpclient_session(), {"headers":{"Set-Cookie":"a=1; Max-Age=100"}})) == "a=1"	true
 web_url	web_url_url_join("https://e.com/a/b?x=1", "../c?y=2") == "https://e.com/c?y=2"	true
 scrape	scrape_resolve("https://e.com/a/b", "../c") == "https://e.com/c"	true
+cache	cache_rate_limit(cache_new(2), "k", 2, 1000)["allowed"]	true
+matrix_basic	matrix_basic_add([[1,2]], [[3,4]]) == [[4,6]]	true
+matrix_stats	matrix_stats_trace([[1,2],[3,4]]) == 5	true
+probability_basic	probability_basic_binomial(2, 1, 0.5) == 0.5	true
+probability_sampling	probability_sampling_weighted_choice(["a"], [1]) == "a"	true
+geo	geo_parse_point("24.7,46.7")["lat"] == 24.7	true
+time_basic	time_basic_format_clock(3661) == "01:01:01"	true
+tui	ends_with(tui_progress(-1, 10), "0%") and ends_with(tui_progress(101, 10), "100%")	true
+lens	lens_crop_box(10,10,-1,-1,50,50)["width"] == 10	true
+svgchart	contains(svg_pie([{"label":"a","value":0}],100,100,""), "</svg>")	true
+webapp	webapp_parse_cookies({"Cookie":"a=1"})["a"] == "1"	true
+mcp	mcp_result({}) == null	true
+a2a	a2a_result({}) == null	true
+serialization	serialization_yaml_parse("a: [1, 2]")["a"][0] == 1	true
+graph	graph_from_json("{\"nodes\":{},\"edges\":[],\"directed\":true}")["directed"] == true	true
+harness	ends_with(harness_session_path("/tmp/x", "s1"), "/sessions/s1.json")	true

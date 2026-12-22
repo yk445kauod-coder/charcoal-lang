@@ -129,8 +129,16 @@ func webapp_cookie name value max_age path {
 }
 
 func webapp_parse_cookies headers {
+  if type(headers) != "dict" {
+    throw "webapp_parse_cookies: headers must be a dict"
+  }
   set out to {}
-  set raw to get(headers, "cookie", "")
+  set raw to ""
+  for key in headers {
+    if lower(key) == "cookie" {
+      set raw to str(headers[key])
+    }
+  }
   for each part in split(raw, ";") {
     set item to trim(part)
     set eq to index_of(item, "=")

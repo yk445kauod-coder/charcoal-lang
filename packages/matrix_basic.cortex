@@ -51,7 +51,37 @@ func matrix_basic_identity n {
   return out
 }
 
+
+func matrix_basic_rect m {
+  if type(m) != "list" {
+    return false
+  }
+  if len(m) == 0 {
+    return true
+  }
+  if type(m[0]) != "list" {
+    return false
+  }
+  set width to len(m[0])
+  for each row in m {
+    if type(row) != "list" or len(row) != width {
+      return false
+    }
+    for each value in row {
+      if type(value) != "int" and type(value) != "float" {
+        return false
+      }
+    }
+  }
+  return true
+}
 func matrix_basic_add a b {
+  if not matrix_basic_rect(a) or not matrix_basic_rect(b) {
+    throw "matrix_basic_add: matrices must be rectangular numeric lists"
+  }
+  if matrix_basic_rows(a) != matrix_basic_rows(b) or matrix_basic_cols(a) != matrix_basic_cols(b) {
+    throw "matrix_basic_add: matrices must have the same shape"
+  }
   set out to []
   for r from 0 to matrix_basic_rows(a) - 1 {
     set row to []
@@ -76,6 +106,9 @@ func matrix_basic_scale m k {
 }
 
 func matrix_basic_dot a b {
+  if type(a) != "list" or type(b) != "list" or len(a) != len(b) {
+    throw "matrix_basic_dot: vectors must have the same length"
+  }
   set total to 0
   for i from 0 to len(a) - 1 {
     set total to total + a[i] * b[i]
@@ -84,6 +117,12 @@ func matrix_basic_dot a b {
 }
 
 func matrix_basic_multiply a b {
+  if not matrix_basic_rect(a) or not matrix_basic_rect(b) {
+    throw "matrix_basic_multiply: matrices must be rectangular numeric lists"
+  }
+  if matrix_basic_cols(a) != matrix_basic_rows(b) {
+    throw "matrix_basic_multiply: inner dimensions must match"
+  }
   set out to []
   for r from 0 to matrix_basic_rows(a) - 1 {
     set row to []

@@ -217,6 +217,12 @@ func markdown_cells line {
 }
 
 func markdown_table lines start {
+  if type(lines) != "list" or len(lines) == 0 {
+    throw "markdown_table: lines must be a non-empty list"
+  }
+  if type(start) != "int" or start < 0 or start + 1 >= len(lines) {
+    throw "markdown_table: start index must point at a header and separator row"
+  }
   set header to markdown_cells(lines[start])
   set out to "<table>\n<thead><tr>"
   for each cell in header {

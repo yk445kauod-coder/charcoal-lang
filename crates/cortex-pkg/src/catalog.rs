@@ -10,6 +10,11 @@ include!(concat!(env!("OUT_DIR"), "/bundled.rs"));
 
 const CATALOG_TSV: &str = include_str!("../../../packages/catalog.tsv");
 
+/// Stable short hash of the embedded catalog, used to detect binary/catalog drift.
+pub fn catalog_revision() -> String {
+    blake3::hash(CATALOG_TSV.as_bytes()).to_hex().to_string()[..12].to_string()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct PackageRecord {
     pub name: &'static str,

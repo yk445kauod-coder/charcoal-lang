@@ -16,6 +16,12 @@ func probability_basic_combinations n r {
 }
 
 func probability_basic_binomial n k p {
+  if type(n) != "int" or type(k) != "int" or n < 0 or k < 0 or k > n {
+    throw "probability_basic_binomial: require integers 0 <= k <= n"
+  }
+  if (type(p) != "int" and type(p) != "float") or p < 0 or p > 1 {
+    throw "probability_basic_binomial: p must be between 0 and 1"
+  }
   return probability_basic_combinations(n, k) * (p ** k) * ((1 - p) ** (n - k))
 }
 

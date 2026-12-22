@@ -377,5 +377,9 @@ func graph_to_json g {
 }
 
 func graph_from_json text {
-  return json_parse(text)
+  set value to json_parse(text)
+  if type(value) != "dict" or not has_key(value, "nodes") or not has_key(value, "edges") or type(value["nodes"]) != "dict" or type(value["edges"]) != "list" {
+    throw "graph_from_json: expected an object with nodes and edges"
+  }
+  return value
 }

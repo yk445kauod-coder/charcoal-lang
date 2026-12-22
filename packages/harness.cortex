@@ -6,7 +6,15 @@ func harness_root root {
   return root + "/.cortex/harness"
 }
 
+func harness_safe_id id {
+  if type(id) != "str" or len(id) == 0 or len(id) > 128 or not matches(id, "^[A-Za-z0-9_-]+$") {
+    throw "harness: session id must contain only letters, digits, underscore or hyphen"
+  }
+  return id
+}
+
 func harness_session_path root id {
+  harness_safe_id(id)
   return harness_root(root) + "/sessions/" + id + ".json"
 }
 
@@ -125,6 +133,7 @@ func harness_walk root rel out {
 }
 
 func harness_snapshot root label {
+  harness_safe_id(label)
   set manifest to harness_walk(root, "", {})
   set snapshot to {"label": label, "created": now_s(), "files": manifest}
   set dir to harness_root(root) + "/snapshots/" + label
@@ -140,6 +149,7 @@ func harness_snapshot root label {
 }
 
 func harness_snapshot_load root label {
+  harness_safe_id(label)
   return json_parse(read_file(harness_root(root) + "/snapshots/" + label + "/manifest.json"))
 }
 

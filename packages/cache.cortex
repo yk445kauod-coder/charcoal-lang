@@ -5,6 +5,9 @@
 # TTL/LRU cache, rate limiting and single-flight locks.
 
 func cache_new max_entries {
+  if type(max_entries) != "int" or max_entries < 1 {
+    throw "cache_new: max_entries must be a positive integer"
+  }
   return {"max": max_entries, "entries": {}, "order": [], "clock": 0}
 }
 
@@ -29,6 +32,9 @@ func cache_evict cache {
 }
 
 func cache_set cache key value ttl_ms {
+  if type(ttl_ms) != "int" or ttl_ms < 0 {
+    throw "cache_set: ttl_ms must be a non-negative integer"
+  }
   set entry to {"value": value, "expires": now_ms() + ttl_ms, "used": cache["clock"]}
   set cache["entries"][key] to entry
   cache_touch(cache, key)
@@ -90,6 +96,12 @@ func cache_memoize cache key ttl_ms compute {
 }
 
 func cache_rate_limit cache key limit window_ms {
+  if type(limit) != "int" or limit < 1 {
+    throw "cache_rate_limit: limit must be a positive integer"
+  }
+  if type(window_ms) != "int" or window_ms < 1 {
+    throw "cache_rate_limit: window_ms must be a positive integer"
+  }
   set bucket_key to "rate:" + key
   set bucket to cache_get(cache, bucket_key)
   if bucket == null {
@@ -103,8 +115,12 @@ func cache_rate_limit cache key limit window_ms {
     }
   }
   if len(recent) >= limit {
+    set reset to window_ms
+    if len(recent) > 0 {
+      set reset to window_ms - (now - recent[0])
+    }
     cache_set(cache, bucket_key, recent, window_ms)
-    return {"allowed": false, "remaining": 0, "reset_ms": window_ms - (now - recent[0])}
+    return {"allowed": false, "remaining": 0, "reset_ms": reset}
   }
   set recent to push(recent, now)
   cache_set(cache, bucket_key, recent, window_ms)
@@ -112,6 +128,9 @@ func cache_rate_limit cache key limit window_ms {
 }
 
 func cache_lock_acquire cache key owner ttl_ms {
+  if type(ttl_ms) != "int" or ttl_ms < 1 {
+    throw "cache_lock_acquire: ttl_ms must be a positive integer"
+  }
   set lock_key to "lock:" + key
   set current to cache_get(cache, lock_key)
   if current != null and current["owner"] != owner {

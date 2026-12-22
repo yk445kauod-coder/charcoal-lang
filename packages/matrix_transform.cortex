@@ -115,6 +115,9 @@ func matrix_transform_translation tx ty {
 }
 
 func matrix_transform_apply m v {
+  if type(v) != "list" or len(v) < 2 {
+    throw "matrix_transform_apply: vector must contain at least two values"
+  }
   if matrix_transform_rows(m) is 3 {
     return matrix_transform_multiply(m, [[v[0]], [v[1]], [1]])
   }

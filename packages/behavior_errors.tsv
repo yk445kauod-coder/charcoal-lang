@@ -494,3 +494,39 @@ webapp	webapp_query_string()	missing argument
 webapp	webapp_static()	missing argument
 webapp	webapp_handle()	missing argument
 webapp	webapp_serve()	missing argument
+cache	cache_rate_limit(cache_new(1), "k", 0, 1000)	limit must be a positive integer
+cache	cache_new(-1)	max_entries must be a positive integer
+cache	cache_set(cache_new(1), "k", "v", -1)	ttl_ms must be a non-negative integer
+cache	cache_lock_acquire(cache_new(1), "k", "o", -1)	ttl_ms must be a positive integer
+matrix_basic	matrix_basic_add([[1]], [[1,2]])	same shape
+matrix_basic	matrix_basic_dot([1,2], [1])	same length
+matrix_basic	matrix_basic_multiply([[1,2]], [[1,2]])	inner dimensions must match
+matrix_stats	matrix_stats_trace([[1,2],[3]])	must be rectangular
+matrix_transform	matrix_transform_apply([[1,2]],[1])	at least two values
+algorithms	algorithms_knapsack([], [], -1)	capacity must be a non-negative integer
+probability_basic	probability_basic_binomial(10, 5, -0.1)	p must be between 0 and 1
+probability_basic	probability_basic_binomial(10, 5, 1.5)	p must be between 0 and 1
+probability_sampling	probability_sampling_weighted_choice([], [])	non-empty and equal-length
+probability_sampling	probability_sampling_weighted_choice(["a"], [0])	at least one weight must be positive
+geo	geo_bbox([])	non-empty list of points
+geo	geo_geohash_encode(91, 181, -1)	latitude must be between -90 and 90
+geo	geo_geohash_decode("!")	invalid geohash character
+geo	geo_parse_point("x")	expected 'lat,lon'
+geo	geo_parse_point("1")	expected 'lat,lon'
+time_basic	time_basic_days_in_month(2024, 0)	month must be between 1 and 12
+time_basic	time_basic_days_in_month(2024, 13)	month must be between 1 and 12
+time_basic	time_basic_format_clock(-1)	non-negative integer
+lens	lens_jpeg_size("")	invalid JPEG header
+lens	lens_fit(0,0,0,0)	dimensions must be positive
+design	design_contrast_ratio("#000", "#zzz")	invalid hex color
+design	design_hex_value("#zzzzzz")	invalid hex color
+design	design_spacing(-1)	must not be negative
+design	design_breakpoint(-1)	non-negative integer
+serialization	serialization_yaml_parse("a: [")	malformed inline list
+serialization	serialization_yaml_parse("a: {")	malformed inline map
+graph	graph_from_json("{}")	expected an object with nodes and edges
+httpclient	httpclient_json({})	must contain a string body
+llm_providers	llm_openai_parse({})	non-empty choices list
+markdown	markdown_table([], 0)	non-empty list
+harness	harness_session_path("/tmp/x", "../pwn")	session id must contain only letters
+harness	harness_session_path("/tmp/x", "/abs")	session id must contain only letters

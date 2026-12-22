@@ -197,6 +197,17 @@ func algorithms_edit_distance left right {
 }
 
 func algorithms_knapsack weights values capacity {
+  if type(capacity) != "int" or capacity < 0 {
+    throw "algorithms_knapsack: capacity must be a non-negative integer"
+  }
+  if type(weights) != "list" or type(values) != "list" or len(weights) != len(values) {
+    throw "algorithms_knapsack: weights and values must be equal-length lists"
+  }
+  for each weight in weights {
+    if type(weight) != "int" or weight < 0 {
+      throw "algorithms_knapsack: weights must be non-negative integers"
+    }
+  }
   set dp to []
   for i from 0 to capacity {
     set dp to push(dp, 0)

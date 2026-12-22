@@ -141,6 +141,17 @@ func matrix_stats_col_sums m {
 }
 
 func matrix_stats_trace m {
+  if type(m) != "list" {
+    throw "matrix_stats_trace: expected a matrix"
+  }
+  if len(m) > 0 {
+    set width to len(m[0])
+    for each row in m {
+      if type(row) != "list" or len(row) != width {
+        throw "matrix_stats_trace: matrix must be rectangular"
+      }
+    }
+  }
   set n to matrix_stats_rows(m)
   if matrix_stats_cols(m) < n {
     set n to matrix_stats_cols(m)

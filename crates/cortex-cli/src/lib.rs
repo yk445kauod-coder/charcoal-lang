@@ -1050,10 +1050,14 @@ pub fn run_cli() -> i32 {
 fn print_version(json: bool) -> i32 {
     let version = env!("CARGO_PKG_VERSION");
     let format = cortex_bytecode::module::VERSION;
+    let commit = option_env!("CORTEX_GIT_COMMIT").unwrap_or("unknown");
+    let catalog = cortex_pkg::catalog_revision();
     if json {
-        println!("{{\"name\":\"cortex\",\"version\":\"{version}\",\"bytecode_format\":{format}}}");
+        println!(
+            "{{\"name\":\"cortex\",\"version\":\"{version}\",\"bytecode_format\":{format},\"commit\":\"{commit}\",\"catalog_revision\":\"{catalog}\"}}"
+        );
     } else {
-        println!("cortex {version} (bytecode format {format})");
+        println!("cortex {version} (bytecode format {format}, catalog {catalog}, commit {commit})");
     }
     0
 }

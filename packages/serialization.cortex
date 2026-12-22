@@ -55,6 +55,15 @@ func serialization_scalar text {
   if lower(value) == "false" {
     return false
   }
+  if starts_with(value, "[") != ends_with(value, "]") {
+    throw "serialization_yaml_parse: malformed inline list"
+  }
+  if starts_with(value, "{") != ends_with(value, "}") {
+    throw "serialization_yaml_parse: malformed inline map"
+  }
+  if starts_with(value, "\"") != ends_with(value, "\"") {
+    throw "serialization_yaml_parse: unterminated string"
+  }
   if starts_with(value, "\"") and ends_with(value, "\"") {
     return slice(value, 1, len(value) - 1)
   }

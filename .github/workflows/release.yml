@@ -69,6 +69,7 @@ jobs:
           EXE=""
           case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac
           "dist/cortex-$VERSION/bin/cortex$EXE" version --json
+          bash scripts/release-smoke.sh "dist/cortex-$VERSION/bin/cortex$EXE"
       - name: Verify cross-compiled architecture
         if: matrix.cross
         shell: bash

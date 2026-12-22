@@ -15,7 +15,7 @@ pub mod plugins;
 pub mod registry;
 pub mod trust;
 
-pub use catalog::{BundledPackage, PackageRecord, catalog, source};
+pub use catalog::{BundledPackage, PackageRecord, catalog, catalog_revision, source};
 pub use frameworks::{FrameworkTemplate, framework, frameworks, scaffold};
 pub use manager::{
     InstallResult, LOCK_FILE, PackageError, PackageManager, info_catalog, search_catalog,

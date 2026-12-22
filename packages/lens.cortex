@@ -109,6 +109,9 @@ func lens_bmp_size hex {
 }
 
 func lens_jpeg_size hex {
+  if type(hex) != "str" or len(hex) < 4 or len(hex) % 2 != 0 {
+    throw "lens_jpeg_size: invalid JPEG header"
+  }
   set index to 2
   while index + 8 < len(hex) / 2 {
     if lens_byte(hex, index) == 255 {
@@ -122,7 +125,7 @@ func lens_jpeg_size hex {
       set index to index + 1
     }
   }
-  return {"width": 0, "height": 0}
+  throw "lens_jpeg_size: no JPEG frame header found"
 }
 
 func lens_fit width height max_width max_height {

@@ -85,9 +85,17 @@ func probability_sampling_sample xs n {
 }
 
 func probability_sampling_weighted_choice values weights {
+  if type(values) != "list" or type(weights) != "list" or len(values) == 0 or len(values) != len(weights) {
+    throw "probability_sampling_weighted_choice: values and weights must be non-empty and equal-length"
+  }
+  for each weight in weights {
+    if (type(weight) != "int" and type(weight) != "float") or weight < 0 {
+      throw "probability_sampling_weighted_choice: weights must be non-negative numbers"
+    }
+  }
   set total to sum_list(weights)
   if total <= 0 {
-    return values[0]
+    throw "probability_sampling_weighted_choice: at least one weight must be positive"
   }
   set r to random() * total
   set acc to 0

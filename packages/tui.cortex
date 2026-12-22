@@ -100,14 +100,18 @@ func tui_table headers rows widths {
 }
 
 func tui_progress percent width {
-  set filled to int(floor(percent / 100.0 * width))
+  if type(width) != "int" or width < 0 {
+    throw "tui_progress: width must be a non-negative integer"
+  }
+  set pct to min(max(percent, 0), 100)
+  set filled to int(floor(pct / 100.0 * width))
   if filled < 0 {
     set filled to 0
   }
   if filled > width {
     set filled to width
   }
-  return "[" + tui_repeat("█", filled) + tui_repeat("░", width - filled) + "] " + str(percent) + "%"
+  return "[" + tui_repeat("█", filled) + tui_repeat("░", width - filled) + "] " + str(pct) + "%"
 }
 
 func tui_spinner frame {

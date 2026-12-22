@@ -726,3 +726,18 @@
   `# status:` / `# performance:` headers in the sources.
 - Verified: 754 workspace tests pass, clippy `-D warnings` clean, fmt clean,
   all 100 packages `cortex check` clean.
+
+## Hunt 3 / release sync (2026-12-19)
+- Fixed all 32 confirmed #493 package defects (cache, matrix, algorithms,
+  probability, geo, time_basic, tui, lens, design, YAML, graph, webapp,
+  httpclient, mcp, a2a, llm_providers, markdown) with typed errors.
+- `harness_safe_id` rejects anything outside `^[A-Za-z0-9_-]+$`; used by
+  session paths and snapshots (#492).
+- `cortex version --json` now includes `commit` and `catalog_revision`;
+  `crates/cortex-cli/build.rs` injects the git commit, and
+  `scripts/release-smoke.sh` checks catalog count + compiles all packages in CI
+  and release jobs (#491).
+- Matrix helpers require rectangular numeric lists; probability validates
+  ranges/weights; geohash validates alphabet/ranges; `serialization_yaml_parse`
+  rejects malformed inline lists/maps.
+- Test totals still 754 Rust tests; catalog behavior/error tests take ~8 min.
