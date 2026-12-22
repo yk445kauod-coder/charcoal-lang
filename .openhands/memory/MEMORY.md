@@ -699,6 +699,6 @@
 - Language gotchas hit while writing these: `is_number` only accepts strings
   (use `type(v)` -> `int`/`float`); `pi` is `pi()`; bool * number is a runtime
   error (branch instead); `type("items")` returns `function`.
-- Environment reset once during this work: Rust toolchain was gone; reinstall
-  with rustup (stable 1.100.1), then rebuild with
+- Environment resets recur: `cargo` may vanish and `/tmp/cortex-target` with it.
+  Reinstall with rustup (stable 1.100.1), then rebuild with
   `CARGO_TARGET_DIR=/tmp/cortex-target CARGO_INCREMENTAL=0`.
