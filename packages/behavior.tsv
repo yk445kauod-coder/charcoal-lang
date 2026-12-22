@@ -108,3 +108,24 @@ impulse	impulse_kinetic_energy(2, 3)	9.0
 reagent	reagent_molar_mass("H2O")	18.015
 helix	helix_complement("ATGC")	TACG
 nova	nova_julian_day(2000, 1, 1)	2451545
+scrape	scrape_title("<html><head><title> Hello </title></head></html>")	Hello
+tandem	tandem_peek(tandem_push(tandem_push(tandem_new(), 1), 2))	1
+kairos	kairos_cron_matches("*/5 * * * *", 10, 3, 1, 1, 1)	true
+metamorph	metamorph_can(metamorph_add(metamorph_new("idle"), "idle", "start", "running", null), "start")	true
+verdict	verdict_count(verdict_add(verdict_new("x"), "adult", lambda c: c["age"] >= 18, lambda c: "ok"))	1
+blueprint	len(blueprint_validate({"type": "object", "required": ["x"]}, {}))	1
+argus	argus_has(argus_parse(["--verbose"], {"verbose": "bool"}), "verbose")	true
+keystone	keystone_has(keystone_set(keystone_new(), "db.port", 5432), "db.port")	true
+aegis	aegis_bulkhead([1, 2, 3, 4, 5], 2)	[[1, 2], [3, 4], [5]]
+polyglot	polyglot_direction("ar")	rtl
+tally	tally_add(tally_parse("1.10", "USD"), tally_parse("2.20", "USD"))["minor"]	330
+gauge	gauge_bytes(1500000)	1.50 MB
+almanac	almanac_day_of_week(2000, 1, 1)	Saturday
+prism	prism_contrast("#000000", "#ffffff")	21.0
+lens	lens_png_size("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489")["width"]	1
+echo	echo_note_to_midi("A4")	69
+cadenza	len(cadenza_scale("C4", "major"))	7
+impulse	impulse_force(2, 3)	6.0
+reagent	reagent_ph(0.001)	3.0
+helix	helix_translate("ATGGCTTAA")	MA
+nova	nova_zodiac(8, 1)	Cancer

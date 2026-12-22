@@ -8,6 +8,11 @@ Versioning: breaking changes require a major release.
 
 ### Added
 
+- Package catalog: 100 packages and 1204 exported functions, including the
+  `tandem`, `kairos`, `metamorph`, `verdict`, `blueprint`, `argus`, `keystone`,
+  `aegis`, `polyglot`, `tally`, `gauge`, `almanac`, `prism`, `lens`, `echo`,
+  `cadenza`, `impulse`, `reagent`, `helix` and `nova` suite. Every package now
+  has a behavior case, enforced by the CLI tests.
 - Default parameter values (`func greet name greeting="Hello"`), variadic
   parameters (`func log *parts`), and tuple unpacking (`set a, b to [1, 2]`
   or `a, b = [1, 2]`).

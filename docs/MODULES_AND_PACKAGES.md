@@ -84,6 +84,36 @@ cortex pkg install text_basic
 cortex pkg remove text_basic
 ```
 
+### Bundled suite
+
+The 100-package catalog includes a named suite of general-purpose packages:
+
+| Package | Purpose |
+| --- | --- |
+| `tandem` | FIFO queues, priority queues and ring buffers |
+| `kairos` | Cron-style scheduling and interval parsing |
+| `metamorph` | Guarded finite state machines |
+| `verdict` | Forward-chaining rule engine |
+| `blueprint` | JSON-schema-style data contracts |
+| `argus` | Command-line flag parsing and usage text |
+| `keystone` | Layered dotted-key settings |
+| `aegis` | Retry, backoff and circuit breakers |
+| `polyglot` | Translation catalogs, plurals and RTL |
+| `tally` | Exact minor-unit money arithmetic |
+| `gauge` | Length, mass, temperature and byte units |
+| `almanac` | Gregorian dates, weekdays and Easter |
+| `prism` | Hex, RGB and HSL colors with contrast |
+| `lens` | Image headers, fit and crop geometry |
+| `echo` | Note frequencies, MIDI and WAV headers |
+| `cadenza` | Musical scales, chords and transposition |
+| `impulse` | Classical motion, forces and energy |
+| `reagent` | Molar mass, pH and dilution |
+| `helix` | DNA/RNA transforms and translation |
+| `nova` | Julian days, moon phase and zodiac |
+
+Every catalog package has at least one executable behavior case in
+`packages/behavior.tsv`; the CLI test suite rejects a catalog entry without one.
+
 ### Version rules
 
 - A dependency version must match the catalog version exactly.

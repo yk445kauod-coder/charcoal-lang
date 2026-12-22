@@ -2344,6 +2344,13 @@ fn templates_scaffold_update_and_run() {
 fn catalog_packages_have_behavior_cases() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let cases = std::fs::read_to_string(root.join("packages/behavior.tsv")).unwrap();
+    let catalog = std::fs::read_to_string(root.join("packages/catalog.tsv")).unwrap();
+    let packages: Vec<&str> = catalog
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.split('\t').next())
+        .collect();
+    let mut covered = std::collections::HashSet::new();
     let dir = tempfile::tempdir().unwrap();
     Command::cargo_bin("cortex")
         .unwrap()
@@ -2359,6 +2366,11 @@ fn catalog_packages_have_behavior_cases() {
         else {
             continue;
         };
+        assert!(
+            packages.contains(&package),
+            "behavior case for unknown package '{package}'"
+        );
+        covered.insert(package);
         Command::cargo_bin("cortex")
             .unwrap()
             .current_dir(&project)
@@ -2392,6 +2404,12 @@ fn catalog_packages_have_behavior_cases() {
         } else {
             assert_eq!(actual, expected, "{package}: {expression}");
         }
+    }
+    for package in packages {
+        assert!(
+            covered.contains(package),
+            "package '{package}' has no behavior case"
+        );
     }
 }
 
