@@ -705,3 +705,24 @@
 - Environment resets recur: `cargo` may vanish and `/tmp/cortex-target` with it.
   Reinstall with rustup (stable 1.100.1), then rebuild with
   `CARGO_TARGET_DIR=/tmp/cortex-target CARGO_INCREMENTAL=0`.
+
+## Package audit P0 hardening (2026-12-19)
+- Fixed all 27 P0 package-audit issues (#461-#487): a2a, prompt, rag, vector,
+  nlp, db, redis, serialization, design, pdf, finance_basic, tally, lens,
+  io_text, gauge, statistics, auth, security, markdown, almanac, argus,
+  testing, models, svgchart, httpclient, web_url, scrape.
+- Fix patterns: UTF-8 byte lengths (not char lengths), single-pass templates,
+  balanced JSON extraction, CSV quote escaping + unterminated-quote errors,
+  MsgPack bounds checks, RFC 7230 multipart token checks, cookie Max-Age/Expires
+  handling, RFC 3986 dot-segment URL joins, and SSRF host policy in `scrape_fetch`.
+- `remove_key(dict, key)` mutates and returns bool; do not assign its result.
+- `set from`/`set to_unit` style names break (`from`/`to` reserved): use
+  `src_unit`/`dest_unit`.
+- New `packages/behavior_errors.tsv` (21 cases) + `catalog_packages_reject_invalid_input`
+  in `crates/cortex-cli/tests/cli.rs` assert descriptive error paths.
+- `packages/behavior.tsv` now 163 cases (added P0 happy-path regressions).
+- `docs/PACKAGE_API.md` lists every package's exported functions; `packages/STATUS.tsv`
+  labels 35 P2 packages experimental and 35 P1 packages beta, with
+  `# status:` / `# performance:` headers in the sources.
+- Verified: 754 workspace tests pass, clippy `-D warnings` clean, fmt clean,
+  all 100 packages `cortex check` clean.
