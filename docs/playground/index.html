@@ -1,93 +1,241 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Cortex playground — a small, readable language with a Rust VM, tracing GC, LSP and a browser runtime.">
-<meta name="theme-color" content="#111418">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="The Cortex playground: a full editor, diagnostics, canvas and a live runtime compiled to WebAssembly. No install, no account, no server.">
+<meta name="theme-color" content="#0a0c10">
 <title>Cortex Playground</title>
 <link rel="icon" href="logo-light.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4l4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4"/><path d="M5 19h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V9m0 0L8 13m4-4l4 4"/><path d="M5 5h14"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12.5 15H17"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4m0 3v.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-6 6"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/></symbol>
+  <symbol id="i-tree" viewBox="0 0 24 24"><path d="M5 5v14M5 9h6m-6 6h6"/><rect x="11" y="6.5" width="8" height="5" rx="1.5"/><rect x="11" y="12.5" width="8" height="5" rx="1.5"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 13.5h.01M9.5 13.5h.01M13 13.5h.01M16.5 13.5h.01M8 17h8"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h7l5 5v13H6z"/><path d="M13 3v5h5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M5 19L16 8"/><path d="M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 12l.7 1.3L21 14l-1.3.7L19 16l-.7-1.3L17 14l1.3-.7z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 18.5V5.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v4h-4"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+</svg>
+
 <header class="topbar">
-  <a class="brand" href="../" aria-label="Cortex home">
-    <img src="logo-wordmark-dark.svg" alt="Cortex" height="34">
-  </a>
-  <nav class="nav" aria-label="Main">
-    <a href="https://github.com/yk445kauod-coder/cortex/blob/main/docs/GETTING_STARTED.md">Docs</a>
-    <a href="https://github.com/yk445kauod-coder/cortex/blob/main/docs/LANGUAGE_REFERENCE.md">Language</a>
-    <a href="https://github.com/yk445kauod-coder/cortex">GitHub</a>
-    <a class="nav-cta" href="https://github.com/yk445kauod-coder/cortex/releases/latest">Install</a>
-  </nav>
+  <div class="topbar__left">
+    <button class="icon-btn" id="toggle-explorer" type="button" aria-label="Toggle explorer" title="Explorer (Ctrl+B)">
+      <svg class="ico"><use href="#i-sidebar"/></svg>
+    </button>
+    <a class="brand" href="../" aria-label="Cortex home">
+      <img src="logo-wordmark-dark.svg" alt="Cortex" height="26">
+    </a>
+    <span class="topbar__sep" aria-hidden="true"></span>
+    <span class="topbar__title">Playground</span>
+    <span class="pill pill--soft" title="Cortex language version">v4.1</span>
+  </div>
+
+  <div class="topbar__center">
+    <button class="search" id="open-palette" type="button">
+      <svg class="ico"><use href="#i-search"/></svg>
+      <span>Search examples and commands</span>
+      <kbd>Ctrl</kbd><kbd>K</kbd>
+    </button>
+  </div>
+
+  <div class="topbar__right">
+    <button class="icon-btn" id="share" type="button" aria-label="Copy a share link" title="Share (Ctrl+Shift+C)">
+      <svg class="ico"><use href="#i-share"/></svg>
+    </button>
+    <button class="icon-btn" id="download" type="button" aria-label="Download the current file" title="Download .cortex (Ctrl+S)">
+      <svg class="ico"><use href="#i-download"/></svg>
+    </button>
+    <button class="icon-btn" id="theme" type="button" aria-label="Switch theme" title="Theme (Ctrl+J)">
+      <svg class="ico ico--sun"><use href="#i-sun"/></svg>
+      <svg class="ico ico--moon"><use href="#i-moon"/></svg>
+    </button>
+    <button class="icon-btn" id="shortcuts" type="button" aria-label="Keyboard shortcuts" title="Shortcuts (?)">
+      <svg class="ico"><use href="#i-keyboard"/></svg>
+    </button>
+    <button class="run-btn" id="run" type="button">
+      <svg class="ico"><use href="#i-play"/></svg>
+      <span>Run</span>
+      <kbd>Ctrl</kbd><kbd>↵</kbd>
+    </button>
+  </div>
 </header>
 
-<main>
-  <section class="intro">
-    <p class="eyebrow">Rust VM · GC · WASM · Bilingual diagnostics</p>
-    <h1>Write Cortex.<br><span>Run it in your browser.</span></h1>
-    <p class="lede">A small, readable language with bilingual diagnostics. No install, no account, no server. The compiler and VM run as WebAssembly on this page.</p>
-    <div class="chips" aria-label="Features">
-      <span>Classes</span><span>Async</span><span>Pattern matching</span><span>Canvas</span><span>Web API</span><span>Arabic diagnostics</span>
+<div class="shell" id="shell">
+  <aside class="explorer" id="explorer" aria-label="Explorer">
+    <div class="explorer__head">
+      <h2>Examples</h2>
+      <button class="icon-btn icon-btn--sm" id="explorer-collapse" type="button" aria-label="Collapse explorer">
+        <svg class="ico"><use href="#i-close"/></svg>
+      </button>
     </div>
-  </section>
+    <div class="explorer__search">
+      <svg class="ico"><use href="#i-search"/></svg>
+      <input id="example-filter" type="search" placeholder="Filter examples" autocomplete="off" aria-label="Filter examples">
+    </div>
+    <nav class="examples" id="examples" aria-label="Example programs"></nav>
+    <div class="explorer__foot">
+      <button class="ghost-btn" id="new-file" type="button">
+        <svg class="ico"><use href="#i-plus"/></svg> New file
+      </button>
+      <button class="ghost-btn" id="import-file" type="button">
+        <svg class="ico"><use href="#i-upload"/></svg> Import
+      </button>
+      <input id="file-input" type="file" accept=".cortex,text/plain" hidden>
+    </div>
+  </aside>
 
-  <section class="workspace" aria-label="Playground">
-    <aside class="examples" aria-label="Examples">
-      <p class="panel-label">Examples</p>
-      <button class="example active" data-example="hello">Hello World</button>
-      <button class="example" data-example="fizzbuzz">FizzBuzz</button>
-      <button class="example" data-example="collections">Lists &amp; dicts</button>
-      <button class="example" data-example="classes">Classes</button>
-      <button class="example" data-example="arabic">Arabic text</button>
-      <button class="example" data-example="fetch">API fetch</button>
-      <button class="example" data-example="chart">Chart</button>
-      <p class="hint">Tip: press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run.</p>
-    </aside>
-
-    <div class="editor-card">
-      <div class="toolbar">
-        <span class="filename">main.cortex</span>
-        <div class="actions">
-          <button id="run" class="primary" type="button">Run <span class="shortcut">Ctrl↵</span></button>
-          <button id="clear" type="button">Clear</button>
+  <main class="workspace">
+    <section class="editor-pane" aria-label="Editor">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Open files"></div>
+      <div class="editor" id="editor">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <div class="code" id="code">
+          <div class="code__inner">
+            <div class="activeline" id="activeline" aria-hidden="true"></div>
+            <pre class="hl" id="highlight" aria-hidden="true"></pre>
+            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Cortex source code" aria-describedby="status"></textarea>
+          </div>
         </div>
       </div>
-      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Cortex source code"></textarea>
-    </div>
-
-    <div class="output-card">
-      <div class="toolbar">
-        <span class="filename">Output</span>
-        <span id="status" class="status">Ready</span>
+      <div class="findbar" id="findbar" hidden>
+        <svg class="ico"><use href="#i-search"/></svg>
+        <input id="find-input" type="text" placeholder="Find in file" aria-label="Find in file" autocomplete="off">
+        <span class="findbar__count" id="find-count"></span>
+        <button class="icon-btn icon-btn--sm" id="find-prev" type="button" aria-label="Previous match">↑</button>
+        <button class="icon-btn icon-btn--sm" id="find-next" type="button" aria-label="Next match">↓</button>
+        <button class="icon-btn icon-btn--sm" id="find-close" type="button" aria-label="Close find"><svg class="ico"><use href="#i-close"/></svg></button>
       </div>
-      <pre id="output" aria-live="polite"></pre>
-      <div id="app-wrap" class="app-wrap" hidden>
-        <p class="panel-label">Rendered page</p>
-        <div id="app"></div>
+    </section>
+
+    <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize panels"></div>
+
+    <section class="panels" aria-label="Output">
+      <div class="panel-tabs" role="tablist" id="panel-tabs">
+        <button class="panel-tab is-active" data-panel="output" role="tab" aria-selected="true"><svg class="ico"><use href="#i-terminal"/></svg> Output <span class="badge" id="badge-output" hidden></span></button>
+        <button class="panel-tab" data-panel="problems" role="tab" aria-selected="false"><svg class="ico"><use href="#i-alert"/></svg> Problems <span class="badge" id="badge-problems" hidden></span></button>
+        <button class="panel-tab" data-panel="canvas" role="tab" aria-selected="false"><svg class="ico"><use href="#i-image"/></svg> Canvas</button>
+        <button class="panel-tab" data-panel="tokens" role="tab" aria-selected="false"><svg class="ico"><use href="#i-code"/></svg> Tokens</button>
+        <button class="panel-tab" data-panel="outline" role="tab" aria-selected="false"><svg class="ico"><use href="#i-tree"/></svg> Outline</button>
+        <button class="panel-tab" data-panel="stats" role="tab" aria-selected="false"><svg class="ico"><use href="#i-gauge"/></svg> Stats</button>
       </div>
-      <canvas id="screen" hidden></canvas>
-    </div>
-  </section>
 
-  <section class="next">
-    <div>
-      <h2>Take it further</h2>
-      <p>Install the CLI and IDE, then build a native app, a WASM app or an Android APK from the same source.</p>
-    </div>
-    <div class="next-links">
-      <a class="card-link" href="https://github.com/yk445kauod-coder/cortex/blob/main/docs/GETTING_STARTED.md"><strong>Get started</strong><span>Install and run in five minutes →</span></a>
-      <a class="card-link" href="https://github.com/yk445kauod-coder/cortex/blob/main/docs/LANGUAGE_REFERENCE.md"><strong>Language reference</strong><span>Syntax, types and stdlib →</span></a>
-      <a class="card-link" href="https://github.com/yk445kauod-coder/cortex"><strong>Source &amp; releases</strong><span>Rust, LSP, DAP, IDE →</span></a>
-    </div>
-  </section>
-</main>
+      <div class="panel-body" id="panel-output" data-panel-body="output" role="tabpanel">
+        <div class="output-head">
+          <span class="output-head__label">stdout</span>
+          <div class="output-head__actions">
+            <button class="icon-btn icon-btn--sm" id="copy-output" type="button" aria-label="Copy output" title="Copy output"><svg class="ico"><use href="#i-copy"/></svg></button>
+            <button class="icon-btn icon-btn--sm" id="clear" type="button" aria-label="Clear output" title="Clear"><svg class="ico"><use href="#i-refresh"/></svg></button>
+          </div>
+        </div>
+        <pre id="output" aria-live="polite"></pre>
+        <div class="empty-state" id="output-empty">
+          <svg class="ico"><use href="#i-terminal"/></svg>
+          <p>Press <kbd>Ctrl</kbd> <kbd>↵</kbd> to run. Everything executes in this tab — the compiler and VM are WebAssembly.</p>
+        </div>
+      </div>
 
-<footer>
-  <span>Cortex is dual-licensed MIT / Apache-2.0.</span>
-  <a href="https://github.com/yk445kauod-coder/cortex">github.com/yk445kauod-coder/cortex</a>
+      <div class="panel-body" id="panel-problems" data-panel-body="problems" role="tabpanel" hidden>
+        <div class="empty-state" id="problems-empty">
+          <svg class="ico"><use href="#i-check"/></svg>
+          <p>No problems. Diagnostics from the compiler appear here with the line that caused them.</p>
+        </div>
+        <ul class="problems" id="problems"></ul>
+      </div>
+
+      <div class="panel-body" id="panel-canvas" data-panel-body="canvas" role="tabpanel" hidden>
+        <div class="canvas-stage">
+          <canvas id="screen" hidden></canvas>
+          <div class="empty-state" id="canvas-empty">
+            <svg class="ico"><use href="#i-image"/></svg>
+            <p>Programs that call <code>canvas_new</code> draw here. The pixels come from the VM, not from a mock.</p>
+          </div>
+        </div>
+        <div class="app-wrap" id="app-wrap" hidden>
+          <p class="app-wrap__label">Rendered page</p>
+          <div id="app"></div>
+        </div>
+      </div>
+
+      <div class="panel-body" id="panel-tokens" data-panel-body="tokens" role="tabpanel" hidden>
+        <table class="tokens" id="tokens"><thead><tr><th>#</th><th>Kind</th><th>Lexeme</th><th>Line</th></tr></thead><tbody></tbody></table>
+      </div>
+
+      <div class="panel-body" id="panel-outline" data-panel-body="outline" role="tabpanel" hidden>
+        <ul class="outline" id="outline"></ul>
+      </div>
+
+      <div class="panel-body" id="panel-stats" data-panel-body="stats" role="tabpanel" hidden>
+        <dl class="stats" id="stats"></dl>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="statusbar" aria-live="polite">
+  <div class="statusbar__left">
+    <span class="status" id="status">Ready</span>
+    <span class="statusbar__sep" aria-hidden="true"></span>
+    <span id="cursor">Ln 1, Col 1</span>
+    <span id="selection" hidden></span>
+  </div>
+  <div class="statusbar__right">
+    <span class="chip" id="runtime-chip" title="Runtime">WASM</span>
+    <span class="chip" id="timing-chip" title="Last run">—</span>
+    <span class="chip chip--hide-sm" id="mem-chip" title="Runtime size">—</span>
+    <button class="chip chip--btn" id="font-down" type="button" aria-label="Smaller text">A−</button>
+    <button class="chip chip--btn" id="font-up" type="button" aria-label="Larger text">A+</button>
+    <span class="chip chip--hide-sm">UTF-8</span>
+  </div>
 </footer>
 
-<script src="app.js?v=3"></script>
+<div class="palette" id="palette" hidden>
+  <div class="palette__backdrop" data-close="palette"></div>
+  <div class="palette__box" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="palette__input">
+      <svg class="ico"><use href="#i-search"/></svg>
+      <input id="palette-input" type="text" placeholder="Type a command or an example name" autocomplete="off" aria-label="Command palette input">
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="palette__list" id="palette-list" role="listbox"></ul>
+  </div>
+</div>
+
+<div class="modal" id="shortcuts-modal" hidden>
+  <div class="modal__backdrop" data-close="shortcuts-modal"></div>
+  <div class="modal__box" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+    <div class="modal__head">
+      <h2>Keyboard shortcuts</h2>
+      <button class="icon-btn" data-close="shortcuts-modal" type="button" aria-label="Close"><svg class="ico"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="keys" id="keys"></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="app.js?v=4"></script>
 </body>
 </html>

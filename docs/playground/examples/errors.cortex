@@ -1,0 +1,19 @@
+# Throwing and catching.
+func divide a b {
+  if b == 0 {
+    throw "division by zero"
+  }
+  return a / b
+}
+
+try {
+  show str(divide(10, 2))
+} catch problem {
+  show "caught: " + problem
+}
+
+try {
+  show str(divide(1, 0))
+} catch problem {
+  show "caught: " + problem
+}

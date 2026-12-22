@@ -1,0 +1,16 @@
+# The same language, written as English.
+set count to 0
+repeat 3 times {
+  set count to count + 1
+}
+show "count is " + str(count)
+
+for each item in [10, 20, 30] {
+  show item
+}
+
+if count is greater than 2 and count is at most 3 {
+  show "between 2 and 3"
+} else {
+  show "outside that range"
+}

@@ -1,0 +1,13 @@
+# Pattern matching over literals.
+func describe status {
+  match status {
+    200: return "ok"
+    404: return "not found"
+    500: return "server error"
+    else: return "unknown"
+  }
+}
+
+for code in [200, 404, 500, 418] {
+  show str(code) + " -> " + describe(code)
+}

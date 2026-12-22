@@ -114,16 +114,13 @@ async function runExample(name) {
   return { status, output, canvas };
 }
 
-// fetch reaches httpbin.org, so a network failure is a warning, not a red build.
-const examples = [
-  { name: 'hello' },
-  { name: 'fizzbuzz' },
-  { name: 'collections' },
-  { name: 'classes' },
-  { name: 'arabic' },
-  { name: 'fetch', network: true },
-  { name: 'chart' },
-];
+// The gallery lives in app.js; read it so the test cannot drift from the page.
+const appSource = readFileSync(resolve('docs/playground/app.js'), 'utf8');
+const examples = [...appSource.matchAll(/\{ id: '([a-z]+)', title: '[^']+', file: '/g)].map(([, id]) => ({
+  name: id,
+  network: id === 'fetch',
+}));
+if (!examples.length) throw new Error('no examples found in docs/playground/app.js');
 let failures = 0;
 try {
   for (let i = 0; i < 100; i += 1) {

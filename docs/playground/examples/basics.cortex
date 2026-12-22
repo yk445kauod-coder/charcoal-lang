@@ -1,0 +1,11 @@
+# Values, arithmetic and f-strings.
+name = "Cortex"
+version = 4
+price = 19.5
+
+show name + " " + str(version)
+show "2 + 3 * 4 = " + str(2 + 3 * 4)
+show "10 / 4 = " + str(10 / 4)
+show "10 // 4 = " + str(10 // 4)
+show "2 ** 10 = " + str(2 ** 10)
+show f"{name} v{version} costs {price}"

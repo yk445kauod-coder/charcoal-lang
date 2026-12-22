@@ -1,0 +1,25 @@
+# Functions, parameters and recursion.
+func factorial n {
+  if n <= 1 {
+    return 1
+  }
+  return n * factorial(n - 1)
+}
+
+func greet name greeting {
+  return greeting + ", " + name + "!"
+}
+
+show str(factorial(6))
+show greet("Nour", "Hello")
+show greet("Ali", "Ahlan")
+
+func total values {
+  sum = 0
+  for each value in values {
+    sum = sum + value
+  }
+  return sum
+}
+
+show "total: " + str(total([4, 8, 15, 16, 23, 42]))

@@ -1,0 +1,10 @@
+# A sine curve drawn straight into the VM's canvas buffer.
+canvas_new(480, 240)
+canvas_clear(12, 14, 18, 255)
+
+for x from 0 to 479 {
+  y = 120 + 90 * sin(x / 40)
+  canvas_fill_rect(x, y, 2, 2, 255, 122, 26, 255)
+}
+
+show "sine plotted from " + str(0) + " to " + str(479)
