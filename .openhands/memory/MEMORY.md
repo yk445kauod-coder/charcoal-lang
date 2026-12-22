@@ -741,3 +741,7 @@
   ranges/weights; geohash validates alphabet/ranges; `serialization_yaml_parse`
   rejects malformed inline lists/maps.
 - Test totals still 754 Rust tests; catalog behavior/error tests take ~8 min.
+- Playground XSS (#376): `web_render` output is sanitized (blocked tags,
+  `on*`, `javascript:` URLs), CSP added, and `#s=` links load without running;
+  e2e covers a hostile share link. Cookie names/values decode `%20`/`+`;
+  `auth_b64url_decode` validates input with a typed error.

@@ -135,6 +135,12 @@ web_render("<p>" + html_escape(untrusted) + "</p>")
 `onerror` attributes and Unicode text. Treat any string from `web_fetch`,
 `web_post` or `web_request` as untrusted.
 
+The browser playground adds defence in depth: it strips script-capable tags,
+`on*` handlers and `javascript:` URLs from `web_render` output, ships a strict
+Content-Security-Policy, and loads `#s=` share links into the editor without
+running them. The user must press Run. These guards protect the playground
+origin; they do not make `web_render` a sanitizer for your own pages.
+
 ### CORS
 
 CORS is enforced by the browser, not by the URL scheme; switching an API from

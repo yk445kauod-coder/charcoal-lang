@@ -809,6 +809,28 @@ function bindHandlers(root) {
   });
 }
 
+const BLOCKED_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'base', 'meta', 'link']);
+const UNSAFE_URL = /^(?:javascript|vbscript|data:text\/html)/i;
+
+function sanitizeHtml(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll([...BLOCKED_TAGS].join(',')).forEach((element) => element.remove());
+  doc.querySelectorAll('*').forEach((element) => {
+    for (const attribute of [...element.attributes]) {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim();
+      if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction') {
+        element.removeAttribute(attribute.name);
+      } else if ((name === 'href' || name === 'src' || name === 'xlink:href') && UNSAFE_URL.test(value)) {
+        element.removeAttribute(attribute.name);
+      } else if (name === 'style' && /(?:expression\s*\(|url\s*\(\s*['"]?\s*javascript:)/i.test(value)) {
+        element.removeAttribute(attribute.name);
+      }
+    }
+  });
+  return doc.body.innerHTML;
+}
+
 const env = {
   js_random_bytes(out, cap) {
     if (!globalThis.crypto || !crypto.getRandomValues) return 0;
@@ -821,7 +843,7 @@ const env = {
     return cap;
   },
   js_web_render(pointer, length) {
-    ui.app.innerHTML = readString(pointer, length);
+    ui.app.innerHTML = sanitizeHtml(readString(pointer, length));
     ui.appWrap.hidden = false;
     bindHandlers(ui.app);
     setPanel('canvas');
@@ -1626,7 +1648,8 @@ async function boot() {
   if (shared) {
     try {
       openBuffer('shared.cortex', fromBase64Url(shared[1]));
-      run();
+      setStatus('Shared code loaded — press Run to execute');
+      toast('Shared code loaded. Review it, then press Run.');
       return;
     } catch {
       toast('That share link could not be decoded');

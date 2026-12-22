@@ -11,6 +11,9 @@ func auth_b64url_encode text {
 }
 
 func auth_b64url_decode text {
+  if type(text) != "str" or (len(text) > 0 and (len(text) % 4 == 1 or not matches(text, "^[A-Za-z0-9_=-]+$"))) {
+    throw "auth_b64url_decode: invalid base64url input"
+  }
   set out to replace_literal(text, "-", "+")
   set out to replace_literal(out, "_", "/")
   while len(out) % 4 != 0 {

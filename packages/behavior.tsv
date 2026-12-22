@@ -178,3 +178,16 @@ a2a	a2a_result({}) == null	true
 serialization	serialization_yaml_parse("a: [1, 2]")["a"][0] == 1	true
 graph	graph_from_json("{\"nodes\":{},\"edges\":[],\"directed\":true}")["directed"] == true	true
 harness	ends_with(harness_session_path("/tmp/x", "s1"), "/sessions/s1.json")	true
+vector	vector_load("{\"items\":[{\"embedding\":[1,2]}]}", 2)["dim"]	2
+rag	rag_score({"total":0,"df":{}}, {"text":"a"}, ["a"])	0.0
+web_url	web_url_url_params("http://x/api?q=1", [["a","b&c"]])	http://x/api?q=1&a=b%26c
+web_url	web_url_query_get("q=a%20b", "q")	a b
+web_url	get(web_url_cookie_parse("hello+world=a%20b"), "hello world", null)	a b
+web_url	web_url_header_get({"Content-Type":"x"}, "content-type")	x
+prompt	prompt_parse_json("prefix {\"a\":1} suffix }")["a"]	1
+redis	contains(redis_resp_encode(["SET","مفتاح","x"]), "$10")	true
+pdf	contains(pdf_document("T", ["مرحبا"]), "/Length 42")	true
+db	len(db_limit({"name":"t","columns":["a"],"rows":[{"a":1},{"a":2}]}, -1)["rows"])	0
+svgchart	starts_with(svg_bar([], 100, 50, "t"), "<svg")	true
+lens	lens_data_uri("image/png", "89504e47")	data:image/png;base64,iVBORw==
+almanac	almanac_business_days(2024, 1, 5, -3)["day"]	2

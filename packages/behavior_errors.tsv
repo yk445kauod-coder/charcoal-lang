@@ -530,3 +530,8 @@ llm_providers	llm_openai_parse({})	non-empty choices list
 markdown	markdown_table([], 0)	non-empty list
 harness	harness_session_path("/tmp/x", "../pwn")	session id must contain only letters
 harness	harness_session_path("/tmp/x", "/abs")	session id must contain only letters
+vector	vector_search({"items":[],"dim":2}, [0,0], -1)	k must not be negative
+vector	vector_load("{\"items\":[{\"embedding\":[1]}]}", 2)	embedding dimension does not match
+design	design_grid(0, 2, 2)	columns and width must be positive
+auth	auth_b64url_decode("!!!")	invalid base64url input
+testing	testing_property(-1, "x")	cases must be a non-negative integer

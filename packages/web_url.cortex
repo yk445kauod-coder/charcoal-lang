@@ -228,7 +228,7 @@ func web_url_cookie_parse text {
       if starts_with(value, "\"") and ends_with(value, "\"") and len(value) >= 2 {
         set value to slice(value, 1, len(value) - 1)
       }
-      set out[name] to value
+      set out[url_decode(replace_literal(name, "+", " "))] to url_decode(replace_literal(value, "+", " "))
     }
   }
   return out
