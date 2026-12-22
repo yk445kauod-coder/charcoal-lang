@@ -696,6 +696,9 @@
   (image), `echo` (audio), `cadenza` (music), `impulse` (physics),
   `reagent` (chemistry), `helix` (bio), `nova` (astro). Avoid `kosmos`/`cosmos`.
 - Package function prefix equals package name (`tandem_peek`, `kairos_...`).
+- `packages/behavior.tsv` has 136 cases; `catalog_packages_have_behavior_cases`
+  now fails if a catalog package lacks a case or a case names an unknown
+  package. `scrape` covers title, links, images, tables, meta, forms and JSON-LD.
 - Language gotchas hit while writing these: `is_number` only accepts strings
   (use `type(v)` -> `int`/`float`); `pi` is `pi()`; bool * number is a runtime
   error (branch instead); `type("items")` returns `function`.
