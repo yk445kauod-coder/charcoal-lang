@@ -215,6 +215,18 @@ html[data-theme="light"] #theme .ico--moon { display: block; }
   min-height: 0;
   transition: grid-template-columns .22s var(--ease);
 }
+
+.scrim {
+  position: fixed;
+  inset: 52px 0 0;
+  z-index: 15;
+  display: none;
+  background: rgb(0 0 0 / .5);
+  backdrop-filter: blur(1px);
+}
+
+.shell.is-mobile-open .scrim { display: block; }
+
 .shell.is-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
 .shell.is-collapsed .explorer { opacity: 0; pointer-events: none; }
 
@@ -824,11 +836,14 @@ html[data-theme="light"] #theme .ico--moon { display: block; }
 }
 
 @media (max-width: 860px) {
-  :root { --explorer-w: 240px; }
-  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 6px minmax(0, 45%); }
+  :root { --explorer-w: min(280px, 84vw); }
+  /* The explorer is taken out of the grid here, so the shell must have a
+     single column; leaving two put the workspace in the zero-width one. */
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, var(--split)) 6px minmax(0, 1fr); }
   .splitter { cursor: row-resize; }
+  .splitter::before { inset: 0 25%; }
   .panels { border-left: 0; border-top: 1px solid var(--border); }
-  .shell { grid-template-columns: 0 minmax(0, 1fr); }
   .explorer {
     position: absolute;
     inset: 0 auto 0 0;
@@ -848,4 +863,36 @@ html[data-theme="light"] #theme .ico--moon { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+
+@media (max-width: 640px) {
+  /* Anything under 16px makes iOS zoom the page when the editor is focused. */
+  #source, #highlight { font-size: max(16px, var(--code-size)); }
+  .topbar { padding-inline: 8px; gap: 6px; }
+  .tabs { padding-inline: 4px; }
+  .chip--hide-xs { display: none; }
+  .panel-tabs { padding-inline: 6px; }
+  .panel-tab { padding-inline: 9px; }
+}
+
+@media (pointer: coarse) {
+  .icon-btn { min-width: 38px; min-height: 38px; }
+  .run-btn { min-height: 38px; }
+  .panel-tab { min-height: 34px; }
+  .example { min-height: 44px; }
+  .tab { min-height: 34px; }
+  .tab__close { width: 26px; height: 26px; }
+  .statusbar { padding-block-end: env(safe-area-inset-bottom); height: calc(30px + env(safe-area-inset-bottom)); }
+  .explorer { padding-block-end: env(safe-area-inset-bottom); }
+}
+
+@supports (padding: env(safe-area-inset-bottom)) {
+  .topbar { padding-block-start: env(safe-area-inset-top); }
+}
+
+@media (pointer: coarse) {
+  .icon-btn, .run-btn, .panel-tab, .tab, .example, .ghost-btn, .link-btn, .pill { touch-action: manipulation; }
+  .tabs, .panel-tabs, .panel-body, #output, .explorer__list, .tokens, #source { overscroll-behavior: contain; }
+  .tabs, .panel-tabs { scroll-snap-type: x proximity; }
+  .tab, .panel-tab { scroll-snap-align: start; }
 }

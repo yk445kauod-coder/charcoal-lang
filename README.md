@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/cortex-tour.gif" alt="Cortex playground running the hello, classes, chart and Arabic examples" width="900">
+  <img src="docs/assets/playground-hero.png" alt="The Cortex playground: file tabs, a highlighted editor, the outline panel and program output" width="920">
 </p>
 
 ## What is Cortex?
@@ -72,16 +72,32 @@ its own grammar, bytecode format and standard library.
 ### Browser playground
 
 The [playground](https://yk445kauod-coder.github.io/cortex/playground/) compiles and
-runs Cortex entirely in the page with WebAssembly. Edit the source, press
-**Run** (or `Ctrl` + `Enter`), and see real output, errors, canvas graphics and
-HTTP calls. Nothing is uploaded.
+runs Cortex entirely in the page with WebAssembly: the compiler, the bytecode VM and
+the standard library are one `.wasm` file, and nothing you type is uploaded.
+
+It is built like a small editor rather than a text box:
+
+| | |
+|---|---|
+| **Editor** | Token highlighting from a Cortex lexer, line numbers, auto-indent, bracket pairs, comment toggle, duplicate or move a line, find with match counts, go to line, font size |
+| **Files** | Several buffers in tabs, import and export `.cortex`, workspace restored from local storage |
+| **Panels** | Output, Problems (compiler diagnostics, click to jump to the line, Arabic message beside the English), Canvas, Tokens, Outline, run statistics |
+| **Examples** | Thirteen programs from `Hello, world` to pattern matching, try/catch, natural-language syntax and a sine curve drawn pixel by pixel |
+| **Chrome** | Command palette (`Ctrl` + `K`), shortcut sheet (`?`), share links that carry the source in the fragment, light and dark themes, resizable split, phone layout |
 
 <p align="center">
   <img src="docs/assets/playground-hello.png" alt="Hello World running in the playground, with English and Arabic output" width="880">
 </p>
 <p align="center">
-  <img src="docs/assets/playground-chart.png" alt="The canvas chart example drawing bars in the playground" width="430">
-  <img src="docs/assets/playground-arabic.png" alt="Arabic source and Arabic diagnostics in the playground" width="430">
+  <img src="docs/assets/playground-problems.png" alt="A syntax error reported in the Problems panel, with the offending line marked" width="430">
+  <img src="docs/assets/playground-chart.png" alt="The canvas chart example drawing bars from pixels computed by the VM" width="430">
+</p>
+<p align="center">
+  <img src="docs/assets/playground-arabic.png" alt="Arabic source running with Arabic output in the playground" width="430">
+  <img src="docs/assets/playground-tokens.png" alt="The token stream panel showing keywords, strings and punctuation" width="430">
+</p>
+<p align="center">
+  <img src="docs/assets/playground-mobile.png" alt="The playground on a phone: editor above, output below, examples in a drawer" width="230">
 </p>
 
 ### Install

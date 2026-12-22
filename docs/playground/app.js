@@ -709,6 +709,7 @@ function markActiveExample() {
 }
 
 async function openExample(id, { run: shouldRun = true } = {}) {
+  closeMobileExplorer();
   const example = examplesById.get(id) || examplesById.get('hello');
   try {
     const response = await fetch(`examples/${example.file}`);
@@ -1362,9 +1363,18 @@ function applyTheme() {
   if (meta) meta.content = theme === 'light' ? '#f4f6f9' : '#0a0c10';
 }
 
+function closeMobileExplorer() {
+  if (!ui.shell.classList.contains('is-mobile-open')) return;
+  ui.shell.classList.remove('is-mobile-open');
+  const toggle = $('#toggle-explorer');
+  if (toggle) toggle.setAttribute('aria-expanded', 'false');
+}
+
 function toggleExplorer() {
   if (window.matchMedia('(max-width: 860px)').matches) {
-    ui.shell.classList.toggle('is-mobile-open');
+    const open = ui.shell.classList.toggle('is-mobile-open');
+    const toggle = $('#toggle-explorer');
+    if (toggle) toggle.setAttribute('aria-expanded', String(open));
   } else {
     state.explorer = !state.explorer;
     ui.shell.classList.toggle('is-collapsed', !state.explorer);
@@ -1375,8 +1385,7 @@ function toggleExplorer() {
 /* ---------------- splitter ---------------- */
 
 function applySplit() {
-  const narrow = window.matchMedia('(max-width: 860px)').matches;
-  document.documentElement.style.setProperty('--split', narrow ? `${100 - state.split}%` : `${state.split}%`);
+  document.documentElement.style.setProperty('--split', `${state.split}%`);
 }
 
 function wireSplitter() {
@@ -1390,7 +1399,7 @@ function wireSplitter() {
     const ratio = narrow
       ? ((event.clientY - rect.top) / rect.height) * 100
       : ((event.clientX - rect.left) / rect.width) * 100;
-    state.split = clamp(narrow ? 100 - ratio : ratio, 22, 82);
+    state.split = clamp(ratio, 22, 82);
     applySplit();
   };
 
@@ -1410,9 +1419,12 @@ function wireSplitter() {
   splitter.addEventListener('pointerup', stop);
   splitter.addEventListener('pointercancel', stop);
   splitter.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const narrow = window.matchMedia('(max-width: 860px)').matches;
+    const forward = narrow ? ['ArrowDown', 'ArrowRight'] : ['ArrowRight', 'ArrowDown'];
+    const backward = narrow ? ['ArrowUp', 'ArrowLeft'] : ['ArrowLeft', 'ArrowUp'];
+    if (!forward.includes(event.key) && !backward.includes(event.key)) return;
     event.preventDefault();
-    state.split = clamp(state.split + (event.key === 'ArrowRight' ? 2 : -2), 22, 82);
+    state.split = clamp(state.split + (forward.includes(event.key) ? 2 : -2), 22, 82);
     applySplit();
     persist();
   });
@@ -1462,6 +1474,8 @@ function wireChrome() {
   $('#shortcuts').addEventListener('click', () => showShortcuts());
   $('#open-palette').addEventListener('click', () => openPalette());
   $('#toggle-explorer').addEventListener('click', () => toggleExplorer());
+  const scrim = $('#scrim');
+  if (scrim) scrim.addEventListener('click', closeMobileExplorer);
   $('#explorer-collapse').addEventListener('click', () => toggleExplorer());
   $('#new-file').addEventListener('click', () => newFile());
   $('#import-file').addEventListener('click', () => $('#file-input').click());
@@ -1523,7 +1537,7 @@ function wireChrome() {
       if (!ui.palette.hidden) return closePalette();
       if (!ui.shortcutsModal.hidden) return (ui.shortcutsModal.hidden = true);
       if (!ui.findbar.hidden) return closeFind();
-      return undefined;
+      return closeMobileExplorer();
     }
     if (mod && (event.key === 'k' || event.key === 'K')) {
       event.preventDefault();
