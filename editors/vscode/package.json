@@ -138,7 +138,7 @@
     "package": "npm run build && vsce package"
   },
   "devDependencies": {
-    "@vscode/vsce": "^3.0.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.25.0",
     "vscode-languageclient": "^9.0.1"
   }
