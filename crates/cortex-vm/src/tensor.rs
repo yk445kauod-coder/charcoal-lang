@@ -1770,4 +1770,98 @@ mod tests {
         set_no_grad(previous);
         assert!(!no_grad_active());
     }
+
+    /// Compare an analytic gradient against central finite differences.
+    ///
+    /// `build` must return `(scalar_loss, leaf)` so the same graph shape is
+    /// rebuilt for every perturbation.
+    fn assert_numeric_gradient<F>(build: F, data: &[f64], tolerance: f64)
+    where
+        F: Fn(&[f64]) -> (Tensor, Tensor),
+    {
+        let (loss, leaf) = build(data);
+        let analytic = loss
+            .grad(&leaf)
+            .expect("leaf should receive a gradient")
+            .data()
+            .to_vec();
+        assert!(
+            analytic.iter().any(|value| value.abs() > 1e-3),
+            "gradient is trivially zero; the check would prove nothing"
+        );
+        let eps = 1e-6;
+        for index in 0..data.len() {
+            let mut forward = data.to_vec();
+            forward[index] += eps;
+            let mut backward = data.to_vec();
+            backward[index] -= eps;
+            let up = build(&forward).0.scalar_value().unwrap();
+            let down = build(&backward).0.scalar_value().unwrap();
+            let numeric = (up - down) / (2.0 * eps);
+            assert!(
+                (numeric - analytic[index]).abs() <= tolerance,
+                "element {index}: numeric {numeric} vs analytic {}",
+                analytic[index]
+            );
+        }
+    }
+
+    #[test]
+    fn numeric_gradient_matches_matmul_softmax_loss() {
+        let weight =
+            Tensor::new(vec![0.4, -0.8, 1.2, 0.6, -0.5, 0.9], vec![3, 2], DType::F64).unwrap();
+        let bias = Tensor::new(vec![0.1, -0.2], vec![2], DType::F64).unwrap();
+        let target = Tensor::new(vec![1.0, -0.5, 0.3, 0.8], vec![2, 2], DType::F64).unwrap();
+        let data = [0.5, -1.2, 2.0, 1.1, 0.3, -0.7];
+        assert_numeric_gradient(
+            |values| {
+                let x = Tensor::new(values.to_vec(), vec![2, 3], DType::F64)
+                    .unwrap()
+                    .as_leaf();
+                let logits = x
+                    .matmul(&weight)
+                    .unwrap()
+                    .broadcast_binary(&bias, "add")
+                    .unwrap();
+                let loss = logits
+                    .softmax(1)
+                    .unwrap()
+                    .broadcast_binary(&target, "mul")
+                    .unwrap()
+                    .sum(None)
+                    .unwrap();
+                (loss, x)
+            },
+            &data,
+            1e-5,
+        );
+    }
+
+    #[test]
+    fn numeric_gradient_matches_relu_composite() {
+        let weight = Tensor::new(vec![1.0, 0.5, -0.7, 1.3], vec![2, 2], DType::F64).unwrap();
+        let bias = Tensor::new(vec![0.1, -0.2], vec![2], DType::F64).unwrap();
+        let data = [0.8, -1.1, 1.4, 0.6];
+        assert_numeric_gradient(
+            |values| {
+                let x = Tensor::new(values.to_vec(), vec![2, 2], DType::F64)
+                    .unwrap()
+                    .as_leaf();
+                let hidden = x
+                    .matmul(&weight)
+                    .unwrap()
+                    .broadcast_binary(&bias, "add")
+                    .unwrap()
+                    .relu();
+                let loss = hidden
+                    .broadcast_binary(&hidden, "mul")
+                    .unwrap()
+                    .sum(None)
+                    .unwrap();
+                (loss, x)
+            },
+            &data,
+            1e-5,
+        );
+    }
 }
