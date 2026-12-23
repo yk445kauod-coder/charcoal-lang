@@ -33,9 +33,9 @@
 </p>
 
 <p align="center">
-  <a href="https://media.githubusercontent.com/media/yk445kauod-coder/cortex/main/docs/assets/demo-720p.mp4"><img src="docs/assets/poster.png" alt="Watch the 22 second tour" width="920"></a>
+  <a href="https://yk445kauod-coder.github.io/cortex/assets/demo-720p.mp4"><img src="docs/assets/poster.png" alt="Watch the 22 second tour" width="920"></a>
   <br>
-  <sub>22 s tour, rendered from the brand assets · <a href="https://media.githubusercontent.com/media/yk445kauod-coder/cortex/main/docs/assets/demo.mp4">1080p</a></sub>
+  <sub>22 s tour, rendered from the brand assets | <a href="https://yk445kauod-coder.github.io/cortex/assets/demo.mp4">1080p</a></sub>
 </p>
 
 ## What is Cortex?
