@@ -34,10 +34,10 @@
 
 ## What is Cortex?
 
-Cortex is a general-purpose programming language for production systems, with Arabic and
-English as equal source languages.
-It combines Arabic and English source, a Rust bytecode VM, and a toolchain
-that runs on the desktop, the server and the browser. It has:
+Cortex is an open-source, general-purpose programming language built for three kinds of
+work: production systems, machine learning and data analysis. Arabic and English are
+equal source languages. One toolchain runs on the desktop, the server and the browser.
+It has:
 
 - **A real toolchain, not a toy interpreter.** A UTF-8 lexer, parser, resolver,
   bytecode compiler, verifier and stack VM, written in Rust.
@@ -48,6 +48,16 @@ that runs on the desktop, the server and the browser. It has:
 - **Batteries included.** Classes and inheritance, async/await, pattern
   matching, a tracing GC, a package manager, a formatter, a linter and a
   debugger.
+- **Machine learning in the language itself.** A native dense tensor type with
+  `f32`/`f64`/`bf16`/`i64` dtypes, reverse-mode autograd, layers (Linear, Conv2d,
+  LayerNorm, Embedding, attention, Sequential), optimisers (SGD, momentum,
+  Adam) and training helpers. There is no Python bridge and no FFI boundary to
+  cross.
+- **Data analysis without a second tool.** `csv_parse`, `csv_stringify`,
+  `group_by`, `sort_by` and `json_parse` ship in the standard library, with
+  `matrix_*` and `stats_*` packages for means, medians, variance, correlation,
+  moving averages and outliers. Each package states its own limits at the top of
+  the file (`status: beta`, unbenchmarked).
 - **A short path from zero to running code.** No account, no server and no
   runtime dependency for the browser playground.
 
@@ -60,6 +70,8 @@ its own grammar, bytecode format and standard library.
 | --- | --- |
 | Language | Classes, single inheritance, closures, `try`/`catch`, `match`, `async`/`await`, multiline strings, trailing-operator continuation, natural-language aliases (`set x to 1`, `repeat 3 times`, `for each`) |
 | Runtime | Rust bytecode VM, tracing GC, 64 MiB heap cap, stack-overflow guard, deterministic bytecode verifier |
+| Machine learning | Native tensors (`f32`/`f64`/`bf16`/`i64`), reverse-mode autograd, Linear / Conv2d / LayerNorm / Embedding / attention / Sequential, SGD, momentum, Adam, gradient clipping, dropout, pooling, one-hot, scaled dot-product attention |
+| Data analysis | `csv_parse`, `csv_stringify`, `group_by`, `sort_by`, `json_parse`, `matrix_*` and `stats_*` packages (beta) |
 | Standard library | Math and vectors (`tanh`, `erf`, `round`, `matmul_f64`), collections (`map`, `filter`, `reduce`, `sort_desc`), crypto (`sha256`, `hmac_sha256`, `uuid`), atomic file writes, HTTP servers and terminal helpers |
 | Diagnostics | English + Arabic messages, stable `CTX` codes, source frames, runtime stack traces, `CTX314` capacity limits |
 | Tools | `cortex` CLI, TUI/REPL, `cortex-ide`, LSP, DAP, formatter, linter, package manager, plugin hooks |
