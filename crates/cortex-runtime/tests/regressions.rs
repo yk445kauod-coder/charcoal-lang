@@ -1491,6 +1491,19 @@ fn at_exit_hooks_run_after_success_and_failure() {
 }
 
 #[test]
+fn at_exit_rejects_non_callables_and_fails_when_a_hook_throws() {
+    let error = run_source("at_exit(5)\nshow \"unreachable\"\n", "at-exit-type").unwrap_err();
+    assert_eq!(error[0].code, "CTX302");
+
+    let error = run_source(
+        "func bad { throw \"hook failed\" }\nat_exit(bad)\nshow \"main\"\n",
+        "at-exit-throw",
+    )
+    .unwrap_err();
+    assert_eq!(error[0].code, "CTX307");
+}
+
+#[test]
 fn decimal_arithmetic_is_exact() {
     let result = run_source(
         r#"show str(decimal("0.1") + decimal("0.2"))
@@ -1523,7 +1536,38 @@ show str(decimal("7") % 2)
         "decimal-ops",
     )
     .unwrap();
-    assert_eq!(result.output, "0.2500000000\n0.2500000000\n-8\n3\n1\n");
+    assert_eq!(result.output, "0.25\n0.25\n-8\n3\n1\n");
+    let result = run_source(
+        r#"show str(decimal("922337204") / decimal("1"))
+show str(decimal("1") / decimal("8"))
+show str(decimal("1") / decimal("3"))
+show str(decimal("-1") % decimal("3"))
+show str(decimal("-1") // decimal("3"))
+show str(abs(decimal("-1.20")))
+show str(min(decimal("1.20"), decimal("1.30")))
+show str(max(decimal("1.20"), decimal("1.30")))
+show str(sort([decimal("1.20"), decimal("0.9"), decimal("1.3")]))
+show str(round(decimal("1.234"), 2))
+show str(to_fixed(decimal("1.5"), 2))
+"#,
+        "decimal-builtins",
+    )
+    .unwrap();
+    assert_eq!(
+        result.output,
+        "922337204\n0.125\n0.3333333333\n2\n-1\n1.20\n1.20\n1.30\n[0.9, 1.20, 1.3]\n1.23\n1.50\n"
+    );
+    let error = run_source(
+        "show str(decimal(\"2\") ** decimal(\"0.5\"))\n",
+        "decimal-fractional-power",
+    )
+    .unwrap_err();
+    assert_eq!(error[0].code, "CTX302");
+    assert!(
+        error[0].message_en.contains("integer") || error[0].message_en.contains("float"),
+        "{:?}",
+        error[0].message_en
+    );
     let error = run_source("show str(decimal(\"abc\"))\n", "decimal-error").unwrap_err();
     assert_eq!(error[0].code, "CTX302");
 }

@@ -14,6 +14,49 @@ use crate::{text_arg, type_error};
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
+/// Reads from a socket while treating `deadline` as the budget for the whole
+/// response, not for each individual `read`.
+struct DeadlineReader<'a> {
+    stream: &'a mut TcpStream,
+    deadline: Instant,
+}
+
+impl Read for DeadlineReader<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(std::io::Error::new(
+                ErrorKind::TimedOut,
+                "HTTP response exceeded the deadline",
+            ));
+        }
+        self.stream.set_read_timeout(Some(remaining))?;
+        self.stream.read(buffer)
+    }
+}
+
+fn write_all_bounded(
+    stream: &mut TcpStream,
+    deadline: Instant,
+    mut data: &[u8],
+) -> Result<(), String> {
+    while !data.is_empty() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("HTTP request exceeded the deadline".to_string());
+        }
+        stream
+            .set_write_timeout(Some(remaining))
+            .map_err(|error| format!("could not set the write timeout: {error}"))?;
+        match stream.write(data) {
+            Ok(0) => return Err("could not send the request".to_string()),
+            Ok(count) => data = &data[count..],
+            Err(error) => return Err(format!("could not send the request: {error}")),
+        }
+    }
+    Ok(())
+}
+
 fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
     match args.get(index) {
         Some(Value::Int(value)) => Ok(*value),
@@ -711,6 +754,7 @@ fn client_request_with_timeout(
     if !is_http_token(method) {
         return Err(format!("invalid HTTP method '{method}'"));
     }
+    let deadline = Instant::now() + timeout;
     let parsed = parse_client_url(url)?;
     let mut request = format!(
         "{method} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nUser-Agent: cortex/4\r\n",
@@ -744,7 +788,11 @@ fn client_request_with_timeout(
     if parsed.scheme == Scheme::Https {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            return https_request(method, url, headers, body, timeout);
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err("HTTPS request exceeded the deadline".to_string());
+            }
+            return https_request(method, url, headers, body, remaining);
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -756,18 +804,14 @@ fn client_request_with_timeout(
         .map_err(|error| format!("could not resolve {}: {error}", parsed.host))?
         .next()
         .ok_or_else(|| format!("could not resolve {}", parsed.host))?;
-    let mut stream = TcpStream::connect_timeout(&address, timeout)
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err("HTTP request exceeded the deadline".to_string());
+    }
+    let mut stream = TcpStream::connect_timeout(&address, remaining)
         .map_err(|error| format!("could not connect to {}: {error}", parsed.host_header))?;
-    stream
-        .set_read_timeout(Some(timeout))
-        .map_err(|error| format!("could not set the read timeout: {error}"))?;
-    stream
-        .set_write_timeout(Some(timeout))
-        .map_err(|error| format!("could not set the write timeout: {error}"))?;
-    stream
-        .write_all(request.as_bytes())
-        .map_err(|error| format!("could not send the request: {error}"))?;
-    read_client_response(&mut stream)
+    write_all_bounded(&mut stream, deadline, request.as_bytes())?;
+    read_client_response(&mut stream, deadline)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -820,7 +864,11 @@ fn https_request(
     })
 }
 
-fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String> {
+fn read_client_response(
+    stream: &mut TcpStream,
+    deadline: Instant,
+) -> Result<ClientResponse, String> {
+    let mut reader = DeadlineReader { stream, deadline };
     let mut raw = Vec::new();
     let header_end = loop {
         if let Some(position) = raw.windows(4).position(|window| window == b"\r\n\r\n") {
@@ -833,7 +881,7 @@ fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String
             return Err("response headers exceed the 64 KiB limit".to_string());
         }
         let mut chunk = [0u8; 16 * 1024];
-        let count = stream
+        let count = reader
             .read(&mut chunk)
             .map_err(|error| format!("could not read the response: {error}"))?;
         if count == 0 {
@@ -893,7 +941,7 @@ fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String
             && value.to_ascii_lowercase().contains("chunked")
     });
     if chunked {
-        let mut reader = BufReader::new(Cursor::new(body).chain(stream));
+        let mut reader = BufReader::new(Cursor::new(body).chain(&mut reader));
         body = decode_chunked_from(&mut reader)?;
     } else if let Some(length) = headers.iter().find_map(|(name, value)| {
         name.eq_ignore_ascii_case("content-length")
@@ -903,7 +951,7 @@ fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String
         if body.len() < length {
             let mut chunk = [0u8; 16 * 1024];
             while body.len() < length {
-                let count = stream
+                let count = reader
                     .read(&mut chunk)
                     .map_err(|error| format!("could not read the response body: {error}"))?;
                 if count == 0 {
@@ -919,7 +967,7 @@ fn read_client_response(stream: &mut TcpStream) -> Result<ClientResponse, String
     } else {
         let mut chunk = [0u8; 16 * 1024];
         loop {
-            let count = stream
+            let count = reader
                 .read(&mut chunk)
                 .map_err(|error| format!("could not read the response body: {error}"))?;
             if count == 0 {
@@ -1147,7 +1195,8 @@ pub fn request(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Scheme, client_request, decode_chunked, origin_form, parse_client_url, response_bytes,
+        Scheme, client_request, client_request_with_timeout, decode_chunked, origin_form,
+        parse_client_url, response_bytes,
     };
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -1307,6 +1356,48 @@ mod tests {
             .collect();
         assert_eq!(duplicates.len(), 1, "{:?}", response.headers);
         assert_eq!(duplicates[0].1, "one, two");
+        let _ = server.join();
+    }
+
+    #[test]
+    fn response_deadline_covers_all_reads_not_each_read() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = vec![0u8; 8192];
+            let _ = stream.read(&mut request);
+            let header = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n";
+            if stream.write_all(header).is_err() {
+                return;
+            }
+            for _ in 0..100 {
+                if stream.write_all(b"x").is_err() {
+                    return;
+                }
+                let _ = stream.flush();
+                std::thread::sleep(Duration::from_millis(40));
+            }
+        });
+        let started = std::time::Instant::now();
+        let error = match client_request_with_timeout(
+            "GET",
+            &format!("http://127.0.0.1:{port}/"),
+            &[],
+            "",
+            Duration::from_millis(150),
+        ) {
+            Err(error) => error,
+            Ok(response) => panic!("request succeeded with status {}", response.status),
+        };
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "request took {:?}: {error}",
+            started.elapsed()
+        );
         let _ = server.join();
     }
 

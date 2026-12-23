@@ -100,12 +100,22 @@ pub fn read_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         if !std::io::stdin().is_terminal() {
             return Ok(Value::Null);
         }
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout as u64);
+        let mut deadline =
+            std::time::Instant::now() + std::time::Duration::from_millis(timeout as u64);
+        if let Some(remaining) = vm.deadline_remaining() {
+            if remaining.is_zero() {
+                return Err(vm.timeout_error());
+            }
+            deadline = deadline.min(std::time::Instant::now() + remaining);
+        }
         loop {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             if !crossterm::event::poll(remaining)
                 .map_err(|error| host_error(vm, "read_key", &error.to_string()))?
             {
+                if vm.deadline_expired() {
+                    return Err(vm.timeout_error());
+                }
                 return Ok(Value::Null);
             }
             let event = crossterm::event::read()
@@ -172,9 +182,14 @@ fn key_name(key: crossterm::event::KeyEvent) -> Option<String> {
 }
 
 pub fn read_line(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
-    match vm.read_line("") {
-        Some(line) => Ok(vm.alloc_string(normalize_text(&line))),
-        None => Ok(Value::Null),
+    let remaining = vm.deadline_remaining();
+    if remaining.is_some_and(|left| left.is_zero()) {
+        return Err(vm.timeout_error());
+    }
+    match vm.host().read_line_timeout("", remaining) {
+        Ok(Some(line)) => Ok(vm.alloc_string(normalize_text(&line))),
+        Ok(None) => Ok(Value::Null),
+        Err(_) => Err(vm.timeout_error()),
     }
 }
 
@@ -411,6 +426,9 @@ pub fn sleep(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 /// including when it throws or receives SIGINT. Hooks run in reverse order.
 pub fn at_exit(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let callback = *one(vm, args)?;
+    if !vm.is_callable(callback) {
+        return Err(type_error(vm, "at_exit expects a callable"));
+    }
     vm.register_exit_hook(callback);
     Ok(Value::Null)
 }
@@ -848,6 +866,17 @@ pub fn chdir(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 /// `run_process(program, args)` runs a program without a shell and returns its result.
 const MAX_PROCESS_OUTPUT: usize = 16 * 1024 * 1024;
 
+fn kill_process_group(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", &format!("-{}", child.id())])
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 fn read_capped(mut reader: impl std::io::Read) -> (Vec<u8>, bool) {
     let mut output = Vec::new();
     let mut truncated = false;
@@ -915,20 +944,41 @@ pub fn run_process(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             break status;
         }
         if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            #[cfg(unix)]
-            {
-                let _ = std::process::Command::new("kill")
-                    .args(["-KILL", &format!("-{}", child.id())])
-                    .status();
-            }
-            let _ = child.kill();
-            let _ = child.wait();
+            kill_process_group(&mut child);
             return Err(vm.timeout_error());
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
     };
-    let (stdout, stdout_truncated) = stdout_thread.join().unwrap_or_default();
-    let (stderr, stderr_truncated) = stderr_thread.join().unwrap_or_default();
+    let mut stdout_thread = Some(stdout_thread);
+    let mut stderr_thread = Some(stderr_thread);
+    let mut stdout_result = None;
+    let mut stderr_result = None;
+    loop {
+        if stdout_result.is_none()
+            && stdout_thread
+                .as_ref()
+                .is_some_and(std::thread::JoinHandle::is_finished)
+        {
+            stdout_result = Some(stdout_thread.take().expect("stdout thread").join());
+        }
+        if stderr_result.is_none()
+            && stderr_thread
+                .as_ref()
+                .is_some_and(std::thread::JoinHandle::is_finished)
+        {
+            stderr_result = Some(stderr_thread.take().expect("stderr thread").join());
+        }
+        if stdout_result.is_some() && stderr_result.is_some() {
+            break;
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            kill_process_group(&mut child);
+            return Err(vm.timeout_error());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let (stdout, stdout_truncated) = stdout_result.and_then(Result::ok).unwrap_or_default();
+    let (stderr, stderr_truncated) = stderr_result.and_then(Result::ok).unwrap_or_default();
     let status = status.code().unwrap_or(-1);
     let mut stdout = String::from_utf8_lossy(&stdout).into_owned();
     let mut stderr = String::from_utf8_lossy(&stderr).into_owned();

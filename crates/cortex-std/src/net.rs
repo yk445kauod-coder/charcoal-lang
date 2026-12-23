@@ -11,6 +11,14 @@ use crate::{text_arg, type_error};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_RECV_BYTES: usize = 16 * 1024 * 1024;
 
+fn send_timeout(vm: &Vm) -> RuntimeError {
+    if vm.deadline_expired() {
+        vm.timeout_error()
+    } else {
+        vm.runtime_error("CTX302", "tcp_send timed out", "انتهت مهلة إرسال TCP")
+    }
+}
+
 fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
     match args.get(index) {
         Some(Value::Int(value)) => Ok(*value),
@@ -114,18 +122,48 @@ pub fn send(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
                 "فشل إرسال TCP",
             )
         })?;
-    let _ = stream.set_write_timeout(Some(crate::clamp_timeout(vm, CONNECT_TIMEOUT)));
-    stream.write_all(text.as_bytes()).map_err(|error| {
-        if vm.deadline_expired() {
-            vm.timeout_error()
-        } else {
+    let bytes = text.as_bytes();
+    let budget = crate::clamp_timeout(vm, CONNECT_TIMEOUT);
+    let started = std::time::Instant::now();
+    let mut written = 0;
+    while written < bytes.len() {
+        let remaining = budget.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            return Err(send_timeout(vm));
+        }
+        stream.set_write_timeout(Some(remaining)).map_err(|error| {
             vm.runtime_error(
                 "CTX302",
-                format!("tcp_send failed: {error}"),
+                format!("tcp_send could not set the write timeout: {error}"),
                 "فشل إرسال TCP",
             )
+        })?;
+        match stream.write(&bytes[written..]) {
+            Ok(0) => {
+                return Err(vm.runtime_error(
+                    "CTX302",
+                    "tcp_send could not write to the socket",
+                    "فشل إرسال TCP",
+                ));
+            }
+            Ok(count) => written += count,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) && started.elapsed() >= budget =>
+            {
+                return Err(send_timeout(vm));
+            }
+            Err(error) => {
+                return Err(vm.runtime_error(
+                    "CTX302",
+                    format!("tcp_send failed: {error}"),
+                    "فشل إرسال TCP",
+                ));
+            }
         }
-    })?;
+    }
     Ok(Value::Int(text.len() as i64))
 }
 

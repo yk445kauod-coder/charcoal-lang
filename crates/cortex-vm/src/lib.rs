@@ -17,6 +17,6 @@ pub use heap::Heap;
 pub use tensor::{DType, Tensor, no_grad_active, set_no_grad};
 pub use value::{DecimalValue, DictValue, FunctionValue, NativeValue, ObjId, Object, Value};
 pub use vm::{
-    FileStat, Host, NativeFn, Vm, WebRequest, has_exit_hooks, install_interrupt_flag,
-    interrupt_requested,
+    FileStat, Host, NativeFn, ReadLineError, Vm, WebRequest, has_exit_hooks,
+    install_interrupt_flag, interrupt_requested,
 };

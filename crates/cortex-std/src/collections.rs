@@ -243,16 +243,27 @@ pub fn reverse(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     }
 }
 
-fn is_number(value: &Value) -> bool {
-    matches!(value, Value::Int(_) | Value::Float(_))
+fn numeric_value(vm: &Vm, value: Value) -> Option<f64> {
+    match value {
+        Value::Int(value) => Some(value as f64),
+        Value::Float(value) => Some(value),
+        Value::Obj(id) => match vm.heap_get(id) {
+            Object::Decimal(value) => Some(value.to_f64()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn is_number(vm: &Vm, value: Value) -> bool {
+    numeric_value(vm, value).is_some()
 }
 
 fn compare_values(vm: &Vm, left: Value, right: Value) -> Ordering {
+    if let (Some(a), Some(b)) = (numeric_value(vm, left), numeric_value(vm, right)) {
+        return a.total_cmp(&b);
+    }
     match (left, right) {
-        (Value::Int(a), Value::Int(b)) => a.cmp(&b),
-        (Value::Int(a), Value::Float(b)) => (a as f64).total_cmp(&b),
-        (Value::Float(a), Value::Int(b)) => a.total_cmp(&(b as f64)),
-        (Value::Float(a), Value::Float(b)) => a.total_cmp(&b),
         (Value::Obj(a), Value::Obj(b)) => match (vm.heap_get(a), vm.heap_get(b)) {
             (Object::Str(a), Object::Str(b)) => a.cmp(b),
             _ => Ordering::Equal,
@@ -262,10 +273,10 @@ fn compare_values(vm: &Vm, left: Value, right: Value) -> Ordering {
 }
 
 fn check_sortable(vm: &Vm, items: &[Value], name: &str) -> Result<(), RuntimeError> {
-    let numeric = items.first().is_some_and(is_number);
+    let numeric = items.first().is_some_and(|value| is_number(vm, *value));
     let valid = items.iter().all(|item| {
         if numeric {
-            is_number(item)
+            is_number(vm, *item)
         } else {
             text_value(vm, *item).is_some()
         }
@@ -576,9 +587,9 @@ pub fn sort_key(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         keyed.push((key, item));
     }
     if let Some((first, _)) = keyed.first() {
-        let numeric = is_number(first);
+        let numeric = is_number(vm, *first);
         for (key, _) in &keyed {
-            if numeric != is_number(key) || (!numeric && text_value(vm, *key).is_none()) {
+            if numeric != is_number(vm, *key) || (!numeric && text_value(vm, *key).is_none()) {
                 return Err(type_error(
                     vm,
                     "sort_key: the key function must return all numbers or all strings",
@@ -1195,7 +1206,7 @@ pub fn min_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     }
     if !items
         .iter()
-        .all(|item| is_number(item) || text_value(vm, *item).is_some())
+        .all(|item| is_number(vm, *item) || text_value(vm, *item).is_some())
     {
         return Err(type_error(vm, "min_list expects numbers or strings"));
     }
@@ -1213,7 +1224,7 @@ pub fn max_list(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     }
     if !items
         .iter()
-        .all(|item| is_number(item) || text_value(vm, *item).is_some())
+        .all(|item| is_number(vm, *item) || text_value(vm, *item).is_some())
     {
         return Err(type_error(vm, "max_list expects numbers or strings"));
     }

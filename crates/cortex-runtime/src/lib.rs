@@ -12,7 +12,7 @@ use cortex_syntax::ast::Program;
 use cortex_syntax::lexer::lex;
 use cortex_syntax::parser::parse;
 use cortex_syntax::{Diagnostic, Severity, Span};
-use cortex_vm::{Host, RuntimeError, Value, Vm};
+use cortex_vm::{Host, ReadLineError, RuntimeError, Value, Vm};
 
 pub use cortex_vm::Host as HostTrait;
 
@@ -172,6 +172,34 @@ impl Host for StdinHost {
         match io::stdin().read_line(&mut line) {
             Ok(0) | Err(_) => None,
             Ok(_) => Some(line.trim_end_matches(['\r', '\n']).to_string()),
+        }
+    }
+
+    fn read_line_timeout(
+        &mut self,
+        prompt: &str,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<Option<String>, ReadLineError> {
+        let Some(timeout) = timeout else {
+            return Ok(self.read_line(prompt));
+        };
+        if !prompt.is_empty() {
+            eprint!("{prompt}");
+            let _ = io::stdout().flush();
+        }
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            let result = match io::stdin().read_line(&mut line) {
+                Ok(0) | Err(_) => None,
+                Ok(_) => Some(line.trim_end_matches(['\r', '\n']).to_string()),
+            };
+            let _ = sender.send(result);
+        });
+        match receiver.recv_timeout(timeout) {
+            Ok(line) => Ok(line),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(ReadLineError::TimedOut),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Ok(None),
         }
     }
 
@@ -557,12 +585,18 @@ fn run_module_with_host_options(
         (Ok(_), Some(function)) => vm.call_named(function, &[]),
         (result, _) => result,
     };
-    vm.run_exit_hooks();
+    let hook_error = vm.run_exit_hooks();
     match result {
-        Ok(value) => Ok(RunResult {
-            output: capture.borrow().clone(),
-            value,
-        }),
+        Ok(value) => match hook_error {
+            Some(error) => Err(RunFailure {
+                output: capture.borrow().clone(),
+                diagnostics: vec![runtime_diagnostic(error, source)],
+            }),
+            None => Ok(RunResult {
+                output: capture.borrow().clone(),
+                value,
+            }),
+        },
         Err(error) => Err(RunFailure {
             output: capture.borrow().clone(),
             diagnostics: vec![runtime_diagnostic(error, source)],

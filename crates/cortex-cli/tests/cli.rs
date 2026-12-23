@@ -4157,6 +4157,89 @@ fn ai_serve_requires_tls_off_loopback() {
     .stderr(predicate::str::contains("without TLS"));
 }
 
+#[cfg(unix)]
+#[test]
+fn timeout_kills_a_background_process_that_holds_the_output_pipe() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("background.cortex");
+    std::fs::write(
+        &script,
+        "show run_process(\"sh\", [\"-c\", \"sleep 5 & exit 0\"])\n",
+    )
+    .unwrap();
+    let started = std::time::Instant::now();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", "--timeout", "1", script.to_str().unwrap()])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("CTX313"));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(4),
+        "run_process waited for a background pipe: {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn read_line_stops_at_the_execution_timeout() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("read-line.cortex");
+    std::fs::write(&script, "show read_line()\n").unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["run", "--timeout", "1", script.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Keep the write end open so read_line sees no line and no EOF.
+    let _stdin = child.stdin.take().unwrap();
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if started.elapsed() > std::time::Duration::from_secs(5) {
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    if status.is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let output = child.wait_with_output().unwrap();
+    let status = status.expect("read_line ignored --timeout");
+    assert!(
+        !status.success(),
+        "read_line timed out but exited successfully"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("CTX313"), "{stderr}");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(4),
+        "read_line took {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn at_exit_hook_failure_sets_a_nonzero_exit_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("at-exit.cortex");
+    std::fs::write(
+        &script,
+        "func bad { throw \"hook failed\" }\nat_exit(bad)\nshow \"main\"\n",
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", script.to_str().unwrap()])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("main"))
+        .stderr(predicate::str::contains("CTX307"));
+}
+
 #[test]
 fn timeout_kills_a_blocking_run_process() {
     let dir = tempfile::tempdir().unwrap();

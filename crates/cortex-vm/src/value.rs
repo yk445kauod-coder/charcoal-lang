@@ -183,13 +183,45 @@ impl DecimalValue {
         if other.minor == 0 {
             return None;
         }
-        let target = 10u8;
+        // Look for an exact decimal quotient in 0..=10 fractional digits
+        // before falling back to a rounded f64 result.
+        for target in 0..=10u8 {
+            let exponent = i32::from(other.scale) + i32::from(target) - i32::from(self.scale);
+            let (numerator, denominator) = if exponent >= 0 {
+                let Some(factor) = 10i128.checked_pow(exponent as u32) else {
+                    continue;
+                };
+                let Some(numerator) = i128::from(self.minor).checked_mul(factor) else {
+                    continue;
+                };
+                (numerator, i128::from(other.minor))
+            } else {
+                let Some(factor) = 10i128.checked_pow((-exponent) as u32) else {
+                    continue;
+                };
+                let Some(denominator) = i128::from(other.minor).checked_mul(factor) else {
+                    continue;
+                };
+                (i128::from(self.minor), denominator)
+            };
+            if numerator % denominator == 0
+                && let Some(value) = Self::from_i128(numerator / denominator, target)
+            {
+                return Some(value);
+            }
+        }
         let value = self.to_f64() / other.to_f64();
         if !value.is_finite() || value.abs() > 9e18 {
             return None;
         }
-        Self::parse(&format!("{value:.10}"))
-            .and_then(|value| Self::new(value.minor, target.min(target.max(value.scale))))
+        let mut text = format!("{value:.10}");
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.ends_with('.') {
+            text.pop();
+        }
+        Self::parse(&text)
     }
 
     pub fn checked_rem(self, other: Self) -> Option<Self> {
@@ -197,7 +229,15 @@ impl DecimalValue {
             return None;
         }
         let scale = self.scale.max(other.scale);
-        Self::from_i128(self.aligned(scale)? % other.aligned(scale)?, scale)
+        let left = self.aligned(scale)?;
+        let right = other.aligned(scale)?;
+        // Match floor division so (a // b) * b + (a % b) == a and the
+        // remainder follows the divisor's sign, as integer % does.
+        let mut quotient = left / right;
+        if left % right != 0 && (left < 0) != (right < 0) {
+            quotient -= 1;
+        }
+        Self::from_i128(left - quotient * right, scale)
     }
 
     pub fn checked_floor_div(self, other: Self) -> Option<Self> {
@@ -554,6 +594,51 @@ mod tests {
             Value::Int(value) => Some(value as u64),
             _ => None,
         }
+    }
+
+    fn decimal(text: &str) -> DecimalValue {
+        DecimalValue::parse(text).unwrap()
+    }
+
+    #[test]
+    fn decimal_division_keeps_large_exact_quotients() {
+        let quotient = decimal("922337204").checked_div(decimal("1")).unwrap();
+        assert_eq!(quotient.format(), "922337204");
+        let maximum = decimal("9223372036854775807");
+        assert_eq!(
+            maximum.checked_div(decimal("1")).unwrap().format(),
+            "9223372036854775807"
+        );
+        assert_eq!(
+            decimal("1").checked_div(decimal("8")).unwrap().format(),
+            "0.125"
+        );
+        assert_eq!(
+            decimal("0.3").checked_div(decimal("0.1")).unwrap().format(),
+            "3"
+        );
+    }
+
+    #[test]
+    fn decimal_division_rounds_repeating_quotients_to_ten_digits() {
+        assert_eq!(
+            decimal("1").checked_div(decimal("3")).unwrap().format(),
+            "0.3333333333"
+        );
+    }
+
+    #[test]
+    fn decimal_remainder_matches_floor_division() {
+        let quotient = decimal("-1").checked_floor_div(decimal("3")).unwrap();
+        let remainder = decimal("-1").checked_rem(decimal("3")).unwrap();
+        assert_eq!(quotient.format(), "-1");
+        assert_eq!(remainder.format(), "2");
+        let recomposed = quotient
+            .checked_mul(decimal("3"))
+            .unwrap()
+            .checked_add(remainder)
+            .unwrap();
+        assert_eq!(recomposed.format(), "-1");
     }
 
     #[test]

@@ -53,9 +53,25 @@ fn read_regular_file(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadLineError {
+    TimedOut,
+}
+
 pub trait Host {
     fn write(&mut self, text: &str);
     fn read_line(&mut self, prompt: &str) -> Option<String>;
+
+    /// Reads a line, waiting at most `timeout` when one is supplied. The
+    /// default keeps the blocking behavior for hosts that cannot poll.
+    fn read_line_timeout(
+        &mut self,
+        prompt: &str,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<Option<String>, ReadLineError> {
+        let _ = timeout;
+        Ok(self.read_line(prompt))
+    }
 
     fn read_file(&mut self, path: &str) -> Result<String, String> {
         let path = match crate::sandbox::root() {
@@ -969,14 +985,18 @@ impl Vm {
     }
 
     /// Runs registered exit hooks in reverse registration order. Hook errors
-    /// are reported to stderr and do not replace the program result.
-    pub fn run_exit_hooks(&mut self) {
+    /// are reported to stderr; the first one is returned so the runtime can
+    /// turn an otherwise successful run into a failure.
+    pub fn run_exit_hooks(&mut self) -> Option<RuntimeError> {
         let hooks = std::mem::take(&mut self.exit_hooks);
+        let mut first_error = None;
         for hook in hooks.into_iter().rev() {
             if let Err(error) = self.call_value(hook, Vec::new()) {
                 eprintln!("at_exit: {error}");
+                first_error.get_or_insert(error);
             }
         }
+        first_error
     }
 
     pub fn run(&mut self) -> Result<Value, RuntimeError> {
@@ -2988,12 +3008,17 @@ impl Vm {
             Op::Mod => left
                 .checked_rem(right)
                 .map(|value| self.alloc_decimal(value)),
-            Op::Pow => right
-                .scale
-                .eq(&0)
-                .then(|| left.checked_pow(right.minor))
-                .flatten()
-                .map(|value| self.alloc_decimal(value)),
+            Op::Pow => {
+                if right.scale != 0 {
+                    return Err(self.runtime_error(
+                        "CTX302",
+                        "decimal exponent must be an integer; convert to float for fractional powers",
+                        "أس العدد العشري يجب أن يكون صحيحًا؛ استخدم float للأسس الكسرية",
+                    ));
+                }
+                left.checked_pow(right.minor)
+                    .map(|value| self.alloc_decimal(value))
+            }
             _ => return Err(self.type_error("operator is not defined for decimals")),
         };
         match value {

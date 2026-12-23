@@ -892,6 +892,17 @@ fn native_abs(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             vm.runtime_error("CTX301", "integer overflow", "تجاوز سعة العدد الصحيح")
         }),
         Value::Float(value) => Ok(Value::Float(value.abs())),
+        Value::Obj(id) => match vm.heap_get(*id) {
+            Object::Decimal(value) => value
+                .minor
+                .checked_abs()
+                .and_then(|minor| DecimalValue::new(minor, value.scale))
+                .map(|value| vm.alloc_object_value(Object::Decimal(value)))
+                .ok_or_else(|| {
+                    vm.runtime_error("CTX301", "decimal overflow", "تجاوز سعة العدد العشري")
+                }),
+            _ => Err(type_error(vm, "abs expects a number")),
+        },
         _ => Err(type_error(vm, "abs expects a number")),
     }
 }
@@ -925,6 +936,14 @@ fn min_max(vm: &Vm, args: &[Value], minimum: bool) -> Result<Value, RuntimeError
     let (Some(left), Some(right)) = (args.first(), args.get(1)) else {
         return Err(vm.runtime_error("CTX302", "expected two arguments", "متوقع وسيطان"));
     };
+    let has_decimal = [*left, *right].into_iter().any(
+        |value| matches!(value, Value::Obj(id) if matches!(vm.heap_get(id), Object::Decimal(_))),
+    );
+    if has_decimal {
+        let (a, b) = numbers(vm, *left, *right)?;
+        let take_left = if minimum { a <= b } else { a >= b };
+        return Ok(if take_left { *left } else { *right });
+    }
     match (left, right) {
         (Value::Int(a), Value::Int(b)) => {
             let value = if minimum { *a.min(b) } else { *a.max(b) };
@@ -1064,12 +1083,21 @@ fn native_replace_literal(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeE
     Ok(vm.alloc_string(result))
 }
 
+fn numeric_value(vm: &Vm, value: Value) -> Option<f64> {
+    match value {
+        Value::Int(value) => Some(value as f64),
+        Value::Float(value) => Some(value),
+        Value::Obj(id) => match vm.heap_get(id) {
+            Object::Decimal(value) => Some(value.to_f64()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn numbers(vm: &Vm, left: Value, right: Value) -> Result<(f64, f64), RuntimeError> {
-    match (left, right) {
-        (Value::Int(a), Value::Int(b)) => Ok((a as f64, b as f64)),
-        (Value::Int(a), Value::Float(b)) => Ok((a as f64, b)),
-        (Value::Float(a), Value::Int(b)) => Ok((a, b as f64)),
-        (Value::Float(a), Value::Float(b)) => Ok((a, b)),
+    match (numeric_value(vm, left), numeric_value(vm, right)) {
+        (Some(a), Some(b)) => Ok((a, b)),
         _ => Err(type_error(vm, "expected numbers")),
     }
 }

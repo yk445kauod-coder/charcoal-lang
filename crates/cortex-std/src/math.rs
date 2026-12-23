@@ -11,6 +11,10 @@ fn number(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<f64, Runt
     match args.get(index) {
         Some(Value::Int(value)) => Ok(*value as f64),
         Some(Value::Float(value)) => Ok(*value),
+        Some(Value::Obj(id)) => match vm.heap_get(*id) {
+            cortex_vm::Object::Decimal(value) => Ok(value.to_f64()),
+            _ => Err(type_error(vm, &format!("{name} expects a number"))),
+        },
         _ => Err(type_error(vm, &format!("{name} expects a number"))),
     }
 }

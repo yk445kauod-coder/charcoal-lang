@@ -83,9 +83,20 @@ is true, and `decimal("19.99") * 3` prints `59.97`. `+`, `-`, `*`, `/`, `//`,
 `%`, `**`, comparisons and equality work when either operand is a decimal;
 integers are treated as scale 0 and floats are converted through their shortest
 decimal form. Scale is capped at 18 digits, arithmetic is checked, and overflow
-or division by zero raises `CTX302`. `str`, `type` (`"decimal"`), `int`,
-`float` and `json_stringify` accept decimals; `json_parse` still returns a
-float, so wrap it with `decimal(...)` when exactness matters.
+or division by zero raises `CTX302`.
+
+Division uses integer arithmetic and returns the shortest exact quotient with
+up to 10 fractional digits. A quotient that does not terminate in 10 digits
+(for example `1 / 3`) is rounded to 10 places, so `(1 / 3) * 3` is
+`0.9999999999`, not `1`. `%` follows floor division: the remainder has the
+divisor's sign, so `decimal("-1") % decimal("3") == decimal("2")` and
+`(a // b) * b + (a % b) == a`. `**` requires an integer decimal exponent; use
+`float(...)` for fractional powers.
+
+`abs`, `min`, `max`, `sort`, `sort_desc`, `min_list`, `max_list`, `round`,
+`floor`, `ceil`, `sqrt`, `sign` and `to_fixed` accept decimals, as do `str`,
+`type` (`"decimal"`), `int`, `float` and `json_stringify`; `json_parse` still
+returns a float, so wrap it with `decimal(...)` when exactness matters.
 
 ## Text
 
