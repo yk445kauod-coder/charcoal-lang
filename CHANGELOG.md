@@ -6,8 +6,16 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+## [4.2.7] - 2026-12-23
+
 ### Added
 
+- Release artifacts are rebuilt from the current catalog: `cortex version
+  --json` reports the build commit and catalog revision, and
+  `scripts/release-smoke.sh` compiles every catalog package (including `cache`
+  and `models`) in CI and in the release workflow.
+- Numeric finite-difference gradient checks for `matmul`, `softmax` and `relu`
+  composites in the tensor autograd tests.
 - Package catalog: 100 packages and 1204 exported functions, including the
   `tandem`, `kairos`, `metamorph`, `verdict`, `blueprint`, `argus`, `keystone`,
   `aegis`, `polyglot`, `tally`, `gauge`, `almanac`, `prism`, `lens`, `echo`,
