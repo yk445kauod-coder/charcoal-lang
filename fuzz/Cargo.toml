@@ -56,4 +56,10 @@ path = "fuzz_targets/tokenizer.rs"
 test = false
 doc = false
 
+[[bin]]
+name = "tensor"
+path = "fuzz_targets/tensor.rs"
+test = false
+doc = false
+
 [workspace]

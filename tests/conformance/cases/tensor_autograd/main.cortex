@@ -1,0 +1,14 @@
+set x to tensor([1.0, 2.0, 3.0], null, null, true)
+set loss to tensor_sum(x * x)
+show tensor_requires_grad(loss)
+show tensor_to_list(tensor_grad(loss, x))
+set a to tensor([[1.0, 2.0], [3.0, 4.0]], [2, 2], null, true)
+set b to tensor([[1.0], [2.0]], [2, 1], null, true)
+set y to tensor_matmul(a, b)
+show tensor_shape(y)
+show tensor_to_list(tensor_grad(tensor_sum(y), a))
+try {
+  tensor_matmul(tensor([1.0, 2.0], [2, 1]), tensor([1.0, 2.0, 3.0], [3, 1]))
+} catch e {
+  show error_code(e)
+}

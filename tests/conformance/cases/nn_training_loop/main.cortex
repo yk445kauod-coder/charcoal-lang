@@ -1,0 +1,18 @@
+set model to nn_sequential([nn_linear(2, 8, true, 1), nn_relu(), nn_linear(8, 1, true, 2)])
+set x to tensor([[0, 0], [0, 1], [1, 0], [1, 1]])
+set y to tensor([[0], [1], [1], [0]])
+set before to tensor_sum((nn_forward(model, x) - y) * (nn_forward(model, x) - y))
+show len(nn_parameters(model))
+show tensor_shape(nn_forward(model, x))
+set grads to []
+for p in nn_parameters(model) {
+  push(grads, tensor_grad(before, p))
+}
+nn_apply_grad(model, grads, 0.1)
+set after to tensor_sum((nn_forward(model, x) - y) * (nn_forward(model, x) - y))
+show tensor_to_list(after) < tensor_to_list(before)
+try {
+  nn_apply_grad(model, [], 0.1)
+} catch e {
+  show error_code(e)
+}

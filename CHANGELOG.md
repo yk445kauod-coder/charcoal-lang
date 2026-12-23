@@ -6,6 +6,12 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+### Added
+
+- Conformance cases for a tiny training loop (`nn_training_loop`) and tensor
+  autograd (`tensor_autograd`), plus a `tensor` fuzz target that exercises
+  shape/dtype/index edge cases (NaN/inf, empty and mismatched shapes).
+
 ## [4.2.7] - 2026-12-23
 
 ### Added
