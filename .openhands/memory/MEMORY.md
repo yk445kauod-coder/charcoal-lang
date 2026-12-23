@@ -745,3 +745,12 @@
   `on*`, `javascript:` URLs), CSP added, and `#s=` links load without running;
   e2e covers a hostile share link. Cookie names/values decode `%20`/`+`;
   `auth_b64url_decode` validates input with a typed error.
+
+## Timeouts and decimals (2026-12-19)
+- All host calls share the wall-clock VM deadline. HTTP uses `DeadlineReader`
+  for the whole response; `tcp_send` loops with remaining budget; stdin uses
+  `Host::read_line_timeout`; `run_process` kills the process group on expiry.
+- `at_exit` validates hooks at registration and a failing hook makes the run
+  fail with CTX307 (nonzero CLI exit).
+- Decimal division is exact up to 10 fractional digits (i128 search), then
+  rounds; `%` follows floor division. Docs list decimal-aware numeric builtins.
