@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>A general-purpose programming language with a Rust bytecode VM, a tracing GC, a desktop IDE, LSP/DAP and a browser playground. Arabic and English source, first-class.</strong>
+  <strong>A complete programming language with native tools: a Rust bytecode VM with a verifier, a tracing GC, a desktop IDE, LSP/DAP and a browser playground.</strong>
 </p>
 
 <p align="center">
@@ -32,11 +32,16 @@
   <img src="docs/assets/playground-hero.png" alt="The Cortex playground: file tabs, a highlighted editor, the outline panel and program output" width="920">
 </p>
 
+<p align="center">
+  <a href="https://media.githubusercontent.com/media/yk445kauod-coder/cortex/main/docs/assets/demo-720p.mp4"><img src="docs/assets/poster.png" alt="Watch the 22 second tour" width="920"></a>
+  <br>
+  <sub>22 s tour, rendered from the brand assets · <a href="https://media.githubusercontent.com/media/yk445kauod-coder/cortex/main/docs/assets/demo.mp4">1080p</a></sub>
+</p>
+
 ## What is Cortex?
 
 Cortex is an open-source, general-purpose programming language built for three kinds of
-work: production systems, machine learning and data analysis. Arabic and English are
-equal source languages. One toolchain runs on the desktop, the server and the browser.
+work: production systems, machine learning and data analysis. One toolchain runs on the desktop, the server and the browser.
 It has:
 
 - **A real toolchain, not a toy interpreter.** A UTF-8 lexer, parser, resolver,
@@ -188,8 +193,8 @@ nested directories, and accept a project directory as well as a file.
 
 ## Why Cortex?
 
-- **Arabic is not an afterthought.** Arabic identifiers, strings and diagnostics
-  and right-to-left examples work naturally; English syntax is equally valid.
+- **Diagnostics in two languages.** Every error carries an Arabic message beside the
+  English one, with the same CTX code, source frame and hint.
 - **Errors that teach.** Instead of `unexpected token`, Cortex says what it
   expected, where, in both languages, with a hint.
 - **One binary, many jobs.** `cortex run`, `check`, `test`, `repl`, `build`,
