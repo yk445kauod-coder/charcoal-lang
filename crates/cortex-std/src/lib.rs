@@ -467,6 +467,7 @@ static OPTIONAL_NATIVES: &[(&str, u8, u8, NativeFn)] = &[
     ("nn_attention", 1, 2, nn::attention),
     ("nn_forward", 2, 2, nn::forward),
     ("nn_parameters", 1, 1, nn::parameters),
+    ("nn_named_parameters", 1, 1, nn::named_parameters),
     ("nn_apply_grad", 3, 4, nn::apply_grad),
     ("nn_apply_adamw", 5, 9, nn::apply_adamw),
     ("nn_apply_momentum", 5, 5, nn::apply_momentum),
@@ -604,6 +605,7 @@ const NATIVE_PARAMS: &[(&str, &[&str])] = &[
     ("nn_attention", &["dim", "seed"]),
     ("nn_forward", &["layer", "x"]),
     ("nn_parameters", &["layer"]),
+    ("nn_named_parameters", &["layer"]),
     ("nn_apply_grad", &["layer", "grads", "lr", "max_norm"]),
     (
         "nn_apply_adamw",

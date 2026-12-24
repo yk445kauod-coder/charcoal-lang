@@ -548,6 +548,102 @@ pub fn parameters(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(list_value(vm, values))
 }
 
+fn push_named(
+    vm: &Vm,
+    out: &mut Vec<(String, Tensor)>,
+    prefix: &str,
+    name: &str,
+    value: Value,
+) -> Result<(), RuntimeError> {
+    out.push((format!("{prefix}{name}"), tensor_at(vm, value, name)?));
+    Ok(())
+}
+
+fn named_parameter_tensors(
+    vm: &Vm,
+    layer: Value,
+    prefix: &str,
+    out: &mut Vec<(String, Tensor)>,
+) -> Result<(), RuntimeError> {
+    let items = list_arg(vm, layer, "layer")?;
+    match layer_kind(vm, &items)?.as_str() {
+        "linear" => {
+            require_len(vm, &items, 5, "linear")?;
+            push_named(vm, out, prefix, "weight", items[3])?;
+            if !matches!(items[4], Value::Null) {
+                push_named(vm, out, prefix, "bias", items[4])?;
+            }
+        }
+        "layer_norm" => {
+            require_len(vm, &items, 3, "layer_norm")?;
+            push_named(vm, out, prefix, "weight", items[1])?;
+            push_named(vm, out, prefix, "bias", items[2])?;
+        }
+        "embedding" => {
+            require_len(vm, &items, 4, "embedding")?;
+            push_named(vm, out, prefix, "weight", items[3])?;
+        }
+        "conv2d" => {
+            require_len(vm, &items, 8, "conv2d")?;
+            push_named(vm, out, prefix, "weight", items[6])?;
+            push_named(vm, out, prefix, "bias", items[7])?;
+        }
+        "attention" => {
+            require_len(vm, &items, 10, "attention")?;
+            for (index, head) in ["q_proj", "k_proj", "v_proj", "out_proj"]
+                .iter()
+                .enumerate()
+            {
+                push_named(
+                    vm,
+                    out,
+                    prefix,
+                    &format!("{head}.weight"),
+                    items[2 + index * 2],
+                )?;
+                push_named(
+                    vm,
+                    out,
+                    prefix,
+                    &format!("{head}.bias"),
+                    items[3 + index * 2],
+                )?;
+            }
+        }
+        "sequential" => {
+            require_len(vm, &items, 2, "sequential")?;
+            for (index, child) in list_arg(vm, items[1], "sequential layers")?
+                .into_iter()
+                .enumerate()
+            {
+                let child_prefix = format!("{prefix}{index}.");
+                named_parameter_tensors(vm, child, &child_prefix, out)?;
+            }
+        }
+        "relu" => {}
+        other => return Err(type_error(vm, &format!("unknown layer type '{other}'"))),
+    }
+    Ok(())
+}
+
+/// `nn_named_parameters(layer)` maps dotted parameter names to tensors.
+///
+/// Names follow PyTorch conventions (`0.weight`, `0.bias`, `q_proj.weight`, …)
+/// and iterate in the same order as `nn_parameters`.
+pub fn named_parameters(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let layer = args
+        .first()
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_named_parameters expects a layer"))?;
+    let mut named = Vec::new();
+    named_parameter_tensors(vm, layer, "", &mut named)?;
+    let mut entries = Vec::with_capacity(named.len());
+    for (name, tensor) in named {
+        entries.push((vm.alloc_string(name), alloc_tensor(vm, tensor)));
+    }
+    Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
+}
+
 fn indices_of(vm: &Vm, value: Value) -> Result<Vec<usize>, RuntimeError> {
     match value {
         Value::Obj(id) => match vm.heap_get(id) {

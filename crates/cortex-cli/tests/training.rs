@@ -185,3 +185,35 @@ try { nn_parameters_from_lists(model, [{"shape": [1], "dtype": "f64", "data": [0
         .success()
         .stdout(predicate::eq("true\n2\n2\n2\nCTX302\n"));
 }
+
+#[test]
+fn named_parameters_follow_module_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("named.cortex");
+    std::fs::write(
+        &file,
+        r#"set model to nn_sequential([nn_linear(2, 3, true, 1), nn_relu(), nn_linear(3, 1, false, 2)])
+set named to nn_named_parameters(model)
+set flat to nn_parameters(model)
+show str(len(named))
+show str(len(flat))
+show str(named["0.weight"] == flat[0])
+show str(named["0.bias"] == flat[1])
+show str(named["2.weight"] == flat[2])
+
+set att to nn_attention(4, 7)
+set an to nn_named_parameters(att)
+show str(len(an))
+show str(an["q_proj.weight"] == nn_parameters(att)[0])
+show str(an["out_proj.bias"] == nn_parameters(att)[7])
+
+try { nn_named_parameters(5) } catch e { show error_code(e) }
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert().success().stdout(predicate::eq(
+        "3\n3\ntrue\ntrue\ntrue\n8\ntrue\ntrue\nCTX302\n",
+    ));
+}

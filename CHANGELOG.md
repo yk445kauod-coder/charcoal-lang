@@ -24,6 +24,8 @@ Versioning: breaking changes require a major release.
 - Exact-resume checkpoints: `nn_parameters_to_lists` / `nn_parameters_from_lists`
   and `nn_optimizer_to_lists` / `nn_optimizer_from_lists` serialise weights and
   optimizer moments to JSON-friendly `{shape, dtype, data}` records.
+- `nn_named_parameters(layer)` maps PyTorch-style dotted names (`0.weight`,
+  `q_proj.bias`, …) to tensors in `nn_parameters` order.
 
 ## [4.2.7] - 2026-12-23
 
