@@ -523,6 +523,8 @@ created with `requires_grad=true`.
 | `nn_apply_grad(layer, grads, lr)` | One in-place SGD step; `grads` must match `nn_parameters` |
 | `nn_apply_adamw(layer, grads, state, step, lr[, beta1, beta2, eps, weight_decay])` | In-place decoupled AdamW step; `state` holds the `m`/`v` moments |
 | `nn_apply_momentum(layer, grads, state, lr, momentum)` | In-place momentum SGD; `state` holds the `buf` velocity |
+| `nn_parameters_to_lists(layer)` / `nn_parameters_from_lists(layer, entries)` | Serialise/restore parameters as `{shape, dtype, data}` records |
+| `nn_optimizer_to_lists(state)` / `nn_optimizer_from_lists(mapping)` | Serialise/restore optimizer moments as nested lists |
 | `nn_train(layer)` / `nn_eval(layer)` | Set the training flag recursively |
 
 ```cortex
@@ -557,6 +559,12 @@ for p in nn_parameters(model) {
 }
 nn_apply_adamw(model, grads, state, step, 0.001, 0.9, 0.999, 0.00000001, 0.01)
 ```
+
+`nn_parameters_to_lists` and `nn_optimizer_to_lists` produce plain
+`{shape, dtype, data}` records that survive JSON round-trips; the matching
+`_from_lists` functions rebuild the tensors and restore parameters as trainable
+leaves. Saving both gives an exact-resume checkpoint: keep training, then
+restore both to continue from the same step.
 
 ## Training helpers
 

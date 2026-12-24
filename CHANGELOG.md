@@ -14,6 +14,9 @@ Versioning: breaking changes require a major release.
 - In-language optimizers: `nn_apply_adamw` (decoupled AdamW with resumable
   `m`/`v` state) and `nn_apply_momentum` (momentum SGD) over `nn_parameters`,
   with parity tests against `adam_update` / `sgd_momentum_update`.
+- Exact-resume checkpoints: `nn_parameters_to_lists` / `nn_parameters_from_lists`
+  and `nn_optimizer_to_lists` / `nn_optimizer_from_lists` serialise weights and
+  optimizer moments to JSON-friendly `{shape, dtype, data}` records.
 
 ## [4.2.7] - 2026-12-23
 
