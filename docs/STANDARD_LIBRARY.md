@@ -550,8 +550,10 @@ parameters raises `CTX302`.
 
 `nn_apply_adamw` and `nn_apply_momentum` keep their moments in the dictionary
 passed as `state`: start with `{}` and reuse the same dictionary across steps to
-resume a run (missing or stale entries are zeroed to match the current
-parameters). Both replace each parameter with a detached leaf, and both require
+resume a run. A missing key is initialised to zeros, but a stored `m`/`v`/`buf`
+list whose length or tensor shapes do not match the model is rejected with
+`CTX302` instead of being silently zeroed, so a checkpoint from a different
+model fails loudly. Both replace each parameter with a detached leaf, and both require
 one gradient per `nn_parameters` entry. `nn_apply_adamw` matches `adam_update`
 when `weight_decay` is `0`, and `nn_apply_momentum` matches
 `sgd_momentum_update`.

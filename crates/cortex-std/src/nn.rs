@@ -122,15 +122,25 @@ fn state_list(
     params: &[Tensor],
 ) -> Result<ObjId, RuntimeError> {
     let key_value = vm.alloc_string(key.to_string());
-    if let Some(Value::Obj(id)) = vm.dict_get(state, key_value)
-        && let Object::List(items) = vm.heap_get(id)
-        && items.len() == params.len()
-        && items
-            .iter()
-            .zip(params)
-            .all(|(item, param)| tensor_ref(vm, *item).is_some_and(|t| t.shape() == param.shape()))
-    {
-        return Ok(id);
+    if let Some(Value::Obj(id)) = vm.dict_get(state, key_value) {
+        let matches = match vm.heap_get(id) {
+            Object::List(items) => {
+                items.len() == params.len()
+                    && items.iter().zip(params).all(|(item, param)| {
+                        tensor_ref(vm, *item).is_some_and(|t| t.shape() == param.shape())
+                    })
+            }
+            _ => false,
+        };
+        if matches {
+            return Ok(id);
+        }
+        return Err(type_error(
+            vm,
+            &format!(
+                "optimizer state '{key}' does not match the model; start from an empty dict to reinitialise"
+            ),
+        ));
     }
     let zeros: Vec<Value> = params
         .iter()
