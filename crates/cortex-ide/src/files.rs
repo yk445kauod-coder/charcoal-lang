@@ -104,47 +104,6 @@ pub fn safe_path(root: &Path, relative: &str) -> ApiResult<PathBuf> {
     Ok(path)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::TempDir;
-
-    #[test]
-    fn safe_path_rejects_parent_components() {
-        let dir = TempDir::new().unwrap();
-        assert!(safe_path(dir.path(), "../escape.cortex").is_err());
-        assert!(safe_path(dir.path(), "/etc/passwd").is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn safe_path_rejects_symlinks_outside_the_project() {
-        use std::os::unix::fs::symlink;
-        let dir = TempDir::new().unwrap();
-        let outside = dir.path().parent().unwrap().join("outside-ide.cortex");
-        fs::write(
-            &outside, "secret
-",
-        )
-        .unwrap();
-        symlink(&outside, dir.path().join("link.cortex")).unwrap();
-        assert!(safe_path(dir.path(), "link.cortex").is_err());
-        let _ = fs::remove_file(outside);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn safe_path_rejects_new_files_under_symlinked_directories() {
-        use std::os::unix::fs::symlink;
-        let dir = TempDir::new().unwrap();
-        let outside = dir.path().parent().unwrap().join("outside-dir-ide");
-        fs::create_dir_all(&outside).unwrap();
-        symlink(&outside, dir.path().join("linked")).unwrap();
-        assert!(safe_path(dir.path(), "linked/new.cortex").is_err());
-        let _ = fs::remove_dir_all(outside);
-    }
-}
-
 #[derive(Deserialize)]
 pub struct FileQuery {
     path: String,
@@ -263,4 +222,46 @@ pub async fn write_manifest(
         .save_manifest_text(&request.content)
         .map_err(|error| ApiError::bad(error.to_string()))?;
     Ok(Json(json!({ "ok": true })))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn safe_path_rejects_parent_components() {
+        let dir = TempDir::new().unwrap();
+        assert!(safe_path(dir.path(), "../escape.cortex").is_err());
+        assert!(safe_path(dir.path(), "/etc/passwd").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn safe_path_rejects_symlinks_outside_the_project() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let outside = dir.path().parent().unwrap().join("outside-ide.cortex");
+        fs::write(
+            &outside, "secret
+",
+        )
+        .unwrap();
+        symlink(&outside, dir.path().join("link.cortex")).unwrap();
+        assert!(safe_path(dir.path(), "link.cortex").is_err());
+        let _ = fs::remove_file(outside);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn safe_path_rejects_new_files_under_symlinked_directories() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().unwrap();
+        let outside = dir.path().parent().unwrap().join("outside-dir-ide");
+        fs::create_dir_all(&outside).unwrap();
+        symlink(&outside, dir.path().join("linked")).unwrap();
+        assert!(safe_path(dir.path(), "linked/new.cortex").is_err());
+        let _ = fs::remove_dir_all(outside);
+    }
 }
