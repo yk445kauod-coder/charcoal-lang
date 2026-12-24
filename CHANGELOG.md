@@ -15,6 +15,11 @@ Versioning: breaking changes require a major release.
 
 ### Added
 
+- `nn_optimizer(kind, lr, …)`, `nn_optimizer_step`, `nn_optimizer_state_dict`
+  and `nn_optimizer_load_state_dict` bundle optimizer hyperparameters, step and
+  moments in one dictionary while reusing the existing update code. Covers
+  `adamw`, `momentum` and `sgd`, with parity and exact-resume tests.
+
 - Conformance cases for a tiny training loop (`nn_training_loop`) and tensor
   autograd (`tensor_autograd`), plus a `tensor` fuzz target that exercises
   shape/dtype/index edge cases (NaN/inf, empty and mismatched shapes).

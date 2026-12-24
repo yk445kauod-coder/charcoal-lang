@@ -217,3 +217,135 @@ try { nn_named_parameters(5) } catch e { show error_code(e) }
         "3\n3\ntrue\ntrue\ntrue\n8\ntrue\ntrue\nCTX302\n",
     ));
 }
+
+#[test]
+fn optimizer_object_matches_free_functions_and_resumes_exactly() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("optimizer_object.cortex");
+    std::fs::write(
+        &file,
+        r#"set x to tensor([[1.0]])
+set target to tensor([[2.0]])
+
+set a to nn_linear(1, 1, true, 7)
+set b to nn_linear(1, 1, true, 7)
+set loss_a to tensor_sum((nn_forward(a, x) - target) * (nn_forward(a, x) - target))
+set ga to []
+for p in nn_parameters(a) {
+  push(ga, tensor_grad(loss_a, p))
+}
+set state to {}
+nn_apply_adamw(a, ga, state, 1, 0.1)
+
+set loss_b to tensor_sum((nn_forward(b, x) - target) * (nn_forward(b, x) - target))
+set gb to []
+for p in nn_parameters(b) {
+  push(gb, tensor_grad(loss_b, p))
+}
+set opt to nn_optimizer("adamw", 0.1)
+nn_optimizer_step(opt, b, gb)
+set ok to true
+for i from 0 to len(nn_parameters(a)) - 1 {
+  if abs(tensor_to_list(tensor_sum(nn_parameters(a)[i] - nn_parameters(b)[i]))) > 0.000000001 {
+    set ok to false
+  }
+}
+show ok
+show opt["step"]
+show len(opt["state"]["m"])
+
+set c2 to nn_linear(1, 1, true, 9)
+set d2 to nn_linear(1, 1, true, 9)
+set lc to tensor_sum((nn_forward(c2, x) - target) * (nn_forward(c2, x) - target))
+set gc to []
+for p in nn_parameters(c2) {
+  push(gc, tensor_grad(lc, p))
+}
+set ms to {}
+nn_apply_momentum(c2, gc, ms, 0.1, 0.9)
+set ld to tensor_sum((nn_forward(d2, x) - target) * (nn_forward(d2, x) - target))
+set gd to []
+for p in nn_parameters(d2) {
+  push(gd, tensor_grad(ld, p))
+}
+set mopt to nn_optimizer("momentum", 0.1)
+nn_optimizer_step(mopt, d2, gd)
+set ok2 to true
+for i from 0 to len(nn_parameters(c2)) - 1 {
+  if abs(tensor_to_list(tensor_sum(nn_parameters(c2)[i] - nn_parameters(d2)[i]))) > 0.000000001 {
+    set ok2 to false
+  }
+}
+show ok2
+show abs(tensor_to_list(mopt["state"]["buf"][0])[0][0] - tensor_to_list(ms["buf"][0])[0][0]) < 0.000000001
+
+set e2 to nn_linear(1, 1, true, 11)
+set f2 to nn_linear(1, 1, true, 11)
+set le to tensor_sum((nn_forward(e2, x) - target) * (nn_forward(e2, x) - target))
+set ge to []
+for p in nn_parameters(e2) {
+  push(ge, tensor_grad(le, p))
+}
+nn_apply_grad(e2, ge, 0.1)
+set lf to tensor_sum((nn_forward(f2, x) - target) * (nn_forward(f2, x) - target))
+set gf to []
+for p in nn_parameters(f2) {
+  push(gf, tensor_grad(lf, p))
+}
+set sopt to nn_optimizer("sgd", 0.1)
+nn_optimizer_step(sopt, f2, gf)
+set ok3 to true
+for i from 0 to len(nn_parameters(e2)) - 1 {
+  if abs(tensor_to_list(tensor_sum(nn_parameters(e2)[i] - nn_parameters(f2)[i]))) > 0.000000001 {
+    set ok3 to false
+  }
+}
+show ok3
+
+set m to nn_linear(1, 1, true, 13)
+set o to nn_optimizer("adamw", 0.05)
+for i from 0 to 1 {
+  set l to tensor_sum((nn_forward(m, x) - target) * (nn_forward(m, x) - target))
+  set g to []
+  for p in nn_parameters(m) {
+    push(g, tensor_grad(l, p))
+  }
+  nn_optimizer_step(o, m, g)
+}
+set wsnap to nn_parameters_to_lists(m)
+set osnap to nn_optimizer_state_dict(o)
+for i from 0 to 1 {
+  set l to tensor_sum((nn_forward(m, x) - target) * (nn_forward(m, x) - target))
+  set g to []
+  for p in nn_parameters(m) {
+    push(g, tensor_grad(l, p))
+  }
+  nn_optimizer_step(o, m, g)
+}
+set expected to tensor_to_list(nn_parameters(m)[0])[0][0]
+nn_parameters_from_lists(m, wsnap)
+nn_optimizer_load_state_dict(o, osnap)
+show o["step"]
+for i from 0 to 1 {
+  set l to tensor_sum((nn_forward(m, x) - target) * (nn_forward(m, x) - target))
+  set g to []
+  for p in nn_parameters(m) {
+    push(g, tensor_grad(l, p))
+  }
+  nn_optimizer_step(o, m, g)
+}
+set replayed to tensor_to_list(nn_parameters(m)[0])[0][0]
+show abs(expected - replayed) < 0.000000000001
+
+try { nn_optimizer("rmsprop", 0.1) } catch e { show error_code(e) }
+try { nn_optimizer("adamw", 0.1, 2.0) } catch e { show error_code(e) }
+try { nn_optimizer_step({}, b, gb) } catch e { show error_code(e) }
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert().success().stdout(predicate::eq(
+        "true\n1\n2\ntrue\ntrue\ntrue\n2\ntrue\nCTX302\nCTX302\nCTX302\n",
+    ));
+}
