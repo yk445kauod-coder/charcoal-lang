@@ -19,6 +19,10 @@ Versioning: breaking changes require a major release.
   and `nn_optimizer_load_state_dict` bundle optimizer hyperparameters, step and
   moments in one dictionary while reusing the existing update code. Covers
   `adamw`, `momentum` and `sgd`, with parity and exact-resume tests.
+- CI gate `scripts/check-ai-coverage.sh` fails when an exported `tensor_*`,
+  `nn_*` or training native has no test reference. Tests for `nn_train`,
+  `nn_eval`, `tensor_astype` and the optimizer object close the last gaps, so
+  all 56 AI natives are covered.
 
 - Conformance cases for a tiny training loop (`nn_training_loop`) and tensor
   autograd (`tensor_autograd`), plus a `tensor` fuzz target that exercises

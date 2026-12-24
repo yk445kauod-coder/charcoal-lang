@@ -108,3 +108,27 @@ show abs(after - before) <= 1.0001
     cmd.args(["run", file.to_str().unwrap()]);
     cmd.assert().success().stdout(predicate::eq("true\n"));
 }
+
+#[test]
+fn train_and_eval_toggle_without_changing_forward() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("train_eval.cortex");
+    std::fs::write(
+        &file,
+        r#"set model to nn_sequential([nn_linear(1, 1, true, 1)])
+set x to tensor([[1.0]])
+set training to nn_train(model)
+set before to tensor_to_list(nn_forward(training, x))[0][0]
+set evaluating to nn_eval(model)
+set after to tensor_to_list(nn_forward(evaluating, x))[0][0]
+show abs(before - after) < 0.000000001
+show tensor_shape(nn_forward(evaluating, x))
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .success()
+        .stdout(predicate::eq("true\n[1, 1]\n"));
+}
