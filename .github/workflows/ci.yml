@@ -16,6 +16,8 @@ jobs:
         run: bash scripts/check-panics.sh
       - name: AI native coverage gate
         run: bash scripts/check-ai-coverage.sh
+      - name: Documentation claims gate
+        run: bash scripts/check-docs.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace

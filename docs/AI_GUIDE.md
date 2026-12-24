@@ -1,9 +1,10 @@
 # Cortex for AI and Machine Learning
 
-Cortex is a beginner-friendly language with a small, readable syntax. Its
-standard library and packages cover vectors, linear models, nearest neighbours,
-model metrics, NLP helpers, matrices, statistics and probability. Everything is
-pure Cortex: no Python, NumPy or external runtime is required.
+Cortex is a beginner-friendly language with a small, readable syntax. The
+standard library contains a native tensor type, reverse-mode autograd and `nn`
+layers, and the bundled packages cover vectors, linear models, nearest
+neighbours, model metrics, NLP helpers, matrices, statistics and probability.
+Everything is pure Cortex: no Python, NumPy or external runtime is required.
 
 ## Set up a project
 
@@ -147,18 +148,64 @@ show probability_dist_binomial_pmf(4, 2, 0.5)        # 0.375
 show probability_odds_from_odds(3)                   # 0.75
 ```
 
+## Tensors, autograd and `nn` layers
+
+This stack is in the language itself, not in a package. A tensor has a shape and
+a dtype (`f64`, `f32`, `bf16`, `i64`); every tensor is stored as `f64` today, so
+narrower dtypes round values but do not save memory.
+
+```cortex
+set x to tensor([[0, 0], [1, 1]])
+show tensor_shape(x)                       # [2, 2]
+show tensor_matmul(x, x)                   # tensor(shape=[2, 2], ...)
+set q to tensor([[1.0]])
+show tensor_attention(q, q, q)             # scaled dot-product attention
+```
+
+Differentiable leaves are created with `tensor(value, shape, dtype, true)`;
+`tensor_grad(loss, leaf)` returns the gradient of any expression built from that
+leaf. `nn_*` builds a model from layers, `nn_parameters` exposes the leaves and
+`nn_apply_grad` updates them:
+
+```cortex
+set x to tensor([[0, 0], [0, 1], [1, 0], [1, 1]])
+set y to tensor([[0], [1], [1], [0]])
+set model to nn_sequential([nn_linear(2, 8, true, 1), nn_relu(), nn_linear(8, 1, true, 2)])
+set loss to tensor_sum((nn_forward(model, x) - y) * (nn_forward(model, x) - y))
+set grads to []
+for p in nn_parameters(model) {
+  push(grads, tensor_grad(loss, p))
+}
+nn_apply_grad(model, grads, 0.05)          # clips the global norm, then steps
+```
+
+`nn_optimizer("sgd", lr)` / `"momentum"` / `"adamw"` keeps step counters and
+moment buffers. `nn_optimizer_state_dict` and `nn_optimizer_load_state_dict`
+round-trip that state, so a training loop resumes exactly. `no_grad(callback)`
+disables graph building inside the callback, and `tensor_clip_grad_norm` clips
+a gradient list on its own.
+
+Layers: Linear, Conv2d, ReLU, LayerNorm, Embedding, single-head attention and
+Sequential. Attention in `nn` is single-head; causal and masked scaled
+dot-product attention is available at tensor level:
+`tensor_attention(q, k, v[, mask][, causal])`. See sections 429-550 of
+`docs/STANDARD_LIBRARY.md` for every tensor and `nn` native.
+
 ## Runnable examples
 
-Two self-contained programs run without installing packages:
+Three self-contained programs run without installing packages:
 
 ```bash
 cortex run examples/ml_linear.cortex
 cortex run examples/ml_knn.cortex
+cortex run examples/ml_tensor_xor.cortex
 ```
 
 `examples/ml_linear.cortex` fits `y = 2x + 1` and prints the slope, intercept,
 MSE and a prediction. `examples/ml_knn.cortex` classifies 2-D points as red or
-blue with a majority vote.
+blue with a majority vote. `examples/ml_tensor_xor.cortex` trains a two-layer
+`nn` model on XOR with in-language autograd until the four outputs are 0, 1, 1,
+0; `cargo test -p cortex-cli --test ml_example` checks that result.
 
 ## Using a trained checkpoint from Cortex
 
@@ -210,3 +257,7 @@ future raises `CTX308`; a set of tasks that cannot make progress raises
   `--timeout` for a wall-clock cap.
 - Package installs verify checksums and, when `trusted_keys` is configured,
   Ed25519 signatures. See `docs/PACKAGE_REGISTRY.md`.
+- Tensors store `f64` regardless of dtype, so `f32`/`bf16` are value casts, not
+  memory savings, and there is no mixed-precision training. `nn` attention is
+  single-head; multi-head attention exists in the `cortex-ai` transformer, not
+  as an `nn` layer.

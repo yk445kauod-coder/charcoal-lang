@@ -405,7 +405,8 @@ fn tick_option(
 /// `method`, `path`, `query`, `headers` and `body`, and returns a string or a
 /// response dict. A handler error produces a 500 and the server keeps serving;
 /// `on_error(message)` is called when supplied. `max_requests` is useful for
-/// tests; `0` means unlimited.
+/// tests; `0` means unlimited. Binding port `0` prints `listening on <addr>`
+/// to stdout so callers can learn the port the OS assigned.
 pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     require_network(vm, "http_listen")?;
     let bind = text_arg(vm, args, 0, "http_listen")?;
@@ -460,12 +461,15 @@ pub fn listen(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             "تعذر بدء خادم HTTP",
         )
     })?;
-    if let Ok(address) = listener.local_addr()
-        && !address.ip().is_loopback()
-    {
-        eprintln!(
-            "http_listen: binding {bind} exposes this handler to the network (no authentication)"
-        );
+    if let Ok(address) = listener.local_addr() {
+        if bind.rsplit(':').next() == Some("0") {
+            vm.write_output(&format!("listening on {address}\n"));
+        }
+        if !address.ip().is_loopback() {
+            eprintln!(
+                "http_listen: binding {bind} exposes this handler to the network (no authentication)"
+            );
+        }
     }
     // A server is long-running by design: the default batch limit does not
     // apply, but an explicit --timeout still stops it at the deadline.

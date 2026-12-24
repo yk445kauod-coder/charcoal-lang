@@ -12,6 +12,9 @@ Versioning: breaking changes require a major release.
   in a process-global, so two VMs (or parallel test threads) seeded with the
   same value produce identical draws. This fixes flaky seed-reproducibility
   tests under parallel execution.
+- `http_listen` with port `0` now prints `listening on <addr>`, and the HTTP
+  integration tests read that port instead of probing a pre-picked free port.
+  This removes the race that made `http_example_serves_get_and_post` flaky.
 
 ### Added
 
@@ -23,6 +26,13 @@ Versioning: breaking changes require a major release.
   `nn_*` or training native has no test reference. Tests for `nn_train`,
   `nn_eval`, `tensor_astype` and the optimizer object close the last gaps, so
   all 56 AI natives are covered.
+- CI gate `scripts/check-docs.sh` checks the catalog package count and the TLS
+  and tensor claims that drifted before; `examples/ml_tensor_xor.cortex` trains
+  XOR with in-language autograd and is covered by
+  `cargo test -p cortex-cli --test ml_example`.
+- `docs/AI_GUIDE.md` documents the tensor/autograd/`nn` stack, and `docs/AI.md`,
+  `docs/GPU.md`, `docs/STANDARD_LIBRARY.md` and `README.md` no longer overclaim
+  dtypes, attention, optimisers or FFI.
 
 - Conformance cases for a tiny training loop (`nn_training_loop`) and tensor
   autograd (`tensor_autograd`), plus a `tensor` fuzz target that exercises

@@ -114,7 +114,7 @@ patch, and post a known-issues note. Never overwrite an existing tag.
   with `cortex-signing.pub` (blake3
   `8e4d249243677e0b79c513408e9fa85bf2d8f2b396a5a1d0451bcd88195bfaf6`).
 - `scripts/install.sh --version 4.2.5` installs to `/tmp/cortex-install`;
-  `cortex version --json` reports `4.2.5`, bytecode format `1`.
+  `cortex version --json` reports `4.2.5`, bytecode format `6`.
 - Release-binary gates on linux-x86_64: `--timeout 1` stops `sleep(3)` with
   `CTX313` at ~1.0 s and prints the 80% warning; `cortex test
   --test-timeout 1` fails a sleeping test at ~1.0 s; the four-argument

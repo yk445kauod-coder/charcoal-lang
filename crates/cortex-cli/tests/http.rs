@@ -1,36 +1,84 @@
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::process::{Child, Command, Stdio};
+use std::path::Path;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tempfile::tempdir;
 
-struct Server(Child);
+struct Server {
+    child: Child,
+    output: Arc<Mutex<Vec<String>>>,
+}
+
+impl Server {
+    fn start(script: &Path) -> (Self, u16) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_cortex"))
+            .args(["run", script.to_str().unwrap()])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let output = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&output);
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                sink.lock().unwrap().push(line);
+            }
+        });
+        let banner = wait_for_output(&output, "listening on ", Duration::from_secs(15));
+        let port = banner
+            .rsplit(':')
+            .next()
+            .and_then(|value| value.parse().ok())
+            .expect("server did not report the port it bound");
+        (Self { child, output }, port)
+    }
+
+    fn try_exit(&mut self) -> Option<ExitStatus> {
+        self.child.try_wait().unwrap()
+    }
+
+    fn wait_for_exit(&mut self, timeout: Duration) -> ExitStatus {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(status) = self.try_exit() {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "server did not exit in time");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    fn output(&self) -> String {
+        self.output.lock().unwrap().join("\n")
+    }
+}
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
-fn wait_for_port(port: u16) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while Instant::now() < deadline {
-        if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return;
+fn wait_for_output(output: &Arc<Mutex<Vec<String>>>, needle: &str, timeout: Duration) -> String {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(line) = output
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|line| line.contains(needle))
+            .cloned()
+        {
+            return line;
         }
-        std::thread::sleep(Duration::from_millis(50));
+        assert!(Instant::now() < deadline, "server never printed {needle:?}");
+        std::thread::sleep(Duration::from_millis(25));
     }
-    panic!("HTTP server did not start on port {port}");
 }
 
 fn request(port: u16, raw: &str) -> String {
@@ -51,7 +99,6 @@ fn request(port: u16, raw: &str) -> String {
 
 #[test]
 fn http_listen_runs_periodic_ticks() {
-    let port = free_port();
     let dir = tempdir().unwrap();
     let script = dir.path().join("tick.cortex");
     std::fs::write(
@@ -65,18 +112,12 @@ func handle request {{
   return str(counter)
 }}
 http_listen("127.0.0.1:{port}", handle, {{"on_tick_ms": 20, "on_tick": tick}})
-"#
+"#,
+            port = 0
         ),
     )
     .unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_cortex"))
-        .args(["run", script.to_str().unwrap()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let _server = Server(child);
-    wait_for_port(port);
+    let (_server, port) = Server::start(&script);
     std::thread::sleep(Duration::from_millis(200));
     let response = request(
         port,
@@ -90,7 +131,6 @@ http_listen("127.0.0.1:{port}", handle, {{"on_tick_ms": 20, "on_tick": tick}})
 
 #[test]
 fn http_example_serves_get_and_post() {
-    let port = free_port();
     let dir = tempdir().unwrap();
     let script = dir.path().join("server.cortex");
     std::fs::write(
@@ -106,18 +146,12 @@ fn http_example_serves_get_and_post() {
   return "Hello from Cortex!"
 }}
 http_listen("127.0.0.1:{port}", handle)
-"#
+"#,
+            port = 0
         ),
     )
     .unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_cortex"))
-        .args(["run", script.to_str().unwrap()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let _server = Server(child);
-    wait_for_port(port);
+    let (_server, port) = Server::start(&script);
 
     let get = request(
         port,
@@ -143,7 +177,6 @@ http_listen("127.0.0.1:{port}", handle)
 
 #[test]
 fn http_server_survives_handler_and_request_errors() {
-    let port = free_port();
     let dir = tempdir().unwrap();
     let script = dir.path().join("server.cortex");
     std::fs::write(
@@ -162,18 +195,12 @@ fn http_server_survives_handler_and_request_errors() {
   return "Hello from Cortex!"
 }}
 http_listen("127.0.0.1:{port}", handle)
-"#
+"#,
+            port = 0
         ),
     )
     .unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_cortex"))
-        .args(["run", script.to_str().unwrap()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let _server = Server(child);
-    wait_for_port(port);
+    let (_server, port) = Server::start(&script);
 
     let boom = request(
         port,
@@ -226,7 +253,6 @@ http_listen("127.0.0.1:{port}", handle)
 
 #[test]
 fn http_listen_accepts_error_handler_and_request_limit_together() {
-    let port = free_port();
     let dir = tempdir().unwrap();
     let script = dir.path().join("server.cortex");
     std::fs::write(
@@ -242,17 +268,12 @@ func log_error message {{
   show "handler error: " + message
 }}
 http_listen("127.0.0.1:{port}", handle, log_error, 3)
-"#
+"#,
+            port = 0
         ),
     )
     .unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cortex"))
-        .args(["run", script.to_str().unwrap()])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    wait_for_port(port);
+    let (mut server, port) = Server::start(&script);
 
     let boom = request(
         port,
@@ -267,26 +288,9 @@ http_listen("127.0.0.1:{port}", handle, log_error, 3)
         assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
     }
 
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let status = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            break status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "server did not stop after 3 requests"
-        );
-        std::thread::sleep(Duration::from_millis(50));
-    };
+    let status = server.wait_for_exit(Duration::from_secs(10));
     assert!(status.success(), "{status:?}");
-    let mut output = String::new();
-    use std::io::Read as _;
-    child
-        .stdout
-        .take()
-        .unwrap()
-        .read_to_string(&mut output)
-        .unwrap();
+    let output = server.output();
     assert!(
         output.contains("handler error:"),
         "on_error was not called: {output}"
@@ -409,7 +413,6 @@ tcp_close(socket)
 
 #[test]
 fn http_listen_options_honor_positional_max_requests() {
-    let port = free_port();
     let dir = tempdir().unwrap();
     let script = dir.path().join("max.cortex");
     std::fs::write(
@@ -418,18 +421,12 @@ fn http_listen_options_honor_positional_max_requests() {
             r#"func tick {{ return null }}
 func handle request {{ return "ok" }}
 http_listen("127.0.0.1:{port}", handle, {{"on_tick": tick, "on_tick_ms": 20}}, 1)
-"#
+"#,
+            port = 0
         ),
     )
     .unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_cortex"))
-        .args(["run", script.to_str().unwrap()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut server = Server(child);
-    wait_for_port(port);
+    let (mut server, port) = Server::start(&script);
     let response = request(
         port,
         "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
@@ -437,7 +434,7 @@ http_listen("127.0.0.1:{port}", handle, {{"on_tick": tick, "on_tick_ms": 20}}, 1
     assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
-        if server.0.try_wait().unwrap().is_some() {
+        if server.try_exit().is_some() {
             return;
         }
         std::thread::sleep(Duration::from_millis(20));
