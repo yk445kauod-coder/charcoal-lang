@@ -320,14 +320,26 @@ try:
   throw "problem"
 catch err:
   show err
+finally:
+  show "cleanup"
 ```
 
-- `try` requires a `catch` block; there is no `finally`.
+- `try` requires a `catch` block, a `finally` block, or both.
+- `finally` runs after normal completion, after `catch`, and before an error
+  from the `catch` body is re-raised. A `return`, `break` or `continue` that
+  leaves the `try` body or `catch` body skips `finally`; keep cleanup on the
+  normal and error paths, or wrap the early exit in a flag.
 - `throw` and `raise` are aliases.
 - A caught runtime error is bound as a string such as
   `CTX301: division by zero`.
+- `error_kind(err)` returns a stable family such as `ValueError`, `TypeError`,
+  `IndexError`, `MemoryError`, `TimeoutError` or `RecursionError`;
+  `error_code`/`error_message` return the code and message.
+- `throw err` on a caught error keeps its code, and
+  `throw {"code": "CTX304", "message": "missing row", "data": row}` raises that
+  code with a payload read back through `error_data`.
 - A thrown value keeps its original type.
-- An uncaught throw is `CTX307`.
+- An uncaught throw of a plain value is `CTX307`.
 - Leaving a `try` through `return`, `break` or `continue` removes its handler.
 - Stack overflow at 1,000 active frames raises `CTX312`. The heap and string
   limits raise `CTX310`/`CTX313`; these limits are enforced while the handler

@@ -2164,13 +2164,58 @@ impl Vm {
     }
 
     fn throw_error(&self, value: Value) -> RuntimeError {
-        let mut error = self.error(
-            "CTX307",
-            self.value_to_string(value),
-            "خطأ مُطلق من البرنامج",
-        );
+        let (code, message) = self
+            .thrown_parts(value)
+            .unwrap_or(("CTX307", self.value_to_string(value)));
+        let mut error = self.error(code, message, "خطأ مُطلق من البرنامج");
         error.payload = Some(value);
         error
+    }
+
+    /// `throw e` on a caught error keeps its code, and `throw {"code": ...,
+    /// "message": ...}` raises that code, so re-raising is not `CTX307`.
+    fn thrown_parts(&self, value: Value) -> Option<(&'static str, String)> {
+        let Value::Obj(id) = value else {
+            return None;
+        };
+        match self.heap_get(id) {
+            Object::Str(text) => {
+                let (code, message) = text.split_once(':')?;
+                Some((
+                    crate::error::known_code(code.trim())?,
+                    message.trim().to_string(),
+                ))
+            }
+            Object::Dict(_) => {
+                let code = crate::error::known_code(&self.heap_text(id, "code")?)?;
+                let message = self
+                    .heap_text(id, "message")
+                    .unwrap_or_else(|| self.value_to_string(value));
+                Some((code, message))
+            }
+            _ => None,
+        }
+    }
+
+    /// Value of a string-keyed dict field, or `None` when absent.
+    pub fn heap_field(&self, id: ObjId, field: &str) -> Option<Value> {
+        let Object::Dict(entries) = self.heap_get(id) else {
+            return None;
+        };
+        entries.iter().find_map(|(key, value)| {
+            let Value::Obj(key) = key else {
+                return None;
+            };
+            match self.heap_get(*key) {
+                Object::Str(text) if text.as_str() == field => Some(*value),
+                _ => None,
+            }
+        })
+    }
+
+    pub fn heap_text(&self, id: ObjId, field: &str) -> Option<String> {
+        self.heap_field(id, field)
+            .map(|value| self.value_to_string(value))
     }
 
     fn handle_exception(&mut self, error: &RuntimeError) -> bool {

@@ -1009,8 +1009,20 @@ impl<'a> Compiler<'a> {
                 body,
                 catch_name,
                 catch_body,
+                has_catch,
+                finally_body,
                 ..
-            } => self.compile_try(body, catch_name, catch_body, ctx, top),
+            } => self.compile_try(
+                TryParts {
+                    body,
+                    catch_name,
+                    catch_body,
+                    has_catch: *has_catch,
+                    finally_body: finally_body.as_ref(),
+                },
+                ctx,
+                top,
+            ),
             Stmt::Throw { value, .. } => {
                 self.expr(value, ctx);
                 ctx.emit(Op::Throw);
@@ -1236,14 +1248,47 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn compile_try(
-        &mut self,
-        body: &Block,
-        catch_name: &Option<String>,
-        catch_body: &Block,
-        ctx: &mut FnCtx,
-        top: bool,
-    ) {
+    fn compile_try(&mut self, parts: TryParts<'_>, ctx: &mut FnCtx, top: bool) {
+        let TryParts {
+            body,
+            catch_name,
+            catch_body,
+            has_catch,
+            finally_body,
+        } = parts;
+        let Some(finally_body) = finally_body else {
+            let begin = ctx.emit_placeholder(Op::TryBegin(0));
+            self.try_depth += 1;
+            for statement in &body.statements {
+                self.statement(statement, ctx, top);
+            }
+            self.try_depth -= 1;
+            ctx.emit(Op::TryEnd);
+            let skip = ctx.emit_placeholder(Op::Jump(0));
+            let catch_target = ctx.code.len() as u32;
+            ctx.patch(begin, catch_target);
+            ctx.emit(Op::CatchValue);
+            if let Some(name) = catch_name {
+                let slot = ctx.declare_local(name);
+                ctx.emit(Op::SetLocal(slot));
+            } else {
+                ctx.emit(Op::Pop);
+            }
+            for statement in &catch_body.statements {
+                self.statement(statement, ctx, top);
+            }
+            let end = ctx.code.len() as u32;
+            ctx.patch(skip, end);
+            return;
+        };
+
+        // `finally` runs on normal completion, after `catch`, and while an
+        // error from `catch` is unwinding; the error is re-thrown afterwards.
+        let pending = self.hidden_local(ctx, "finally_error");
+        let rethrow = self.hidden_local(ctx, "finally_rethrow");
+        ctx.emit(Op::False);
+        ctx.emit(Op::SetLocal(rethrow));
+
         let begin = ctx.emit_placeholder(Op::TryBegin(0));
         self.try_depth += 1;
         for statement in &body.statements {
@@ -1252,20 +1297,52 @@ impl<'a> Compiler<'a> {
         self.try_depth -= 1;
         ctx.emit(Op::TryEnd);
         let skip = ctx.emit_placeholder(Op::Jump(0));
+
         let catch_target = ctx.code.len() as u32;
         ctx.patch(begin, catch_target);
         ctx.emit(Op::CatchValue);
-        if let Some(name) = catch_name {
-            let slot = ctx.declare_local(name);
-            ctx.emit(Op::SetLocal(slot));
+        let after_catch = if has_catch {
+            if let Some(name) = catch_name {
+                let slot = ctx.declare_local(name);
+                ctx.emit(Op::SetLocal(slot));
+            } else {
+                ctx.emit(Op::Pop);
+            }
+            let inner = ctx.emit_placeholder(Op::TryBegin(0));
+            for statement in &catch_body.statements {
+                self.statement(statement, ctx, top);
+            }
+            ctx.emit(Op::TryEnd);
+            let after_catch = ctx.emit_placeholder(Op::Jump(0));
+            let inner_target = ctx.code.len() as u32;
+            ctx.patch(inner, inner_target);
+            ctx.emit(Op::CatchValue);
+            ctx.emit(Op::SetLocal(pending));
+            ctx.emit(Op::True);
+            ctx.emit(Op::SetLocal(rethrow));
+            Some(after_catch)
         } else {
-            ctx.emit(Op::Pop);
+            // `try { } finally { }`: hold the error and re-raise after cleanup.
+            ctx.emit(Op::SetLocal(pending));
+            ctx.emit(Op::True);
+            ctx.emit(Op::SetLocal(rethrow));
+            None
+        };
+
+        let finally_start = ctx.code.len() as u32;
+        ctx.patch(skip, finally_start);
+        if let Some(after_catch) = after_catch {
+            ctx.patch(after_catch, finally_start);
         }
-        for statement in &catch_body.statements {
+        for statement in &finally_body.statements {
             self.statement(statement, ctx, top);
         }
+        ctx.emit(Op::GetLocal(rethrow));
+        let no_throw = ctx.emit_placeholder(Op::JumpIfFalse(0));
+        ctx.emit(Op::GetLocal(pending));
+        ctx.emit(Op::Throw);
         let end = ctx.code.len() as u32;
-        ctx.patch(skip, end);
+        ctx.patch(no_throw, end);
     }
 
     fn hidden_local(&mut self, ctx: &mut FnCtx, prefix: &str) -> u16 {
@@ -1668,6 +1745,14 @@ fn statement_span(statement: &Stmt) -> Span {
     }
 }
 
+struct TryParts<'a> {
+    body: &'a Block,
+    catch_name: &'a Option<String>,
+    catch_body: &'a Block,
+    has_catch: bool,
+    finally_body: Option<&'a Block>,
+}
+
 #[derive(Default)]
 struct LoopCtx {
     breaks: Vec<usize>,
@@ -1845,6 +1930,7 @@ fn collect_locals_block(statements: &[Stmt], names: &mut HashSet<String>) {
                 body,
                 catch_name,
                 catch_body,
+                finally_body,
                 ..
             } => {
                 if let Some(name) = catch_name {
@@ -1852,6 +1938,9 @@ fn collect_locals_block(statements: &[Stmt], names: &mut HashSet<String>) {
                 }
                 collect_locals_block(&body.statements, names);
                 collect_locals_block(&catch_body.statements, names);
+                if let Some(block) = finally_body {
+                    collect_locals_block(&block.statements, names);
+                }
             }
             Stmt::Match {
                 arms, else_body, ..
@@ -1932,10 +2021,16 @@ fn collect_used_block(statements: &[Stmt], names: &mut HashSet<String>) {
                 }
             }
             Stmt::Try {
-                body, catch_body, ..
+                body,
+                catch_body,
+                finally_body,
+                ..
             } => {
                 collect_used_block(&body.statements, names);
                 collect_used_block(&catch_body.statements, names);
+                if let Some(block) = finally_body {
+                    collect_used_block(&block.statements, names);
+                }
             }
             Stmt::Throw { value, .. } => collect_used_expr(value, names),
             Stmt::Match {
@@ -2067,10 +2162,16 @@ fn collect_nested_captures_block(
                 }
             }
             Stmt::Try {
-                body, catch_body, ..
+                body,
+                catch_body,
+                finally_body,
+                ..
             } => {
                 collect_nested_captures_block(&body.statements, enclosing, out);
                 collect_nested_captures_block(&catch_body.statements, enclosing, out);
+                if let Some(block) = finally_body {
+                    collect_nested_captures_block(&block.statements, enclosing, out);
+                }
             }
             Stmt::Match {
                 arms, else_body, ..
@@ -2161,10 +2262,16 @@ fn collect_captured_block(
                 collect_captured_block(&body.statements, all_locals, captured);
             }
             Stmt::Try {
-                body, catch_body, ..
+                body,
+                catch_body,
+                finally_body,
+                ..
             } => {
                 collect_captured_block(&body.statements, all_locals, captured);
                 collect_captured_block(&catch_body.statements, all_locals, captured);
+                if let Some(block) = finally_body {
+                    collect_captured_block(&block.statements, all_locals, captured);
+                }
             }
             Stmt::Match {
                 subject,

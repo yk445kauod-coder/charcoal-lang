@@ -84,6 +84,8 @@ pub enum Stmt {
         body: Block,
         catch_name: Option<String>,
         catch_body: Block,
+        has_catch: bool,
+        finally_body: Option<Block>,
         span: Span,
     },
     Throw {
@@ -383,19 +385,20 @@ fn node_depth(root: RefNode<'_>) -> usize {
                     }
                 }
                 Stmt::Try {
-                    body, catch_body, ..
+                    body,
+                    catch_body,
+                    finally_body,
+                    ..
                 } => {
-                    stack.extend(
-                        body.statements
-                            .iter()
-                            .map(|statement| (RefNode::Stmt(statement), depth + 1)),
-                    );
-                    stack.extend(
-                        catch_body
-                            .statements
-                            .iter()
-                            .map(|statement| (RefNode::Stmt(statement), depth + 1)),
-                    );
+                    for block in [Some(body), Some(catch_body), finally_body.as_ref()] {
+                        let Some(block) = block else { continue };
+                        stack.extend(
+                            block
+                                .statements
+                                .iter()
+                                .map(|statement| (RefNode::Stmt(statement), depth + 1)),
+                        );
+                    }
                 }
                 Stmt::Match {
                     subject,
@@ -552,10 +555,16 @@ fn drop_nodes(root: OwnedNode) {
                     }
                 }
                 Stmt::Try {
-                    body, catch_body, ..
+                    body,
+                    catch_body,
+                    finally_body,
+                    ..
                 } => {
                     stack.extend(body.statements.into_iter().map(OwnedNode::Stmt));
                     stack.extend(catch_body.statements.into_iter().map(OwnedNode::Stmt));
+                    if let Some(block) = finally_body {
+                        stack.extend(block.statements.into_iter().map(OwnedNode::Stmt));
+                    }
                 }
                 Stmt::Match {
                     subject,

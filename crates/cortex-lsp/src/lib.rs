@@ -17,6 +17,7 @@ const KEYWORDS: &[&str] = &[
     "be",
     "break",
     "catch",
+    "finally",
     "class",
     "continue",
     "each",

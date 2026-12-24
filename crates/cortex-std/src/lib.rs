@@ -42,6 +42,8 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("type", 1, native_type),
     ("error_code", 1, native_error_code),
     ("error_message", 1, native_error_message),
+    ("error_kind", 1, native_error_kind),
+    ("error_data", 1, native_error_data),
     ("abs", 1, native_abs),
     ("min", 2, native_min),
     ("max", 2, native_max),
@@ -909,6 +911,45 @@ fn native_error_code(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
 
 fn native_error_message(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     error_field(vm, args, "message")
+}
+
+fn native_error_kind(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = *one(vm, args)?;
+    if let Value::Obj(id) = value {
+        match vm.heap_get(id).clone() {
+            Object::Str(text) => {
+                let code = text.split_once(':').map_or(text.as_str(), |(code, _)| code);
+                let kind = cortex_vm::error::kind_for_code(code.trim());
+                return Ok(vm.alloc_string(kind.to_string()));
+            }
+            Object::Dict(_) => {
+                let kind = vm.heap_text(id, "kind");
+                let code = vm.heap_text(id, "code");
+                if let Some(kind) = kind {
+                    return Ok(vm.alloc_string(kind));
+                }
+                if let Some(code) = code {
+                    let kind = cortex_vm::error::kind_for_code(code.trim());
+                    return Ok(vm.alloc_string(kind.to_string()));
+                }
+            }
+            _ => {}
+        }
+    }
+    Err(type_error(
+        vm,
+        "error_kind expects a caught error (text or dict)",
+    ))
+}
+
+fn native_error_data(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = *one(vm, args)?;
+    if let Value::Obj(id) = value
+        && matches!(vm.heap_get(id), Object::Dict(_))
+    {
+        return Ok(vm.heap_field(id, "data").unwrap_or(Value::Null));
+    }
+    Err(type_error(vm, "error_data expects a dict error"))
 }
 
 /// Runtime errors caught by `try/catch` are text today, but a program may also

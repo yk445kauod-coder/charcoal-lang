@@ -6,6 +6,15 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+### Added
+- `try` accepts a `finally` block that runs after `catch` and before an error
+  from the handler is re-raised; `try`/`finally` without `catch` is allowed.
+- `error_kind(err)` groups errors into stable families, and `error_data(err)`
+  reads the payload of a thrown dict.
+- Re-throwing a caught error (`throw e`) keeps its `CTX` code instead of
+  collapsing into `CTX307`; `throw {"code", "message", "data"}` raises that code.
+
+
 ### Fixed
 
 - `seed()` and the random initialisers now keep their stream per VM instead of

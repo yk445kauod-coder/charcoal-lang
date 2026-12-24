@@ -215,10 +215,16 @@ impl Resolver<'_> {
                 }
             }
             Stmt::Try {
-                body, catch_body, ..
+                body,
+                catch_body,
+                finally_body,
+                ..
             } => {
                 self.block(&body.statements);
                 self.block(&catch_body.statements);
+                if let Some(block) = finally_body {
+                    self.block(&block.statements);
+                }
             }
             Stmt::Match {
                 arms, else_body, ..
@@ -441,10 +447,16 @@ impl Resolver<'_> {
                 }
             }
             Stmt::Try {
-                body, catch_body, ..
+                body,
+                catch_body,
+                finally_body,
+                ..
             } => {
                 self.check_block(&body.statements);
                 self.check_block(&catch_body.statements);
+                if let Some(block) = finally_body {
+                    self.check_block(&block.statements);
+                }
             }
             Stmt::Throw { value, span } => self.check_expr(value, *span),
             Stmt::Match {
