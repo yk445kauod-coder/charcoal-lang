@@ -76,6 +76,101 @@ fn set_item(vm: &mut Vm, id: ObjId, index: usize, value: Value) {
     }
 }
 
+fn dict_arg(vm: &Vm, value: Value, name: &str) -> Result<ObjId, RuntimeError> {
+    let Value::Obj(id) = value else {
+        return Err(type_error(vm, &format!("{name} expects a dictionary")));
+    };
+    if matches!(vm.heap_get(id), Object::Dict(_)) {
+        Ok(id)
+    } else {
+        Err(type_error(vm, &format!("{name} expects a dictionary")))
+    }
+}
+
+fn optional_number(vm: &Vm, value: Option<Value>, default: f64) -> Result<f64, RuntimeError> {
+    match value {
+        None | Some(Value::Null) => Ok(default),
+        Some(value) => number(vm, value),
+    }
+}
+
+fn tensor_ref(vm: &Vm, value: Value) -> Option<&Tensor> {
+    let Value::Obj(id) = value else {
+        return None;
+    };
+    match vm.heap_get(id) {
+        Object::Native(native) => native.downcast_ref::<Tensor>(),
+        _ => None,
+    }
+}
+
+fn zeros_like(tensor: &Tensor) -> Tensor {
+    Tensor::new(
+        vec![0.0; tensor.numel()],
+        tensor.shape().to_vec(),
+        tensor.dtype(),
+    )
+    .expect("zeros_like reuses a valid tensor shape")
+}
+
+/// Returns the state list stored under `key`, creating (or resetting) a zeroed
+/// list of tensors shaped like `params` when it is missing or stale.
+fn state_list(
+    vm: &mut Vm,
+    state: ObjId,
+    key: &str,
+    params: &[Tensor],
+) -> Result<ObjId, RuntimeError> {
+    let key_value = vm.alloc_string(key.to_string());
+    if let Some(Value::Obj(id)) = vm.dict_get(state, key_value)
+        && let Object::List(items) = vm.heap_get(id)
+        && items.len() == params.len()
+        && items
+            .iter()
+            .zip(params)
+            .all(|(item, param)| tensor_ref(vm, *item).is_some_and(|t| t.shape() == param.shape()))
+    {
+        return Ok(id);
+    }
+    let zeros: Vec<Value> = params
+        .iter()
+        .map(|param| alloc_tensor(vm, zeros_like(param)))
+        .collect();
+    let list = list_value(vm, zeros);
+    let Value::Obj(id) = list else {
+        unreachable!("list_value always allocates an object")
+    };
+    vm.dict_set(state, key_value, list);
+    Ok(id)
+}
+
+fn combine(vm: &Vm, left: &Tensor, right: &Tensor, op: &str) -> Result<Tensor, RuntimeError> {
+    left.broadcast_binary(right, op)
+        .map_err(|message| vm.runtime_error("CTX302", message, "خطأ في المحسّن"))
+}
+
+fn scale_tensor(vm: &Vm, tensor: &Tensor, factor: f64) -> Result<Tensor, RuntimeError> {
+    combine(vm, tensor, &Tensor::scalar(factor), "mul")
+}
+
+fn optimizer_params(
+    vm: &Vm,
+    layer: Value,
+    grads: Value,
+    name: &str,
+) -> Result<(Vec<Tensor>, Vec<Value>), RuntimeError> {
+    let mut params = Vec::new();
+    parameter_tensors(vm, layer, &mut params)?;
+    let grad_values = list_arg(vm, grads, name)?;
+    if grad_values.len() != params.len() {
+        return Err(type_error(
+            vm,
+            &format!("{name} needs one gradient per parameter"),
+        ));
+    }
+    Ok((params, grad_values))
+}
+
 fn valid_shape(vm: &Vm, dims: &[usize], name: &str) -> Result<(), RuntimeError> {
     let count = dims
         .iter()
@@ -655,6 +750,79 @@ fn update_layer(
     Ok(())
 }
 
+fn put_parameter(
+    vm: &mut Vm,
+    id: ObjId,
+    index: usize,
+    new_params: &[Tensor],
+    cursor: &mut usize,
+) -> Result<(), RuntimeError> {
+    let tensor = new_params
+        .get(*cursor)
+        .ok_or_else(|| type_error(vm, "optimizer needs one value per parameter"))?
+        .clone();
+    *cursor += 1;
+    let value = alloc_tensor(vm, tensor);
+    set_item(vm, id, index, value);
+    Ok(())
+}
+
+/// Writes `new_params` (in `nn_parameters` order) back into the layer in place.
+fn set_parameters(
+    vm: &mut Vm,
+    layer: Value,
+    new_params: &[Tensor],
+    cursor: &mut usize,
+) -> Result<(), RuntimeError> {
+    let Value::Obj(id) = layer else {
+        return Err(type_error(vm, "optimizer expects layers"));
+    };
+    let items = list_arg(vm, layer, "layer")?;
+    let kind = layer_kind(vm, &items)?;
+    let needed = match kind.as_str() {
+        "linear" => 5,
+        "layer_norm" => 3,
+        "embedding" => 4,
+        "conv2d" => 8,
+        "attention" => 10,
+        "sequential" => 2,
+        _ => 0,
+    };
+    if needed > 0 {
+        require_len(vm, &items, needed, &kind)?;
+    }
+    match kind.as_str() {
+        "linear" => {
+            put_parameter(vm, id, 3, new_params, cursor)?;
+            if !matches!(items[4], Value::Null) {
+                put_parameter(vm, id, 4, new_params, cursor)?;
+            }
+        }
+        "layer_norm" => {
+            put_parameter(vm, id, 1, new_params, cursor)?;
+            put_parameter(vm, id, 2, new_params, cursor)?;
+        }
+        "embedding" => put_parameter(vm, id, 3, new_params, cursor)?,
+        "conv2d" => {
+            put_parameter(vm, id, 6, new_params, cursor)?;
+            put_parameter(vm, id, 7, new_params, cursor)?;
+        }
+        "attention" => {
+            for index in 2..10 {
+                put_parameter(vm, id, index, new_params, cursor)?;
+            }
+        }
+        "sequential" => {
+            for child in list_arg(vm, items[1], "sequential layers")? {
+                set_parameters(vm, child, new_params, cursor)?;
+            }
+        }
+        "relu" => {}
+        other => return Err(type_error(vm, &format!("unknown layer type '{other}'"))),
+    }
+    Ok(())
+}
+
 /// `nn_apply_grad(layer, grads, lr)` applies one SGD step in place.
 pub fn apply_grad(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let layer = args
@@ -699,6 +867,197 @@ pub fn apply_grad(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     };
     let mut cursor = 0;
     update_layer(vm, layer, &grads, &mut cursor, lr, scale)?;
+    Ok(layer)
+}
+
+/// `nn_apply_adamw(layer, grads, state, step, lr[, beta1, beta2, eps, weight_decay])`
+///
+/// One decoupled-weight-decay Adam step over `nn_parameters(layer)`. `state` is a
+/// dictionary holding the first/second moments under `m`/`v`; missing or stale
+/// state is initialised to zeros, so callers can start with `{}`.
+pub fn apply_adamw(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let layer = args
+        .first()
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_apply_adamw expects a layer"))?;
+    let grads = args
+        .get(1)
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_apply_adamw expects gradients"))?;
+    let state = dict_arg(
+        vm,
+        args.get(2)
+            .copied()
+            .ok_or_else(|| type_error(vm, "nn_apply_adamw expects state"))?,
+        "nn_apply_adamw",
+    )?;
+    let step = int_arg(vm, args, 3, "nn_apply_adamw")?;
+    if step == 0 {
+        return Err(type_error(vm, "nn_apply_adamw step must be positive"));
+    }
+    let lr = number(
+        vm,
+        args.get(4)
+            .copied()
+            .ok_or_else(|| type_error(vm, "nn_apply_adamw expects a learning rate"))?,
+    )?;
+    if lr < 0.0 {
+        return Err(type_error(
+            vm,
+            "nn_apply_adamw learning rate must be non-negative",
+        ));
+    }
+    let beta1 = optional_number(vm, args.get(5).copied(), 0.9)?;
+    let beta2 = optional_number(vm, args.get(6).copied(), 0.999)?;
+    let eps = optional_number(vm, args.get(7).copied(), 1e-8)?;
+    let weight_decay = optional_number(vm, args.get(8).copied(), 0.0)?;
+    if !(0.0..1.0).contains(&beta1) {
+        return Err(type_error(vm, "nn_apply_adamw beta1 must be in [0, 1)"));
+    }
+    if !(0.0..1.0).contains(&beta2) {
+        return Err(type_error(vm, "nn_apply_adamw beta2 must be in [0, 1)"));
+    }
+    if eps <= 0.0 {
+        return Err(type_error(vm, "nn_apply_adamw eps must be positive"));
+    }
+    if weight_decay < 0.0 {
+        return Err(type_error(
+            vm,
+            "nn_apply_adamw weight_decay must be non-negative",
+        ));
+    }
+
+    let (params, grad_values) = optimizer_params(vm, layer, grads, "nn_apply_adamw")?;
+    let m_id = state_list(vm, state, "m", &params)?;
+    let v_id = state_list(vm, state, "v", &params)?;
+    let m_items = list_arg(vm, Value::Obj(m_id), "adamw m")?;
+    let v_items = list_arg(vm, Value::Obj(v_id), "adamw v")?;
+
+    let correction1 = 1.0 - beta1.powf(step as f64);
+    let correction2 = 1.0 - beta2.powf(step as f64);
+    let mut next_params = Vec::with_capacity(params.len());
+    for (index, (param, grad_value)) in params.iter().zip(&grad_values).enumerate() {
+        let grad = tensor_at(vm, *grad_value, "gradient")?;
+        if grad.shape() != param.shape() {
+            return Err(type_error(
+                vm,
+                "nn_apply_adamw gradient shape must match the parameter shape",
+            ));
+        }
+        let old_m = tensor_at(vm, m_items[index], "adamw m")?;
+        let old_v = tensor_at(vm, v_items[index], "adamw v")?;
+        let m = combine(
+            vm,
+            &scale_tensor(vm, &old_m, beta1)?,
+            &scale_tensor(vm, &grad, 1.0 - beta1)?,
+            "add",
+        )?;
+        let grad_sq = combine(vm, &grad, &grad, "mul")?;
+        let v = combine(
+            vm,
+            &scale_tensor(vm, &old_v, beta2)?,
+            &scale_tensor(vm, &grad_sq, 1.0 - beta2)?,
+            "add",
+        )?;
+        let m_hat = scale_tensor(vm, &m, 1.0 / correction1)?;
+        let v_hat = scale_tensor(vm, &v, 1.0 / correction2)?;
+        let denominator = combine(
+            vm,
+            &combine(vm, &v_hat, &Tensor::scalar(0.5), "pow")?,
+            &Tensor::scalar(eps),
+            "add",
+        )?;
+        let update = combine(vm, &m_hat, &denominator, "div")?;
+        let decayed = combine(
+            vm,
+            param,
+            &scale_tensor(vm, param, lr * weight_decay)?,
+            "sub",
+        )?;
+        let next = combine(vm, &decayed, &scale_tensor(vm, &update, lr)?, "sub")?;
+        let m_value = alloc_tensor(vm, m);
+        set_item(vm, m_id, index, m_value);
+        let v_value = alloc_tensor(vm, v);
+        set_item(vm, v_id, index, v_value);
+        next_params.push(next.detach().as_leaf());
+    }
+    let mut cursor = 0;
+    set_parameters(vm, layer, &next_params, &mut cursor)?;
+    Ok(layer)
+}
+
+/// `nn_apply_momentum(layer, grads, state, lr, momentum)`
+///
+/// One classical momentum step (`buf = momentum*buf - lr*grad; p += buf`),
+/// matching `sgd_momentum_update`. `state` stores the velocity under `buf`.
+pub fn apply_momentum(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let layer = args
+        .first()
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_apply_momentum expects a layer"))?;
+    let grads = args
+        .get(1)
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_apply_momentum expects gradients"))?;
+    let state = dict_arg(
+        vm,
+        args.get(2)
+            .copied()
+            .ok_or_else(|| type_error(vm, "nn_apply_momentum expects state"))?,
+        "nn_apply_momentum",
+    )?;
+    let lr = number(
+        vm,
+        args.get(3)
+            .copied()
+            .ok_or_else(|| type_error(vm, "nn_apply_momentum expects a learning rate"))?,
+    )?;
+    if lr < 0.0 {
+        return Err(type_error(
+            vm,
+            "nn_apply_momentum learning rate must be non-negative",
+        ));
+    }
+    let momentum = number(
+        vm,
+        args.get(4)
+            .copied()
+            .ok_or_else(|| type_error(vm, "nn_apply_momentum expects momentum"))?,
+    )?;
+    if !(0.0..=1.0).contains(&momentum) {
+        return Err(type_error(
+            vm,
+            "nn_apply_momentum momentum must be in [0, 1]",
+        ));
+    }
+
+    let (params, grad_values) = optimizer_params(vm, layer, grads, "nn_apply_momentum")?;
+    let buf_id = state_list(vm, state, "buf", &params)?;
+    let buf_items = list_arg(vm, Value::Obj(buf_id), "momentum buf")?;
+
+    let mut next_params = Vec::with_capacity(params.len());
+    for (index, (param, grad_value)) in params.iter().zip(&grad_values).enumerate() {
+        let grad = tensor_at(vm, *grad_value, "gradient")?;
+        if grad.shape() != param.shape() {
+            return Err(type_error(
+                vm,
+                "nn_apply_momentum gradient shape must match the parameter shape",
+            ));
+        }
+        let old = tensor_at(vm, buf_items[index], "momentum buf")?;
+        let buf = combine(
+            vm,
+            &scale_tensor(vm, &old, momentum)?,
+            &scale_tensor(vm, &grad, lr)?,
+            "sub",
+        )?;
+        let next = combine(vm, param, &buf, "add")?;
+        let buf_value = alloc_tensor(vm, buf);
+        set_item(vm, buf_id, index, buf_value);
+        next_params.push(next.detach().as_leaf());
+    }
+    let mut cursor = 0;
+    set_parameters(vm, layer, &next_params, &mut cursor)?;
     Ok(layer)
 }
 

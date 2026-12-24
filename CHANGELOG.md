@@ -11,6 +11,9 @@ Versioning: breaking changes require a major release.
 - Conformance cases for a tiny training loop (`nn_training_loop`) and tensor
   autograd (`tensor_autograd`), plus a `tensor` fuzz target that exercises
   shape/dtype/index edge cases (NaN/inf, empty and mismatched shapes).
+- In-language optimizers: `nn_apply_adamw` (decoupled AdamW with resumable
+  `m`/`v` state) and `nn_apply_momentum` (momentum SGD) over `nn_parameters`,
+  with parity tests against `adam_update` / `sgd_momentum_update`.
 
 ## [4.2.7] - 2026-12-23
 

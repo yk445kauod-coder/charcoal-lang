@@ -521,6 +521,8 @@ created with `requires_grad=true`.
 | `nn_forward(layer, x)` | Apply one layer or a whole sequence to a tensor |
 | `nn_parameters(layer)` | Flat list of trainable tensors in update order |
 | `nn_apply_grad(layer, grads, lr)` | One in-place SGD step; `grads` must match `nn_parameters` |
+| `nn_apply_adamw(layer, grads, state, step, lr[, beta1, beta2, eps, weight_decay])` | In-place decoupled AdamW step; `state` holds the `m`/`v` moments |
+| `nn_apply_momentum(layer, grads, state, lr, momentum)` | In-place momentum SGD; `state` holds the `buf` velocity |
 | `nn_train(layer)` / `nn_eval(layer)` | Set the training flag recursively |
 
 ```cortex
@@ -538,6 +540,23 @@ nn_apply_grad(model, grads, 0.1)
 `nn_apply_grad` replaces each parameter with a detached leaf, so the next
 forward pass starts a fresh graph. Calling it with fewer gradients than
 parameters raises `CTX302`.
+
+`nn_apply_adamw` and `nn_apply_momentum` keep their moments in the dictionary
+passed as `state`: start with `{}` and reuse the same dictionary across steps to
+resume a run (missing or stale entries are zeroed to match the current
+parameters). Both replace each parameter with a detached leaf, and both require
+one gradient per `nn_parameters` entry. `nn_apply_adamw` matches `adam_update`
+when `weight_decay` is `0`, and `nn_apply_momentum` matches
+`sgd_momentum_update`.
+
+```cortex
+set state to {}
+set step to 1
+for p in nn_parameters(model) {
+  push(grads, tensor_grad(loss, p))
+}
+nn_apply_adamw(model, grads, state, step, 0.001, 0.9, 0.999, 0.00000001, 0.01)
+```
 
 ## Training helpers
 
