@@ -1,11 +1,6 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use cortex_vm::{RuntimeError, Value, Vm};
 
 use crate::type_error;
-
-static RANDOM_STATE: AtomicU64 = AtomicU64::new(0);
 
 fn number(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<f64, RuntimeError> {
     match args.get(index) {
@@ -189,40 +184,12 @@ pub fn e(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
     Ok(Value::Float(std::f64::consts::E))
 }
 
-pub(crate) fn next_random() -> u64 {
-    let mut state = RANDOM_STATE.load(Ordering::Relaxed);
-    if state == 0 {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let mut bytes = [0u8; 8];
-            state = if getrandom::fill(&mut bytes).is_ok() {
-                u64::from_ne_bytes(bytes)
-            } else {
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|duration| duration.as_nanos() as u64)
-                    .unwrap_or(0x2545f4914f6cdd1d)
-            } | 1;
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            state = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|duration| duration.as_nanos() as u64)
-                .unwrap_or(0x2545f4914f6cdd1d)
-                | 1;
-        }
-    }
-    state ^= state << 13;
-    state ^= state >> 7;
-    state ^= state << 17;
-    RANDOM_STATE.store(state, Ordering::Relaxed);
-    state
+pub(crate) fn next_random(vm: &mut Vm) -> u64 {
+    vm.next_random()
 }
 
 pub fn random(vm: &mut Vm, _args: &[Value]) -> Result<Value, RuntimeError> {
-    let _ = vm;
-    let value = (next_random() >> 11) as f64 / (1u64 << 53) as f64;
+    let value = (next_random(vm) >> 11) as f64 / (1u64 << 53) as f64;
     Ok(Value::Float(value))
 }
 
@@ -233,7 +200,7 @@ pub fn random_int(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         return Err(type_error(vm, "random_int expects low <= high"));
     }
     let span = (high as i128 - low as i128 + 1) as u128;
-    let offset = (next_random() as u128) % span;
+    let offset = (next_random(vm) as u128) % span;
     Ok(Value::Int((low as i128 + offset as i128) as i64))
 }
 
@@ -768,7 +735,7 @@ pub fn matmul_f64(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn seed(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let value = integer(vm, args, 0, "seed")?;
-    RANDOM_STATE.store((value as u64) | 1, Ordering::Relaxed);
+    vm.seed_rng(value as u64);
     Ok(Value::Null)
 }
 
@@ -1027,8 +994,8 @@ pub fn clip_grad_norm(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError
     ))
 }
 
-fn uniform() -> f64 {
-    (next_random() >> 11) as f64 / (1u64 << 53) as f64
+fn uniform(vm: &mut Vm) -> f64 {
+    (next_random(vm) >> 11) as f64 / (1u64 << 53) as f64
 }
 
 pub fn normal_random(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
@@ -1037,8 +1004,8 @@ pub fn normal_random(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
     if std < 0.0 {
         return Err(type_error(vm, "normal_random std must be non-negative"));
     }
-    let u1 = uniform().max(f64::MIN_POSITIVE);
-    let u2 = uniform();
+    let u1 = uniform(vm).max(f64::MIN_POSITIVE);
+    let u2 = uniform(vm);
     let z = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
     Ok(Value::Float(mean + std * z))
 }
@@ -1059,7 +1026,7 @@ fn matrix_random(
     }
     let limit = bound(rows.max(1) as f64);
     let values = (0..rows * columns)
-        .map(|_| limit * (2.0 * uniform() - 1.0))
+        .map(|_| limit * (2.0 * uniform(vm) - 1.0))
         .collect();
     Ok(f64_list_value(vm, values))
 }
@@ -1090,7 +1057,7 @@ pub fn rand_matrix(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         return Err(type_error(vm, "rand_matrix expects low <= high"));
     }
     let values = (0..rows * columns)
-        .map(|_| low + (high - low) * uniform())
+        .map(|_| low + (high - low) * uniform(vm))
         .collect();
     Ok(f64_list_value(vm, values))
 }

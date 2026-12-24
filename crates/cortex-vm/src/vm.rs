@@ -1,8 +1,8 @@
-use std::collections::{HashMap, HashSet, VecDeque};
-use std::hash::{Hash, Hasher};
+use std::collections::{HashMap, HashSet, VecDeque, hash_map::RandomState};
+use std::hash::{BuildHasher, Hash, Hasher};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -416,12 +416,14 @@ pub struct Vm {
     max_call_depth: usize,
     exit_hooks: Vec<Value>,
     fake_now: Option<i64>,
+    rng_state: u64,
 }
 
 const MAX_LIVE_OBJECTS: usize = 1_000_000;
 const MAX_COLLECTION_ITEMS: usize = 1_000_000;
 const MAX_CALL_DEPTH: usize = 1_000;
 const MAX_TRACE_FRAMES: usize = 50;
+static RNG_SEED_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy)]
 struct Handler {
@@ -465,6 +467,28 @@ enum ActiveOutcome {
 }
 
 impl Vm {
+    /// Reseeds this VM's random stream. Two VMs seeded with the same value
+    /// produce identical draws, independently of other VMs or threads.
+    pub fn seed_rng(&mut self, value: u64) {
+        self.rng_state = value | 1;
+    }
+
+    /// Advances this VM's xorshift64 stream and returns the next value.
+    pub fn next_random(&mut self) -> u64 {
+        if self.rng_state == 0 {
+            let counter = RNG_SEED_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let mut hasher = RandomState::new().build_hasher();
+            hasher.write_u64(counter);
+            self.rng_state = hasher.finish() | 1;
+        }
+        let mut state = self.rng_state;
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        self.rng_state = state;
+        state
+    }
+
     pub fn new(module: Module, host: Box<dyn Host>) -> Self {
         let globals = vec![None; module.globals.len()];
         let mut vm = Self {
@@ -497,6 +521,7 @@ impl Vm {
             max_call_depth: MAX_CALL_DEPTH,
             exit_hooks: Vec::new(),
             fake_now: None,
+            rng_state: 0,
         };
         let main = vm.module.main;
         let bindings: Vec<(usize, String)> = vm

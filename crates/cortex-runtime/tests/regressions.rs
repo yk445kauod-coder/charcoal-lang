@@ -702,6 +702,19 @@ show str(top_k_key(rows, 1, lambda a: a["v"])[0]["v"])
 }
 
 #[test]
+fn seeded_runs_are_deterministic_across_threads() {
+    let source = "seed(99)\nset total to 0.0\nfor i from 0 to 49 {\n  set total to total + random()\n}\nshow str(total)\n";
+    let handles: Vec<_> = (0..8)
+        .map(|_| std::thread::spawn(move || run_source(source, "threaded-seed").unwrap().output))
+        .collect();
+    let outputs: Vec<String> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    assert!(
+        outputs.iter().all(|output| output == &outputs[0]),
+        "seeded runs diverged across threads: {outputs:?}"
+    );
+}
+
+#[test]
 fn seed_makes_random_reproducible_and_runs_differ_without_it() {
     let result = run_source(
         "seed(42)\nset first to random()\nseed(42)\nshow str(first == random())\n",

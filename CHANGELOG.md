@@ -6,6 +6,13 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+### Fixed
+
+- `seed()` and the random initialisers now keep their stream per VM instead of
+  in a process-global, so two VMs (or parallel test threads) seeded with the
+  same value produce identical draws. This fixes flaky seed-reproducibility
+  tests under parallel execution.
+
 ### Added
 
 - Conformance cases for a tiny training loop (`nn_training_loop`) and tensor
@@ -14,6 +21,9 @@ Versioning: breaking changes require a major release.
 - In-language optimizers: `nn_apply_adamw` (decoupled AdamW with resumable
   `m`/`v` state) and `nn_apply_momentum` (momentum SGD) over `nn_parameters`,
   with parity tests against `adam_update` / `sgd_momentum_update`.
+- Exact-resume checkpoints: `nn_parameters_to_lists` / `nn_parameters_from_lists`
+  and `nn_optimizer_to_lists` / `nn_optimizer_from_lists` serialise weights and
+  optimizer moments to JSON-friendly `{shape, dtype, data}` records.
 
 ## [4.2.7] - 2026-12-23
 

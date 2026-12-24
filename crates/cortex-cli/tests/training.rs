@@ -123,3 +123,65 @@ try { nn_apply_momentum(model, grads, {}, 0.1, 2.0) } catch e { show error_code(
         "true\n2\n2\ntrue\ntrue\ntrue\ntrue\ntrue\nCTX302\nCTX302\nCTX302\n",
     ));
 }
+
+#[test]
+fn checkpoint_round_trip_resumes_exactly() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("checkpoint.cortex");
+    std::fs::write(
+        &file,
+        r#"set x to tensor([[1.0]])
+set target to tensor([[3.0]])
+set model to nn_linear(1, 1, true, 5)
+set state to {}
+
+for i from 0 to 2 {
+  set loss to tensor_sum((nn_forward(model, x) - target) * (nn_forward(model, x) - target))
+  set grads to []
+  for p in nn_parameters(model) {
+    push(grads, tensor_grad(loss, p))
+  }
+  nn_apply_adamw(model, grads, state, i + 1, 0.05)
+}
+
+set saved_params to nn_parameters_to_lists(model)
+set saved_state to nn_optimizer_to_lists(state)
+
+for i from 3 to 4 {
+  set loss to tensor_sum((nn_forward(model, x) - target) * (nn_forward(model, x) - target))
+  set grads to []
+  for p in nn_parameters(model) {
+    push(grads, tensor_grad(loss, p))
+  }
+  nn_apply_adamw(model, grads, state, i + 1, 0.05)
+}
+set expected to tensor_to_list(nn_parameters(model)[0])[0][0]
+
+nn_parameters_from_lists(model, saved_params)
+set state2 to nn_optimizer_from_lists(saved_state)
+
+for i from 3 to 4 {
+  set loss to tensor_sum((nn_forward(model, x) - target) * (nn_forward(model, x) - target))
+  set grads to []
+  for p in nn_parameters(model) {
+    push(grads, tensor_grad(loss, p))
+  }
+  nn_apply_adamw(model, grads, state2, i + 1, 0.05)
+}
+set replayed to tensor_to_list(nn_parameters(model)[0])[0][0]
+
+show abs(expected - replayed) < 0.000000000001
+show len(saved_state["m"])
+show len(saved_state["v"])
+show len(saved_params)
+
+try { nn_parameters_from_lists(model, [{"shape": [1], "dtype": "f64", "data": [0.0]}, {"shape": [1], "dtype": "f64", "data": [0.0]}]) } catch e { show error_code(e) }
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .success()
+        .stdout(predicate::eq("true\n2\n2\n2\nCTX302\n"));
+}

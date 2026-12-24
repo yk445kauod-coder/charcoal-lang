@@ -458,7 +458,7 @@ pub fn atomic_write(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> 
     let temporary = format!(
         "{path}.tmp.{}.{}",
         std::process::id(),
-        crate::math::next_random()
+        crate::math::next_random(vm)
     );
     if let Err(error) = vm.host().write_file(&temporary, &contents) {
         return Err(host_error(vm, "atomic_write", &error));
@@ -491,7 +491,7 @@ pub fn atomic_write_bytes(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeE
     let temporary = format!(
         "{path}.tmp.{}.{}",
         std::process::id(),
-        crate::math::next_random()
+        crate::math::next_random(vm)
     );
     if let Err(error) = vm.host().write_bytes(&temporary, &bytes) {
         return Err(host_error(vm, "atomic_write_bytes", &error));
