@@ -878,7 +878,7 @@ pub fn unique(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 pub fn shuffle(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let mut items = list_arg(vm, args, 0, "shuffle")?;
-    let mut state = crate::math::next_random() | 1;
+    let mut state = crate::math::next_random(vm) | 1;
     shuffle_with(&mut items, &mut state);
     Ok(list_value(vm, items))
 }

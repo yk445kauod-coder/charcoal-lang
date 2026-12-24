@@ -443,7 +443,7 @@ pub fn dropout(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         .data()
         .iter()
         .map(|_| {
-            let draw = (next_random() >> 11) as f64 / (1u64 << 53) as f64;
+            let draw = (next_random(vm) >> 11) as f64 / (1u64 << 53) as f64;
             if draw < probability { 0.0 } else { 1.0 / keep }
         })
         .collect();

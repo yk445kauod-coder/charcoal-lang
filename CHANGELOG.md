@@ -6,6 +6,13 @@ Versioning: breaking changes require a major release.
 
 ## [Unreleased]
 
+### Fixed
+
+- `seed()` and the random initialisers now keep their stream per VM instead of
+  in a process-global, so two VMs (or parallel test threads) seeded with the
+  same value produce identical draws. This fixes flaky seed-reproducibility
+  tests under parallel execution.
+
 ### Added
 
 - Conformance cases for a tiny training loop (`nn_training_loop`) and tensor
