@@ -525,7 +525,7 @@ created with `requires_grad=true`.
 | `nn_apply_adamw(layer, grads, state, step, lr[, beta1, beta2, eps, weight_decay])` | In-place decoupled AdamW step; `state` holds the `m`/`v` moments |
 | `nn_apply_momentum(layer, grads, state, lr, momentum)` | In-place momentum SGD; `state` holds the `buf` velocity |
 | `nn_parameters_to_lists(layer)` / `nn_parameters_from_lists(layer, entries)` | Serialise/restore parameters as `{shape, dtype, data}` records |
-| `nn_optimizer_to_lists(state)` / `nn_optimizer_from_lists(mapping)` | Serialise/restore optimizer moments as nested lists |
+| `nn_optimizer_to_lists(state)` / `nn_optimizer_from_lists(mapping)` | Serialise/restore optimizer moments as nested lists; a non-list entry fails with `CTX302` naming the key instead of being skipped |
 | `nn_optimizer(kind, lr[, beta1, beta2, eps, weight_decay, momentum])` | Builds an optimizer dict for `adamw`, `momentum` or `sgd` |
 | `nn_optimizer_step(optimizer, layer, grads)` | One in-place step; increments the optimizer `step` |
 | `nn_optimizer_state_dict(optimizer)` | JSON-friendly snapshot of hyperparameters, `step` and moments |
