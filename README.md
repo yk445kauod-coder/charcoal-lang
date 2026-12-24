@@ -29,6 +29,15 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/yk445kauod-coder/cortex/releases/download/demo-v1/cortex-demo-1080p.mp4">
+    <img src="https://github.com/yk445kauod-coder/cortex/releases/download/demo-v1/cortex-demo-poster.png" alt="Cortex demo reel" width="760">
+  </a>
+  <br>
+  <sub>27-second demo reel (1080p mp4, 5.2 MB) &middot;
+  <a href="https://yk445kauod-coder.github.io/cortex/playground/">or run it in the playground</a></sub>
+</p>
+
+<p align="center">
   <img src="docs/assets/playground-hero.png" alt="The Cortex playground: file tabs, a highlighted editor, the outline panel and program output" width="920">
 </p>
 
