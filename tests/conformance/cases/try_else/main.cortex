@@ -1,0 +1,14 @@
+try {
+  show "ok"
+} catch e {
+  show "caught"
+} else {
+  show "else"
+}
+try {
+  show 1 / 0
+} catch e {
+  show "caught2"
+} else {
+  show "never"
+}

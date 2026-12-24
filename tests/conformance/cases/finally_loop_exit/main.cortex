@@ -1,0 +1,20 @@
+set i to 0
+while i < 3 {
+  set i to i + 1
+  try {
+    if i == 2 { continue }
+    show "body " + str(i)
+  } finally {
+    show "cleanup " + str(i)
+  }
+}
+set j to 0
+while j < 3 {
+  set j to j + 1
+  try {
+    if j == 2 { break }
+    show "b " + str(j)
+  } finally {
+    show "cb " + str(j)
+  }
+}

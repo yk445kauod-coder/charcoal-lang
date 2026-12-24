@@ -146,7 +146,16 @@ impl Parser {
         }
         if self.eat_kw(Keyword::Throw) {
             let start = self.previous_span().start;
-            let value = self.parse_expression();
+            let mut value = self.parse_expression();
+            if self.eat_kw(Keyword::From) {
+                let cause = self.parse_expression();
+                let span = self.span_from(start);
+                value = Expr::Call {
+                    callee: Box::new(Expr::Ident("_raise_from".to_string())),
+                    args: vec![value, cause],
+                    span,
+                };
+            }
             return Some(Stmt::Throw {
                 value,
                 span: self.span_from(start),
@@ -441,7 +450,8 @@ impl Parser {
         let start = self.previous_span().start;
         let body = self.parse_block();
         self.skip_newlines();
-        let (catch_name, catch_body) = if self.eat_kw(Keyword::Catch) {
+        let had_catch = self.eat_kw(Keyword::Catch);
+        let (catch_name, catch_body) = if had_catch {
             let name = match self.peek().kind.clone() {
                 TokenKind::Ident(name) => {
                     self.advance();
@@ -451,13 +461,6 @@ impl Parser {
             };
             (name, self.parse_block())
         } else {
-            let span = self.peek().span;
-            self.diagnostics.push(Diagnostic::error(
-                "CTX002",
-                "expected 'catch' after try block",
-                "متوقع catch بعد كتلة try",
-                span,
-            ));
             (
                 None,
                 Block {
@@ -465,10 +468,35 @@ impl Parser {
                 },
             )
         };
+        self.skip_newlines();
+        let else_body = if had_catch && self.eat_kw(Keyword::Else) {
+            self.skip_newlines();
+            Some(self.parse_block())
+        } else {
+            None
+        };
+        self.skip_newlines();
+        let finally_body = if self.eat_kw(Keyword::Finally) {
+            Some(self.parse_block())
+        } else {
+            None
+        };
+        if !had_catch && finally_body.is_none() {
+            let span = self.peek().span;
+            self.diagnostics.push(Diagnostic::error(
+                "CTX002",
+                "expected 'catch' or 'finally' after try block",
+                "متوقع catch أو finally بعد كتلة try",
+                span,
+            ));
+        }
         Stmt::Try {
             body,
             catch_name,
             catch_body,
+            has_catch: had_catch,
+            else_body,
+            finally_body,
             span: self.span_from(start),
         }
     }

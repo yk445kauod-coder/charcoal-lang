@@ -1,0 +1,9 @@
+func f() {
+  try {
+    return 1
+  } finally {
+    show "cleanup"
+  }
+  return 99
+}
+show f()

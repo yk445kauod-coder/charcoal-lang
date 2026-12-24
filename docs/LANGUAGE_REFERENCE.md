@@ -405,15 +405,27 @@ There is no `super` keyword; `Base.method(me, args)` is the supported form.
 try {
   risky()
 } catch error {
-  show error
+  show error_code(error)
+  show error_kind(error)
+  throw "wrapped" from error
+} else {
+  show "no error"
+} finally {
+  cleanup()
 }
 
-throw "problem"
+throw {"code": "CTX304", "message": "missing row", "data": row}
 raise "problem"
 ```
 
-`throw` and `raise` are synonyms. `try` catches a thrown value. Uncaught
-errors produce a bilingual diagnostic with a source location and call stack.
+`throw` and `raise` are synonyms. `try` catches a thrown value; `else` runs
+only when no error was caught; `finally` runs after `catch` and before an error
+from the handler is re-raised. `throw x from cause` records the cause, which
+`error_cause` returns. `error_kind`
+names the error family (`ValueError`, `TypeError`, `IndexError`, ...) so code
+does not match message text. Re-throwing a caught error keeps its code, and a
+thrown dict exposes `code`, `message` and `data`. Uncaught errors produce a
+bilingual diagnostic with a source location and call stack.
 
 ## Async
 

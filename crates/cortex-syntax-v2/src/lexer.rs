@@ -691,6 +691,7 @@ fn keyword(text: &str) -> Option<Keyword> {
         "await" => Keyword::Await,
         "try" => Keyword::Try,
         "catch" => Keyword::Catch,
+        "finally" => Keyword::Finally,
         "throw" | "raise" => Keyword::Throw,
         "match" => Keyword::Match,
         "pass" => Keyword::Pass,

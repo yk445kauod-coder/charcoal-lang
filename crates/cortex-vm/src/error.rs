@@ -21,3 +21,32 @@ impl std::fmt::Display for RuntimeError {
 }
 
 impl std::error::Error for RuntimeError {}
+
+const KNOWN_CODES: &[&str] = &[
+    "CTX000", "CTX001", "CTX002", "CTX003", "CTX100", "CTX201", "CTX202", "CTX203", "CTX204",
+    "CTX301", "CTX302", "CTX303", "CTX304", "CTX305", "CTX306", "CTX307", "CTX308", "CTX309",
+    "CTX310", "CTX311", "CTX312", "CTX313", "CTX314", "CTX315", "CTX316", "CTX399", "CTX900",
+    "CTX901", "CTX902", "CTX903",
+];
+
+/// Returns the canonical static code for `code`, so a re-thrown error keeps the
+/// code it was caught with instead of collapsing into `CTX307`.
+pub fn known_code(code: &str) -> Option<&'static str> {
+    KNOWN_CODES.iter().copied().find(|known| *known == code)
+}
+
+/// Stable family name for an error code, so programs dispatch on a type-like
+/// kind (`ValueError`, `TypeError`, ...) instead of matching message text.
+pub fn kind_for_code(code: &str) -> &'static str {
+    match code {
+        "CTX201" | "CTX202" | "CTX203" | "CTX301" | "CTX305" | "CTX315" | "CTX316" => "ValueError",
+        "CTX302" => "TypeError",
+        "CTX304" => "IndexError",
+        "CTX308" => "CancelledError",
+        "CTX310" => "MemoryError",
+        "CTX312" => "RecursionError",
+        "CTX313" => "TimeoutError",
+        "CTX314" => "OverflowError",
+        _ => "RuntimeError",
+    }
+}

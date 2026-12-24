@@ -114,7 +114,8 @@ struct Compiler<'a> {
     loops: Vec<LoopCtx>,
     next_hidden: usize,
     line_starts: Option<Vec<u32>>,
-    try_depth: usize,
+    handler_depth: usize,
+    finally_scopes: Vec<FinallyScope>,
     async_allowed: bool,
     nested_protos: Vec<FunctionProto>,
     first_nested_index: usize,
@@ -166,7 +167,8 @@ impl<'a> Compiler<'a> {
             loops: Vec::new(),
             next_hidden: 0,
             line_starts,
-            try_depth: 0,
+            handler_depth: 0,
+            finally_scopes: Vec::new(),
             async_allowed: true,
             nested_protos: Vec::new(),
             first_nested_index: next,
@@ -244,7 +246,8 @@ impl<'a> Compiler<'a> {
             loops: Vec::new(),
             next_hidden: 0,
             line_starts,
-            try_depth: 0,
+            handler_depth: 0,
+            finally_scopes: Vec::new(),
             async_allowed: true,
             nested_protos: Vec::new(),
             first_nested_index: next,
@@ -679,9 +682,15 @@ impl<'a> Compiler<'a> {
         let saved = self.async_allowed;
         self.async_allowed = is_async;
         self.nested_depth += 1;
+        let outer_loops = std::mem::take(&mut self.loops);
+        let outer_finallys = std::mem::take(&mut self.finally_scopes);
+        let outer_handlers = std::mem::replace(&mut self.handler_depth, 0);
         for statement in &body.statements {
             self.statement(statement, &mut ctx, false);
         }
+        self.loops = outer_loops;
+        self.finally_scopes = outer_finallys;
+        self.handler_depth = outer_handlers;
         self.nested_depth -= 1;
         self.async_allowed = saved;
         ctx.set_location(0, 0);
@@ -959,10 +968,20 @@ impl<'a> Compiler<'a> {
                 ctx.emit(Op::SetGlobal(global));
             }
             Stmt::Return { value, .. } => {
+                let slot = if self.finally_scopes.is_empty() {
+                    None
+                } else {
+                    Some(self.hidden_local(ctx, "return"))
+                };
                 if let Some(value) = value {
                     self.expr(value, ctx);
                 } else {
                     ctx.emit(Op::Null);
+                }
+                if let Some(slot) = slot {
+                    ctx.emit(Op::SetLocal(slot));
+                    self.emit_unwind(0, 0, ctx, top);
+                    ctx.emit(Op::GetLocal(slot));
                 }
                 ctx.emit(Op::Return);
             }
@@ -986,31 +1005,51 @@ impl<'a> Compiler<'a> {
                 ..
             } => self.compile_for(name, iterable, body, ctx, top),
             Stmt::Break { .. } => {
-                let try_depth = self.try_depth;
-                if let Some(loop_ctx) = self.loops.last_mut() {
-                    for _ in loop_ctx.try_depth..try_depth {
-                        ctx.emit(Op::TryEnd);
-                    }
+                if let Some((handler_depth, finally_len)) = self
+                    .loops
+                    .last()
+                    .map(|loop_ctx| (loop_ctx.handler_depth, loop_ctx.finally_len))
+                {
+                    self.emit_unwind(handler_depth, finally_len, ctx, top);
                     let jump = ctx.emit_placeholder(Op::Jump(0));
-                    loop_ctx.breaks.push(jump);
+                    if let Some(loop_ctx) = self.loops.last_mut() {
+                        loop_ctx.breaks.push(jump);
+                    }
                 }
             }
             Stmt::Continue { .. } => {
-                let try_depth = self.try_depth;
-                if let Some(loop_ctx) = self.loops.last_mut() {
-                    for _ in loop_ctx.try_depth..try_depth {
-                        ctx.emit(Op::TryEnd);
-                    }
+                if let Some((handler_depth, finally_len)) = self
+                    .loops
+                    .last()
+                    .map(|loop_ctx| (loop_ctx.handler_depth, loop_ctx.finally_len))
+                {
+                    self.emit_unwind(handler_depth, finally_len, ctx, top);
                     let jump = ctx.emit_placeholder(Op::Jump(0));
-                    loop_ctx.continues.push(jump);
+                    if let Some(loop_ctx) = self.loops.last_mut() {
+                        loop_ctx.continues.push(jump);
+                    }
                 }
             }
             Stmt::Try {
                 body,
                 catch_name,
                 catch_body,
+                has_catch,
+                else_body,
+                finally_body,
                 ..
-            } => self.compile_try(body, catch_name, catch_body, ctx, top),
+            } => self.compile_try(
+                TryParts {
+                    body,
+                    catch_name,
+                    catch_body,
+                    has_catch: *has_catch,
+                    else_body: else_body.as_ref(),
+                    finally_body: finally_body.as_ref(),
+                },
+                ctx,
+                top,
+            ),
             Stmt::Throw { value, .. } => {
                 self.expr(value, ctx);
                 ctx.emit(Op::Throw);
@@ -1107,7 +1146,8 @@ impl<'a> Compiler<'a> {
         self.expr(condition, ctx);
         let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
         self.loops.push(LoopCtx {
-            try_depth: self.try_depth,
+            handler_depth: self.handler_depth,
+            finally_len: self.finally_scopes.len(),
             ..LoopCtx::default()
         });
         for statement in &body.statements {
@@ -1138,7 +1178,8 @@ impl<'a> Compiler<'a> {
         ctx.emit(Op::Gt);
         let exit = ctx.emit_placeholder(Op::JumpIfFalse(0));
         self.loops.push(LoopCtx {
-            try_depth: self.try_depth,
+            handler_depth: self.handler_depth,
+            finally_len: self.finally_scopes.len(),
             ..LoopCtx::default()
         });
         for statement in &body.statements {
@@ -1211,7 +1252,8 @@ impl<'a> Compiler<'a> {
             ctx.emit(Op::SetGlobal(global));
         }
         self.loops.push(LoopCtx {
-            try_depth: self.try_depth,
+            handler_depth: self.handler_depth,
+            finally_len: self.finally_scopes.len(),
             ..LoopCtx::default()
         });
         for statement in &body.statements {
@@ -1236,36 +1278,149 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn compile_try(
+    /// Pops the handlers opened inside the construct being left and runs every
+    /// `finally` block crossed by the exit, innermost first.
+    fn emit_unwind(
         &mut self,
-        body: &Block,
-        catch_name: &Option<String>,
-        catch_body: &Block,
+        target_handler: usize,
+        finally_from: usize,
         ctx: &mut FnCtx,
         top: bool,
     ) {
+        let saved = self.handler_depth;
+        while self.handler_depth > target_handler {
+            ctx.emit(Op::TryEnd);
+            self.handler_depth -= 1;
+        }
+        for index in (finally_from..self.finally_scopes.len()).rev() {
+            let block = self.finally_scopes[index].block.clone();
+            let tail = self.finally_scopes.split_off(index);
+            for statement in &block.statements {
+                self.statement(statement, ctx, top);
+            }
+            self.finally_scopes.extend(tail);
+        }
+        self.handler_depth = saved;
+    }
+
+    fn compile_try(&mut self, parts: TryParts<'_>, ctx: &mut FnCtx, top: bool) {
+        let TryParts {
+            body,
+            catch_name,
+            catch_body,
+            has_catch,
+            else_body,
+            finally_body,
+        } = parts;
+        let Some(finally_body) = finally_body else {
+            let begin = ctx.emit_placeholder(Op::TryBegin(0));
+            self.handler_depth += 1;
+            for statement in &body.statements {
+                self.statement(statement, ctx, top);
+            }
+            self.handler_depth -= 1;
+            ctx.emit(Op::TryEnd);
+            let skip = ctx.emit_placeholder(Op::Jump(0));
+            let catch_target = ctx.code.len() as u32;
+            ctx.patch(begin, catch_target);
+            ctx.emit(Op::CatchValue);
+            if let Some(name) = catch_name {
+                let slot = ctx.declare_local(name);
+                ctx.emit(Op::SetLocal(slot));
+            } else {
+                ctx.emit(Op::Pop);
+            }
+            for statement in &catch_body.statements {
+                self.statement(statement, ctx, top);
+            }
+            let after_catch = else_body.map(|_| ctx.emit_placeholder(Op::Jump(0)));
+            let else_start = ctx.code.len() as u32;
+            ctx.patch(skip, else_start);
+            if let Some(block) = else_body {
+                for statement in &block.statements {
+                    self.statement(statement, ctx, top);
+                }
+            }
+            if let Some(after_catch) = after_catch {
+                let end = ctx.code.len() as u32;
+                ctx.patch(after_catch, end);
+            }
+            return;
+        };
+
+        // `finally` runs on normal completion, after `catch`, and while an
+        // error from `catch` is unwinding; the error is re-thrown afterwards.
+        let pending = self.hidden_local(ctx, "finally_error");
+        let rethrow = self.hidden_local(ctx, "finally_rethrow");
+        ctx.emit(Op::False);
+        ctx.emit(Op::SetLocal(rethrow));
+
+        self.finally_scopes.push(FinallyScope {
+            block: finally_body.clone(),
+        });
         let begin = ctx.emit_placeholder(Op::TryBegin(0));
-        self.try_depth += 1;
+        self.handler_depth += 1;
         for statement in &body.statements {
             self.statement(statement, ctx, top);
         }
-        self.try_depth -= 1;
+        self.handler_depth -= 1;
         ctx.emit(Op::TryEnd);
         let skip = ctx.emit_placeholder(Op::Jump(0));
+
         let catch_target = ctx.code.len() as u32;
         ctx.patch(begin, catch_target);
         ctx.emit(Op::CatchValue);
-        if let Some(name) = catch_name {
-            let slot = ctx.declare_local(name);
-            ctx.emit(Op::SetLocal(slot));
+        let after_catch = if has_catch {
+            if let Some(name) = catch_name {
+                let slot = ctx.declare_local(name);
+                ctx.emit(Op::SetLocal(slot));
+            } else {
+                ctx.emit(Op::Pop);
+            }
+            let inner = ctx.emit_placeholder(Op::TryBegin(0));
+            self.handler_depth += 1;
+            for statement in &catch_body.statements {
+                self.statement(statement, ctx, top);
+            }
+            self.handler_depth -= 1;
+            ctx.emit(Op::TryEnd);
+            let after_catch = ctx.emit_placeholder(Op::Jump(0));
+            let inner_target = ctx.code.len() as u32;
+            ctx.patch(inner, inner_target);
+            ctx.emit(Op::CatchValue);
+            ctx.emit(Op::SetLocal(pending));
+            ctx.emit(Op::True);
+            ctx.emit(Op::SetLocal(rethrow));
+            Some(after_catch)
         } else {
-            ctx.emit(Op::Pop);
+            // `try { } finally { }`: hold the error and re-raise after cleanup.
+            ctx.emit(Op::SetLocal(pending));
+            ctx.emit(Op::True);
+            ctx.emit(Op::SetLocal(rethrow));
+            None
+        };
+
+        let else_start = ctx.code.len() as u32;
+        ctx.patch(skip, else_start);
+        if let Some(block) = else_body {
+            for statement in &block.statements {
+                self.statement(statement, ctx, top);
+            }
         }
-        for statement in &catch_body.statements {
+        let finally_start = ctx.code.len() as u32;
+        if let Some(after_catch) = after_catch {
+            ctx.patch(after_catch, finally_start);
+        }
+        self.finally_scopes.pop();
+        for statement in &finally_body.statements {
             self.statement(statement, ctx, top);
         }
+        ctx.emit(Op::GetLocal(rethrow));
+        let no_throw = ctx.emit_placeholder(Op::JumpIfFalse(0));
+        ctx.emit(Op::GetLocal(pending));
+        ctx.emit(Op::Throw);
         let end = ctx.code.len() as u32;
-        ctx.patch(skip, end);
+        ctx.patch(no_throw, end);
     }
 
     fn hidden_local(&mut self, ctx: &mut FnCtx, prefix: &str) -> u16 {
@@ -1668,11 +1823,25 @@ fn statement_span(statement: &Stmt) -> Span {
     }
 }
 
+struct TryParts<'a> {
+    body: &'a Block,
+    catch_name: &'a Option<String>,
+    catch_body: &'a Block,
+    has_catch: bool,
+    else_body: Option<&'a Block>,
+    finally_body: Option<&'a Block>,
+}
+
 #[derive(Default)]
 struct LoopCtx {
     breaks: Vec<usize>,
     continues: Vec<usize>,
-    try_depth: usize,
+    handler_depth: usize,
+    finally_len: usize,
+}
+
+struct FinallyScope {
+    block: Block,
 }
 
 struct FnCtx {
@@ -1845,6 +2014,8 @@ fn collect_locals_block(statements: &[Stmt], names: &mut HashSet<String>) {
                 body,
                 catch_name,
                 catch_body,
+                else_body,
+                finally_body,
                 ..
             } => {
                 if let Some(name) = catch_name {
@@ -1852,6 +2023,12 @@ fn collect_locals_block(statements: &[Stmt], names: &mut HashSet<String>) {
                 }
                 collect_locals_block(&body.statements, names);
                 collect_locals_block(&catch_body.statements, names);
+                if let Some(block) = else_body {
+                    collect_locals_block(&block.statements, names);
+                }
+                if let Some(block) = finally_body {
+                    collect_locals_block(&block.statements, names);
+                }
             }
             Stmt::Match {
                 arms, else_body, ..
@@ -1932,10 +2109,20 @@ fn collect_used_block(statements: &[Stmt], names: &mut HashSet<String>) {
                 }
             }
             Stmt::Try {
-                body, catch_body, ..
+                body,
+                catch_body,
+                else_body,
+                finally_body,
+                ..
             } => {
                 collect_used_block(&body.statements, names);
                 collect_used_block(&catch_body.statements, names);
+                if let Some(block) = else_body {
+                    collect_used_block(&block.statements, names);
+                }
+                if let Some(block) = finally_body {
+                    collect_used_block(&block.statements, names);
+                }
             }
             Stmt::Throw { value, .. } => collect_used_expr(value, names),
             Stmt::Match {
@@ -2067,10 +2254,20 @@ fn collect_nested_captures_block(
                 }
             }
             Stmt::Try {
-                body, catch_body, ..
+                body,
+                catch_body,
+                else_body,
+                finally_body,
+                ..
             } => {
                 collect_nested_captures_block(&body.statements, enclosing, out);
                 collect_nested_captures_block(&catch_body.statements, enclosing, out);
+                if let Some(block) = else_body {
+                    collect_nested_captures_block(&block.statements, enclosing, out);
+                }
+                if let Some(block) = finally_body {
+                    collect_nested_captures_block(&block.statements, enclosing, out);
+                }
             }
             Stmt::Match {
                 arms, else_body, ..
@@ -2161,10 +2358,20 @@ fn collect_captured_block(
                 collect_captured_block(&body.statements, all_locals, captured);
             }
             Stmt::Try {
-                body, catch_body, ..
+                body,
+                catch_body,
+                else_body,
+                finally_body,
+                ..
             } => {
                 collect_captured_block(&body.statements, all_locals, captured);
                 collect_captured_block(&catch_body.statements, all_locals, captured);
+                if let Some(block) = else_body {
+                    collect_captured_block(&block.statements, all_locals, captured);
+                }
+                if let Some(block) = finally_body {
+                    collect_captured_block(&block.statements, all_locals, captured);
+                }
             }
             Stmt::Match {
                 subject,
