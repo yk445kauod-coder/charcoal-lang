@@ -114,3 +114,24 @@ try {
         "true\ntrue\n[[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]\n[[1.0, 1.0, 1.0]]\n[0.0, 1.0]\n[[0.0, 1.0]]\nfalse\nCTX302\n",
     ));
 }
+
+#[test]
+fn astype_converts_dtype_and_rejects_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("astype.cortex");
+    std::fs::write(
+        &file,
+        r#"show tensor_dtype(tensor_astype(tensor([1.5]), "f32"))
+show tensor_dtype(tensor_astype(tensor([1.5]), "bf16"))
+show tensor_to_list(tensor_astype(tensor([1.7]), "i64"))
+show tensor_to_list(tensor_astype(tensor([1]), "f64"))
+try { tensor_astype(tensor([1.0]), "nope") } catch e { show error_code(e) }
+"#,
+    )
+    .unwrap();
+    let mut cmd = Command::cargo_bin("cortex").unwrap();
+    cmd.args(["run", file.to_str().unwrap()]);
+    cmd.assert()
+        .success()
+        .stdout(predicate::eq("f32\nbf16\n[1]\n[1.0]\nCTX302\n"));
+}
