@@ -526,6 +526,10 @@ created with `requires_grad=true`.
 | `nn_apply_momentum(layer, grads, state, lr, momentum)` | In-place momentum SGD; `state` holds the `buf` velocity |
 | `nn_parameters_to_lists(layer)` / `nn_parameters_from_lists(layer, entries)` | Serialise/restore parameters as `{shape, dtype, data}` records |
 | `nn_optimizer_to_lists(state)` / `nn_optimizer_from_lists(mapping)` | Serialise/restore optimizer moments as nested lists |
+| `nn_optimizer(kind, lr[, beta1, beta2, eps, weight_decay, momentum])` | Builds an optimizer dict for `adamw`, `momentum` or `sgd` |
+| `nn_optimizer_step(optimizer, layer, grads)` | One in-place step; increments the optimizer `step` |
+| `nn_optimizer_state_dict(optimizer)` | JSON-friendly snapshot of hyperparameters, `step` and moments |
+| `nn_optimizer_load_state_dict(optimizer, snapshot)` | Restores a snapshot into an existing optimizer |
 | `nn_train(layer)` / `nn_eval(layer)` | Set the training flag recursively |
 
 ```cortex
@@ -560,6 +564,22 @@ for p in nn_parameters(model) {
 }
 nn_apply_adamw(model, grads, state, step, 0.001, 0.9, 0.999, 0.00000001, 0.01)
 ```
+
+The optimizer dict bundles the hyperparameters and moments, so the training loop
+only carries one value:
+
+```cortex
+set opt to nn_optimizer("adamw", 0.001, 0.9, 0.999, 0.00000001, 0.01)
+for p in nn_parameters(model) {
+  push(grads, tensor_grad(loss, p))
+}
+nn_optimizer_step(opt, model, grads)
+save("optimizer.json", nn_optimizer_state_dict(opt))
+```
+
+`nn_optimizer_step` delegates to the same update code as `nn_apply_adamw` /
+`nn_apply_momentum` / `nn_apply_grad`, so parity is exact. `kind` must be
+`adamw`, `momentum` or `sgd`; other values raise `CTX302`.
 
 `nn_parameters_to_lists` and `nn_optimizer_to_lists` produce plain
 `{shape, dtype, data}` records that survive JSON round-trips; the matching

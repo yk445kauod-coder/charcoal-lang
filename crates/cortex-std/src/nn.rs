@@ -1344,6 +1344,245 @@ pub fn optimizer_from_lists(vm: &mut Vm, args: &[Value]) -> Result<Value, Runtim
     Ok(vm.alloc_object_value(Object::Dict(DictValue::new(out))))
 }
 
+fn optimizer_field(vm: &mut Vm, id: ObjId, key: &str) -> Result<Value, RuntimeError> {
+    let key_value = vm.alloc_string(key.to_string());
+    vm.dict_get(id, key_value)
+        .ok_or_else(|| type_error(vm, &format!("optimizer is missing '{key}'")))
+}
+
+fn optimizer_field_number(vm: &mut Vm, id: ObjId, key: &str) -> Result<f64, RuntimeError> {
+    let value = optimizer_field(vm, id, key)?;
+    number(vm, value)
+}
+
+fn optimizer_field_int(vm: &mut Vm, id: ObjId, key: &str) -> Result<usize, RuntimeError> {
+    match optimizer_field(vm, id, key)? {
+        Value::Int(value) if value >= 0 => Ok(value as usize),
+        _ => Err(type_error(
+            vm,
+            &format!("optimizer '{key}' must be a non-negative integer"),
+        )),
+    }
+}
+
+fn optimizer_field_text(vm: &mut Vm, id: ObjId, key: &str) -> Result<String, RuntimeError> {
+    let value = optimizer_field(vm, id, key)?;
+    text_at(vm, value, "optimizer")
+}
+
+fn valid_optimizer_kind(vm: &Vm, kind: &str) -> Result<(), RuntimeError> {
+    if matches!(kind, "adamw" | "momentum" | "sgd") {
+        Ok(())
+    } else {
+        Err(type_error(
+            vm,
+            "nn_optimizer kind must be adamw, momentum or sgd",
+        ))
+    }
+}
+
+/// `nn_optimizer(kind, lr[, beta1, beta2, eps, weight_decay, momentum])`
+///
+/// Builds a plain-dict optimizer that bundles hyperparameters, step and moment
+/// state, so callers do not thread them through every update.
+pub fn optimizer(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let kind_value = args
+        .first()
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_optimizer expects a kind"))?;
+    let kind = text_at(vm, kind_value, "nn_optimizer")?;
+    valid_optimizer_kind(vm, &kind)?;
+    let lr = number(
+        vm,
+        args.get(1)
+            .copied()
+            .ok_or_else(|| type_error(vm, "nn_optimizer expects a learning rate"))?,
+    )?;
+    let beta1 = optional_number(vm, args.get(2).copied(), 0.9)?;
+    let beta2 = optional_number(vm, args.get(3).copied(), 0.999)?;
+    let eps = optional_number(vm, args.get(4).copied(), 1e-8)?;
+    let weight_decay = optional_number(vm, args.get(5).copied(), 0.0)?;
+    let momentum = optional_number(vm, args.get(6).copied(), 0.9)?;
+    if lr < 0.0 {
+        return Err(type_error(
+            vm,
+            "nn_optimizer learning rate must be non-negative",
+        ));
+    }
+    if !(0.0..1.0).contains(&beta1) {
+        return Err(type_error(vm, "nn_optimizer beta1 must be in [0, 1)"));
+    }
+    if !(0.0..1.0).contains(&beta2) {
+        return Err(type_error(vm, "nn_optimizer beta2 must be in [0, 1)"));
+    }
+    if eps <= 0.0 {
+        return Err(type_error(vm, "nn_optimizer eps must be positive"));
+    }
+    if weight_decay < 0.0 {
+        return Err(type_error(
+            vm,
+            "nn_optimizer weight_decay must be non-negative",
+        ));
+    }
+    if !(0.0..=1.0).contains(&momentum) {
+        return Err(type_error(vm, "nn_optimizer momentum must be in [0, 1]"));
+    }
+    let state = vm.alloc_object_value(Object::Dict(DictValue::new(Vec::new())));
+    let entries = vec![
+        (vm.alloc_string("kind".to_string()), kind_value),
+        (vm.alloc_string("lr".to_string()), Value::Float(lr)),
+        (vm.alloc_string("beta1".to_string()), Value::Float(beta1)),
+        (vm.alloc_string("beta2".to_string()), Value::Float(beta2)),
+        (vm.alloc_string("eps".to_string()), Value::Float(eps)),
+        (
+            vm.alloc_string("weight_decay".to_string()),
+            Value::Float(weight_decay),
+        ),
+        (
+            vm.alloc_string("momentum".to_string()),
+            Value::Float(momentum),
+        ),
+        (vm.alloc_string("step".to_string()), Value::Int(0)),
+        (vm.alloc_string("state".to_string()), state),
+    ];
+    Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
+}
+
+/// `nn_optimizer_step(optimizer, layer, grads)` applies one step in place.
+///
+/// The step counter is incremented before the update so Adam bias correction
+/// sees `1..=n`, matching `nn_apply_adamw`.
+pub fn optimizer_step(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let optimizer = args
+        .first()
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_optimizer_step expects an optimizer"))?;
+    let optimizer_id = dict_arg(vm, optimizer, "nn_optimizer_step")?;
+    let layer = args
+        .get(1)
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_optimizer_step expects a layer"))?;
+    let grads = args
+        .get(2)
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_optimizer_step expects gradients"))?;
+    let kind = optimizer_field_text(vm, optimizer_id, "kind")?;
+    valid_optimizer_kind(vm, &kind)?;
+    let lr = optimizer_field_number(vm, optimizer_id, "lr")?;
+    let step = optimizer_field_int(vm, optimizer_id, "step")?;
+    let next_step = step
+        .checked_add(1)
+        .ok_or_else(|| type_error(vm, "nn_optimizer_step step overflow"))?;
+    let state_value = optimizer_field(vm, optimizer_id, "state")?;
+    let state_id = dict_arg(vm, state_value, "nn_optimizer_step")?;
+    match kind.as_str() {
+        "adamw" => {
+            let beta1 = optimizer_field_number(vm, optimizer_id, "beta1")?;
+            let beta2 = optimizer_field_number(vm, optimizer_id, "beta2")?;
+            let eps = optimizer_field_number(vm, optimizer_id, "eps")?;
+            let weight_decay = optimizer_field_number(vm, optimizer_id, "weight_decay")?;
+            apply_adamw(
+                vm,
+                &[
+                    layer,
+                    grads,
+                    Value::Obj(state_id),
+                    Value::Int(next_step as i64),
+                    Value::Float(lr),
+                    Value::Float(beta1),
+                    Value::Float(beta2),
+                    Value::Float(eps),
+                    Value::Float(weight_decay),
+                ],
+            )?;
+        }
+        "momentum" => {
+            let momentum = optimizer_field_number(vm, optimizer_id, "momentum")?;
+            apply_momentum(
+                vm,
+                &[
+                    layer,
+                    grads,
+                    Value::Obj(state_id),
+                    Value::Float(lr),
+                    Value::Float(momentum),
+                ],
+            )?;
+        }
+        _ => {
+            apply_grad(vm, &[layer, grads, Value::Float(lr), Value::Null])?;
+        }
+    }
+    let step_key = vm.alloc_string("step".to_string());
+    vm.dict_set(optimizer_id, step_key, Value::Int(next_step as i64));
+    Ok(optimizer)
+}
+
+/// `nn_optimizer_state_dict(optimizer)` returns a JSON-friendly snapshot.
+pub fn optimizer_state_dict(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let optimizer = args
+        .first()
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_optimizer_state_dict expects an optimizer"))?;
+    let optimizer_id = dict_arg(vm, optimizer, "nn_optimizer_state_dict")?;
+    let state_value = optimizer_field(vm, optimizer_id, "state")?;
+    let state_id = dict_arg(vm, state_value, "nn_optimizer_state_dict")?;
+    let encoded_state = optimizer_to_lists(vm, &[Value::Obj(state_id)])?;
+    let mut entries = Vec::new();
+    for key in [
+        "kind",
+        "lr",
+        "beta1",
+        "beta2",
+        "eps",
+        "weight_decay",
+        "momentum",
+        "step",
+    ] {
+        let value = optimizer_field(vm, optimizer_id, key)?;
+        entries.push((vm.alloc_string(key.to_string()), value));
+    }
+    entries.push((vm.alloc_string("state".to_string()), encoded_state));
+    Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
+}
+
+/// `nn_optimizer_load_state_dict(optimizer, snapshot)` restores a snapshot.
+pub fn optimizer_load_state_dict(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let optimizer = args
+        .first()
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_optimizer_load_state_dict expects an optimizer"))?;
+    let optimizer_id = dict_arg(vm, optimizer, "nn_optimizer_load_state_dict")?;
+    let snapshot = args
+        .get(1)
+        .copied()
+        .ok_or_else(|| type_error(vm, "nn_optimizer_load_state_dict expects a snapshot"))?;
+    let snapshot_id = dict_arg(vm, snapshot, "nn_optimizer_load_state_dict")?;
+    let state_value = optimizer_field(vm, snapshot_id, "state")?;
+    let decoded = optimizer_from_lists(vm, &[state_value])?;
+    let state_key = vm.alloc_string("state".to_string());
+    vm.dict_set(optimizer_id, state_key, decoded);
+    for key in [
+        "kind",
+        "lr",
+        "beta1",
+        "beta2",
+        "eps",
+        "weight_decay",
+        "momentum",
+        "step",
+    ] {
+        let value = optimizer_field(vm, snapshot_id, key)?;
+        if key == "kind" {
+            let kind = text_at(vm, value, "nn_optimizer_load_state_dict")?;
+            valid_optimizer_kind(vm, &kind)?;
+        }
+        let key_value = vm.alloc_string(key.to_string());
+        vm.dict_set(optimizer_id, key_value, value);
+    }
+    Ok(optimizer)
+}
+
 fn set_training(vm: &mut Vm, layer: Value, training: bool) -> Result<(), RuntimeError> {
     let Value::Obj(id) = layer else {
         return Ok(());
