@@ -23,7 +23,7 @@ it is the identity layer.
 
 ## Mark
 
-The existing Cortex mark is kept untouched; this kit only adds a banner and a preview around it.
+Bespoke construction, drawn for this project only: The existing Cortex mark, unchanged. The banner and preview were built around it.
 
 ## Rules
 
