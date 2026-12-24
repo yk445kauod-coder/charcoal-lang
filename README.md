@@ -29,11 +29,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yk445kauod-coder/cortex/releases/download/demo-v1/cortex-demo-1080p.mp4">
-    <img src="https://github.com/yk445kauod-coder/cortex/releases/download/demo-v1/cortex-demo-poster.png" alt="Cortex demo reel" width="760">
+  <a href="https://github.com/yk445kauod-coder/cortex/releases/download/demo-v2/cortex-demo-v2-1080p.mp4">
+    <img src="https://github.com/yk445kauod-coder/cortex/releases/download/demo-v2/cortex-demo-v2-poster.png" alt="Cortex walkthrough" width="820">
   </a>
   <br>
-  <sub>27-second demo reel (1080p mp4, 5.2 MB) &middot;
+  <sub>72-second walkthrough, eight scenes (1080p h264, 11 MB, with sound) &middot;
   <a href="https://yk445kauod-coder.github.io/cortex/playground/">or run it in the playground</a></sub>
 </p>
 
