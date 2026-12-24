@@ -224,7 +224,6 @@ pub async fn write_manifest(
     Ok(Json(json!({ "ok": true })))
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
