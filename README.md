@@ -63,10 +63,10 @@ It has:
   matching, a tracing GC, a package manager, a formatter, a linter and a
   debugger.
 - **Machine learning in the language itself.** A native dense tensor type with
-  `f32`/`f64`/`bf16`/`i64` dtypes, reverse-mode autograd, layers (Linear, Conv2d,
-  LayerNorm, Embedding, attention, Sequential), optimisers (SGD, momentum,
-  Adam) and training helpers. There is no Python bridge and no FFI boundary to
-  cross.
+  `f32`/`f64`/`bf16`/`i64` values (all stored as `f64`), reverse-mode autograd,
+  layers (Linear, Conv2d, LayerNorm, Embedding, single-head attention,
+  Sequential), SGD/momentum/AdamW with resumable optimizer state and training
+  helpers. There is no Python bridge or C ABI yet.
 - **Data analysis without a second tool.** `csv_parse`, `csv_stringify`,
   `group_by`, `sort_by` and `json_parse` ship in the standard library, with
   `matrix_*` and `stats_*` packages for means, medians, variance, correlation,
@@ -84,9 +84,9 @@ its own grammar, bytecode format and standard library.
 | --- | --- |
 | Language | Classes, single inheritance, closures, `try`/`catch`, `match`, `async`/`await`, multiline strings, trailing-operator continuation, natural-language aliases (`set x to 1`, `repeat 3 times`, `for each`) |
 | Runtime | Rust bytecode VM, tracing GC, 64 MiB heap cap, stack-overflow guard, deterministic bytecode verifier |
-| Machine learning | Native tensors (`f32`/`f64`/`bf16`/`i64`), reverse-mode autograd, Linear / Conv2d / LayerNorm / Embedding / attention / Sequential, SGD, momentum, Adam, gradient clipping, dropout, pooling, one-hot, scaled dot-product attention |
+| Machine learning | Native tensors (`f64` storage; `f32`/`f64`/`bf16`/`i64` values), reverse-mode autograd, Linear / Conv2d / LayerNorm / Embedding / single-head attention / Sequential, SGD, momentum, AdamW with resumable state, gradient clipping, dropout, pooling, one-hot, tensor-level causal/masked scaled dot-product attention |
 | Data analysis | `csv_parse`, `csv_stringify`, `group_by`, `sort_by`, `json_parse`, `matrix_*` and `stats_*` packages (beta) |
-| Standard library | Math and vectors (`tanh`, `erf`, `round`, `matmul_f64`), collections (`map`, `filter`, `reduce`, `sort_desc`), crypto (`sha256`, `hmac_sha256`, `uuid`), atomic file writes, HTTP servers and terminal helpers |
+| Standard library | Tensors, autograd and `nn` layers, math and vectors (`tanh`, `erf`, `round`, `matmul_f64`), collections (`map`, `filter`, `reduce`, `sort_desc`), crypto (`sha256`, `hmac_sha256`, `uuid`), atomic file writes, HTTP servers and terminal helpers |
 | Diagnostics | English + Arabic messages, stable `CTX` codes, source frames, runtime stack traces, `CTX314` capacity limits |
 | Tools | `cortex` CLI, TUI/REPL, `cortex-ide`, LSP, DAP, formatter, linter, package manager, plugin hooks |
 | Targets | Linux, macOS and Windows binaries; `.cortexc`; WASM; static web; Android APK scaffold |
@@ -299,9 +299,9 @@ RSCode editor is **not implemented**.
 
 ## Tensors, autograd and neural networks
 
-Cortex has a native dense tensor type with `f64`/`f32`/`bf16`/`i64` dtypes,
-shape checks, broadcasting, matrix multiplication, slicing, convolution and
-reverse-mode autograd. Differentiable leaves are created with
+Cortex has a native dense tensor type with `f64`/`f32`/`bf16`/`i64` values
+(every tensor is stored as `f64` today), shape checks, broadcasting, matrix
+multiplication, slicing, convolution and reverse-mode autograd. Differentiable leaves are created with
 `tensor(value, shape, dtype, true)`; `tensor_grad(loss, leaf)` returns the
 gradient of any composed expression.
 
@@ -322,7 +322,10 @@ attention and Sequential. Functional helpers add sigmoid, tanh, GELU, SiLU,
 max/average pooling, dropout, masked fill, one-hot encoding and scaled
 dot-product attention. Training helpers cover no-grad scopes, warmup,
 cosine/step schedules, loss scaling and gradient clipping, and
-`nn_apply_grad` can clip the global gradient norm in the same step. See
+`nn_apply_grad` can clip the global gradient norm in the same step.
+`nn_optimizer("adamw", ...)` keeps step counters and moment buffers that
+`nn_optimizer_state_dict` / `nn_optimizer_load_state_dict` round-trip, so a
+training loop can resume exactly. See
 [`docs/STANDARD_LIBRARY.md`](docs/STANDARD_LIBRARY.md).
 
 ## AI runtime

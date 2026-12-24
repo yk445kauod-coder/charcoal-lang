@@ -1,0 +1,15 @@
+# XOR with the in-language tensor/nn stack: no external ML runtime.
+set x to tensor([[0, 0], [0, 1], [1, 0], [1, 1]])
+set y to tensor([[0], [1], [1], [0]])
+set model to nn_sequential([nn_linear(2, 8, true, 1), nn_relu(), nn_linear(8, 1, true, 2)])
+
+repeat 3000 times {
+  set loss to tensor_sum((nn_forward(model, x) - y) * (nn_forward(model, x) - y))
+  set grads to []
+  for p in nn_parameters(model) {
+    push(grads, tensor_grad(loss, p))
+  }
+  nn_apply_grad(model, grads, 0.05)
+}
+
+show nn_forward(model, x)

@@ -630,7 +630,7 @@ See [`examples/ai/generate.cortex`](../examples/ai/generate.cortex).
 
 ## Packages
 
-The catalog contains 40 packages. Inspect them with:
+The catalog contains 100 packages. Inspect them with:
 
 ```bash
 cortex pkg list

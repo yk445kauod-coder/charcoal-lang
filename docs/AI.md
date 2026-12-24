@@ -311,9 +311,10 @@ This is the reference chatbot firmware: one process, one model, one page.
 The server refuses to bind a non-loopback address unless an API key is set
 (`--api-key` or `CORTEX_AI_API_KEY`). Requests are capped by `--max-body`,
 `--max-prompt`, `--max-new`, `--concurrency` and `--timeout-secs`. The API key
-is compared in constant time. There is no TLS termination, rate limiter,
-multi-tenant isolation or request queue persistence; put it behind a reverse
-proxy for production exposure.
+is compared in constant time. TLS termination is built in: `--tls-cert` and
+`--tls-key` serve HTTPS directly (rustls, TLS 1.2+, HSTS). There is no rate
+limiter, multi-tenant isolation or request queue persistence; add a reverse
+proxy when you need those.
 
 `train` reuses `model/tokenizer.json` when it exists. Otherwise it trains a
 tokenizer with `--vocab` tokens and writes it next to the checkpoint. The
@@ -389,8 +390,9 @@ and inference; use Cortex for orchestration, data preparation and evaluation.
   distributed vector store.
 - Training is single-process, in-memory and has no distributed mode.
 - Resume restores weights, not optimizer moments or RNG state.
-- The HTTP server has no TLS, rate limiting or multi-tenant isolation; use a
-  reverse proxy when it leaves loopback.
+- The HTTP server has no rate limiting or multi-tenant isolation. It terminates
+  TLS itself when given `--tls-cert`/`--tls-key`; otherwise use a reverse proxy
+  when it leaves loopback.
 - Arabic normalization is orthographic only; it is not morphological analysis.
 - The transformer is intentionally compact. It is suitable for small
   domain-specific models and for testing the stack, not for frontier-scale

@@ -754,3 +754,17 @@
   fail with CTX307 (nonzero CLI exit).
 - Decimal division is exact up to 10 fractional digits (i128 search), then
   rounds; `%` follows floor division. Docs list decimal-aware numeric builtins.
+
+## State after 2026-12-23 session (main `e717a49`)
+- Closed: #491 (release catalog), #384 (package/security audit), #498 (optimizer gap), #496 (AI native coverage). #381 stays open with a CI gate inventory comment; next gates: sandbox regression (#367 tests), typed errors (#113), property tests.
+- #518 added the `nn_optimizer*` dict object (step/state_dict/load_state_dict) delegating to the free apply functions; parity + exact-resume test in `crates/cortex-cli/tests/training.rs`.
+- #519 added `scripts/check-ai-coverage.sh` (56/56 natives). Extraction must read the whole table: rustfmt wraps long entries, so a single-line grep silently skips natives. Use `perl -0777 -ne 'while (/\(\s*"([a-z0-9_]+)",\s*\d+,\s*\d+,\s*(?:tensor|nn|training)::/g)'`.
+- `catalog_packages_reject_invalid_input` ~4.5 min (537 rows); `catalog_packages_have_behavior_cases` ~6.7 min; run both in the background.
+- `every_native_survives_hostile_arguments_without_panicking` discovers natives from the binary under test; switching branches mid-build yields false CTX003 failures.
+- A cancelled duplicate check keeps a PR UNSTABLE; rerun just that job with `POST /actions/jobs/<id>/rerun` (`gh run rerun` reruns the whole run).
+- macOS-intel CI job takes ~45 min (cargo test + arm64 cross build) and can sit long in post-checkout cleanup; do not cancel it.
+- Local env: toolchain `/workspace/toolbin/{rustup,cargo}`, `CARGO_TARGET_DIR=/workspace/toolbin/target`, binary `/workspace/toolbin/target/debug/cortex`.
+- Plain shells here have RLIMIT_AS=800 MB: cargo/rustc/gh can OOM. Workaround: a fresh `tmux new-session -d` server has no such cap. Do not try to raise the limit.
+- Clippy 1.101 lints that fail `-D warnings` under `--all-targets`: `unnecessary_sort_by` (use `sort_by_key`), `useless_vec` (arrays), `manual_is_multiple_of` (`is_multiple_of`). The old `#[allow]`s are unused on the 1.88 CI pin, hence `unused_attributes`.
+- CI runs the v2 parser via `cortex-runtime --features syntax-v2`, not `--all-features` (all-features pulls `objc2` on Linux). `/api/health` must bypass the IDE token middleware. `deny.toml` ignores `RUSTSEC-2026-0543` and `RUSTSEC-2026-0555` (chrono) until a replacement is chosen.
+- #367 (sandbox escape) is closed; #113 (typed errors) is open.
