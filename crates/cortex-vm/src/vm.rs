@@ -3436,7 +3436,7 @@ impl Vm {
         })
     }
 
-    fn dict_set(&mut self, id: ObjId, key: Value, value: Value) {
+    pub fn dict_set(&mut self, id: ObjId, key: Value, value: Value) {
         let position = self.dict_find_in(id, key);
         let key_hash = if position.is_none() {
             self.dict_key_hash(key)
