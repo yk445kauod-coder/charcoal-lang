@@ -7,10 +7,15 @@ Versioning: breaking changes require a major release.
 ## [Unreleased]
 
 ### Added
-- `try` accepts a `finally` block that runs after `catch` and before an error
-  from the handler is re-raised; `try`/`finally` without `catch` is allowed.
+- `try` accepts a `finally` block that runs after `catch`, before an error
+  from the handler is re-raised, and before `return`/`break`/`continue` leaves
+  the block; `try`/`finally` without `catch` is allowed.
 - `error_kind(err)` groups errors into stable families, and `error_data(err)`
   reads the payload of a thrown dict.
+- `try`/`catch` accepts an `else` block that runs only when no error was
+  caught, before `finally`.
+- `throw value from cause` records the original error; `error_cause(err)`
+  returns it.
 - Re-throwing a caught error (`throw e`) keeps its `CTX` code instead of
   collapsing into `CTX307`; `throw {"code", "message", "data"}` raises that code.
 

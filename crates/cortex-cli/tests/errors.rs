@@ -80,3 +80,76 @@ fn finally_still_requires_catch_or_finally() {
         .failure()
         .stderr(predicate::str::contains("CTX002"));
 }
+
+#[test]
+fn finally_runs_before_return() {
+    run_source(
+        "func f() {\n  try {\n    return 1\n  } finally {\n    show \"cleanup\"\n  }\n  return 99\n}\nshow f()\n",
+    )
+    .success()
+    .stdout("cleanup\n1\n");
+}
+
+#[test]
+fn finally_runs_on_break_and_continue() {
+    run_source(
+        "set i to 0\nwhile i < 3 {\n  set i to i + 1\n  try {\n    if i == 2 { continue }\n    show \"body \" + str(i)\n  } finally {\n    show \"cleanup \" + str(i)\n  }\n}\n",
+    )
+    .success()
+    .stdout("body 1\ncleanup 1\ncleanup 2\nbody 3\ncleanup 3\n");
+}
+
+#[test]
+fn finally_runs_before_return_from_catch() {
+    run_source(
+        "func g() {\n  try {\n    show 1 / 0\n  } catch e {\n    return 5\n  } finally {\n    show \"cg\"\n  }\n}\nshow g()\n",
+    )
+    .success()
+    .stdout("cg\n5\n");
+}
+
+#[test]
+fn nested_finally_runs_innermost_first() {
+    run_source(
+        "func h() {\n  try {\n    try {\n      return 7\n    } finally {\n      show \"inner\"\n    }\n  } finally {\n    show \"outer\"\n  }\n}\nshow h()\n",
+    )
+    .success()
+    .stdout("inner\nouter\n7\n");
+}
+
+#[test]
+fn error_in_finally_is_not_caught_by_its_own_catch() {
+    run_source(
+        "func k() {\n  try {\n    return 1\n  } catch e {\n    show \"caught\"\n  } finally {\n    show 1 / 0\n  }\n}\nshow k()\n",
+    )
+    .failure()
+    .stdout("")
+    .stderr(predicate::str::contains("error[CTX301]: division by zero"));
+}
+
+#[test]
+fn else_runs_only_when_no_error_was_caught() {
+    run_source(
+        "try {\n  show \"ok\"\n} catch e {\n  show \"caught\"\n} else {\n  show \"else\"\n}\ntry {\n  show 1 / 0\n} catch e {\n  show \"caught2\"\n} else {\n  show \"never\"\n}\n",
+    )
+    .success()
+    .stdout("ok\nelse\ncaught2\n");
+}
+
+#[test]
+fn else_runs_before_finally() {
+    run_source(
+        "try {\n  show \"ok\"\n} catch e {\n  show \"caught\"\n} else {\n  show \"else\"\n} finally {\n  show \"fin\"\n}\n",
+    )
+    .success()
+    .stdout("ok\nelse\nfin\n");
+}
+
+#[test]
+fn raise_from_attaches_a_cause() {
+    run_source(
+        "try {\n  try {\n    show 1 / 0\n  } catch e {\n    throw \"wrapper\" from e\n  }\n} catch outer {\n  show error_message(outer)\n  show error_kind(error_cause(outer))\n  show error_message(error_cause(outer))\n}\n",
+    )
+    .success()
+    .stdout("wrapper\nValueError\ndivision by zero\n");
+}

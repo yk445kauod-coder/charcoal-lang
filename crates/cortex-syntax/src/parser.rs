@@ -146,7 +146,16 @@ impl Parser {
         }
         if self.eat_kw(Keyword::Throw) {
             let start = self.previous_span().start;
-            let value = self.parse_expression();
+            let mut value = self.parse_expression();
+            if self.eat_kw(Keyword::From) {
+                let cause = self.parse_expression();
+                let span = self.span_from(start);
+                value = Expr::Call {
+                    callee: Box::new(Expr::Ident("_raise_from".to_string())),
+                    args: vec![value, cause],
+                    span,
+                };
+            }
             return Some(Stmt::Throw {
                 value,
                 span: self.span_from(start),
@@ -460,6 +469,13 @@ impl Parser {
             )
         };
         self.skip_newlines();
+        let else_body = if had_catch && self.eat_kw(Keyword::Else) {
+            self.skip_newlines();
+            Some(self.parse_block())
+        } else {
+            None
+        };
+        self.skip_newlines();
         let finally_body = if self.eat_kw(Keyword::Finally) {
             Some(self.parse_block())
         } else {
@@ -479,6 +495,7 @@ impl Parser {
             catch_name,
             catch_body,
             has_catch: had_catch,
+            else_body,
             finally_body,
             span: self.span_from(start),
         }

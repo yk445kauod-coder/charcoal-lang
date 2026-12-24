@@ -407,6 +407,9 @@ try {
 } catch error {
   show error_code(error)
   show error_kind(error)
+  throw "wrapped" from error
+} else {
+  show "no error"
 } finally {
   cleanup()
 }
@@ -415,8 +418,10 @@ throw {"code": "CTX304", "message": "missing row", "data": row}
 raise "problem"
 ```
 
-`throw` and `raise` are synonyms. `try` catches a thrown value; `finally` runs
-after `catch` and before an error from the handler is re-raised. `error_kind`
+`throw` and `raise` are synonyms. `try` catches a thrown value; `else` runs
+only when no error was caught; `finally` runs after `catch` and before an error
+from the handler is re-raised. `throw x from cause` records the cause, which
+`error_cause` returns. `error_kind`
 names the error family (`ValueError`, `TypeError`, `IndexError`, ...) so code
 does not match message text. Re-throwing a caught error keeps its code, and a
 thrown dict exposes `code`, `message` and `data`. Uncaught errors produce a

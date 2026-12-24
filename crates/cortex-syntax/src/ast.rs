@@ -85,6 +85,7 @@ pub enum Stmt {
         catch_name: Option<String>,
         catch_body: Block,
         has_catch: bool,
+        else_body: Option<Block>,
         finally_body: Option<Block>,
         span: Span,
     },
@@ -387,10 +388,16 @@ fn node_depth(root: RefNode<'_>) -> usize {
                 Stmt::Try {
                     body,
                     catch_body,
+                    else_body,
                     finally_body,
                     ..
                 } => {
-                    for block in [Some(body), Some(catch_body), finally_body.as_ref()] {
+                    for block in [
+                        Some(body),
+                        Some(catch_body),
+                        else_body.as_ref(),
+                        finally_body.as_ref(),
+                    ] {
                         let Some(block) = block else { continue };
                         stack.extend(
                             block
@@ -557,11 +564,15 @@ fn drop_nodes(root: OwnedNode) {
                 Stmt::Try {
                     body,
                     catch_body,
+                    else_body,
                     finally_body,
                     ..
                 } => {
                     stack.extend(body.statements.into_iter().map(OwnedNode::Stmt));
                     stack.extend(catch_body.statements.into_iter().map(OwnedNode::Stmt));
+                    if let Some(block) = else_body {
+                        stack.extend(block.statements.into_iter().map(OwnedNode::Stmt));
+                    }
                     if let Some(block) = finally_body {
                         stack.extend(block.statements.into_iter().map(OwnedNode::Stmt));
                     }

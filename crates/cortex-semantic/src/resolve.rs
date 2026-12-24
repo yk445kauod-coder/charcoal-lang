@@ -217,11 +217,15 @@ impl Resolver<'_> {
             Stmt::Try {
                 body,
                 catch_body,
+                else_body,
                 finally_body,
                 ..
             } => {
                 self.block(&body.statements);
                 self.block(&catch_body.statements);
+                if let Some(block) = else_body {
+                    self.block(&block.statements);
+                }
                 if let Some(block) = finally_body {
                     self.block(&block.statements);
                 }
@@ -449,11 +453,15 @@ impl Resolver<'_> {
             Stmt::Try {
                 body,
                 catch_body,
+                else_body,
                 finally_body,
                 ..
             } => {
                 self.check_block(&body.statements);
                 self.check_block(&catch_body.statements);
+                if let Some(block) = else_body {
+                    self.check_block(&block.statements);
+                }
                 if let Some(block) = finally_body {
                     self.check_block(&block.statements);
                 }

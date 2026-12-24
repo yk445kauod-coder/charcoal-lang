@@ -320,15 +320,20 @@ try:
   throw "problem"
 catch err:
   show err
+else:
+  show "no error"
 finally:
   show "cleanup"
 ```
 
 - `try` requires a `catch` block, a `finally` block, or both.
-- `finally` runs after normal completion, after `catch`, and before an error
-  from the `catch` body is re-raised. A `return`, `break` or `continue` that
-  leaves the `try` body or `catch` body skips `finally`; keep cleanup on the
-  normal and error paths, or wrap the early exit in a flag.
+- `else` (only with `catch`) runs when the body finished without an error and
+  before `finally`; it is skipped when `catch` ran.
+- `finally` runs after normal completion, after `catch`, before an error from
+  the `catch` body is re-raised, and before a `return`, `break` or `continue`
+  leaves the `try` or `catch` body. Nested `finally` blocks run innermost
+  first. An error raised inside `finally` propagates to the enclosing handler
+  instead of being caught by the same `try`.
 - `throw` and `raise` are aliases.
 - A caught runtime error is bound as a string such as
   `CTX301: division by zero`.
@@ -338,6 +343,8 @@ finally:
 - `throw err` on a caught error keeps its code, and
   `throw {"code": "CTX304", "message": "missing row", "data": row}` raises that
   code with a payload read back through `error_data`.
+- `throw "wrapper" from err` attaches the original error as the cause; read it
+  with `error_cause(new_err)` (a dict with its own code/message/data).
 - A thrown value keeps its original type.
 - An uncaught throw of a plain value is `CTX307`.
 - Leaving a `try` through `return`, `break` or `continue` removes its handler.

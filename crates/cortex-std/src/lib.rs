@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use cortex_vm::{DecimalValue, NativeFn, Object, RuntimeError, Value, Vm};
+use cortex_vm::{DecimalValue, DictValue, NativeFn, Object, RuntimeError, Value, Vm};
 
 #[cfg(feature = "ai")]
 mod ai;
@@ -44,6 +44,8 @@ static NATIVES: &[(&str, u8, NativeFn)] = &[
     ("error_message", 1, native_error_message),
     ("error_kind", 1, native_error_kind),
     ("error_data", 1, native_error_data),
+    ("error_cause", 1, native_error_cause),
+    ("_raise_from", 2, native_raise_from),
     ("abs", 1, native_abs),
     ("min", 2, native_min),
     ("max", 2, native_max),
@@ -940,6 +942,54 @@ fn native_error_kind(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
         vm,
         "error_kind expects a caught error (text or dict)",
     ))
+}
+
+fn native_error_cause(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = *one(vm, args)?;
+    if let Value::Obj(id) = value
+        && matches!(vm.heap_get(id), Object::Dict(_))
+    {
+        return Ok(vm.heap_field(id, "cause").unwrap_or(Value::Null));
+    }
+    Err(type_error(vm, "error_cause expects a dict error"))
+}
+
+/// Backs `throw value from cause`: normalizes the thrown value into a dict
+/// error that keeps its code and carries the cause for `error_cause`.
+fn native_raise_from(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
+    let value = *one(vm, args)?;
+    let cause = *args.get(1).unwrap_or(&Value::Null);
+    let (code, message, data) = match value {
+        Value::Obj(id) => match vm.heap_get(id).clone() {
+            Object::Str(text) => match text.split_once(':') {
+                Some((code, message)) if code.trim().starts_with("CTX") => (
+                    code.trim().to_string(),
+                    message.trim().to_string(),
+                    Value::Null,
+                ),
+                _ => ("CTX307".to_string(), text, Value::Null),
+            },
+            Object::Dict(_) => (
+                vm.heap_text(id, "code")
+                    .unwrap_or_else(|| "CTX307".to_string()),
+                vm.heap_text(id, "message")
+                    .unwrap_or_else(|| vm.value_to_string(value)),
+                vm.heap_field(id, "data").unwrap_or(Value::Null),
+            ),
+            _ => ("CTX307".to_string(), vm.value_to_string(value), value),
+        },
+        _ => ("CTX307".to_string(), vm.value_to_string(value), value),
+    };
+    let entries = vec![
+        (vm.alloc_string("code".to_string()), vm.alloc_string(code)),
+        (
+            vm.alloc_string("message".to_string()),
+            vm.alloc_string(message),
+        ),
+        (vm.alloc_string("data".to_string()), data),
+        (vm.alloc_string("cause".to_string()), cause),
+    ];
+    Ok(vm.alloc_object_value(Object::Dict(DictValue::new(entries))))
 }
 
 fn native_error_data(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {

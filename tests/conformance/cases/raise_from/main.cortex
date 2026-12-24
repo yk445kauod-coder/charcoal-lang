@@ -1,0 +1,10 @@
+try {
+  try {
+    show 1 / 0
+  } catch e {
+    throw "wrapper" from e
+  }
+} catch outer {
+  show error_message(outer)
+  show error_kind(error_cause(outer))
+}
