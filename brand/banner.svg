@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="cortex - a language that verifies before it runs">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0f14"/>
+      <stop offset="1" stop-color="#151c26"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <g opacity="0.13" stroke="#EDECEA" stroke-width="1">
+    <path d="M0 160 H1280 M0 320 H1280 M0 480 H1280"/>
+    <path d="M320 0 V640 M640 0 V640 M960 0 V640"/>
+  </g>
+  <g transform="translate(88 128) scale(2.5)">
+    <g fill="none" stroke="#EDECEA" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M46 26 L26 64 L46 102"/>
+      <path d="M82 26 L102 64 L82 102"/>
+    </g>
+    <circle cx="64" cy="64" r="7" fill="#8FA8FF"/>
+  </g>
+  <text x="432" y="300" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="92" font-weight="700" letter-spacing="-2" fill="#f8fafc">cortex</text>
+  <text x="436" y="356" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" fill="#EDECEA">a language that verifies before it runs</text>
+  <text x="436" y="408" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#94a3b8">Bytecode VM, verifier, tracing GC, LSP and DAP.</text>
+  <text x="436" y="442" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#94a3b8">Arabic and English diagnostics in one toolchain.</text>
+  <rect x="364" y="470" width="64.0" height="38" rx="19" fill="none" stroke="#EDECEA" stroke-opacity="0.45"/>
+  <text x="380" y="495" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#EDECEA">Rust</text>
+  <rect x="442.0" y="470" width="53.5" height="38" rx="19" fill="none" stroke="#EDECEA" stroke-opacity="0.45"/>
+  <text x="458.0" y="495" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#EDECEA">MIT</text>
+  <rect x="509.5" y="470" width="148.0" height="38" rx="19" fill="none" stroke="#EDECEA" stroke-opacity="0.45"/>
+  <text x="525.5" y="495" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#EDECEA">Arabic first</text>
+  <text x="88" y="588" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" fill="#64748b">github.com/yk445kauod-coder/cortex</text>
+</svg>
