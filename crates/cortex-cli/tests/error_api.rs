@@ -63,5 +63,32 @@ fn error_fields_are_strings() {
         "try {\n  throw {\"code\": 42, \"message\": [\"x\"]}\n} catch e {\n  show type(error_code(e))\n  show type(error_message(e))\n  show error_code(e)\n}\n",
     )
     .success()
-    .stdout("str\nstr\n42\n");
+    .stdout("str\nstr\nCTX307\n");
+}
+
+#[test]
+fn plain_string_throw_reports_the_raised_code() {
+    run_source(
+        "try {\n  throw \"hello\"\n} catch e {\n  show error_code(e)\n  show error_kind(e)\n  show e\n}\n",
+    )
+    .success()
+    .stdout("CTX307\nRuntimeError\nhello\n");
+}
+
+#[test]
+fn unknown_code_dict_reports_the_raised_code() {
+    run_source(
+        "try {\n  throw {\"code\": \"CTX999\", \"message\": \"m\"}\n} catch e {\n  show error_code(e)\n  show error_message(e)\n  show error_kind(e)\n}\n",
+    )
+    .success()
+    .stdout("CTX307\nm\nRuntimeError\n");
+}
+
+#[test]
+fn dict_without_code_reports_the_raised_code() {
+    run_source(
+        "try {\n  throw {\"message\": \"x\"}\n} catch e {\n  show error_code(e)\n  show error_message(e)\n}\n",
+    )
+    .success()
+    .stdout("CTX307\nx\n");
 }

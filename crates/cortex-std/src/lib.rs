@@ -919,21 +919,13 @@ fn native_error_kind(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
     let value = *one(vm, args)?;
     if let Value::Obj(id) = value {
         match vm.heap_get(id).clone() {
-            Object::Str(text) => {
-                let code = text.split_once(':').map_or(text.as_str(), |(code, _)| code);
-                let kind = cortex_vm::error::kind_for_code(code.trim());
-                return Ok(vm.alloc_string(kind.to_string()));
-            }
-            Object::Dict(_) => {
-                let kind = vm.heap_text(id, "kind");
-                let code = vm.heap_text(id, "code");
-                if let Some(kind) = kind {
+            Object::Str(_) | Object::Dict(_) => {
+                if let Some(kind) = vm.heap_text(id, "kind") {
                     return Ok(vm.alloc_string(kind));
                 }
-                if let Some(code) = code {
-                    let kind = cortex_vm::error::kind_for_code(code.trim());
-                    return Ok(vm.alloc_string(kind.to_string()));
-                }
+                let (code, _) = vm.error_parts(value);
+                let kind = cortex_vm::error::kind_for_code(code);
+                return Ok(vm.alloc_string(kind.to_string()));
             }
             _ => {}
         }
@@ -1037,22 +1029,13 @@ fn error_field(vm: &mut Vm, args: &[Value], field: &str) -> Result<Value, Runtim
     let value = *one(vm, args)?;
     if let Value::Obj(id) = value {
         match vm.heap_get(id).clone() {
-            Object::Str(text) => {
-                let (code, message) = match text.split_once(':') {
-                    Some((code, message)) => (code.trim(), message.trim()),
-                    None => (text.trim(), ""),
-                };
-                let out = if field == "code" { code } else { message };
+            Object::Str(_) | Object::Dict(_) => {
+                // Mirror `throw`: an uncoded or unknown-coded value is raised
+                // as CTX307, so the object must report that code, not the raw
+                // payload.
+                let (code, message) = vm.error_parts(value);
+                let out = if field == "code" { code } else { &message };
                 return Ok(vm.alloc_string(out.to_string()));
-            }
-            Object::Dict(_) => {
-                let key = vm.alloc_string(field.to_string());
-                if let Some(value) = vm.dict_get(id, key) {
-                    // The API promises text, so a malformed dict cannot leak a
-                    // number or list out of error_code/error_message.
-                    let text = vm.value_to_string(value);
-                    return Ok(vm.alloc_string(text));
-                }
             }
             _ => {}
         }

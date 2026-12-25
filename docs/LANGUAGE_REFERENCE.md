@@ -427,7 +427,8 @@ or re-raised error that has neither. `throw ... from` rejects unknown codes and
 names the error family (`ValueError`, `TypeError`, `IndexError`, ...) so code
 does not match message text. Re-throwing a caught error keeps its code, and a
 thrown dict exposes `code`, `message` and `data`; `error_code` and
-`error_message` always return text. Uncaught errors produce a
+`error_message` always return text and describe the error actually raised, so
+an uncoded or unknown-coded throw reports `CTX307`. Uncaught errors produce a
 bilingual diagnostic with a source location and call stack.
 
 ## Async
