@@ -1296,6 +1296,20 @@ pub fn parameters_from_lists(vm: &mut Vm, args: &[Value]) -> Result<Value, Runti
     Ok(layer)
 }
 
+fn optimizer_state_items(
+    vm: &Vm,
+    key: Value,
+    value: Value,
+    name: &str,
+) -> Result<Vec<Value>, RuntimeError> {
+    list_arg(vm, value, name).map_err(|_| {
+        type_error(
+            vm,
+            &format!("{name} key {} must be a list", vm.value_to_string(key)),
+        )
+    })
+}
+
 /// `nn_optimizer_to_lists(state)` serialises moment tensors to plain lists.
 pub fn optimizer_to_lists(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let state = dict_arg(
@@ -1307,9 +1321,7 @@ pub fn optimizer_to_lists(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeE
     )?;
     let mut out = Vec::new();
     for (key, value) in dict_entries(vm, state) {
-        let Ok(items) = list_arg(vm, value, "optimizer state") else {
-            continue;
-        };
+        let items = optimizer_state_items(vm, key, value, "optimizer state")?;
         let mut encoded = Vec::with_capacity(items.len());
         for item in items {
             let tensor = tensor_at(vm, item, "optimizer state")?;
@@ -1331,9 +1343,7 @@ pub fn optimizer_from_lists(vm: &mut Vm, args: &[Value]) -> Result<Value, Runtim
     )?;
     let mut out = Vec::new();
     for (key, value) in dict_entries(vm, mapping) {
-        let Ok(items) = list_arg(vm, value, "optimizer state") else {
-            continue;
-        };
+        let items = optimizer_state_items(vm, key, value, "optimizer state")?;
         let mut tensors = Vec::with_capacity(items.len());
         for item in items {
             let tensor = decode_tensor(vm, item, "nn_optimizer_from_lists")?;
