@@ -2173,13 +2173,19 @@ impl Vm {
     }
 
     fn throw_error(&mut self, value: Value) -> RuntimeError {
-        let (code, message) = match self.thrown_parts(value) {
-            Some(parts) => parts,
-            None => ("CTX307", self.thrown_message(value)),
-        };
+        let (code, message) = self.error_parts(value);
         let mut error = self.error(code, message, "خطأ مُطلق من البرنامج");
         error.payload = Some(self.throw_payload(value, code, &error.message_en));
         error
+    }
+
+    /// Code and message a caught value reports, so `error_code`,
+    /// `error_message` and `error_kind` describe the error actually raised.
+    pub fn error_parts(&self, value: Value) -> (&'static str, String) {
+        match self.thrown_parts(value) {
+            Some(parts) => parts,
+            None => ("CTX307", self.thrown_message(value)),
+        }
     }
 
     /// Text `error_message` reports for a value that is not a coded error. A
@@ -2197,9 +2203,7 @@ impl Vm {
                 }
             }
             Object::Dict(_) => {
-                if self.claims_exit_code(value)
-                    && let Some(message) = self.heap_text(id, "message")
-                {
+                if let Some(message) = self.heap_text(id, "message") {
                     return message;
                 }
             }
