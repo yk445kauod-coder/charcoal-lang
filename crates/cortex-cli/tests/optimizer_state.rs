@@ -99,3 +99,56 @@ fn momentum_rejects_a_non_list_state_entry() {
         );
     }
 }
+
+#[test]
+fn adamw_leaves_state_untouched_when_the_second_key_is_invalid() {
+    let (stdout, stderr, code) = run_source(
+        "set layer to nn_linear(2, 2, 1)\n\
+         set grads to nn_parameters(layer)\n\
+         set state to {\"v\": []}\n\
+         try {\n\
+           nn_apply_adamw(layer, grads, state, 1, 0.1)\n\
+         } catch e {\n\
+           show error_code(e)\n\
+         }\n\
+         show keys(state)\n",
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "CTX302\n[\"v\"]\n");
+}
+
+#[test]
+fn adamw_leaves_empty_state_untouched_on_a_bad_gradient_shape() {
+    let (stdout, stderr, code) = run_source(
+        "set layer to nn_linear(2, 2, 1)\n\
+         set params to nn_parameters(layer)\n\
+         set grads to [tensor([1, 2, 3]), params[1] - params[1]]\n\
+         set state to {}\n\
+         try {\n\
+           nn_apply_adamw(layer, grads, state, 1, 0.1)\n\
+         } catch e {\n\
+           show error_code(e)\n\
+         }\n\
+         show len(state)\n",
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "CTX302\n0\n");
+}
+
+#[test]
+fn momentum_leaves_empty_state_untouched_on_a_bad_gradient_shape() {
+    let (stdout, stderr, code) = run_source(
+        "set layer to nn_linear(2, 2, 1)\n\
+         set params to nn_parameters(layer)\n\
+         set grads to [tensor([1, 2, 3]), params[1] - params[1]]\n\
+         set state to {}\n\
+         try {\n\
+           nn_apply_momentum(layer, grads, state, 0.1, 0.9)\n\
+         } catch e {\n\
+           show error_code(e)\n\
+         }\n\
+         show len(state)\n",
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "CTX302\n0\n");
+}
