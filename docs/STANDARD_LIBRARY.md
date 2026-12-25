@@ -522,7 +522,7 @@ created with `requires_grad=true`.
 | `nn_parameters(layer)` | Flat list of trainable tensors in update order |
 | `nn_named_parameters(layer)` | Dict of dotted names → tensors (`0.weight`, `q_proj.bias`, …) in the same order |
 | `nn_apply_grad(layer, grads, lr)` | One in-place SGD step; `grads` must match `nn_parameters` |
-| `nn_apply_adamw(layer, grads, state, step, lr[, beta1, beta2, eps, weight_decay])` | In-place decoupled AdamW step; `state` holds the `m`/`v` moments |
+| `nn_apply_adamw(layer, grads, state, step, lr[, beta1, beta2, eps, weight_decay])` | In-place decoupled AdamW step; `state` holds the `m`/`v` moments; `step` must be a positive integer (1-based) |
 | `nn_apply_momentum(layer, grads, state, lr, momentum)` | In-place momentum SGD; `state` holds the `buf` velocity |
 | `nn_parameters_to_lists(layer)` / `nn_parameters_from_lists(layer, entries)` | Serialise/restore parameters as `{shape, dtype, data}` records |
 | `nn_optimizer_to_lists(state)` / `nn_optimizer_from_lists(mapping)` | Serialise/restore optimizer moments as nested lists; a non-list entry fails with `CTX302` naming the key instead of being skipped |

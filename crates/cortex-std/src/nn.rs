@@ -27,6 +27,14 @@ fn int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<usize, R
     }
 }
 
+fn signed_int_arg(vm: &Vm, args: &[Value], index: usize, name: &str) -> Result<i64, RuntimeError> {
+    match args.get(index) {
+        Some(Value::Int(value)) => Ok(*value),
+        Some(Value::Float(value)) if value.fract() == 0.0 => Ok(*value as i64),
+        _ => Err(type_error(vm, &format!("{name} expects an integer"))),
+    }
+}
+
 fn list_arg(vm: &Vm, value: Value, name: &str) -> Result<Vec<Value>, RuntimeError> {
     let Value::Obj(id) = value else {
         return Err(type_error(vm, &format!("{name} expects a list")));
@@ -1080,8 +1088,8 @@ pub fn apply_adamw(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
             .ok_or_else(|| type_error(vm, "nn_apply_adamw expects state"))?,
         "nn_apply_adamw",
     )?;
-    let step = int_arg(vm, args, 3, "nn_apply_adamw")?;
-    if step == 0 {
+    let step = signed_int_arg(vm, args, 3, "nn_apply_adamw")?;
+    if step <= 0 {
         return Err(type_error(vm, "nn_apply_adamw step must be positive"));
     }
     let lr = number(
