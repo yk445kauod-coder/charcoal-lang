@@ -35,6 +35,12 @@ pub fn known_code(code: &str) -> Option<&'static str> {
     KNOWN_CODES.iter().copied().find(|known| *known == code)
 }
 
+/// Code a `throw` may carry. `CTX000` is the process exit sentinel, so a
+/// program must not forge it: `throw "CTX000:42"` is a normal `CTX307`.
+pub fn throw_code(code: &str) -> Option<&'static str> {
+    known_code(code).filter(|code| *code != EXIT_CODE)
+}
+
 /// Stable family name for an error code, so programs dispatch on a type-like
 /// kind (`ValueError`, `TypeError`, ...) instead of matching message text.
 pub fn kind_for_code(code: &str) -> &'static str {

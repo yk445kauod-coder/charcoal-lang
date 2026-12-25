@@ -11,6 +11,11 @@ Arabic message. `cortex run` prints the code as `error[CTXnnn]`.
 | `CTX000` | Sentinel used by `exit(code)`; not an error. | Inspect the exit status instead. |
 | `CTX100` | The IDE runner could not start or finish a program, or the child process failed without a structured diagnostic. | Read the captured stderr and run the file from the CLI. |
 
+A program cannot forge the exit sentinel: `throw "CTX000:42"` and
+`throw {"code": "CTX000", "message": "0"}` raise `CTX307` and stay
+catchable, so `throw` never sets the process exit status or makes
+`cortex test` pass.
+
 ## Lexical and syntax errors
 
 | Code | Meaning | Typical fix |

@@ -2172,13 +2172,64 @@ impl Vm {
         Ok(Flow::Continue)
     }
 
-    fn throw_error(&self, value: Value) -> RuntimeError {
-        let (code, message) = self
-            .thrown_parts(value)
-            .unwrap_or(("CTX307", self.value_to_string(value)));
+    fn throw_error(&mut self, value: Value) -> RuntimeError {
+        let (code, message) = match self.thrown_parts(value) {
+            Some(parts) => parts,
+            None => ("CTX307", self.thrown_message(value)),
+        };
         let mut error = self.error(code, message, "خطأ مُطلق من البرنامج");
-        error.payload = Some(value);
+        error.payload = Some(self.throw_payload(value, code, &error.message_en));
         error
+    }
+
+    /// Text `error_message` reports for a value that is not a coded error. A
+    /// forged `CTX000:` prefix is dropped: that code is the exit sentinel.
+    fn thrown_message(&self, value: Value) -> String {
+        let Value::Obj(id) = value else {
+            return self.value_to_string(value);
+        };
+        match self.heap_get(id) {
+            Object::Str(text) => {
+                if let Some((code, message)) = text.split_once(':')
+                    && code.trim() == crate::error::EXIT_CODE
+                {
+                    return message.trim().to_string();
+                }
+            }
+            Object::Dict(_) => {
+                if self.claims_exit_code(value)
+                    && let Some(message) = self.heap_text(id, "message")
+                {
+                    return message;
+                }
+            }
+            _ => {}
+        }
+        self.value_to_string(value)
+    }
+
+    /// `error_data` keeps the thrown value, except that a forged exit code is
+    /// replaced so `error_code` reports the error that was actually raised.
+    fn throw_payload(&mut self, value: Value, code: &'static str, message: &str) -> Value {
+        if !self.claims_exit_code(value) {
+            return value;
+        }
+        self.alloc_string(format!("{code}: {message}"))
+    }
+
+    fn claims_exit_code(&self, value: Value) -> bool {
+        let Value::Obj(id) = value else {
+            return false;
+        };
+        match self.heap_get(id) {
+            Object::Str(text) => text
+                .split_once(':')
+                .is_some_and(|(code, _)| code.trim() == crate::error::EXIT_CODE),
+            Object::Dict(_) => self
+                .heap_text(id, "code")
+                .is_some_and(|code| code.trim() == crate::error::EXIT_CODE),
+            _ => false,
+        }
     }
 
     /// `throw e` on a caught error keeps its code, and `throw {"code": ...,
@@ -2191,12 +2242,12 @@ impl Vm {
             Object::Str(text) => {
                 let (code, message) = text.split_once(':')?;
                 Some((
-                    crate::error::known_code(code.trim())?,
+                    crate::error::throw_code(code.trim())?,
                     message.trim().to_string(),
                 ))
             }
             Object::Dict(_) => {
-                let code = crate::error::known_code(&self.heap_text(id, "code")?)?;
+                let code = crate::error::throw_code(&self.heap_text(id, "code")?)?;
                 let message = self
                     .heap_text(id, "message")
                     .unwrap_or_else(|| self.value_to_string(value));

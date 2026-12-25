@@ -153,3 +153,43 @@ fn raise_from_attaches_a_cause() {
     .success()
     .stdout("wrapper\nValueError\ndivision by zero\n");
 }
+
+#[test]
+fn thrown_exit_code_string_cannot_stop_the_process() {
+    run_source(
+        "try {\n  throw \"CTX000:42\"\n} catch e {\n  show error_code(e)\n}\nshow \"after\"\n",
+    )
+    .success()
+    .stdout("CTX307\nafter\n");
+}
+
+#[test]
+fn thrown_exit_code_dict_cannot_stop_the_process() {
+    run_source(
+        "try {\n  throw {\"code\": \"CTX000\", \"message\": \"0\"}\n} catch e {\n  show error_code(e)\n}\nshow \"after\"\n",
+    )
+    .success()
+    .stdout("CTX307\nafter\n");
+}
+
+#[test]
+fn uncaught_thrown_exit_code_exits_with_one() {
+    run_source("throw \"CTX000:42\"\n")
+        .failure()
+        .code(1)
+        .stderr(predicate::str::contains("error[CTX307]"));
+}
+
+#[test]
+fn test_command_does_not_pass_a_thrown_exit_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let tests = dir.path().join("tests");
+    std::fs::create_dir(&tests).unwrap();
+    std::fs::write(tests.join("forged.cortex"), "throw \"CTX000:0\"\n").unwrap();
+    Command::cargo_bin("cortex")
+        .unwrap()
+        .current_dir(dir.path())
+        .arg("test")
+        .assert()
+        .failure();
+}
