@@ -1292,14 +1292,43 @@ impl<'a> Compiler<'a> {
             ctx.emit(Op::TryEnd);
             self.handler_depth -= 1;
         }
+        if finally_from >= self.finally_scopes.len() {
+            self.handler_depth = saved;
+            return;
+        }
+        // Each copy runs under its own handler, so an error raised by an inner
+        // `finally` still runs the remaining outer ones before it is re-raised.
+        let pending = self.hidden_local(ctx, "unwind_error");
+        let rethrow = self.hidden_local(ctx, "unwind_rethrow");
+        ctx.emit(Op::False);
+        ctx.emit(Op::SetLocal(rethrow));
         for index in (finally_from..self.finally_scopes.len()).rev() {
             let block = self.finally_scopes[index].block.clone();
             let tail = self.finally_scopes.split_off(index);
+            let begin = ctx.emit_placeholder(Op::TryBegin(0));
+            self.handler_depth += 1;
             for statement in &block.statements {
                 self.statement(statement, ctx, top);
             }
+            self.handler_depth -= 1;
+            ctx.emit(Op::TryEnd);
+            let done = ctx.emit_placeholder(Op::Jump(0));
+            let handler = ctx.code.len() as u32;
+            ctx.patch(begin, handler);
+            ctx.emit(Op::CatchValue);
+            ctx.emit(Op::SetLocal(pending));
+            ctx.emit(Op::True);
+            ctx.emit(Op::SetLocal(rethrow));
+            let after = ctx.code.len() as u32;
+            ctx.patch(done, after);
             self.finally_scopes.extend(tail);
         }
+        ctx.emit(Op::GetLocal(rethrow));
+        let no_throw = ctx.emit_placeholder(Op::JumpIfFalse(0));
+        ctx.emit(Op::GetLocal(pending));
+        ctx.emit(Op::Throw);
+        let end = ctx.code.len() as u32;
+        ctx.patch(no_throw, end);
         self.handler_depth = saved;
     }
 
@@ -1403,9 +1432,24 @@ impl<'a> Compiler<'a> {
         let else_start = ctx.code.len() as u32;
         ctx.patch(skip, else_start);
         if let Some(block) = else_body {
+            // An error in `else` must still run `finally`, so guard it like the
+            // catch body instead of letting it unwind past the cleanup.
+            let inner = ctx.emit_placeholder(Op::TryBegin(0));
+            self.handler_depth += 1;
             for statement in &block.statements {
                 self.statement(statement, ctx, top);
             }
+            self.handler_depth -= 1;
+            ctx.emit(Op::TryEnd);
+            let done = ctx.emit_placeholder(Op::Jump(0));
+            let handler = ctx.code.len() as u32;
+            ctx.patch(inner, handler);
+            ctx.emit(Op::CatchValue);
+            ctx.emit(Op::SetLocal(pending));
+            ctx.emit(Op::True);
+            ctx.emit(Op::SetLocal(rethrow));
+            let after = ctx.code.len() as u32;
+            ctx.patch(done, after);
         }
         let finally_start = ctx.code.len() as u32;
         if let Some(after_catch) = after_catch {
