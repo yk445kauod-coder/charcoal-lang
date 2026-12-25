@@ -121,8 +121,9 @@ fn zeros_like(tensor: &Tensor) -> Tensor {
     .expect("zeros_like reuses a valid tensor shape")
 }
 
-/// Returns the state list stored under `key`, creating (or resetting) a zeroed
-/// list of tensors shaped like `params` when it is missing or stale.
+/// Returns the state list stored under `key`, creating a zeroed list of tensors
+/// shaped like `params` when the key is missing. A present value that is not a
+/// matching list is an error rather than a silent reset.
 fn state_list(
     vm: &mut Vm,
     state: ObjId,
@@ -130,7 +131,15 @@ fn state_list(
     params: &[Tensor],
 ) -> Result<ObjId, RuntimeError> {
     let key_value = vm.alloc_string(key.to_string());
-    if let Some(Value::Obj(id)) = vm.dict_get(state, key_value) {
+    if let Some(value) = vm.dict_get(state, key_value) {
+        let Value::Obj(id) = value else {
+            return Err(type_error(
+                vm,
+                &format!(
+                    "optimizer state '{key}' must be a list of tensors; start from an empty dict to reinitialise"
+                ),
+            ));
+        };
         let matches = match vm.heap_get(id) {
             Object::List(items) => {
                 items.len() == params.len()
