@@ -9,41 +9,48 @@ use super::params::{set_slot, slots};
 /// Returns the state list stored under `key`, creating a zeroed list of tensors
 /// shaped like `params` when the key is missing. A present value that is not a
 /// matching list is an error rather than a silent reset.
-fn state_list(
+/// Reads a state entry without touching it: `None` when absent, an error when
+/// present but unusable. Validation is separated from creation so a failing
+/// call never leaves half-initialised state behind.
+fn existing_state(
     vm: &mut Vm,
     state: ObjId,
     key: &str,
     params: &[Tensor],
-) -> Result<ObjId, RuntimeError> {
+) -> Result<Option<ObjId>, RuntimeError> {
     let key_value = vm.alloc_string(key.to_string());
-    if let Some(value) = vm.dict_get(state, key_value) {
-        let Value::Obj(id) = value else {
-            return Err(type_error(
-                vm,
-                &format!(
-                    "optimizer state '{key}' must be a list of tensors; start from an empty dict to reinitialise"
-                ),
-            ));
-        };
-        let matches = match vm.heap_get(id) {
-            Object::List(items) => {
-                items.len() == params.len()
-                    && items.iter().zip(params).all(|(item, param)| {
-                        tensor_ref(vm, *item).is_some_and(|t| t.shape() == param.shape())
-                    })
-            }
-            _ => false,
-        };
-        if matches {
-            return Ok(id);
-        }
+    let Some(value) = vm.dict_get(state, key_value) else {
+        return Ok(None);
+    };
+    let Value::Obj(id) = value else {
         return Err(type_error(
             vm,
             &format!(
-                "optimizer state '{key}' does not match the model; start from an empty dict to reinitialise"
+                "optimizer state '{key}' must be a list of tensors; start from an empty dict to reinitialise"
             ),
         ));
+    };
+    let matches = match vm.heap_get(id) {
+        Object::List(items) => {
+            items.len() == params.len()
+                && items.iter().zip(params).all(|(item, param)| {
+                    tensor_ref(vm, *item).is_some_and(|t| t.shape() == param.shape())
+                })
+        }
+        _ => false,
+    };
+    if matches {
+        return Ok(Some(id));
     }
+    Err(type_error(
+        vm,
+        &format!(
+            "optimizer state '{key}' does not match the model; start from an empty dict to reinitialise"
+        ),
+    ))
+}
+
+fn init_state(vm: &mut Vm, state: ObjId, key: &str, params: &[Tensor]) -> ObjId {
     let zeros: Vec<Value> = params
         .iter()
         .map(|param| alloc_tensor(vm, zeros_like(param)))
@@ -52,8 +59,28 @@ fn state_list(
     let Value::Obj(id) = list else {
         unreachable!("list_value always allocates an object")
     };
+    let key_value = vm.alloc_string(key.to_string());
     vm.dict_set(state, key_value, list);
-    Ok(id)
+    id
+}
+
+/// Rejects gradients that cannot be applied before any state is created.
+fn check_grad_shapes(
+    vm: &Vm,
+    params: &[Tensor],
+    grad_values: &[Value],
+    name: &str,
+) -> Result<(), RuntimeError> {
+    for (param, grad_value) in params.iter().zip(grad_values) {
+        let grad = tensor_at(vm, *grad_value, "gradient")?;
+        if grad.shape() != param.shape() {
+            return Err(type_error(
+                vm,
+                &format!("{name} gradient shape must match the parameter shape"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn combine(vm: &Vm, left: &Tensor, right: &Tensor, op: &str) -> Result<Tensor, RuntimeError> {
@@ -252,8 +279,17 @@ pub fn apply_adamw(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     }
 
     let (params, grad_values) = optimizer_params(vm, layer, grads, "nn_apply_adamw")?;
-    let m_id = state_list(vm, state, "m", &params)?;
-    let v_id = state_list(vm, state, "v", &params)?;
+    check_grad_shapes(vm, &params, &grad_values, "nn_apply_adamw")?;
+    let m_existing = existing_state(vm, state, "m", &params)?;
+    let v_existing = existing_state(vm, state, "v", &params)?;
+    let m_id = match m_existing {
+        Some(id) => id,
+        None => init_state(vm, state, "m", &params),
+    };
+    let v_id = match v_existing {
+        Some(id) => id,
+        None => init_state(vm, state, "v", &params),
+    };
     let m_items = list_arg(vm, Value::Obj(m_id), "adamw m")?;
     let v_items = list_arg(vm, Value::Obj(v_id), "adamw v")?;
 
@@ -262,12 +298,6 @@ pub fn apply_adamw(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let mut next_params = Vec::with_capacity(params.len());
     for (index, (param, grad_value)) in params.iter().zip(&grad_values).enumerate() {
         let grad = tensor_at(vm, *grad_value, "gradient")?;
-        if grad.shape() != param.shape() {
-            return Err(type_error(
-                vm,
-                "nn_apply_adamw gradient shape must match the parameter shape",
-            ));
-        }
         let old_m = tensor_at(vm, m_items[index], "adamw m")?;
         let old_v = tensor_at(vm, v_items[index], "adamw v")?;
         let m = combine(
@@ -356,18 +386,16 @@ pub fn apply_momentum(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError
     }
 
     let (params, grad_values) = optimizer_params(vm, layer, grads, "nn_apply_momentum")?;
-    let buf_id = state_list(vm, state, "buf", &params)?;
+    check_grad_shapes(vm, &params, &grad_values, "nn_apply_momentum")?;
+    let buf_id = match existing_state(vm, state, "buf", &params)? {
+        Some(id) => id,
+        None => init_state(vm, state, "buf", &params),
+    };
     let buf_items = list_arg(vm, Value::Obj(buf_id), "momentum buf")?;
 
     let mut next_params = Vec::with_capacity(params.len());
     for (index, (param, grad_value)) in params.iter().zip(&grad_values).enumerate() {
         let grad = tensor_at(vm, *grad_value, "gradient")?;
-        if grad.shape() != param.shape() {
-            return Err(type_error(
-                vm,
-                "nn_apply_momentum gradient shape must match the parameter shape",
-            ));
-        }
         let old = tensor_at(vm, buf_items[index], "momentum buf")?;
         let buf = combine(
             vm,
