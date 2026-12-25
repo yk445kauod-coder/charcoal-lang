@@ -466,11 +466,20 @@ enum ActiveOutcome {
     Error(RuntimeError),
 }
 
+/// SplitMix64 finalizer: a bijection on `u64`, so distinct seeds keep distinct
+/// states, and `mix_seed(0)` is nonzero, which xorshift64 needs.
+fn mix_seed(value: u64) -> u64 {
+    let mut state = value.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    state = (state ^ (state >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    state = (state ^ (state >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    state ^ (state >> 31)
+}
+
 impl Vm {
     /// Reseeds this VM's random stream. Two VMs seeded with the same value
     /// produce identical draws, independently of other VMs or threads.
     pub fn seed_rng(&mut self, value: u64) {
-        self.rng_state = value | 1;
+        self.rng_state = mix_seed(value);
     }
 
     /// Advances this VM's xorshift64 stream and returns the next value.
