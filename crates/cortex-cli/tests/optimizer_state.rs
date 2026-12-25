@@ -61,3 +61,41 @@ fn momentum_rejects_state_from_another_model() {
     assert!(stderr.contains("CTX302"), "{stderr}");
     assert!(stderr.contains("optimizer state 'buf'"), "{stderr}");
 }
+
+#[test]
+fn adamw_rejects_a_non_list_state_entry() {
+    for bad in ["5", "null", "\"x\""] {
+        let source = format!(
+            "set layer to nn_linear(2, 2, 1)\n\
+             set grads to nn_parameters(layer)\n\
+             set state to {{\"m\": {bad}, \"v\": {bad}}}\n\
+             nn_apply_adamw(layer, grads, state, 1, 0.1)\n\
+             show \"unreachable\"\n"
+        );
+        let (stdout, stderr, code) = run_source(&source);
+        assert_eq!(code, 1, "accepted {bad}: {stdout}");
+        assert!(
+            stderr.contains("CTX302") && stderr.contains("'m'"),
+            "unexpected diagnostic for {bad}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn momentum_rejects_a_non_list_state_entry() {
+    for bad in ["5", "null", "\"x\""] {
+        let source = format!(
+            "set layer to nn_linear(2, 2, 1)\n\
+             set grads to nn_parameters(layer)\n\
+             set state to {{\"buf\": {bad}}}\n\
+             nn_apply_momentum(layer, grads, state, 0.1, 0.9)\n\
+             show \"unreachable\"\n"
+        );
+        let (stdout, stderr, code) = run_source(&source);
+        assert_eq!(code, 1, "accepted {bad}: {stdout}");
+        assert!(
+            stderr.contains("CTX302") && stderr.contains("'buf'"),
+            "unexpected diagnostic for {bad}: {stderr}"
+        );
+    }
+}
