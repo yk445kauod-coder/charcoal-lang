@@ -421,10 +421,13 @@ raise "problem"
 `throw` and `raise` are synonyms. `try` catches a thrown value; `else` runs
 only when no error was caught; `finally` runs after `catch` and before an error
 from the handler is re-raised. `throw x from cause` records the cause, which
-`error_cause` returns. `error_kind`
+`error_cause` returns; `error_cause` and `error_data` return `null` for a plain
+or re-raised error that has neither. `throw ... from` rejects unknown codes and
+`CTX000` with `CTX302`. `error_kind`
 names the error family (`ValueError`, `TypeError`, `IndexError`, ...) so code
 does not match message text. Re-throwing a caught error keeps its code, and a
-thrown dict exposes `code`, `message` and `data`. Uncaught errors produce a
+thrown dict exposes `code`, `message` and `data`; `error_code` and
+`error_message` always return text. Uncaught errors produce a
 bilingual diagnostic with a source location and call stack.
 
 ## Async

@@ -946,12 +946,18 @@ fn native_error_kind(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
 
 fn native_error_cause(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let value = *one(vm, args)?;
-    if let Value::Obj(id) = value
-        && matches!(vm.heap_get(id), Object::Dict(_))
-    {
-        return Ok(vm.heap_field(id, "cause").unwrap_or(Value::Null));
+    if let Value::Obj(id) = value {
+        match vm.heap_get(id) {
+            // A plain or re-raised error carries no cause.
+            Object::Str(_) => return Ok(Value::Null),
+            Object::Dict(_) => return Ok(vm.heap_field(id, "cause").unwrap_or(Value::Null)),
+            _ => {}
+        }
     }
-    Err(type_error(vm, "error_cause expects a dict error"))
+    Err(type_error(
+        vm,
+        "error_cause expects a caught error (text or dict)",
+    ))
 }
 
 /// Backs `throw value from cause`: normalizes the thrown value into a dict
@@ -980,12 +986,29 @@ fn native_raise_from(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
         },
         _ => ("CTX307".to_string(), vm.value_to_string(value), value),
     };
+    let Some(code) = cortex_vm::error::throw_code(code.trim()) else {
+        return Err(type_error(
+            vm,
+            &format!("unknown error code '{}' for throw ... from", code.trim()),
+        ));
+    };
+    let kind = match value {
+        Value::Obj(id) => vm
+            .heap_field(id, "kind")
+            .map(|kind| vm.value_to_string(kind)),
+        _ => None,
+    }
+    .unwrap_or_else(|| cortex_vm::error::kind_for_code(code).to_string());
     let entries = vec![
-        (vm.alloc_string("code".to_string()), vm.alloc_string(code)),
+        (
+            vm.alloc_string("code".to_string()),
+            vm.alloc_string(code.to_string()),
+        ),
         (
             vm.alloc_string("message".to_string()),
             vm.alloc_string(message),
         ),
+        (vm.alloc_string("kind".to_string()), vm.alloc_string(kind)),
         (vm.alloc_string("data".to_string()), data),
         (vm.alloc_string("cause".to_string()), cause),
     ];
@@ -994,12 +1017,18 @@ fn native_raise_from(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError>
 
 fn native_error_data(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let value = *one(vm, args)?;
-    if let Value::Obj(id) = value
-        && matches!(vm.heap_get(id), Object::Dict(_))
-    {
-        return Ok(vm.heap_field(id, "data").unwrap_or(Value::Null));
+    if let Value::Obj(id) = value {
+        match vm.heap_get(id) {
+            // A plain or re-raised error carries no data.
+            Object::Str(_) => return Ok(Value::Null),
+            Object::Dict(_) => return Ok(vm.heap_field(id, "data").unwrap_or(Value::Null)),
+            _ => {}
+        }
     }
-    Err(type_error(vm, "error_data expects a dict error"))
+    Err(type_error(
+        vm,
+        "error_data expects a caught error (text or dict)",
+    ))
 }
 
 /// Runtime errors caught by `try/catch` are text today, but a program may also
@@ -1019,7 +1048,10 @@ fn error_field(vm: &mut Vm, args: &[Value], field: &str) -> Result<Value, Runtim
             Object::Dict(_) => {
                 let key = vm.alloc_string(field.to_string());
                 if let Some(value) = vm.dict_get(id, key) {
-                    return Ok(value);
+                    // The API promises text, so a malformed dict cannot leak a
+                    // number or list out of error_code/error_message.
+                    let text = vm.value_to_string(value);
+                    return Ok(vm.alloc_string(text));
                 }
             }
             _ => {}
