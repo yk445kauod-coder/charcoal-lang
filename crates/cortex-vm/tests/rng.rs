@@ -23,7 +23,10 @@ fn distinct_seeds_produce_distinct_streams() {
     let seeds: Vec<Vec<u64>> = [0, 1, 2, 3].iter().map(|seed| draws(*seed, 8)).collect();
     for left in 0..seeds.len() {
         for right in left + 1..seeds.len() {
-            assert_ne!(seeds[left], seeds[right], "seeds {left} and {right} collide");
+            assert_ne!(
+                seeds[left], seeds[right],
+                "seeds {left} and {right} collide"
+            );
         }
     }
 }
